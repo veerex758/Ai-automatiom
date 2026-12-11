@@ -110,7 +110,7 @@ export default function StorefrontClient({ catalog }: Props) {
         return;
       }
 
-      if (result.status_url && (response.status === 202 || response.status === 409)) {
+      if (result.status_url && (response.status === 202 || response.status === 409 || response.status === 502)) {
         window.location.assign(result.status_url);
         return;
       }
