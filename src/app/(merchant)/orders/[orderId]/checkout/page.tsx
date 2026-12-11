@@ -5,6 +5,8 @@ import { formatMinorAmount } from '@/lib/money';
 
 type PaymentAttempt = { id: string; provider: string; status: string; provider_reference: string | null; amount_minor: number; currency: string; created_at: string };
 
+type PaymentAttempt = { id: string; provider: string; status: string; provider_reference: string | null; amount_minor: number; currency: string; created_at: string };
+
 type Props = {
   params: Promise<{ orderId: string }>;
   searchParams: Promise<{ provider?: string; error?: string }>;
