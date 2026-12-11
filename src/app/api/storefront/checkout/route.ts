@@ -1,6 +1,7 @@
 import { createHmac, randomUUID } from 'node:crypto';
 import { NextResponse } from 'next/server';
 import { createCommercePaymentService } from '@/lib/payments/service';
+import { getConfiguredPaymentProviderSecret } from '@/lib/payments/config';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -37,17 +38,6 @@ function statusUrl(origin: string, token: string) {
 }
 
 export async function POST(request: Request) {
-  const providerKeys = {
-    paystack: {
-      secret: process.env.PAYSTACK_SECRET_KEY,
-      webhookSecret: process.env.PAYSTACK_WEBHOOK_SECRET
-    },
-    flutterwave: {
-      secret: process.env.FLUTTERWAVE_SECRET_KEY,
-      webhookSecret: process.env.FLUTTERWAVE_WEBHOOK_SECRET_HASH
-    }
-  };
-
   const serviceSecret = process.env.COMMERCE_SUPABASE_SECRET_KEY;
   const publicUrl = process.env.NEXT_PUBLIC_COMMERCE_SUPABASE_URL;
   const publishableKey = process.env.NEXT_PUBLIC_COMMERCE_SUPABASE_PUBLISHABLE_KEY;
@@ -76,8 +66,8 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: 'Choose a supported payment provider.' }, { status: 400 });
   }
 
-  const gateway = providerKeys[provider];
-  if (!gateway.secret || !gateway.webhookSecret) {
+  const gatewaySecret = getConfiguredPaymentProviderSecret(provider);
+  if (!gatewaySecret) {
     return NextResponse.json(
       { error: provider === 'paystack' ? 'Paystack checkout is not configured yet.' : 'Flutterwave checkout is not configured yet.' },
       { status: 503 }
@@ -213,7 +203,7 @@ export async function POST(request: Request) {
         const response = await fetch('https://api.paystack.co/transaction/initialize', {
           method: 'POST',
           headers: {
-            Authorization: 'Bearer ' + gateway.secret,
+            Authorization: 'Bearer ' + gatewaySecret,
             'Content-Type': 'application/json'
           },
           cache: 'no-store',
@@ -253,7 +243,7 @@ export async function POST(request: Request) {
         const response = await fetch('https://api.flutterwave.com/v3/payments', {
           method: 'POST',
           headers: {
-            Authorization: 'Bearer ' + gateway.secret,
+            Authorization: 'Bearer ' + gatewaySecret,
             'Content-Type': 'application/json'
           },
           cache: 'no-store',
