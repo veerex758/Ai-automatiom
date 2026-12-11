@@ -1,0 +1,111 @@
+# Commerce Platform — canonical project scope
+
+**Evidence snapshot:** 11 December 2026  
+**Status:** Working baseline; unknowns remain open until an owner approves them.
+
+## Canonical identity
+
+- Product name in the repository: **Commerce Platform**. Evidence: `package.json` declares `commerce-platform`; the README title is `Commerce Platform`.
+- Product purpose in the README: a multi-tenant commerce workspace for merchants, social sellers, SMEs and retailers.
+- Repository: `veerex758/Ai-automatiom`. The spelling is exact and verified against GitHub metadata, package manifest, application files and commit history.
+- The Commerce implementation is on `feat/commerce-foundation`. The repository default branch is `main`, whose current commit is an initial repository commit; Commerce implementation is still in draft pull request #1.
+- Aivanta is a separate application and is not part of this repository's scope.
+
+## ProofPort relationship
+
+ProofPort is a separate product/workstream, not the canonical name of this application. The Commerce README explicitly says the active Victor Supabase project contains ProofPort data and must not be used as Commerce's production database. The inspected live schema contains both `commerce_*` and `proofport_*` objects and shared Auth references. This proves shared infrastructure, not that the two products are the same application.
+
+**Disposition:** Do not use the shared Victor project for Commerce. Do not apply Commerce migrations, fixtures or application writes to it. A dedicated existing Commerce project must be identified and confirmed before database credentials are configured.
+
+## Product personas and roles
+
+| Persona | Evidence / current implementation | Status |
+|---|---|---|
+| Merchant owner | `commerce_workspace_members.role = owner`; onboarding creates owner membership | Implemented foundation |
+| Merchant admin | Database role `admin`; role-checked actions | Implemented foundation |
+| Merchant manager | Database role `manager`; some operational permissions | Implemented foundation |
+| Merchant staff | Database role `staff`; broad member-level policies require least-privilege review | Implemented, permissions incomplete |
+| Customer / guest buyer | Customer records and guest storefront checkout | Partial |
+| Cashier / POS operator | POS page exists, but no dedicated cashier role or register/session model | Not a distinct role |
+| Fulfilment / driver | Order and delivery address data exist, but no assigned fulfilment-user model | Missing |
+| Support operator | No separate support role or audited elevated-data workflow found | Missing |
+| Platform operator/admin | No complete platform administration console or separated platform role found | Missing |
+
+Do not infer that a role is implemented merely because a page exists. Authorization must be enforced by database policies and server actions.
+
+## Core commerce journey
+
+1. Merchant registers with email/password and verifies email when required by Supabase Auth settings.
+2. Merchant creates a workspace; the transaction creates owner membership, a draft main store, a stock location and sales channels.
+3. Merchant creates products and variants, sets prices and opening stock, and publishes a store when publication prerequisites are met.
+4. Customer opens a public store, browses eligible products, selects quantities and submits guest checkout.
+5. The server recalculates prices and reserves stock, creates an order/payment attempt and initializes the selected provider.
+6. Paystack/Flutterwave sends a signed webhook. The event is durably recorded and a worker re-verifies the transaction against provider truth before changing payment state.
+7. Merchant processes the order and fulfils it through the supported workflow.
+8. Customer uses an opaque public order-status link that must not expose contact or delivery-address information.
+9. Payment reconciliation and inventory records are compared; discrepancies must go to a manual-review path.
+
+Steps 6–9 are architecture goals, not evidence that production integration, worker deployment or live transactions have been completed.
+
+## Geography, currency and business policy
+
+| Item | Evidence-backed position | Unresolved |
+|---|---|---|
+| First market | README says Nigeria is the first market | Exact launch regions/cities and legal entity not specified |
+| Currency | Default workspace currency is NGN in the onboarding tests; guest checkout README says NGN only | Multi-currency launch decision |
+| Tax | Not implemented in current MVP | Applicable tax rules and tax-inclusive/exclusive pricing |
+| Shipping | README says shipping rates are not part of the current MVP | Carriers, rate model, delivery zones and fees |
+| Pickup | Not sufficiently documented in the current product baseline | Whether pickup is a launch fulfilment mode |
+| Discounts | Not part of the documented MVP | Whether/when promotions are supported |
+| Merchant approval / KYC | Not confirmed in repository requirements | Whether approval or KYC is required and by whom |
+| Cancellation / refund rules | Payment recovery foundations exist; business policy is not fully documented | Cut-off windows, partial refund policy and approval matrix |
+| Stock reservation expiry | Recovery functions exist; full customer-facing reservation policy is not documented | Timeout and release policy |
+| POS offline mode | UI copy identifies a browser-based POS and no device integration | Offline support is not currently in scope/evidence |
+| Marketplace settlement | No split payments, escrow, wallets or merchant payout model is claimed | Do not add these without a product decision |
+
+## In-scope capabilities present in the repository
+
+- Merchant authentication and initial workspace onboarding.
+- Workspace dashboard, customers, stores/channels and order views.
+- Product creation/editing, SKU and price, product status and opening stock.
+- Inventory locations, available/reserved stock and audited stock adjustments.
+- Public storefront and server-side guest checkout.
+- Paystack and Flutterwave initialization, webhook verification and provider API verification foundations.
+- Durable webhook event ledger, queue/DLQ and reconciliation SQL foundations.
+- Multi-line browser POS order creation.
+- Staff-assisted WhatsApp order capture with a pre-filled manual chat handoff.
+
+## Explicitly not complete / not currently supported
+
+- Automated WhatsApp Business Platform/Cloud API inbox integration.
+- Dedicated cashier, assigned fulfilment and support role systems.
+- Cash tendered/change, POS register/session and receipt printer/card-terminal integrations.
+- Tax, shipping rates, discounts and multi-address delivery.
+- Full media-upload management and customer-side advanced catalogue search/filtering.
+- Provider-sandbox transaction evidence and live-mode verification.
+- Deployed webhook worker/scheduler and measured monitoring/backup restoration.
+- Full refunds, support console, notification provider and production launch.
+
+## System context
+
+```mermaid
+flowchart TD
+  Buyer[Customer / Guest Buyer] --> Storefront[Public Storefront]
+  Merchant[Merchant Owner / Staff] --> App[Commerce Next.js App]
+  Storefront --> App
+  App --> Auth[Supabase Auth]
+  App --> DB[(Commerce PostgreSQL)]
+  App --> Paystack[Paystack API]
+  App --> Flutterwave[Flutterwave API]
+  Paystack --> Webhooks[Signed Webhook Routes]
+  Flutterwave --> Webhooks
+  Webhooks --> Queue[Durable Webhook Queue]
+  Queue --> Worker[Supabase Edge Worker]
+  Worker --> Paystack
+  Worker --> Flutterwave
+  Worker --> DB
+  App --> POS[Browser POS]
+  App --> WA[Staff-assisted WhatsApp capture]
+```
+
+**External dependencies:** GitHub Actions, Vercel, Supabase Auth/PostgreSQL/Queues/Edge Functions, Paystack, Flutterwave and (only when officially configured) Meta WhatsApp Business Platform.
