@@ -120,7 +120,8 @@ export async function placeOrderAction(formData: FormData) {
     redirect('/pos?error=invalid');
   }
 
-  const idempotencyKey = crypto.randomUUID();
+  const idempotencyKey = field(formData, 'idempotency_key');
+  if (!idempotencyKey || idempotencyKey.length < 8 || idempotencyKey.length > 128) redirect('/pos?error=invalid');
   const { data: orderId, error } = await supabase.rpc('place_commerce_order', {
     p_workspace_id: workspace.id,
     p_variant_id: variantId,
