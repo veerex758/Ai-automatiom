@@ -108,8 +108,8 @@ begin
 
   reset role;
   set local role authenticated;
-  select set_config('request.jwt.claim.sub', 'd3300000-0000-4000-8000-000000000001', true);
-  select set_config('request.jwt.claims', '{"sub":"d3300000-0000-4000-8000-000000000001","role":"authenticated","aud":"authenticated"}', true);
+  perform set_config('request.jwt.claim.sub', 'd3300000-0000-4000-8000-000000000001', true);
+  perform set_config('request.jwt.claims', '{"sub":"d3300000-0000-4000-8000-000000000001","role":"authenticated","aud":"authenticated"}', true);
   perform public.update_commerce_order_status('d3300000-0000-4000-8000-000000000101', v_gateway_order, 'fulfilled');
 
   select quantity_on_hand, quantity_reserved into v_on_hand, v_reserved
@@ -141,8 +141,8 @@ begin
 
   reset role;
   set local role authenticated;
-  select set_config('request.jwt.claim.sub', 'd3300000-0000-4000-8000-000000000001', true);
-  select set_config('request.jwt.claims', '{"sub":"d3300000-0000-4000-8000-000000000001","role":"authenticated","aud":"authenticated"}', true);
+  perform set_config('request.jwt.claim.sub', 'd3300000-0000-4000-8000-000000000001', true);
+  perform set_config('request.jwt.claims', '{"sub":"d3300000-0000-4000-8000-000000000001","role":"authenticated","aud":"authenticated"}', true);
   v_new_retry := public.create_commerce_payment_retry(
     'd3300000-0000-4000-8000-000000000101', v_failed_order, 'flutterwave'
   );
