@@ -134,7 +134,7 @@ create or replace function public.read_commerce_payment_webhook_jobs(
   p_visibility_timeout_seconds integer default 90,
   p_batch_size integer default 5
 )
-returns table(message_id bigint, read_count integer, message jsonb)
+returns table(message_id bigint, read_count bigint, message jsonb)
 language sql
 security definer
 set search_path = ''
