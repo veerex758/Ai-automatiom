@@ -123,7 +123,7 @@ $$;
 reset role;
 set local role anon;
 
-do $
+do $$
 declare
   v_status jsonb;
 begin
