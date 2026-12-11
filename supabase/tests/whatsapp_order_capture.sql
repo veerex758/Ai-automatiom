@@ -34,6 +34,15 @@ declare
   v_customer_count integer;
   v_reserved integer;
 begin
+  begin
+    perform public.get_or_create_commerce_customer(
+      'f6600000-0000-4000-8000-000000000102','Other workspace','outsider@example.invalid','+2348099999999'
+    );
+    raise exception 'Cross-workspace customer creation should be denied';
+  exception when insufficient_privilege then
+    null;
+  end;
+
   v_customer_one := public.get_or_create_commerce_customer(
     'f6600000-0000-4000-8000-000000000101','First name','buyer@example.invalid','+2348012345678'
   );
