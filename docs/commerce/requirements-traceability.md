@@ -34,7 +34,7 @@ Status terms: **VERIFIED COMPLETE**, **PARTIAL**, **BROKEN**, **MISSING**, **BLO
 | PAY-04 | Flutterwave initialization/verification/signature | Server code and `verif-hash` verification | Flutterwave sandbox contract/E2E | PARTIAL |
 | PAY-05 | Provider configuration and currency preflight | Paystack signing-secret map and NGN-only online checkout constraints | Unit tests plus checkout/POS/WhatsApp preflight; provider sandbox by currency | PARTIAL; code correction in PR #10 pending CI |
 | WEB-01 | Durable event ledger, PGMQ queue, DLQ and replay | Migrations, worker, operations runbook | `supabase/tests/durable_payment_webhook_queue.sql` | PARTIAL |
-| WEB-02 | Two-worker, lease, process-crash and restart recovery | Queue functions exist; exhaustive two-worker/crash tests not evidenced | Fault-injection tests on isolated Postgres | MISSING |
+| WEB-02 | Two-worker, lease and worker-restart recovery | PR #12 adds a two-session lease-exclusion and simulated termination/lease-expiry test; actual process-kill and full worker restart injection remain open | Database CI shell test on disposable Supabase | PARTIAL pending PR #12 Database CI |
 | REC-01 | Payment reconciliation for pending outcomes | Reconciliation SQL and worker paths | `supabase/tests/payment_reconciliation_jobs.sql` | PARTIAL |
 | REF-01 | Authorized provider refunds and audit | Full refund API/state/approval lifecycle not evidenced | Provider refund sandbox tests and over-refund tests | MISSING |
 | POS-01 | Multi-line POS order and stock consistency | Browser cart and atomic SQL routine | `supabase/tests/pos_multi_line_orders.sql` | PARTIAL |
