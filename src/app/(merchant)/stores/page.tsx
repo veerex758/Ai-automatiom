@@ -4,8 +4,6 @@ import { getMerchantContext } from '@/lib/merchant';
 type Props = { searchParams: Promise<{ error?: string; created?: string }> };
 type StoreRow = { id: string; name: string; slug: string; status: string; created_at: string };
 type ChannelRow = { id: string; kind: string; display_name: string; status: string };
-type StoreRow = { id: string; name: string; slug: string; status: string; created_at: string };
-type ChannelRow = { id: string; kind: string; display_name: string; status: string };
 
 export default async function StoresPage({ searchParams }: Props) {
   const params = await searchParams;
