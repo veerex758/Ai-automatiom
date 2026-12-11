@@ -43,7 +43,7 @@ export async function POST(request: Request) {
     rawBody,
     request.headers,
     process.env.PAYSTACK_SECRET_KEY,
-    process.env.PAYSTACK_WEBHOOK_SECRET
+    process.env.PAYSTACK_WEBHOOK_SECRETS
   );
   if (!valid) return NextResponse.json({ error: 'Invalid webhook signature.' }, { status: 401 });
 
