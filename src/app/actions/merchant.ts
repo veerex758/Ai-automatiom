@@ -47,14 +47,15 @@ export async function createCustomerAction(formData: FormData) {
   const phone = rawPhone.replace(/[\s().-]/g, '');
 
   if (!fullName && !email && !phone) redirect('/customers?error=invalid');
-  if (fullName.length > 120 || email.length > 254
+  if ((fullName && (fullName.length < 2 || fullName.length > 120)) || email.length > 254
     || (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))
     || (phone && !/^\+[1-9]\d{7,14}$/.test(phone))) {
     redirect('/customers?error=invalid');
   }
 
   if (phone) {
-    const displayName = fullName || email.split('@')[0] || 'Customer';
+    const emailName = email.split('@')[0] ?? '';
+    const displayName = fullName || (emailName.length >= 2 ? emailName : 'Customer');
     const { error } = await supabase.rpc('get_or_create_commerce_customer', {
       p_workspace_id: workspace.id,
       p_full_name: displayName,
