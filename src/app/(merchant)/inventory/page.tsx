@@ -5,6 +5,9 @@ type Props = { searchParams: Promise<{ error?: string; adjusted?: string }> };
 type InventoryLevel = { id: string; variant_id: string; location_id: string; quantity_on_hand: number; quantity_reserved: number; commerce_product_variants?: { sku: string | null; title: string } | null };
 type InventoryLocation = { id: string; name: string };
 type VariantProduct = { id: string; commerce_products?: { title: string } | null };
+type InventoryLevel = { id: string; variant_id: string; location_id: string; quantity_on_hand: number; quantity_reserved: number; commerce_product_variants?: { sku: string | null; title: string } | null };
+type InventoryLocation = { id: string; name: string };
+type VariantProduct = { id: string; commerce_products?: { title: string } | null };
 
 export default async function InventoryPage({ searchParams }: Props) {
   const params = await searchParams;
