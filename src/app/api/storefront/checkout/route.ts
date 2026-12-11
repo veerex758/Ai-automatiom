@@ -219,7 +219,7 @@ export async function POST(request: Request) {
             p_payment_attempt_id: order.payment_attempt_id
           });
           return NextResponse.json(
-            { error: 'The payment provider declined the checkout. Your order can be retried.' },
+            { error: 'The payment provider declined the checkout. Your order can be retried.', status_url: orderStatusUrl },
             { status: 502 }
           );
         }
@@ -259,7 +259,7 @@ export async function POST(request: Request) {
             p_payment_attempt_id: order.payment_attempt_id
           });
           return NextResponse.json(
-            { error: 'The payment provider declined the checkout. Your order can be retried.' },
+            { error: 'The payment provider declined the checkout. Your order can be retried.', status_url: orderStatusUrl },
             { status: 502 }
           );
         }
