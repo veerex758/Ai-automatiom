@@ -20,6 +20,9 @@ begin
     raise exception 'Authentication required' using errcode = '42501';
   end if;
 
+  -- Serialize concurrent first-time onboarding submissions for the same account.
+  perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(v_user_id::text, 0));
+
   -- A retry, double-click or concurrent submit returns the first workspace
   -- rather than creating multiple workspaces for this single-workspace MVP.
   select wm.workspace_id into v_workspace_id
