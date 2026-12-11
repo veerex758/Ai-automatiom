@@ -2,6 +2,8 @@ import Link from 'next/link';
 import { getMerchantContext } from '@/lib/merchant';
 import { signOutAction } from '@/app/actions/auth';
 
+export const dynamic = 'force-dynamic';
+
 const navItems = [
   { href: '/dashboard', label: 'Overview', icon: '◫' },
   { href: '/orders', label: 'Orders', icon: '▤' },
