@@ -16,6 +16,25 @@ export function createCommercePaymentService() {
   });
 }
 
+export async function getPendingPaymentExpectation(provider: 'paystack' | 'flutterwave', reference: string) {
+  const supabase = createCommercePaymentService();
+  const { data, error } = await supabase
+    .from('commerce_payment_attempts')
+    .select('amount_minor,currency')
+    .eq('provider', provider)
+    .eq('provider_reference', reference)
+    .eq('status', 'pending')
+    .maybeSingle();
+
+  if (error || !data) return null;
+
+  const amountMinor = Number(data.amount_minor);
+  const currency = String(data.currency).toUpperCase();
+  if (!Number.isSafeInteger(amountMinor) || amountMinor < 0 || !/^[A-Z]{3}$/.test(currency)) return null;
+
+  return { amountMinor, currency };
+}
+
 export async function applyVerifiedPayment(input: {
   provider: 'paystack' | 'flutterwave';
   eventId: string;
@@ -30,7 +49,7 @@ export async function applyVerifiedPayment(input: {
   }
 
   const supabase = createCommercePaymentService();
-  const { data, error } = await supabase.rpc('process_commerce_payment_webhook', {
+  const { data, error } = await supabase.rpc('process_commerce_payment_webhook_v2', {
     p_provider: input.provider,
     p_event_id: input.eventId,
     p_reference: input.reference,
