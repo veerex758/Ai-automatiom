@@ -123,7 +123,9 @@ $$;
 reset role;
 set local role anon;
 
-do $$
+do $
+declare
+  v_status jsonb;
 begin
   if has_table_privilege('anon','public.commerce_order_addresses','select') then
     raise exception 'Anonymous users have direct delivery-address table access';
