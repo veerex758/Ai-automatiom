@@ -2,9 +2,8 @@ name: Database CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, fix/restrict-order-address-read-roles]
   pull_request:
-    branches: [main]
 
 permissions:
   contents: read
