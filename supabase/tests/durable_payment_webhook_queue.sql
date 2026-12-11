@@ -11,6 +11,9 @@ declare
   v_count integer;
   v_attempts integer;
   v_result text;
+  v_dlq record;
+  v_requeued jsonb;
+  v_retry record;
 begin
   v_first := public.enqueue_commerce_payment_webhook(
     'flutterwave',
@@ -54,6 +57,30 @@ begin
   if v_attempts <> 8 or v_result <> 'dead_letter' then
     raise exception 'Retry exhaustion did not move the event to dead-letter state';
   end if;
+
+  select * into v_dlq from public.read_commerce_payment_webhook_dlq_jobs(30,10);
+  if v_dlq.message->>'event_row_id' <> v_event_id::text then
+    raise exception 'Dead-letter message could not be inspected';
+  end if;
+
+  v_requeued := public.requeue_commerce_payment_webhook_event(v_event_id);
+  if (v_requeued->>'queued')::boolean is not true then
+    raise exception 'Dead-letter replay did not enqueue a new queue message';
+  end if;
+
+  select * into v_retry from public.read_commerce_payment_webhook_jobs(30,10);
+  if v_retry.message->>'event_row_id' <> v_event_id::text then
+    raise exception 'Replayed event was not visible in the normal queue';
+  end if;
+
+  select attempt_count, processing_result into v_attempts, v_result
+  from public.commerce_payment_webhook_events where id=v_event_id;
+  if v_attempts <> 0 or v_result is not null then
+    raise exception 'Dead-letter replay did not reset the event retry state';
+  end if;
+
+  perform public.archive_commerce_payment_webhook_job(v_retry.message_id);
+  perform public.archive_commerce_payment_webhook_dlq_job(v_dlq.message_id);
 end;
 $$;
 
