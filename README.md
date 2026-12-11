@@ -6,7 +6,7 @@ A multi-tenant commerce workspace for merchants, social sellers, SMEs and retail
 
 - Next.js App Router with server-side Supabase Auth.
 - Dedicated commerce-only environment variables and RLS-protected data.
-- A namespaced commerce data model in Victor's selected Supabase project. Existing Proofport tables and Aivanta resources are not modified.
+- A Commerce-only data model and RLS boundaries. **The dedicated Commerce Supabase project is not yet provisioned.** Victor's only currently listed project contains Proofport data, so it must not be used as Commerce's production database.
 - Owner-only workspace bootstrap, role-based catalog/store permissions, stock adjustments and atomic/idempotent order placement.
 - Server-only payment webhook processing with amount/currency matching, event idempotency and retry support.
 - Merchant UI for workspace setup, products, inventory, customers, order intake and store channels.
@@ -18,11 +18,11 @@ A multi-tenant commerce workspace for merchants, social sellers, SMEs and retail
     cp .env.example .env.local
     npm run dev
 
-Configure NEXT_PUBLIC_COMMERCE_SUPABASE_URL and NEXT_PUBLIC_COMMERCE_SUPABASE_PUBLISHABLE_KEY from the selected commerce project. Do not use Aivanta or Proofport keys. The secret key and payment provider credentials are server-only and must never be prefixed with NEXT_PUBLIC_.
+Provision a dedicated Commerce Supabase project first, then configure NEXT_PUBLIC_COMMERCE_SUPABASE_URL and NEXT_PUBLIC_COMMERCE_SUPABASE_PUBLISHABLE_KEY from that project. Do not use Aivanta or Proofport credentials, and do not point this app at the existing mixed Victor project. The secret key and payment provider credentials are server-only and must never be prefixed with NEXT_PUBLIC_.
 
 ## Database layout
 
-Commerce tables are prefixed with commerce_ inside the existing Supabase project's public schema so they can coexist without replacing the pre-existing Proofport workspaces, workspace_members, profiles, or document tables. Privileged helper functions live in commerce_private; only tightly scoped invoker RPCs are exposed to the app.
+Commerce tables use the commerce_ prefix and privileged helpers live in commerce_private. These namespaces reduce accidental collisions but are not a substitute for database isolation. Commerce must use a dedicated Supabase project with its own Auth users, secrets, storage and data.
 
 Migrations:
 - 202612110001_initial_commerce_schema.sql
@@ -67,4 +67,4 @@ The Vercel Hobby plan does not offer the advanced deployment-source policy neede
 
 ## Separation
 
-This repository and its feature/commerce-foundation branch, Victor's Supabase project, and Victor's Vercel project are dedicated to this commerce app. Do not connect Aivanta's repository, database, service key, or deployments here.
+This repository and its feature/commerce-foundation branch are dedicated to this commerce app. The currently connected Victor Supabase project is shared with Proofport and is not approved for Commerce production; provision a dedicated Victor project before connecting database credentials or accepting customer data.
