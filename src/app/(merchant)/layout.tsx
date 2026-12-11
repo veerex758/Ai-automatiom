@@ -1,8 +1,13 @@
+import type { Metadata } from 'next';
 import Link from 'next/link';
 import { getMerchantContext } from '@/lib/merchant';
 import { signOutAction } from '@/app/actions/auth';
 
 export const dynamic = 'force-dynamic';
+export const metadata: Metadata = {
+  title: 'Merchant workspace',
+  robots: { index: false, follow: false }
+};
 
 const navItems = [
   { href: '/dashboard', label: 'Overview', icon: '◫' },
