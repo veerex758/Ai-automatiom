@@ -17,18 +17,26 @@ export async function updateSupabaseSession(request: NextRequest) {
       getAll() {
         return request.cookies.getAll();
       },
-      setAll(cookiesToSet) {
+      setAll(cookiesToSet, cacheHeaders) {
         cookiesToSet.forEach(({ name, value }) => {
           request.cookies.set(name, value);
         });
+
         response = NextResponse.next({ request });
         cookiesToSet.forEach(({ name, value, options }) => {
           response.cookies.set(name, value, options);
+        });
+
+        // @supabase/ssr v0.10+ supplies cache-control headers when a session is refreshed.
+        // Apply them to the response to prevent one merchant's refreshed session being cached for another.
+        Object.entries(cacheHeaders).forEach(([name, value]) => {
+          response.headers.set(name, value);
         });
       }
     }
   });
 
   await supabase.auth.getUser();
+  response.headers.set('Cache-Control', 'private, no-store');
   return response;
 }
