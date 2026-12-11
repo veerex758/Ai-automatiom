@@ -1,0 +1,44 @@
+import { redirect } from 'next/navigation';
+import { createSupabaseServerClient } from '@/lib/supabase/server';
+
+export async function getMerchantContext() {
+  const supabase = await createSupabaseServerClient();
+  const { data: { user }, error: userError } = await supabase.auth.getUser();
+
+  if (userError || !user) {
+    redirect('/login');
+  }
+
+  const { data: membership, error: membershipError } = await supabase
+    .from('commerce_workspace_members')
+    .select('workspace_id, role')
+    .eq('user_id', user.id)
+    .order('created_at', { ascending: true })
+    .limit(1)
+    .maybeSingle();
+
+  if (membershipError) {
+    throw new Error('Your workspace membership could not be loaded.');
+  }
+
+  if (!membership) {
+    redirect('/onboarding');
+  }
+
+  const { data: workspace, error: workspaceError } = await supabase
+    .from('commerce_workspaces')
+    .select('id, name, slug, default_currency')
+    .eq('id', membership.workspace_id)
+    .single();
+
+  if (workspaceError || !workspace) {
+    throw new Error('Your commerce workspace could not be loaded.');
+  }
+
+  return {
+    supabase,
+    user,
+    workspace,
+    role: membership.role as 'owner' | 'admin' | 'manager' | 'staff'
+  };
+}
