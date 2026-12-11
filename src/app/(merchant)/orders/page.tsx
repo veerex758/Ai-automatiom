@@ -5,6 +5,7 @@ import { formatMinorAmount } from '@/lib/money';
 
 type Props = { searchParams: Promise<{ error?: string; created?: string; updated?: string }> };
 type OrderRow = { id: string; order_number: string; status: string; payment_status: string; currency: string; total_minor: number; created_at: string; commerce_sales_channels?: { display_name: string } | null };
+type OrderRow = { id: string; order_number: string; status: string; payment_status: string; currency: string; total_minor: number; created_at: string; commerce_sales_channels?: { display_name: string } | null };
 
 export default async function OrdersPage({ searchParams }: Props) {
   const params = await searchParams;
