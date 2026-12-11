@@ -3,6 +3,7 @@ import { getMerchantContext } from '@/lib/merchant';
 
 type Props = { searchParams: Promise<{ error?: string; created?: string }> };
 type CustomerRow = { id: string; full_name: string | null; email: string | null; phone: string | null; created_at: string };
+type CustomerRow = { id: string; full_name: string | null; email: string | null; phone: string | null; created_at: string };
 
 export default async function CustomersPage({ searchParams }: Props) {
   const params = await searchParams;
