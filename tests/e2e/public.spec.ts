@@ -45,3 +45,22 @@ test('mobile authentication form stays within viewport', async ({ page, isMobile
   expect(card!.x).toBeGreaterThanOrEqual(0);
   expect(card!.x + card!.width).toBeLessThanOrEqual(page.viewportSize()!.width + 1);
 });
+
+test('public store shows a safe setup state when its Supabase project is not configured', async ({ page }) => {
+  test.skip(Boolean(process.env.NEXT_PUBLIC_COMMERCE_SUPABASE_URL && process.env.NEXT_PUBLIC_COMMERCE_SUPABASE_PUBLISHABLE_KEY),
+    'This test covers the no-credentials environment used by CI.');
+  await page.goto('/s/demo-store/main');
+  await expect(page.getByRole('heading', { name: /this storefront is being configured/i })).toBeVisible();
+});
+
+test('guest checkout fails closed before order creation when server credentials are missing', async ({ request }) => {
+  test.skip(Boolean(process.env.COMMERCE_SUPABASE_SECRET_KEY && process.env.PAYSTACK_SECRET_KEY && process.env.PAYSTACK_WEBHOOK_SECRET),
+    'This test covers the no-payment-credentials environment used by CI.');
+  const response = await request.post('/api/storefront/checkout', { data: {} });
+  expect(response.status()).toBe(503);
+});
+
+test('public order-status capability rejects malformed tokens', async ({ request }) => {
+  const response = await request.get('/order-status/not-a-valid-token');
+  expect(response.status()).toBe(404);
+});
