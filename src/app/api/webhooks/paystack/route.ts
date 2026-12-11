@@ -58,8 +58,9 @@ export async function POST(request: Request) {
   }
 
   try {
+    const eventId = `${eventType}:${transactionId}`;
     await enqueueCommercePaymentWebhook({
-      provider: 'paystack', eventId: transactionId, transactionId, eventType, reference, paymentStatus,
+      provider: 'paystack', eventId, transactionId, eventType, reference, paymentStatus,
       payloadSha256: createHash('sha256').update(rawBody).digest('hex')
     });
     return NextResponse.json({ received: true, queued: true });
