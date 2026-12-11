@@ -25,7 +25,7 @@ export default async function InventoryPage({ searchParams }: Props) {
       <div className="page-heading"><div><p className="eyebrow">STOCK CONTROL</p><h1>Inventory</h1><p className="muted">See available units and adjust stock with an audit reason.</p></div></div>
       {params.adjusted ? <p className="notice-success">Stock adjustment saved.</p> : null}
       {params.location ? <p className="notice-success">Stock location created.</p> : null}
-      {params.error ? <p className="notice-error">Stock could not be adjusted. A change cannot take available stock below reserved units.</p> : null}
+      {params.error === 'permission' ? <p className="notice-error">Your role does not permit inventory adjustments.</p> : params.error ? <p className="notice-error">Stock could not be adjusted. A change cannot take available stock below reserved units.</p> : null}
       <section className="surface-card">
         <div className="section-heading"><div><h2>Stock levels</h2><p className="muted">Reserved quantities are already committed to open orders.</p></div></div>
         {levels.data?.length ? <div className="table-wrap"><table><thead><tr><th>Product / SKU</th><th>Location</th><th>On hand</th><th>Reserved</th><th>Available</th></tr></thead><tbody>
