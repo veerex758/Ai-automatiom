@@ -32,11 +32,25 @@ fi
 # visibility lease must prevent a second worker from receiving the same job.
 docker exec -e PGAPPNAME=commerce_worker_one "$DB_CONTAINER" \
   psql -qAt -U postgres -d postgres -v ON_ERROR_STOP=1 \
-  -c "select coalesce(string_agg(message_id::text || ':' || read_count::text, ','), '') from public.read_commerce_payment_webhook_jobs(300, 1) where message->>'test_token' = '$TOKEN'; select pg_sleep(2);" \
+  -c "select coalesce(string_agg(message_id::text || ':' || read_count::text, ','), '') from public.read_commerce_payment_webhook_jobs(300, 1) where message->>'test_token' = '$TOKEN'; select pg_sleep(5);" \
   >"$WORKER_ONE_OUTPUT" &
 WORKER_ONE_PID=$!
 
-sleep 0.5
+WORKER_ONE_IN_SLEEP=0
+for attempt in $(seq 1 40); do
+  ACTIVE_QUERY="$(docker exec "$DB_CONTAINER" psql -qAt -U postgres -d postgres -v ON_ERROR_STOP=1 \
+    -c "select count(*) from pg_stat_activity where application_name = 'commerce_worker_one' and state = 'active' and query ilike '%pg_sleep(5)%';" | tr -d '[:space:]')"
+  if [[ "$ACTIVE_QUERY" == "1" ]]; then
+    WORKER_ONE_IN_SLEEP=1
+    break
+  fi
+  sleep 0.1
+done
+
+if [[ "$WORKER_ONE_IN_SLEEP" != "1" ]]; then
+  echo "Worker one did not enter its protected processing interval."
+  exit 1
+fi
 
 WORKER_TWO_COUNT="$(docker exec -e PGAPPNAME=commerce_worker_two "$DB_CONTAINER" \
   psql -qAt -U postgres -d postgres -v ON_ERROR_STOP=1 \
