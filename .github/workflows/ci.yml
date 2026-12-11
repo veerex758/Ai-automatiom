@@ -1,5 +1,6 @@
 name: CI
 on:
+  workflow_dispatch:
   push:
     branches: [main]
   pull_request:
@@ -15,6 +16,7 @@ jobs:
       # The repo currently has no committed lockfile; avoid setup-node's lockfile cache lookup.
       - run: npm install --no-audit --no-fund
       - run: npm run lint
+      - run: npm run typecheck
       - run: npm test
       - run: npm run build
       - run: npx playwright install --with-deps chromium
