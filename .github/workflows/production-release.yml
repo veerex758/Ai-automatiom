@@ -53,7 +53,7 @@ jobs:
           NEXT_PUBLIC_SITE_URL: ${{ secrets.NEXT_PUBLIC_SITE_URL }}
         run: |
           for key in NEXT_PUBLIC_COMMERCE_SUPABASE_URL NEXT_PUBLIC_COMMERCE_SUPABASE_PUBLISHABLE_KEY COMMERCE_SUPABASE_SECRET_KEY PAYSTACK_SECRET_KEY PAYSTACK_WEBHOOK_SECRET FLUTTERWAVE_SECRET_KEY FLUTTERWAVE_WEBHOOK_SECRET_HASH NEXT_PUBLIC_SITE_URL; do
-            eval "value=\${$key}"
+            value="${!key}"
             test -n "$value" || { echo "Missing required production setting: $key"; exit 1; }
           done
       - name: Check Vercel token
