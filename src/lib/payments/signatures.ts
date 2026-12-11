@@ -15,16 +15,44 @@ function safeEqualText(expectedText: string, receivedText: string) {
   return expected.length === received.length && timingSafeEqual(expected, received);
 }
 
+function parsePaystackWebhookSecrets(value?: string) {
+  if (!value) return new Map<string, string>();
+
+  try {
+    const parsed: unknown = JSON.parse(value);
+    if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
+      return new Map<string, string>();
+    }
+
+    const secrets = new Map<string, string>();
+    for (const [keyId, secret] of Object.entries(parsed)) {
+      if (/^whk_[A-Za-z0-9_-]{1,64}$/.test(keyId)
+        && typeof secret === 'string'
+        && secret.startsWith('whsec_')
+        && secret.length > 'whsec_'.length) {
+        secrets.set(keyId, secret);
+      }
+    }
+    return secrets;
+  } catch {
+    return new Map<string, string>();
+  }
+}
+
 /**
  * Verify Paystack's timestamped Paystack-Signature header. The signed message
- * is the timestamp, a period, and the exact raw request body. The legacy
- * x-paystack-signature is accepted only when the modern header is absent.
+ * is the timestamp, a period, and the exact raw request body. The environment
+ * variable is a JSON map of signing key IDs to their whsec_ secrets so that
+ * both keys can be accepted during Paystack's rotation overlap.
+ *
+ * The deprecated x-paystack-signature is accepted only when the modern header
+ * is absent, using the Paystack API secret key.
  */
 export function verifyPaystackSignature(
   rawBody: string | Uint8Array,
   headers: Headers,
   paystackSecretKey?: string,
-  webhookSigningSecret?: string,
+  webhookSigningSecretsJson?: string,
   nowSeconds = Math.floor(Date.now() / 1000)
 ) {
   const bodyBytes = Buffer.from(rawBody);
@@ -33,7 +61,8 @@ export function verifyPaystackSignature(
   // Never downgrade to the legacy header when a modern header was supplied,
   // even if that modern header is malformed or fails verification.
   if (modernHeader !== null) {
-    if (!webhookSigningSecret) return false;
+    const secrets = parsePaystackWebhookSecrets(webhookSigningSecretsJson);
+    if (secrets.size === 0) return false;
 
     const fields = modernHeader.split(',').map((field) => field.trim());
     const timestamps = fields.filter((field) => field.startsWith('t='));
@@ -54,17 +83,21 @@ export function verifyPaystackSignature(
       Buffer.from(timestampText + '.', 'utf8'),
       bodyBytes
     ]);
-    const expected = createHmac('sha512', webhookSigningSecret)
-      .update(signedPayload)
-      .digest('hex');
 
     return signatures.some((field) => {
       const value = field.slice(3);
       const separator = value.indexOf(':');
       if (separator < 1) return false;
+
       const keyId = value.slice(0, separator);
       const signatureHex = value.slice(separator + 1);
-      return Boolean(keyId) && safeEqualHex(expected, signatureHex);
+      const signingSecret = secrets.get(keyId);
+      if (!signingSecret) return false;
+
+      const expected = createHmac('sha512', signingSecret)
+        .update(signedPayload)
+        .digest('hex');
+      return safeEqualHex(expected, signatureHex);
     });
   }
 
