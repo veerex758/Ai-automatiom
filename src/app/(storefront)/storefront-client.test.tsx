@@ -37,7 +37,7 @@ describe('customer storefront cart', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Add +' }));
     expect(screen.getByText('Your cart · 1')).toBeTruthy();
-    expect(screen.getByText(formatMinorAmount(250000, 'NGN'))).toBeTruthy();
+    expect(screen.getAllByText(formatMinorAmount(250000, 'NGN')).length).toBeGreaterThan(1);
 
     fireEvent.click(screen.getByRole('button', { name: 'Add one Everyday Trainers' }));
     expect(screen.getByText('Your cart · 2')).toBeTruthy();
