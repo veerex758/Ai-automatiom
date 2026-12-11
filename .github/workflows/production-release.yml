@@ -36,26 +36,6 @@ jobs:
         with:
           node-version: 22
       - run: npm ci --no-audit
-      - run: npm run lint
-      - run: npm test
-      - run: npm run build
-      - run: npx playwright install --with-deps chromium
-      - run: npm run test:e2e
-      - name: Check all production integrations are configured
-        env:
-          NEXT_PUBLIC_COMMERCE_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_COMMERCE_SUPABASE_URL }}
-          NEXT_PUBLIC_COMMERCE_SUPABASE_PUBLISHABLE_KEY: ${{ secrets.NEXT_PUBLIC_COMMERCE_SUPABASE_PUBLISHABLE_KEY }}
-          COMMERCE_SUPABASE_SECRET_KEY: ${{ secrets.COMMERCE_SUPABASE_SECRET_KEY }}
-          PAYSTACK_SECRET_KEY: ${{ secrets.PAYSTACK_SECRET_KEY }}
-          PAYSTACK_WEBHOOK_SECRET: ${{ secrets.PAYSTACK_WEBHOOK_SECRET }}
-          FLUTTERWAVE_SECRET_KEY: ${{ secrets.FLUTTERWAVE_SECRET_KEY }}
-          FLUTTERWAVE_WEBHOOK_SECRET_HASH: ${{ secrets.FLUTTERWAVE_WEBHOOK_SECRET_HASH }}
-          NEXT_PUBLIC_SITE_URL: ${{ secrets.NEXT_PUBLIC_SITE_URL }}
-        run: |
-          for key in NEXT_PUBLIC_COMMERCE_SUPABASE_URL NEXT_PUBLIC_COMMERCE_SUPABASE_PUBLISHABLE_KEY COMMERCE_SUPABASE_SECRET_KEY PAYSTACK_SECRET_KEY PAYSTACK_WEBHOOK_SECRET FLUTTERWAVE_SECRET_KEY FLUTTERWAVE_WEBHOOK_SECRET_HASH NEXT_PUBLIC_SITE_URL; do
-            value="${!key}"
-            test -n "$value" || { echo "Missing required production setting: $key"; exit 1; }
-          done
       - name: Check Vercel token
         env:
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
@@ -67,6 +47,49 @@ jobs:
           mkdir -p .vercel
           printf '{"projectId":"prj_jAXOeBbEgFZBlULGbLNiqEZTiIIP","orgId":"team_X1fVoqRmLq2cm0NDrorOpSnT"}' > .vercel/project.json
           npx --yes vercel@latest pull --yes --environment=production --token="$VERCEL_TOKEN"
+      - name: Verify required runtime variables pulled from Vercel
+        run: |
+          node <<'NODE'
+          const fs = require('node:fs');
+          const path = '.vercel/.env.production.local';
+          if (!fs.existsSync(path)) {
+            console.error('Vercel Production environment file is missing.');
+            process.exit(1);
+          }
+          const values = Object.create(null);
+          for (const line of fs.readFileSync(path, 'utf8').split(/\\r?\\n/)) {
+            const trimmed = line.trim();
+            if (!trimmed || trimmed.startsWith('#')) continue;
+            const match = trimmed.match(/^(?:export\\s+)?([A-Za-z_][A-Za-z0-9_]*)=(.*)$/);
+            if (!match) continue;
+            let value = match[2].trim();
+            if ((value.startsWith('"') && value.endsWith('"')) || (value.startsWith("'") && value.endsWith("'"))) {
+              value = value.slice(1, -1);
+            }
+            values[match[1]] = value;
+          }
+          const required = [
+            'NEXT_PUBLIC_COMMERCE_SUPABASE_URL',
+            'NEXT_PUBLIC_COMMERCE_SUPABASE_PUBLISHABLE_KEY',
+            'COMMERCE_SUPABASE_SECRET_KEY',
+            'NEXT_PUBLIC_SITE_URL',
+            'PAYSTACK_SECRET_KEY',
+            'PAYSTACK_WEBHOOK_SECRET',
+            'FLUTTERWAVE_SECRET_KEY',
+            'FLUTTERWAVE_WEBHOOK_SECRET_HASH'
+          ];
+          const missing = required.filter((key) => !values[key]);
+          if (missing.length) {
+            console.error('Missing required Vercel Production variables: ' + missing.join(', '));
+            process.exit(1);
+          }
+          console.log('Required Vercel Production variable names are present.');
+          NODE
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm test
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:e2e
       - name: Build production artifact
         env:
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
