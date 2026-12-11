@@ -356,11 +356,11 @@ export async function captureWhatsAppOrderAction(formData: FormData) {
   const quantity = Number.parseInt(field(formData, 'quantity'), 10);
   const idempotencyKey = field(formData, 'idempotency_key');
   const provider = field(formData, 'payment_provider') || 'cash';
-  const phone = phoneInput.replace(/[\\s().-]/g, '');
+  const phone = phoneInput.replace(/[\s().-]/g, '');
 
   if (fullName.length < 2 || fullName.length > 120
-    || !/^\\+[1-9]\\d{7,14}$/.test(phone)
-    || (email && !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email))
+    || !/^\+[1-9]\d{7,14}$/.test(phone)
+    || (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))
     || !variantId || !locationId
     || !Number.isInteger(quantity) || quantity < 1 || quantity > 10000
     || !/^[a-zA-Z0-9_-]{8,128}$/.test(idempotencyKey)
