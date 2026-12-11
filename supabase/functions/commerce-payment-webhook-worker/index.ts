@@ -60,7 +60,7 @@ async function getExpectedPayment(event: WebhookEvent): Promise<ExpectedPayment 
   const query = new URLSearchParams({
     provider: \`eq.\${event.provider}\`,
     provider_reference: \`eq.\${event.reference}\`,
-    status: "eq.pending",
+    status: "in.(pending,failed)",
     select: "amount_minor,currency",
     limit: "1"
   });
