@@ -46,10 +46,13 @@ begin
   exception when check_violation then null;
   end;
 
-  update public.commerce_inventory_levels
-  set quantity_on_hand = 4
-  where workspace_id='d6600000-0000-4000-8000-000000000101'
-    and variant_id='d6600000-0000-4000-8000-000000000601';
+  perform public.adjust_commerce_inventory(
+    'd6600000-0000-4000-8000-000000000101',
+    'd6600000-0000-4000-8000-000000000601',
+    'd6600000-0000-4000-8000-000000000401',
+    4,
+    'seed inventory for publication test'
+  );
 
   perform public.set_commerce_store_publication(
     'd6600000-0000-4000-8000-000000000101',
