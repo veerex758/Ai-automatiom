@@ -3,13 +3,16 @@ begin;
 insert into auth.users(id,aud,role,email,encrypted_password,email_confirmed_at,raw_app_meta_data,raw_user_meta_data,created_at,updated_at)
 values
   ('d8800000-0000-4000-8000-000000000001','authenticated','authenticated','commerce-address-owner@example.invalid','',now(),'{"provider":"email","providers":["email"]}','{}',now(),now()),
-  ('d8800000-0000-4000-8000-000000000002','authenticated','authenticated','commerce-address-outsider@example.invalid','',now(),'{"provider":"email","providers":["email"]}','{}',now(),now())
+  ('d8800000-0000-4000-8000-000000000002','authenticated','authenticated','commerce-address-outsider@example.invalid','',now(),'{"provider":"email","providers":["email"]}','{}',now(),now()),
+  ('d8800000-0000-4000-8000-000000000003','authenticated','authenticated','commerce-address-staff@example.invalid','',now(),'{"provider":"email","providers":["email"]}','{}',now(),now())
 on conflict (id) do nothing;
 
 insert into public.commerce_workspaces(id,name,slug,created_by,default_currency)
 values ('d8800000-0000-4000-8000-000000000101','Address Test','address-test','d8800000-0000-4000-8000-000000000001','NGN');
 insert into public.commerce_workspace_members(workspace_id,user_id,role)
-values ('d8800000-0000-4000-8000-000000000101','d8800000-0000-4000-8000-000000000001','owner');
+values
+  ('d8800000-0000-4000-8000-000000000101','d8800000-0000-4000-8000-000000000001','owner'),
+  ('d8800000-0000-4000-8000-000000000101','d8800000-0000-4000-8000-000000000003','staff');
 insert into public.commerce_stores(id,workspace_id,name,slug,status)
 values ('d8800000-0000-4000-8000-000000000201','d8800000-0000-4000-8000-000000000101','Address Store','main','active');
 insert into public.commerce_sales_channels(id,workspace_id,kind,display_name,status)
@@ -103,6 +106,25 @@ begin
   end if;
 end;
 $$;
+
+reset role;
+set local role authenticated;
+select set_config('request.jwt.claim.sub','d8800000-0000-4000-8000-000000000003',true);
+select set_config('request.jwt.claims','{"sub":"d8800000-0000-4000-8000-000000000003","role":"authenticated","aud":"authenticated"}',true);
+
+do $
+declare
+  v_count integer;
+begin
+  select count(*) into v_count
+  from public.commerce_order_addresses
+  where workspace_id='d8800000-0000-4000-8000-000000000101';
+
+  if v_count <> 0 then
+    raise exception 'Ordinary workspace staff can read full delivery addresses';
+  end if;
+end;
+$;
 
 reset role;
 set local role authenticated;
