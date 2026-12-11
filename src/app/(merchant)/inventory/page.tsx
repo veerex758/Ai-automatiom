@@ -1,7 +1,7 @@
-import { adjustInventoryAction } from '@/app/actions/merchant';
+import { adjustInventoryAction, createInventoryLocationAction } from '@/app/actions/merchant';
 import { getMerchantContext } from '@/lib/merchant';
 
-type Props = { searchParams: Promise<{ error?: string; adjusted?: string }> };
+type Props = { searchParams: Promise<{ error?: string; adjusted?: string; location?: string }> };
 type InventoryLevel = { id: string; variant_id: string; location_id: string; quantity_on_hand: number; quantity_reserved: number; commerce_product_variants?: { sku: string | null; title: string }[] | null };
 type InventoryLocation = { id: string; name: string };
 type VariantProduct = { id: string; commerce_products?: { title: string }[] | null };
@@ -22,6 +22,7 @@ export default async function InventoryPage({ searchParams }: Props) {
     <>
       <div className="page-heading"><div><p className="eyebrow">STOCK CONTROL</p><h1>Inventory</h1><p className="muted">See available units and adjust stock with an audit reason.</p></div></div>
       {params.adjusted ? <p className="notice-success">Stock adjustment saved.</p> : null}
+      {params.location ? <p className="notice-success">Stock location created.</p> : null}
       {params.error ? <p className="notice-error">Stock could not be adjusted. A change cannot take available stock below reserved units.</p> : null}
       <section className="surface-card">
         <div className="section-heading"><div><h2>Stock levels</h2><p className="muted">Reserved quantities are already committed to open orders.</p></div></div>
@@ -39,7 +40,14 @@ export default async function InventoryPage({ searchParams }: Props) {
           <button className="primary-button" type="submit">Save adjustment</button>
         </form>
       </section>
-      <p className="fine-print">Workspace: {workspace.name}. Staff can view stock, while only owners, admins and managers can adjust it.</p>
+      <section className="surface-card form-card narrow-form">
+        <div className="section-heading"><div><h2>Add a stock location</h2><p className="muted">Create a warehouse, branch or shop floor to track inventory separately.</p></div></div>
+        <form action={createInventoryLocationAction} className="stack-form">
+          <label>Location name<input name="name" minLength={2} maxLength={120} required placeholder="e.g. Ikeja warehouse" /></label>
+          <button className="secondary-button" type="submit">Add location</button>
+        </form>
+      </section>
+      <p className="fine-print">Workspace: {workspace.name}. Staff can view stock, while only owners, admins and managers can adjust it. New locations start with zero stock; use an audited adjustment to receive stock.</p>
     </>
   );
 }
