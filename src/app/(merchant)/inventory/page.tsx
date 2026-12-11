@@ -32,7 +32,7 @@ export default async function InventoryPage({ searchParams }: Props) {
       <section className="surface-card form-card narrow-form">
         <div className="section-heading"><div><h2>Adjust stock</h2><p className="muted">Use positive numbers to add stock, negative to remove.</p></div></div>
         <form action={adjustInventoryAction} className="stack-form">
-          <label>Product variant<select name="variant_id" required>{(levels.data ?? []).map((level: InventoryLevel) => <option key={level.variant_id} value={level.variant_id}>{productNames.get(level.variant_id) ?? 'Product'} · {level.commerce_product_variants?.sku || 'Default'}</option>)}</select></label>
+          <label>Product variant<select name="variant_id" required>{(levels.data ?? []).map((level: InventoryLevel) => <option key={level.variant_id} value={level.variant_id}>{productNames.get(level.variant_id) ?? 'Product'} · {level.commerce_product_variants?.[0]?.sku || 'Default'}</option>)}</select></label>
           <label>Location<select name="location_id" required>{(locations.data ?? []).map((location: InventoryLocation) => <option key={location.id} value={location.id}>{location.name}</option>)}</select></label>
           <label>Quantity change<input name="delta" type="number" step="1" required placeholder="e.g. 12 or -2" /></label>
           <label>Reason<input name="reason" maxLength={240} required placeholder="e.g. New stock delivery" /></label>
