@@ -8,7 +8,7 @@ A multi-tenant commerce workspace for merchants, social sellers, SMEs and retail
 - Dedicated commerce-only environment variables and RLS-protected data.
 - A Commerce-only data model and RLS boundaries. **The dedicated Commerce Supabase project is not yet provisioned.** Victor's only currently listed project contains Proofport data, so it must not be used as Commerce's production database.
 - Owner-only workspace bootstrap, role-based catalog/store permissions, stock adjustments and atomic/idempotent order placement.
-- Paystack/Flutterwave checkout foundations, signature-checked webhooks, provider API re-verification, exact reference/amount/currency matching, and idempotent database processing.
+- Paystack/Flutterwave checkout foundations, provider-specific signature verification, durable PGMQ webhook queueing, provider API re-verification, bounded reconciliation retries, exact reference/amount/currency matching, and idempotent database processing.
 - Merchant UI for signup/onboarding, product catalogue, stock adjustments, customers, orders, stores/channels, multi-line POS baskets and staff-assisted WhatsApp order capture.
 - Vitest unit tests and Playwright browser checks.
 
@@ -30,17 +30,21 @@ Migrations:
 - 202612110003_commerce_catalog_payments.sql
 - 202612110004_commerce_payment_webhooks.sql
 - 202612110005_commerce_payment_recovery.sql
+- 202612110006_commerce_fulfilment_recovery_guards.sql
 - 202612110007_commerce_payment_initialization_recovery.sql
+- 20261211120000_commerce_storefront_guest_checkout.sql
+- 20261211120100_commerce_store_publication.sql
+- 20261211121500_commerce_rate_limit_guardrails.sql
 - 20261211121700_commerce_guest_payment_retry.sql
+- 20261211123000_commerce_order_delivery_addresses.sql
 - 20261211124000_commerce_verified_gateway_transactions.sql
 - 20261211125000_commerce_multi_line_pos_orders.sql
 - 20261211126000_commerce_onboarding_catalog_management.sql
-- 202612110007_commerce_payment_initialization_recovery.sql
-- 20261211121700_commerce_guest_payment_retry.sql
-- 20261211124000_commerce_verified_gateway_transactions.sql
-- 20261211125000_commerce_multi_line_pos_orders.sql
+- 20261211150000_commerce_durable_payment_webhook_queue.sql
+- 20261211151000_commerce_payment_reconciliation.sql
+- 20261211152000_commerce_whatsapp_customer_capture.sql
 
-Transactional SQL tests cover tenant isolation, delivery-address privacy, payment failure/retry, verified webhook amount matching, multi-line POS atomicity and idempotent onboarding/product updates. Run them only against the dedicated Commerce database; each script rolls back its fixtures.
+Transactional SQL tests cover tenant isolation, delivery-address privacy, payment failure/retry, verified webhook amount matching, durable queue/DLQ behavior, reconciliation retries, multi-line POS atomicity, WhatsApp capture and idempotent onboarding/product updates. The Database CI workflow recreates a local Supabase stack, applies all migrations, and runs the rollback-based SQL suites; never point it at the shared ProofPort project.
 
 ## Checks
 
