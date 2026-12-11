@@ -1,7 +1,7 @@
 begin;
 
 insert into auth.users(id,aud,role,email,encrypted_password,email_confirmed_at,raw_app_meta_data,raw_user_meta_data,created_at,updated_at)
-values ('f7700000-0000-4000-8000-000000000001','authenticated','authenticated','commerce-reconcile-test@example.invalid','',now(),'{\"provider\":\"email\",\"providers\":[\"email\"]}','{}',now(),now())
+values ('f7700000-0000-4000-8000-000000000001','authenticated','authenticated','commerce-reconcile-test@example.invalid','',now(),'{"provider":"email","providers":["email"]}','{}',now(),now())
 on conflict (id) do nothing;
 
 insert into public.commerce_workspaces(id,name,slug,created_by,default_currency)
