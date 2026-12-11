@@ -4,6 +4,7 @@ import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { getMerchantContext } from '@/lib/merchant';
 import { parseMajorAmount } from '@/lib/money';
+import { getConfiguredPaymentProviderSecret } from '@/lib/payments/config';
 
 function field(formData: FormData, name: string) {
   return String(formData.get(name) ?? '').trim();
@@ -176,6 +177,17 @@ export async function placeOrderAction(formData: FormData) {
     redirect('/pos?error=invalid');
   }
 
+  if (provider === 'paystack' || provider === 'flutterwave') {
+    if (!getConfiguredPaymentProviderSecret(provider)) redirect('/pos?error=payment_not_configured');
+    const { data: variant, error: variantError } = await supabase
+      .from('commerce_product_variants')
+      .select('currency')
+      .eq('id', variantId)
+      .eq('workspace_id', workspace.id)
+      .maybeSingle();
+    if (variantError || variant?.currency !== 'NGN') redirect('/pos?error=currency');
+  }
+
   const idempotencyKey = field(formData, 'idempotency_key');
   if (!idempotencyKey || idempotencyKey.length < 8 || idempotencyKey.length > 128) redirect('/pos?error=invalid');
   const { data: orderId, error } = await supabase.rpc('place_commerce_order', {
@@ -230,11 +242,10 @@ export async function initializePaymentAction(formData: FormData) {
     redirect('/orders?error=payment');
   }
 
-  const secret = provider === 'paystack'
-    ? process.env.PAYSTACK_SECRET_KEY
-    : process.env.FLUTTERWAVE_SECRET_KEY;
+  const paymentProvider = provider === 'paystack' ? 'paystack' : 'flutterwave';
+  const secret = getConfiguredPaymentProviderSecret(paymentProvider);
 
-  // Check configuration before creating a payment attempt; this avoids orphaned pending rows.
+  // Check API and webhook verification configuration before touching a payment attempt.
   if (!secret || !user.email) {
     redirect(`/orders/${orderId}/checkout?error=not_configured`);
   }
@@ -389,6 +400,17 @@ export async function captureWhatsAppOrderAction(formData: FormData) {
     redirect('/whatsapp?error=invalid');
   }
 
+  if (provider === 'paystack' || provider === 'flutterwave') {
+    if (!getConfiguredPaymentProviderSecret(provider)) redirect('/whatsapp?error=payment_not_configured');
+    const { data: variant, error: variantError } = await supabase
+      .from('commerce_product_variants')
+      .select('currency')
+      .eq('id', variantId)
+      .eq('workspace_id', workspace.id)
+      .maybeSingle();
+    if (variantError || variant?.currency !== 'NGN') redirect('/whatsapp?error=currency');
+  }
+
   const { data: channel, error: channelError } = await supabase.from('commerce_sales_channels')
     .select('id')
     .eq('workspace_id', workspace.id)
@@ -461,6 +483,20 @@ export async function placeMultiLineOrderAction(formData: FormData) {
   if (!locationId || !channelId || !/^[a-zA-Z0-9_-]{8,128}$/.test(idempotencyKey)
     || !['cash', 'bank_transfer', 'paystack', 'flutterwave'].includes(provider)) {
     redirect('/pos?error=invalid');
+  }
+
+  if (provider === 'paystack' || provider === 'flutterwave') {
+    if (!getConfiguredPaymentProviderSecret(provider)) redirect('/pos?error=payment_not_configured');
+    const variantIds = [...new Set((items ?? []).map((item) => item.variant_id))];
+    const { data: variants, error: variantsError } = await supabase
+      .from('commerce_product_variants')
+      .select('id,currency')
+      .eq('workspace_id', workspace.id)
+      .in('id', variantIds);
+    if (variantsError || !variants || variants.length !== variantIds.length
+      || variants.some((variant) => variant.currency !== 'NGN')) {
+      redirect('/pos?error=currency');
+    }
   }
 
   const { data: orderId, error } = await supabase.rpc('place_commerce_multi_line_order', {
