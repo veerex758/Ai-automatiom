@@ -21,10 +21,10 @@ begin
     raise exception 'Not permitted to manage customers in this workspace' using errcode = '42501';
   end if;
   if char_length(v_name) not between 2 and 120
-    or v_phone !~ '^\\+[1-9][0-9]{7,14}$'
+    or v_phone !~ '^\+[1-9][0-9]{7,14}$'
     or (v_email is not null and (
       char_length(v_email) > 254
-      or v_email !~ '^[^[:space:]@]+@[^[:space:]@]+\\.[^[:space:]@]+$'
+      or v_email !~ '^[^[:space:]@]+@[^[:space:]@]+\.[^[:space:]@]+$'
     )) then
     raise exception 'Invalid WhatsApp customer details' using errcode = '22023';
   end if;
