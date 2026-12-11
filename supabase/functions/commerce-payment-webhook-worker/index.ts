@@ -224,18 +224,18 @@ async function verifyByReference(job: ReconciliationJob): Promise<VerifiedTransa
   const secret = job.provider === "paystack"
     ? Deno.env.get("PAYSTACK_SECRET_KEY")
     : Deno.env.get("FLUTTERWAVE_SECRET_KEY");
-  if (!secret) throw new Error(\`\${job.provider} reconciliation secret is not configured.\`);
+  if (!secret) throw new Error(`${job.provider} reconciliation secret is not configured.`);
 
   const url = job.provider === "paystack"
-    ? \`https://api.paystack.co/transaction/verify/\${encodeURIComponent(job.provider_reference)}\`
-    : \`https://api.flutterwave.com/v3/transactions/verify_by_reference?tx_ref=\${encodeURIComponent(job.provider_reference)}\`;
+    ? `https://api.paystack.co/transaction/verify/${encodeURIComponent(job.provider_reference)}`
+    : `https://api.flutterwave.com/v3/transactions/verify_by_reference?tx_ref=${encodeURIComponent(job.provider_reference)}`;
   const response = await fetch(url, {
     method: "GET",
-    headers: { Authorization: \`Bearer \${secret}\` },
+    headers: { Authorization: `Bearer ${secret}` },
     cache: "no-store",
     signal: AbortSignal.timeout(12000)
   });
-  if (!response.ok) throw new Error(\`\${job.provider} reconciliation API returned \${response.status}.\`);
+  if (!response.ok) throw new Error(`${job.provider} reconciliation API returned ${response.status}.`);
 
   const result = await response.json() as {
     status?: string | boolean;
@@ -243,7 +243,7 @@ async function verifyByReference(job: ReconciliationJob): Promise<VerifiedTransa
   };
   const data = result.data;
   if (!data || (job.provider === "paystack" ? result.status !== true : result.status !== "success")) {
-    throw new Error(\`\${job.provider} did not return a verifiable transaction.\`);
+    throw new Error(`${job.provider} did not return a verifiable transaction.`);
   }
 
   const returnedReference = job.provider === "paystack" ? String(data.reference ?? "") : String(data.tx_ref ?? "");
@@ -286,7 +286,7 @@ async function reconcilePendingPayments() {
         continue;
       }
 
-      const eventId = \`reconcile_\${job.payment_attempt_id}_\${verified.status}\`;
+      const eventId = `reconcile_${job.payment_attempt_id}_${verified.status}`;
       const eventHash = await sha256Hex(JSON.stringify({
         provider: job.provider,
         transaction_id: verified.transactionId,
@@ -307,11 +307,11 @@ async function reconcilePendingPayments() {
       });
 
       const attemptQuery = new URLSearchParams({
-        id: \`eq.\${job.payment_attempt_id}\`,
+        id: `eq.${job.payment_attempt_id}`,
         select: "status",
         limit: "1"
       });
-      const attempts = await api(\`commerce_payment_attempts?\${attemptQuery.toString()}\`) as Array<{ status: string }>;
+      const attempts = await api(`commerce_payment_attempts?${attemptQuery.toString()}`) as Array<{ status: string }>;
       if (attempts[0]?.status !== verified.status) {
         throw new Error("Verified reconciliation did not update the payment attempt.");
       }
