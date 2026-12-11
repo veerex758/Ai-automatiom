@@ -2,6 +2,7 @@ import { createCustomerAction } from '@/app/actions/merchant';
 import { getMerchantContext } from '@/lib/merchant';
 
 type Props = { searchParams: Promise<{ error?: string; created?: string }> };
+type CustomerRow = { id: string; full_name: string | null; email: string | null; phone: string | null; created_at: string };
 
 export default async function CustomersPage({ searchParams }: Props) {
   const params = await searchParams;
@@ -15,7 +16,7 @@ export default async function CustomersPage({ searchParams }: Props) {
       {params.error ? <p className="notice-error">Add at least one contact detail and try again.</p> : null}
       <div className="content-columns">
         <section className="surface-card"><div className="section-heading"><div><h2>Customer list</h2><p className="muted">{customers.data?.length ?? 0} customer profiles</p></div></div>
-          {customers.data?.length ? <div className="customer-list">{customers.data.map((customer: any) => <article className="customer-row" key={customer.id}><span className="customer-avatar">{(customer.full_name || customer.email || customer.phone || '?').slice(0,1).toUpperCase()}</span><div><strong>{customer.full_name || 'Unnamed customer'}</strong><small>{customer.email || 'No email'} · {customer.phone || 'No phone'}</small></div><small>{new Date(customer.created_at).toLocaleDateString()}</small></article>)}</div> : <div className="empty-state"><span className="empty-icon">♙</span><strong>No customers added</strong><p>Buyers can be added here or during order capture.</p></div>}
+          {customers.data?.length ? <div className="customer-list">{customers.data.map((customer: CustomerRow) => <article className="customer-row" key={customer.id}><span className="customer-avatar">{(customer.full_name || customer.email || customer.phone || '?').slice(0,1).toUpperCase()}</span><div><strong>{customer.full_name || 'Unnamed customer'}</strong><small>{customer.email || 'No email'} · {customer.phone || 'No phone'}</small></div><small>{new Date(customer.created_at).toLocaleDateString()}</small></article>)}</div> : <div className="empty-state"><span className="empty-icon">♙</span><strong>No customers added</strong><p>Buyers can be added here or during order capture.</p></div>}
         </section>
         <section className="surface-card form-card"><div className="section-heading"><div><h2>Add a customer</h2><p className="muted">Name, email or phone is enough to save a profile.</p></div></div>
           <form action={createCustomerAction} className="stack-form">
