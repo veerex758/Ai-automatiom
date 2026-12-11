@@ -34,8 +34,13 @@ Migrations:
 - 20261211121700_commerce_guest_payment_retry.sql
 - 20261211124000_commerce_verified_gateway_transactions.sql
 - 20261211125000_commerce_multi_line_pos_orders.sql
+- 20261211126000_commerce_onboarding_catalog_management.sql
+- 202612110007_commerce_payment_initialization_recovery.sql
+- 20261211121700_commerce_guest_payment_retry.sql
+- 20261211124000_commerce_verified_gateway_transactions.sql
+- 20261211125000_commerce_multi_line_pos_orders.sql
 
-Tenant-isolation tests are in supabase/tests/tenant_isolation.sql. The test runs in a transaction and rolls back its temporary users and data.
+Transactional SQL tests cover tenant isolation, delivery-address privacy, payment failure/retry, verified webhook amount matching, multi-line POS atomicity and idempotent onboarding/product updates. Run them only against the dedicated Commerce database; each script rolls back its fixtures.
 
 ## Checks
 
