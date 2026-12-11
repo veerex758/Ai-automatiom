@@ -46,7 +46,7 @@ export async function verifyPaystackTransaction(expected: ExpectedGatewayPayment
 
 export async function verifyFlutterwaveTransaction(expected: ExpectedGatewayPayment, secret: string, fetcher: Fetcher = fetch): Promise<boolean> {
   const response = await fetcher(
-    `https://api.flutterwave.com/v3/transactions/${encodeURIComponent(expected.eventId)}/verify`,
+    `https://api.flutterwave.com/v3/transactions/verify_by_reference?tx_ref=${encodeURIComponent(expected.reference)}`,
     { method: 'GET', headers: { Authorization: `Bearer ${secret}` }, cache: 'no-store', signal: AbortSignal.timeout(12000) }
   );
   if (!response.ok) throw new Error('Flutterwave verification request failed.');
