@@ -49,9 +49,9 @@ Workspace owners and admins can publish a store from **Stores & channels** after
 
 The public catalogue is returned through a curated RPC. Anonymous browsers do not get direct SELECT access to merchant order or customer tables. Guest checkout calls a server-only service-role RPC that validates the store, recalculates prices from the database, chooses a stock location, reserves inventory atomically, creates the order, and rate-limits requests using an HMAC of the source IP. Repeated submissions with the same idempotency key return the original order instead of creating another charge.
 
-Customers receive an opaque order-status link. It returns the order number, fulfilment status, payment status and total only; it does not expose customer contact information.
+Customers receive an opaque order-status link. It returns the order number, fulfilment status, payment status and total only; it does not expose customer contact information. Failed guest payments can be retried against the same order, provided the original stock reservation remains valid. Duplicate retry submissions reuse the existing pending attempt.
 
-Online guest checkout currently supports NGN and Paystack or Flutterwave. Tax, shipping rates, discounts and multi-address delivery are not yet part of this MVP. Payment configuration is checked before an order is created.
+Online guest checkout currently supports NGN and Paystack or Flutterwave. Tax, shipping rates, discounts and multi-address delivery are not yet part of this MVP. Payment configuration is checked before an order is created. If a gateway definitively rejects initialization, the order remains available for a same-order retry; ambiguous gateway timeouts remain pending for reconciliation.
 
 ## Payment setup
 
