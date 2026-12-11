@@ -1,0 +1,285 @@
+'use server';
+
+import { revalidatePath } from 'next/cache';
+import { redirect } from 'next/navigation';
+import { getMerchantContext } from '@/lib/merchant';
+import { parseMajorAmount } from '@/lib/money';
+
+function field(formData: FormData, name: string) {
+  return String(formData.get(name) ?? '').trim();
+}
+
+export async function createProductAction(formData: FormData) {
+  const { supabase, workspace } = await getMerchantContext();
+  const title = field(formData, 'title');
+  const description = field(formData, 'description');
+  const sku = field(formData, 'sku');
+  const priceMinor = parseMajorAmount(field(formData, 'price'));
+  const initialStock = Number.parseInt(field(formData, 'initial_stock') || '0', 10);
+  const locationId = field(formData, 'location_id');
+
+  if (!title || priceMinor === null || !Number.isInteger(initialStock) || initialStock < 0 || !locationId) {
+    redirect('/products?error=invalid');
+  }
+
+  const { error } = await supabase.rpc('create_commerce_product', {
+    p_workspace_id: workspace.id,
+    p_title: title,
+    p_description: description || null,
+    p_sku: sku || null,
+    p_price_minor: priceMinor,
+    p_initial_stock: initialStock,
+    p_location_id: locationId
+  });
+
+  if (error) redirect('/products?error=save');
+  revalidatePath('/products');
+  revalidatePath('/inventory');
+  revalidatePath('/dashboard');
+  redirect('/products?created=1');
+}
+
+export async function createCustomerAction(formData: FormData) {
+  const { supabase, workspace } = await getMerchantContext();
+  const fullName = field(formData, 'full_name');
+  const email = field(formData, 'email').toLowerCase();
+  const phone = field(formData, 'phone');
+
+  if (!fullName && !email && !phone) redirect('/customers?error=invalid');
+
+  const { error } = await supabase.from('commerce_customers').insert({
+    workspace_id: workspace.id,
+    full_name: fullName || null,
+    email: email || null,
+    phone: phone || null
+  });
+
+  if (error) redirect('/customers?error=save');
+  revalidatePath('/customers');
+  revalidatePath('/dashboard');
+  redirect('/customers?created=1');
+}
+
+export async function adjustInventoryAction(formData: FormData) {
+  const { supabase, workspace } = await getMerchantContext();
+  const variantId = field(formData, 'variant_id');
+  const locationId = field(formData, 'location_id');
+  const delta = Number.parseInt(field(formData, 'delta'), 10);
+  const reason = field(formData, 'reason');
+
+  if (!variantId || !locationId || !Number.isInteger(delta) || delta === 0 || !reason) {
+    redirect('/inventory?error=invalid');
+  }
+
+  const { error } = await supabase.rpc('adjust_commerce_inventory', {
+    p_workspace_id: workspace.id,
+    p_variant_id: variantId,
+    p_location_id: locationId,
+    p_delta: delta,
+    p_reason: reason
+  });
+
+  if (error) redirect('/inventory?error=adjust');
+  revalidatePath('/inventory');
+  revalidatePath('/dashboard');
+  redirect('/inventory?adjusted=1');
+}
+
+export async function createStoreAction(formData: FormData) {
+  const { supabase, workspace } = await getMerchantContext();
+  const name = field(formData, 'name');
+  const slug = field(formData, 'slug')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '');
+
+  if (name.length < 2 || !slug) redirect('/stores?error=invalid');
+
+  const { error } = await supabase.from('commerce_stores').insert({
+    workspace_id: workspace.id,
+    name,
+    slug,
+    status: 'draft'
+  });
+
+  if (error) redirect('/stores?error=save');
+  revalidatePath('/stores');
+  redirect('/stores?created=1');
+}
+
+export async function placeOrderAction(formData: FormData) {
+  const { supabase, workspace } = await getMerchantContext();
+  const variantId = field(formData, 'variant_id');
+  const locationId = field(formData, 'location_id');
+  const channelId = field(formData, 'channel_id');
+  const customerId = field(formData, 'customer_id') || null;
+  const quantity = Number.parseInt(field(formData, 'quantity'), 10);
+  const provider = field(formData, 'payment_provider') || 'cash';
+
+  if (!variantId || !locationId || !channelId || !Number.isInteger(quantity) || quantity < 1 || quantity > 10000) {
+    redirect('/pos?error=invalid');
+  }
+
+  const idempotencyKey = crypto.randomUUID();
+  const { data: orderId, error } = await supabase.rpc('place_commerce_order', {
+    p_workspace_id: workspace.id,
+    p_variant_id: variantId,
+    p_location_id: locationId,
+    p_channel_id: channelId,
+    p_customer_id: customerId,
+    p_quantity: quantity,
+    p_idempotency_key: idempotencyKey,
+    p_payment_provider: provider
+  });
+
+  if (error || !orderId) redirect('/pos?error=order');
+  revalidatePath('/orders');
+  revalidatePath('/inventory');
+  revalidatePath('/dashboard');
+
+  if (provider === 'paystack' || provider === 'flutterwave') {
+    redirect(`/orders/${orderId}/checkout?provider=${provider}`);
+  }
+
+  redirect(`/orders?created=${orderId}`);
+}
+
+export async function updateOrderStatusAction(formData: FormData) {
+  const { supabase, workspace } = await getMerchantContext();
+  const orderId = field(formData, 'order_id');
+  const status = field(formData, 'status');
+
+  if (!orderId || !status) redirect('/orders?error=invalid');
+
+  const { error } = await supabase.rpc('update_commerce_order_status', {
+    p_workspace_id: workspace.id,
+    p_order_id: orderId,
+    p_new_status: status
+  });
+
+  if (error) redirect('/orders?error=status');
+  revalidatePath('/orders');
+  revalidatePath('/inventory');
+  revalidatePath('/dashboard');
+  redirect('/orders?updated=1');
+}
+
+export async function initializePaymentAction(formData: FormData) {
+  const { supabase, workspace, user } = await getMerchantContext();
+  const orderId = field(formData, 'order_id');
+  const provider = field(formData, 'provider');
+
+  if (!orderId || !['paystack', 'flutterwave'].includes(provider)) {
+    redirect('/orders?error=payment');
+  }
+
+  const { data: order, error: orderError } = await supabase
+    .from('commerce_orders')
+    .select('id, total_minor, currency, payment_status, status')
+    .eq('id', orderId)
+    .eq('workspace_id', workspace.id)
+    .single();
+
+  if (orderError || !order) redirect('/orders?error=order');
+  if (order.currency !== 'NGN') redirect(`/orders/${orderId}/checkout?error=currency`);
+  if (order.payment_status === 'paid' || order.status === 'cancelled' || order.status === 'fulfilled') {
+    redirect(`/orders/${orderId}/checkout?error=closed`);
+  }
+
+  let { data: attempt } = await supabase
+    .from('commerce_payment_attempts')
+    .select('id, amount_minor, currency, status, provider_reference')
+    .eq('workspace_id', workspace.id)
+    .eq('order_id', orderId)
+    .eq('provider', provider)
+    .eq('status', 'pending')
+    .order('created_at', { ascending: false })
+    .limit(1)
+    .maybeSingle();
+
+  if (!attempt) {
+    const { data: newAttemptId, error: retryError } = await supabase.rpc('create_commerce_payment_retry', {
+      p_workspace_id: workspace.id,
+      p_order_id: orderId,
+      p_provider: provider
+    });
+    if (retryError || !newAttemptId) redirect(`/orders/${orderId}/checkout?error=retry`);
+
+    const { data: newAttempt, error: newAttemptError } = await supabase
+      .from('commerce_payment_attempts')
+      .select('id, amount_minor, currency, status, provider_reference')
+      .eq('id', newAttemptId)
+      .single();
+    if (newAttemptError || !newAttempt) redirect(`/orders/${orderId}/checkout?error=retry`);
+    attempt = newAttempt;
+  }
+
+  if (attempt.provider_reference) {
+    redirect(`/orders/${orderId}/checkout?error=pending`);
+  }
+
+  const siteUrl = process.env.NEXT_PUBLIC_SITE_URL ?? 'http://localhost:3000';
+  const reference = `commerce_${attempt.id.replace(/-/g, '')}`;
+  let checkoutUrl = '';
+
+  if (provider === 'paystack') {
+    const secret = process.env.PAYSTACK_SECRET_KEY;
+    if (!secret || !user.email) redirect(`/orders/${orderId}/checkout?error=not_configured`);
+
+    const response = await fetch('https://api.paystack.co/transaction/initialize', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${secret}`, 'Content-Type': 'application/json' },
+      cache: 'no-store',
+      signal: AbortSignal.timeout(15000),
+      body: JSON.stringify({
+        email: user.email,
+        amount: Number(attempt.amount_minor),
+        currency: attempt.currency,
+        reference,
+        callback_url: new URL('/payments/return', siteUrl).toString(),
+        metadata: { workspace_id: workspace.id, order_id: orderId, payment_attempt_id: attempt.id }
+      })
+    });
+
+    const result = await response.json();
+    if (!response.ok || result.status !== true || !result.data?.authorization_url || !result.data?.reference) {
+      redirect(`/orders/${orderId}/checkout?error=provider`);
+    }
+    checkoutUrl = result.data.authorization_url;
+  } else {
+    const secret = process.env.FLUTTERWAVE_SECRET_KEY;
+    if (!secret || !user.email) redirect(`/orders/${orderId}/checkout?error=not_configured`);
+
+    const response = await fetch('https://api.flutterwave.com/v3/payments', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${secret}`, 'Content-Type': 'application/json' },
+      cache: 'no-store',
+      signal: AbortSignal.timeout(15000),
+      body: JSON.stringify({
+        tx_ref: reference,
+        amount: Number(attempt.amount_minor) / 100,
+        currency: attempt.currency,
+        redirect_url: new URL('/payments/return', siteUrl).toString(),
+        customer: { email: user.email },
+        meta: { workspace_id: workspace.id, order_id: orderId, payment_attempt_id: attempt.id }
+      })
+    });
+
+    const result = await response.json();
+    if (!response.ok || result.status !== 'success' || !result.data?.link) {
+      redirect(`/orders/${orderId}/checkout?error=provider`);
+    }
+    checkoutUrl = result.data.link;
+  }
+
+  const providerReference = reference;
+  const { error: attachError } = await supabase.rpc('attach_commerce_payment_reference', {
+    p_workspace_id: workspace.id,
+    p_order_id: orderId,
+    p_provider: provider,
+    p_reference: providerReference
+  });
+
+  if (attachError) redirect(`/orders/${orderId}/checkout?error=reference`);
+  redirect(checkoutUrl);
+}
