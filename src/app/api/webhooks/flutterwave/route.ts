@@ -6,6 +6,7 @@ import { enqueueCommercePaymentWebhook } from '@/lib/payments/service';
 type FlutterwaveWebhook = {
   id?: unknown;
   type?: unknown;
+  event?: unknown;
   data?: { id?: unknown; tx_ref?: unknown; reference?: unknown; status?: unknown };
 };
 
@@ -43,7 +44,7 @@ export async function POST(request: Request) {
   const rawBody = await readBoundedBody(request);
   if (rawBody === null) return NextResponse.json({ error: 'Webhook payload is too large.' }, { status: 413 });
 
-  if (!verifyFlutterwaveSignature(rawBody, request.headers, process.env.FLUTTERWAVE_WEBHOOK_SECRET_HASH)) {
+  if (!verifyFlutterwaveSignature(request.headers, process.env.FLUTTERWAVE_WEBHOOK_SECRET_HASH)) {
     return NextResponse.json({ error: 'Invalid webhook signature.' }, { status: 401 });
   }
 
@@ -57,10 +58,10 @@ export async function POST(request: Request) {
     : providerStatus === 'failed' ? 'failed' : null;
   if (!paymentStatus) return NextResponse.json({ received: true, ignored: true });
 
-  const eventType = String(event.type ?? '');
+  const eventType = String(event.event ?? event.type ?? '');
   const transactionId = String(event.data?.id ?? '');
   const reference = String(event.data?.tx_ref ?? event.data?.reference ?? '');
-  const eventId = String(event.id ?? transactionId);
+  const eventId = String(event.id ?? (eventType + ':' + transactionId + ':' + paymentStatus));
 
   if (!transactionId || transactionId.length > 180 || !reference || reference.length > 180
     || !eventId || eventId.length > 180) {
