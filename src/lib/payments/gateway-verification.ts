@@ -57,7 +57,7 @@ export async function verifyPaystackTransaction(
       method: 'GET',
       headers: { Authorization: `Bearer ${secret}` },
       cache: 'no-store',
-      signal: AbortSignal.timeout(12000)
+      signal: AbortSignal.timeout(2000)
     }
   );
 
