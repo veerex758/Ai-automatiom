@@ -63,7 +63,7 @@ export async function POST(request: Request) {
   const reference = String(event.data?.tx_ref ?? event.data?.reference ?? '');
   const eventId = String(event.id ?? (eventType + ':' + transactionId + ':' + paymentStatus));
 
-  if (!transactionId || transactionId.length > 180 || !reference || reference.length > 180
+  if (!/^\d+$/.test(transactionId) || transactionId.length > 32 || !reference || reference.length > 180
     || !eventId || eventId.length > 180) {
     return NextResponse.json({ error: 'Payment event was incomplete.' }, { status: 400 });
   }
