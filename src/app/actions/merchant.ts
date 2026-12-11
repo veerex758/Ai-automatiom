@@ -174,6 +174,15 @@ export async function initializePaymentAction(formData: FormData) {
     redirect('/orders?error=payment');
   }
 
+  const secret = provider === 'paystack'
+    ? process.env.PAYSTACK_SECRET_KEY
+    : process.env.FLUTTERWAVE_SECRET_KEY;
+
+  // Check configuration before creating a payment attempt; this avoids orphaned pending rows.
+  if (!secret || !user.email) {
+    redirect(`/orders/${orderId}/checkout?error=not_configured`);
+  }
+
   const { data: order, error: orderError } = await supabase
     .from('commerce_orders')
     .select('id, total_minor, currency, payment_status, status')
@@ -221,12 +230,19 @@ export async function initializePaymentAction(formData: FormData) {
 
   const siteUrl = process.env.NEXT_PUBLIC_SITE_URL ?? 'http://localhost:3000';
   const reference = `commerce_${attempt.id.replace(/-/g, '')}`;
-  let checkoutUrl = '';
+
+  // Attach the reference before calling the gateway so a fast webhook or network timeout
+  // can still be reconciled against this attempt.
+  const { error: attachError } = await supabase.rpc('attach_commerce_payment_reference', {
+    p_workspace_id: workspace.id,
+    p_order_id: orderId,
+    p_provider: provider,
+    p_reference: reference
+  });
+
+  if (attachError) redirect(`/orders/${orderId}/checkout?error=reference`);
 
   if (provider === 'paystack') {
-    const secret = process.env.PAYSTACK_SECRET_KEY;
-    if (!secret || !user.email) redirect(`/orders/${orderId}/checkout?error=not_configured`);
-
     const response = await fetch('https://api.paystack.co/transaction/initialize', {
       method: 'POST',
       headers: { Authorization: `Bearer ${secret}`, 'Content-Type': 'application/json' },
@@ -243,44 +259,53 @@ export async function initializePaymentAction(formData: FormData) {
     });
 
     const result = await response.json();
-    if (!response.ok || result.status !== true || !result.data?.authorization_url || !result.data?.reference) {
+    if (!response.ok || result.status !== true) {
+      await supabase.rpc('fail_commerce_payment_initialization', {
+        p_workspace_id: workspace.id,
+        p_order_id: orderId,
+        p_provider: provider
+      });
       redirect(`/orders/${orderId}/checkout?error=provider`);
     }
-    checkoutUrl = result.data.authorization_url;
-  } else {
-    const secret = process.env.FLUTTERWAVE_SECRET_KEY;
-    if (!secret || !user.email) redirect(`/orders/${orderId}/checkout?error=not_configured`);
 
-    const response = await fetch('https://api.flutterwave.com/v3/payments', {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${secret}`, 'Content-Type': 'application/json' },
-      cache: 'no-store',
-      signal: AbortSignal.timeout(15000),
-      body: JSON.stringify({
-        tx_ref: reference,
-        amount: Number(attempt.amount_minor) / 100,
-        currency: attempt.currency,
-        redirect_url: new URL('/payments/return', siteUrl).toString(),
-        customer: { email: user.email },
-        meta: { workspace_id: workspace.id, order_id: orderId, payment_attempt_id: attempt.id }
-      })
-    });
-
-    const result = await response.json();
-    if (!response.ok || result.status !== 'success' || !result.data?.link) {
-      redirect(`/orders/${orderId}/checkout?error=provider`);
+    if (!result.data?.authorization_url || result.data?.reference !== reference) {
+      // The provider acknowledged the request but did not return a usable checkout URL.
+      // Keep the attempt pending to avoid creating a duplicate charge; it needs reconciliation.
+      redirect(`/orders/${orderId}/checkout?error=pending`);
     }
-    checkoutUrl = result.data.link;
+
+    redirect(result.data.authorization_url);
   }
 
-  const providerReference = reference;
-  const { error: attachError } = await supabase.rpc('attach_commerce_payment_reference', {
-    p_workspace_id: workspace.id,
-    p_order_id: orderId,
-    p_provider: provider,
-    p_reference: providerReference
+  const response = await fetch('https://api.flutterwave.com/v3/payments', {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${secret}`, 'Content-Type': 'application/json' },
+    cache: 'no-store',
+    signal: AbortSignal.timeout(15000),
+    body: JSON.stringify({
+      tx_ref: reference,
+      amount: Number(attempt.amount_minor) / 100,
+      currency: attempt.currency,
+      redirect_url: new URL('/payments/return', siteUrl).toString(),
+      customer: { email: user.email },
+      meta: { workspace_id: workspace.id, order_id: orderId, payment_attempt_id: attempt.id }
+    })
   });
 
-  if (attachError) redirect(`/orders/${orderId}/checkout?error=reference`);
-  redirect(checkoutUrl);
+  const result = await response.json();
+  if (!response.ok || result.status !== 'success') {
+    await supabase.rpc('fail_commerce_payment_initialization', {
+      p_workspace_id: workspace.id,
+      p_order_id: orderId,
+      p_provider: provider
+    });
+    redirect(`/orders/${orderId}/checkout?error=provider`);
+  }
+
+  if (!result.data?.link) {
+    // Keep an accepted but incomplete response pending for reconciliation.
+    redirect(`/orders/${orderId}/checkout?error=pending`);
+  }
+
+  redirect(result.data.link);
 }
