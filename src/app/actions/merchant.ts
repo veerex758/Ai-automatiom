@@ -239,7 +239,8 @@ export async function initializePaymentAction(formData: FormData) {
     redirect('/orders?error=payment');
   }
 
-  const secret = getConfiguredPaymentProviderSecret(provider);
+  const paymentProvider = provider === 'paystack' ? 'paystack' : 'flutterwave';
+  const secret = getConfiguredPaymentProviderSecret(paymentProvider);
 
   // Check API and webhook verification configuration before touching a payment attempt.
   if (!secret || !user.email) {
