@@ -43,18 +43,35 @@ export async function createCustomerAction(formData: FormData) {
   const { supabase, workspace } = await getMerchantContext();
   const fullName = field(formData, 'full_name');
   const email = field(formData, 'email').toLowerCase();
-  const phone = field(formData, 'phone');
+  const rawPhone = field(formData, 'phone');
+  const phone = rawPhone.replace(/[\\s().-]/g, '');
 
   if (!fullName && !email && !phone) redirect('/customers?error=invalid');
+  if (fullName.length > 120 || email.length > 254
+    || (email && !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email))
+    || (phone && !/^\\+[1-9]\\d{7,14}$/.test(phone))) {
+    redirect('/customers?error=invalid');
+  }
 
-  const { error } = await supabase.from('commerce_customers').insert({
-    workspace_id: workspace.id,
-    full_name: fullName || null,
-    email: email || null,
-    phone: phone || null
-  });
+  if (phone) {
+    const displayName = fullName || email.split('@')[0] || 'Customer';
+    const { error } = await supabase.rpc('get_or_create_commerce_customer', {
+      p_workspace_id: workspace.id,
+      p_full_name: displayName,
+      p_email: email || null,
+      p_phone: phone
+    });
+    if (error) redirect('/customers?error=save');
+  } else {
+    const { error } = await supabase.from('commerce_customers').insert({
+      workspace_id: workspace.id,
+      full_name: fullName || null,
+      email: email || null,
+      phone: null
+    });
+    if (error) redirect('/customers?error=save');
+  }
 
-  if (error) redirect('/customers?error=save');
   revalidatePath('/customers');
   revalidatePath('/dashboard');
   redirect('/customers?created=1');
