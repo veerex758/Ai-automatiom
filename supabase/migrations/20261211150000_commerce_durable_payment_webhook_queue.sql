@@ -248,3 +248,74 @@ $$;
 revoke all on function public.fail_commerce_payment_webhook_job(bigint,uuid,integer,text) from public, anon, authenticated;
 grant execute on function public.fail_commerce_payment_webhook_job(bigint,uuid,integer,text) to service_role;
 
+
+
+create or replace function public.read_commerce_payment_webhook_dlq_jobs(
+  p_visibility_timeout_seconds integer default 60,
+  p_batch_size integer default 10
+)
+returns table(message_id bigint, read_count bigint, message jsonb)
+language sql
+security definer
+set search_path = ''
+as $$
+  select q.msg_id, q.read_ct, q.message
+  from pgmq.read(
+    'commerce_payment_webhooks_dlq',
+    greatest(30, least(coalesce(p_visibility_timeout_seconds, 60), 300)),
+    greatest(1, least(coalesce(p_batch_size, 10), 20))
+  ) q;
+$$;
+
+revoke all on function public.read_commerce_payment_webhook_dlq_jobs(integer,integer) from public, anon, authenticated;
+grant execute on function public.read_commerce_payment_webhook_dlq_jobs(integer,integer) to service_role;
+
+create or replace function public.requeue_commerce_payment_webhook_event(p_event_row_id uuid)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_message_id bigint;
+begin
+  update public.commerce_payment_webhook_events
+  set processed_at = null,
+      processing_result = null,
+      attempt_count = 0,
+      last_error = null
+  where id = p_event_row_id
+    and processed_at is not null
+    and processing_result = 'dead_letter';
+
+  if not found then
+    raise exception 'Only a dead-lettered payment webhook can be requeued' using errcode = '22023';
+  end if;
+
+  select pgmq.send(
+    'commerce_payment_webhooks',
+    jsonb_build_object('event_row_id', p_event_row_id)
+  ) into v_message_id;
+
+  if v_message_id is null then
+    raise exception 'Could not requeue dead-lettered payment webhook' using errcode = '58000';
+  end if;
+
+  return jsonb_build_object('queued', true, 'event_row_id', p_event_row_id, 'message_id', v_message_id);
+end;
+$$;
+
+revoke all on function public.requeue_commerce_payment_webhook_event(uuid) from public, anon, authenticated;
+grant execute on function public.requeue_commerce_payment_webhook_event(uuid) to service_role;
+
+create or replace function public.archive_commerce_payment_webhook_dlq_job(p_message_id bigint)
+returns boolean
+language sql
+security definer
+set search_path = ''
+as $$
+  select pgmq.archive('commerce_payment_webhooks_dlq', p_message_id);
+$$;
+
+revoke all on function public.archive_commerce_payment_webhook_dlq_job(bigint) from public, anon, authenticated;
+grant execute on function public.archive_commerce_payment_webhook_dlq_job(bigint) to service_role;
