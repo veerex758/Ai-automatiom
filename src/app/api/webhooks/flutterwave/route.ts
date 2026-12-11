@@ -3,6 +3,8 @@ import { NextResponse } from 'next/server';
 import { verifyFlutterwaveSignature } from '@/lib/payments/signatures';
 import { applyVerifiedPayment } from '@/lib/payments/service';
 
+type FlutterwaveWebhook = { data?: { id?: unknown; tx_ref?: unknown; reference?: unknown; amount?: unknown; currency?: unknown; status?: unknown } };
+
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
@@ -13,7 +15,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: 'Invalid webhook signature.' }, { status: 401 });
   }
 
-  let event: any;
+  let event: FlutterwaveWebhook;
   try {
     event = JSON.parse(rawBody);
   } catch {
