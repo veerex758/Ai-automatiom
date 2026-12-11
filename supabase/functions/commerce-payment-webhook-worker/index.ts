@@ -14,7 +14,7 @@ type ExpectedPayment = { amount_minor: number | string; currency: string };
 type QueueMessage = { message_id: number; read_count: number; message: { event_row_id?: string } };
 
 const supabaseUrl = (Deno.env.get("SUPABASE_URL") ?? "").replace(/\/+$/, "");
-const supabaseKey = Deno.env.get("SUPABASE_SECRET_KEY") ?? Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
+const supabaseKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
 const workerSecret = Deno.env.get("COMMERCE_WEBHOOK_WORKER_SECRET") ?? "";
 
 function constantTimeEqual(a: string, b: string) {
