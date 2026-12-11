@@ -44,7 +44,7 @@ export default async function StoresPage({ searchParams }: Props) {
         </section>
         <section className="surface-card form-card"><div className="section-heading"><div><h2>Create a store</h2><p className="muted">Add another brand, branch or storefront.</p></div></div>
           <form action={createStoreAction} className="stack-form"><label>Store name<input name="name" minLength={2} maxLength={120} required placeholder="e.g. Ikeja Outlet" /></label><label>Store address<input name="slug" pattern="[a-zA-Z0-9 -]+" required placeholder="e.g. ikeja-outlet" /></label><button className="primary-button" type="submit">Create store</button></form>
-          <p className="fine-print">Publish a store after adding an active product with stock. Its public address is /s/{workspace.slug}/{store-slug}. WhatsApp and social orders remain available for manual capture while API integrations are being connected.</p>
+          <p className="fine-print">Publish a store after adding an active product with stock. Public addresses follow /s/workspace-address/store-address. WhatsApp and social orders remain available for manual capture while API integrations are being connected.</p>
         </section>
       </div>
     </>
