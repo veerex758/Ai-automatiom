@@ -3,6 +3,8 @@ import { initializePaymentAction } from '@/app/actions/merchant';
 import { getMerchantContext } from '@/lib/merchant';
 import { formatMinorAmount } from '@/lib/money';
 
+type PaymentAttempt = { id: string; provider: string; status: string; provider_reference: string | null; amount_minor: number; currency: string; created_at: string };
+
 type Props = {
   params: Promise<{ orderId: string }>;
   searchParams: Promise<{ provider?: string; error?: string }>;
@@ -33,7 +35,7 @@ export default async function CheckoutPage({ params, searchParams }: Props) {
   }
 
   const provider = query.provider === 'flutterwave' ? 'flutterwave' : 'paystack';
-  const activeAttempt = attemptsResult.data?.find((attempt: any) => attempt.provider === provider && attempt.status === 'pending');
+  const activeAttempt = attemptsResult.data?.find((attempt: PaymentAttempt) => attempt.provider === provider && attempt.status === 'pending');
 
   return (
     <section className="checkout-wrap">
@@ -53,7 +55,7 @@ export default async function CheckoutPage({ params, searchParams }: Props) {
             <button className="primary-button" type="submit" disabled={order.status === 'cancelled' || order.status === 'fulfilled'}>Continue to secure checkout</button>
           </form>
         }
-        <div className="payment-history"><h2>Payment attempts</h2>{attemptsResult.data?.length ? attemptsResult.data.map((attempt: any) => <div className="payment-history-row" key={attempt.id}><span>{attempt.provider}</span><span>{attempt.status}</span><span>{formatMinorAmount(attempt.amount_minor, attempt.currency)}</span></div>) : <p className="muted">No payment attempts yet.</p>}</div>
+        <div className="payment-history"><h2>Payment attempts</h2>{attemptsResult.data?.length ? attemptsResult.data.map((attempt: PaymentAttempt) => <div className="payment-history-row" key={attempt.id}><span>{attempt.provider}</span><span>{attempt.status}</span><span>{formatMinorAmount(attempt.amount_minor, attempt.currency)}</span></div>) : <p className="muted">No payment attempts yet.</p>}</div>
       </article>
     </section>
   );
