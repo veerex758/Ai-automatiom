@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
 import { formatMinorAmount } from '@/lib/money';
+import GuestPaymentRetry from './guest-payment-retry';
 
 export const dynamic = 'force-dynamic';
 
@@ -62,7 +63,10 @@ export default async function GuestOrderStatusPage({ params }: Props) {
         ) : order.payment_status === 'paid' ? (
           <p className="form-success">Payment confirmed. Thank you for your order.</p>
         ) : order.payment_status === 'failed' ? (
-          <p className="notice-error">The payment was not confirmed. Contact the store before placing another order.</p>
+          <>
+            <p className="notice-error">The payment was not confirmed. Your stock hold is still associated with this order.</p>
+            <GuestPaymentRetry publicToken={publicToken} />
+          </>
         ) : null}
         <a className="secondary-button full-width" href={'/order-status/' + publicToken}>Refresh order status</a>
         <p className="fine-print">This private link shows order status only. It does not display your contact or payment details.</p>
