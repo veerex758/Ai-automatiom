@@ -21,7 +21,7 @@ export default async function StoresPage({ searchParams }: Props) {
       {params.created ? <p className="notice-success">Store created.</p> : null}
       {params.error === 'publish' ? <p className="notice-error">Add an active product with available stock before publishing.</p> : null}
       {params.error === 'unpublish' ? <p className="notice-error">The store could not be unpublished. Please retry.</p> : null}
-      {params.error === 'permission' ? <p className="notice-error">Only owners and admins can publish stores.</p> : null}
+      {params.error === 'permission' ? <p className="notice-error">Only owners and admins can create stores or change publication status.</p> : null}
       {params.error === 'save' || params.error === 'invalid' ? <p className="notice-error">That store name or address could not be saved.</p> : null}
       {params.published === '1' ? <p className="notice-success">Your storefront is live.</p> : null}
       {params.published === '0' ? <p className="notice-success">Your storefront is unpublished.</p> : null}
