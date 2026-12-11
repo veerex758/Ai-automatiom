@@ -41,9 +41,21 @@ Tenant-isolation tests are in supabase/tests/tenant_isolation.sql. The test runs
     npx playwright install --with-deps chromium
     npm run test:e2e
 
+## Customer-facing storefront
+
+Workspace owners and admins can publish a store from **Stores & channels** after at least one active product has available stock. Public URLs use:
+
+    /s/<workspace-slug>/<store-slug>
+
+The public catalogue is returned through a curated RPC. Anonymous browsers do not get direct SELECT access to merchant order or customer tables. Guest checkout calls a server-only service-role RPC that validates the store, recalculates prices from the database, chooses a stock location, reserves inventory atomically, creates the order, and rate-limits requests using an HMAC of the source IP. Repeated submissions with the same idempotency key return the original order instead of creating another charge.
+
+Customers receive an opaque order-status link. It returns the order number, fulfilment status, payment status and total only; it does not expose customer contact information.
+
+Online guest checkout currently supports NGN and Paystack or Flutterwave. Tax, shipping rates, discounts and multi-address delivery are not yet part of this MVP. Payment configuration is checked before an order is created.
+
 ## Payment setup
 
-Payment initiation requires PAYSTACK_SECRET_KEY or FLUTTERWAVE_SECRET_KEY. Verified callbacks additionally require COMMERCE_SUPABASE_SECRET_KEY, PAYSTACK_WEBHOOK_SECRET, or FLUTTERWAVE_WEBHOOK_SECRET_HASH. Webhook handlers verify the provider signature and the database function checks the stored amount and currency before changing payment state. Do not accept a browser redirect as proof of payment.
+Authenticated merchant and guest checkout initiation require COMMERCE_SUPABASE_SECRET_KEY plus PAYSTACK_SECRET_KEY and PAYSTACK_WEBHOOK_SECRET, or FLUTTERWAVE_SECRET_KEY and FLUTTERWAVE_WEBHOOK_SECRET_HASH. These values must be added as server-only Vercel Production variables. The browser uses only the publishable key. Webhook handlers verify the provider signature and the database function checks the stored amount and currency before changing payment state. Do not accept a browser redirect as proof of payment.
 
 Payment integrations remain disabled until the merchant's production credentials and verified webhook endpoints have been configured.
 
