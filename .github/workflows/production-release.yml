@@ -1,0 +1,62 @@
+name: Approved Production Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      approval_phrase:
+        description: "Type AUTHORIZE_COMMERCE_PRODUCTION to confirm this release"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  authorize:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Verify release authorization
+        env:
+          REQUESTED_BY: ${{ github.actor }}
+          REF: ${{ github.ref }}
+          APPROVAL_PHRASE: ${{ inputs.approval_phrase }}
+        run: |
+          test "$REQUESTED_BY" = "veerex758" || { echo "Only the repository owner may authorize production releases."; exit 1; }
+          test "$REF" = "refs/heads/main" || { echo "Production releases must run from main."; exit 1; }
+          test "$APPROVAL_PHRASE" = "AUTHORIZE_COMMERCE_PRODUCTION" || { echo "Approval phrase did not match."; exit 1; }
+
+  deploy:
+    needs: authorize
+    runs-on: ubuntu-latest
+    environment: production
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install --no-audit --no-fund
+      - run: npm run lint
+      - run: npm test
+      - run: npm run build
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:e2e
+      - name: Check Vercel token
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+        run: test -n "$VERCEL_TOKEN" || { echo "Add VERCEL_TOKEN to the protected production environment."; exit 1; }
+      - name: Link the approved Vercel project
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+        run: |
+          mkdir -p .vercel
+          printf '{"projectId":"prj_jAXOeBbEgFZBlULGbLNiqEZTiIIP","orgId":"team_X1fVoqRmLq2cm0NDrorOpSnT"}' > .vercel/project.json
+          npx --yes vercel@latest pull --yes --environment=production --token="$VERCEL_TOKEN"
+      - name: Build production artifact
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+        run: npx --yes vercel@latest build --prod --token="$VERCEL_TOKEN"
+      - name: Deploy approved artifact
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+        run: npx --yes vercel@latest deploy --prebuilt --prod --yes --token="$VERCEL_TOKEN"
