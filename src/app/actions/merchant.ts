@@ -107,6 +107,41 @@ export async function createStoreAction(formData: FormData) {
   redirect('/stores?created=1');
 }
 
+
+export async function updateStorePublicationAction(formData: FormData) {
+  const { supabase, workspace, role } = await getMerchantContext();
+  const storeId = field(formData, 'store_id');
+  const publish = field(formData, 'publish') === 'true';
+
+  if (!storeId || !['owner', 'admin'].includes(role)) {
+    redirect('/stores?error=permission');
+  }
+
+  const { error } = await supabase.rpc('set_commerce_store_publication', {
+    p_workspace_id: workspace.id,
+    p_store_id: storeId,
+    p_publish: publish
+  });
+
+  if (error) {
+    redirect('/stores?error=' + (publish ? 'publish' : 'unpublish'));
+  }
+
+  const { data: store } = await supabase
+    .from('commerce_stores')
+    .select('slug')
+    .eq('id', storeId)
+    .eq('workspace_id', workspace.id)
+    .maybeSingle();
+
+  revalidatePath('/stores');
+  revalidatePath('/dashboard');
+  if (store?.slug) {
+    revalidatePath('/s/' + workspace.slug + '/' + store.slug);
+  }
+  redirect('/stores?published=' + (publish ? '1' : '0'));
+}
+
 export async function placeOrderAction(formData: FormData) {
   const { supabase, workspace } = await getMerchantContext();
   const variantId = field(formData, 'variant_id');
