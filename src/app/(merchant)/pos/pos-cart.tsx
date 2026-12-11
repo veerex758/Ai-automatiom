@@ -45,6 +45,9 @@ export default function PosCart({
   };
 
   const selectedProducts = lines.map((line) => products.find((product) => product.id === line.variant_id));
+  const onlinePaymentSupported = defaultCurrency === 'NGN'
+    && selectedProducts.length > 0
+    && selectedProducts.every((product) => product?.currency === 'NGN');
   const totalMinor = lines.reduce((sum, line, index) => {
     const product = selectedProducts[index];
     return sum + (product ? product.price_minor * line.quantity : 0);
@@ -132,8 +135,10 @@ export default function PosCart({
         <select name="payment_provider">
           <option value="cash">Cash collected</option>
           <option value="bank_transfer">Bank transfer (pending confirmation)</option>
-          <option value="paystack">Paystack checkout</option>
-          <option value="flutterwave">Flutterwave checkout</option>
+          {onlinePaymentSupported ? <>
+            <option value="paystack">Paystack checkout</option>
+            <option value="flutterwave">Flutterwave checkout</option>
+          </> : null}
         </select>
       </label>
       <div className="pos-checkout-total">
@@ -141,6 +146,7 @@ export default function PosCart({
         <strong>{formatMinorAmount(totalMinor, defaultCurrency)}</strong>
       </div>
       <button className="primary-button" type="submit" disabled={!canSubmit}>Create order</button>
+      {!onlinePaymentSupported ? <p className="fine-print">Online Paystack and Flutterwave checkout is currently available for NGN orders only. Use cash or bank transfer for this currency.</p> : null}
       <p className="fine-print">Prices are recalculated by the database. Stock is reserved atomically for every item, or the whole order fails.</p>
     </form>
   );
