@@ -482,3 +482,55 @@ export async function placeMultiLineOrderAction(formData: FormData) {
   }
   redirect(`/orders?created=${orderId}`);
 }
+
+export async function updateProductAction(formData: FormData) {
+  const { supabase, workspace } = await getMerchantContext();
+  const productId = field(formData, 'product_id');
+  const variantId = field(formData, 'variant_id');
+  const title = field(formData, 'title');
+  const description = field(formData, 'description');
+  const sku = field(formData, 'sku');
+  const status = field(formData, 'status');
+  const priceMinor = parseMajorAmount(field(formData, 'price'));
+
+  if (!productId || !variantId || title.length < 1 || title.length > 200
+    || description.length > 5000 || sku.length > 80
+    || !['draft', 'active', 'archived'].includes(status) || priceMinor === null) {
+    redirect('/products?error=invalid');
+  }
+
+  const { error } = await supabase.rpc('update_commerce_product', {
+    p_workspace_id: workspace.id,
+    p_product_id: productId,
+    p_variant_id: variantId,
+    p_title: title,
+    p_description: description || null,
+    p_status: status,
+    p_sku: sku || null,
+    p_price_minor: priceMinor
+  });
+
+  if (error) redirect('/products?error=save');
+  revalidatePath('/products');
+  revalidatePath('/inventory');
+  revalidatePath('/dashboard');
+  revalidatePath('/stores');
+  redirect('/products?updated=1');
+}
+
+export async function createInventoryLocationAction(formData: FormData) {
+  const { supabase, workspace, role } = await getMerchantContext();
+  const name = field(formData, 'name');
+
+  if (!['owner', 'admin', 'manager'].includes(role)) redirect('/inventory?error=permission');
+  if (name.length < 2 || name.length > 120) redirect('/inventory?error=location');
+
+  const { error } = await supabase.from('commerce_inventory_locations').insert({
+    workspace_id: workspace.id,
+    name
+  });
+
+  if (error) redirect('/inventory?error=location');
+  revalidatePath('/inventory');
+  redirect('/inventory?location=created');
+}
