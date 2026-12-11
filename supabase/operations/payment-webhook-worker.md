@@ -13,16 +13,16 @@ This is an isolated Commerce deployment prerequisite. Do not execute these steps
 After a dedicated project in Victor is available and the migrations are applied:
 
 1. Set function secrets in that project only:
-   \`supabase secrets set --project-ref <COMMERCE_PROJECT_REF> COMMERCE_WEBHOOK_WORKER_SECRET=<long-random-secret> PAYSTACK_SECRET_KEY=<paystack-secret> FLUTTERWAVE_SECRET_KEY=<flutterwave-secret>\`
+   `supabase secrets set --project-ref <COMMERCE_PROJECT_REF> COMMERCE_WEBHOOK_WORKER_SECRET=<long-random-secret> PAYSTACK_SECRET_KEY=<paystack-secret> FLUTTERWAVE_SECRET_KEY=<flutterwave-secret>`
 2. Deploy the worker:
-   \`supabase functions deploy commerce-payment-webhook-worker --project-ref <COMMERCE_PROJECT_REF>\`
+   `supabase functions deploy commerce-payment-webhook-worker --project-ref <COMMERCE_PROJECT_REF>`
 3. Add a Supabase project secret API key to Vault using the SQL below, together with the project URL and the same worker header secret. Use the dedicated project's secret API key, never a publishable key.
 
 ## Schedule every minute
 
 Run this only in the dedicated Commerce database after enabling pg_cron, pg_net and Vault. Replace every placeholder before executing. Do not commit populated secrets.
 
-\`\`\`sql
+```sql
 create extension if not exists pg_cron;
 create extension if not exists pg_net;
 
@@ -46,10 +46,10 @@ select cron.schedule(
     );
   $$
 );
-\`\`\`
+```
 
 Store the provider's webhook URL in each dashboard:
-- Paystack: \`https://<COMMERCE_DOMAIN>/api/webhooks/paystack\`
-- Flutterwave: \`https://<COMMERCE_DOMAIN>/api/webhooks/flutterwave\`
+- Paystack: `https://<COMMERCE_DOMAIN>/api/webhooks/paystack`
+- Flutterwave: `https://<COMMERCE_DOMAIN>/api/webhooks/flutterwave`
 
 Before live payments, test provider sandbox success/failure, duplicate deliveries, underpayment, wrong currency, a provider timeout, worker termination and dead-letter recovery. The worker must be monitored for queue depth, oldest pending event age and dead-letter count.
