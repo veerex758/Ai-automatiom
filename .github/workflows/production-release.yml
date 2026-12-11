@@ -108,11 +108,33 @@ jobs:
             'COMMERCE_SUPABASE_SECRET_KEY',
             'NEXT_PUBLIC_SITE_URL',
             'PAYSTACK_SECRET_KEY',
+            'PAYSTACK_WEBHOOK_SECRETS',
             'FLUTTERWAVE_SECRET_KEY',
             'FLUTTERWAVE_WEBHOOK_SECRET_HASH'
           ];
           const missing = required.filter((key) => !values[key]);
           if (!missing.length) {
+            let signingSecrets;
+            try {
+              signingSecrets = JSON.parse(values.PAYSTACK_WEBHOOK_SECRETS);
+            } catch {
+              console.error('PAYSTACK_WEBHOOK_SECRETS must be a valid JSON object keyed by Paystack webhook key ID.');
+              process.exit(1);
+            }
+            if (!signingSecrets || typeof signingSecrets !== 'object' || Array.isArray(signingSecrets)) {
+              console.error('PAYSTACK_WEBHOOK_SECRETS must be a JSON object keyed by Paystack webhook key ID.');
+              process.exit(1);
+            }
+            const signingEntries = Object.entries(signingSecrets);
+            if (!signingEntries.length || signingEntries.some(([keyId, secret]) =>
+              !/^whk_[A-Za-z0-9_-]{1,64}$/.test(keyId)
+              || typeof secret !== 'string'
+              || !secret.startsWith('whsec_')
+              || secret.length <= 'whsec_'.length
+            )) {
+              console.error('PAYSTACK_WEBHOOK_SECRETS must contain at least one valid whk_ to whsec_ mapping.');
+              process.exit(1);
+            }
             const ref = values.COMMERCE_SUPABASE_PROJECT_REF;
             const url = new URL(values.NEXT_PUBLIC_COMMERCE_SUPABASE_URL);
             if (ref === 'cszkhqmdfvhvyxfqpcyv' || url.hostname !== ref + '.supabase.co' || url.protocol !== 'https:') {
