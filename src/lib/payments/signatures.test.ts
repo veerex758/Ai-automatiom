@@ -9,14 +9,14 @@ describe('Paystack webhook verification', () => {
   it('verifies the timestamped signing-secret format', () => {
     const timestamp = 1_800_000_000;
     const digest = createHmac('sha512', secret).update(String(timestamp)).update('.').update(body).digest('hex');
-    const headers = new Headers({ 'Paystack-Signature': \`t=\${timestamp},v1=whk_test:\${digest}\` });
+    const headers = new Headers({ 'Paystack-Signature': `t=${timestamp},v1=whk_test:${digest}` });
     expect(verifyPaystackSignature(body, headers, secret, undefined, timestamp)).toBe(true);
   });
 
   it('rejects stale timestamp signatures', () => {
     const timestamp = 1_800_000_000;
     const digest = createHmac('sha512', secret).update(String(timestamp)).update('.').update(body).digest('hex');
-    const headers = new Headers({ 'Paystack-Signature': \`t=\${timestamp},v1=whk_test:\${digest}\` });
+    const headers = new Headers({ 'Paystack-Signature': `t=${timestamp},v1=whk_test:${digest}` });
     expect(verifyPaystackSignature(body, headers, secret, undefined, timestamp + 301)).toBe(false);
   });
 
@@ -30,7 +30,7 @@ describe('Paystack webhook verification', () => {
   it('rejects tampered raw payloads', () => {
     const timestamp = 1_800_000_000;
     const digest = createHmac('sha512', secret).update(String(timestamp)).update('.').update(body).digest('hex');
-    const headers = new Headers({ 'Paystack-Signature': \`t=\${timestamp},v1=whk_test:\${digest}\` });
+    const headers = new Headers({ 'Paystack-Signature': `t=${timestamp},v1=whk_test:${digest}` });
     expect(verifyPaystackSignature(body + ' ', headers, secret, undefined, timestamp)).toBe(false);
   });
 });
