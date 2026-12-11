@@ -33,6 +33,11 @@ export default function StorefrontClient({ catalog }: Props) {
   const [customerName, setCustomerName] = useState('');
   const [customerEmail, setCustomerEmail] = useState('');
   const [customerPhone, setCustomerPhone] = useState('');
+  const [addressLine1, setAddressLine1] = useState('');
+  const [addressLine2, setAddressLine2] = useState('');
+  const [deliveryCity, setDeliveryCity] = useState('');
+  const [deliveryRegion, setDeliveryRegion] = useState('');
+  const [postalCode, setPostalCode] = useState('');
   const [provider, setProvider] = useState<'paystack' | 'flutterwave'>('paystack');
   const [idempotencyKey, setIdempotencyKey] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -89,6 +94,14 @@ export default function StorefrontClient({ catalog }: Props) {
             name: customerName,
             email: customerEmail,
             phone: customerPhone
+          },
+          delivery_address: {
+            address_line1: addressLine1,
+            address_line2: addressLine2,
+            city: deliveryCity,
+            region: deliveryRegion,
+            postal_code: postalCode,
+            country_code: 'NG'
           },
           items: cartLines.map((line) => ({
             variant_id: line.variant.id,
@@ -224,6 +237,15 @@ export default function StorefrontClient({ catalog }: Props) {
             <label>Your name<input value={customerName} onChange={(event) => setCustomerName(event.target.value)} required minLength={2} maxLength={120} autoComplete="name" placeholder="Full name" /></label>
             <label>Email address<input value={customerEmail} onChange={(event) => setCustomerEmail(event.target.value)} required type="email" maxLength={254} autoComplete="email" placeholder="you@example.com" /></label>
             <label>Phone number<input value={customerPhone} onChange={(event) => setCustomerPhone(event.target.value)} required minLength={7} maxLength={40} type="tel" autoComplete="tel" placeholder="+234 ..." /></label>
+            <h3>Delivery address</h3>
+            <label>Street address<input value={addressLine1} onChange={(event) => setAddressLine1(event.target.value)} required minLength={5} maxLength={180} autoComplete="address-line1" placeholder="House number and street" /></label>
+            <label>Apartment, suite or landmark (optional)<input value={addressLine2} onChange={(event) => setAddressLine2(event.target.value)} maxLength={120} autoComplete="address-line2" placeholder="Nearby landmark or unit" /></label>
+            <div className="form-row">
+              <label>City / town<input value={deliveryCity} onChange={(event) => setDeliveryCity(event.target.value)} required minLength={2} maxLength={80} autoComplete="address-level2" placeholder="City" /></label>
+              <label>State<input value={deliveryRegion} onChange={(event) => setDeliveryRegion(event.target.value)} required minLength={2} maxLength={80} autoComplete="address-level1" placeholder="State" /></label>
+            </div>
+            <label>Postal code (optional)<input value={postalCode} onChange={(event) => setPostalCode(event.target.value)} maxLength={16} autoComplete="postal-code" placeholder="Postal code" /></label>
+            <label>Country<select value="NG" disabled><option value="NG">Nigeria</option></select></label>
             <label>Payment method
               <select value={provider} onChange={(event) => setProvider(event.target.value as 'paystack' | 'flutterwave')}>
                 <option value="paystack">Paystack</option>
