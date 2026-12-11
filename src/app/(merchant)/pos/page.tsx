@@ -4,7 +4,7 @@ import { getMerchantContext } from '@/lib/merchant';
 import { formatMinorAmount } from '@/lib/money';
 
 type Props = { searchParams: Promise<{ error?: string }> };
-type PosVariant = { id: string; sku: string | null; title: string; price_minor: number; currency: string; commerce_products?: { title: string; status: string } | null };
+type PosVariant = { id: string; sku: string | null; title: string; price_minor: number; currency: string; commerce_products?: { title: string; status: string }[] | null };
 type PosLocation = { id: string; name: string };
 type PosChannel = { id: string; kind: string; display_name: string };
 type PosCustomer = { id: string; full_name: string | null; email: string | null; phone: string | null };
@@ -28,7 +28,7 @@ export default async function PosPage({ searchParams }: Props) {
         <section className="surface-card"><div className="section-heading"><div><h2>New sale</h2><p className="muted">Stock is reserved atomically when the order is placed.</p></div></div>
           <form action={placeOrderAction} className="stack-form">
             <input type="hidden" name="idempotency_key" value={idempotencyKey} />
-            <label>Product<select name="variant_id" required>{(variants.data ?? []).map((variant: PosVariant) => <option key={variant.id} value={variant.id}>{variant.commerce_products?.title} · {variant.sku || variant.title} · {formatMinorAmount(variant.price_minor, variant.currency)}</option>)}</select></label>
+            <label>Product<select name="variant_id" required>{(variants.data ?? []).map((variant: PosVariant) => <option key={variant.id} value={variant.id}>{variant.commerce_products?.[0]?.title} · {variant.sku || variant.title} · {formatMinorAmount(variant.price_minor, variant.currency)}</option>)}</select></label>
             <label>Stock location<select name="location_id" required>{(locations.data ?? []).map((location: PosLocation) => <option key={location.id} value={location.id}>{location.name}</option>)}</select></label>
             <label>Sales channel<select name="channel_id" required>{(channels.data ?? []).map((channel: PosChannel) => <option key={channel.id} value={channel.id}>{channel.display_name}</option>)}</select></label>
             <label>Customer (optional)<select name="customer_id" defaultValue=""><option value="">Walk-in / not recorded</option>{(customers.data ?? []).map((customer: PosCustomer) => <option key={customer.id} value={customer.id}>{customer.full_name || customer.email || customer.phone}</option>)}</select></label>
