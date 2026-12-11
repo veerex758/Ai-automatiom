@@ -126,5 +126,14 @@ revoke all on function public.process_commerce_payment_webhook_v2(text,text,text
 grant execute on function public.process_commerce_payment_webhook_v2(text,text,text,text,bigint,text,text) to service_role;
 
 -- Fail closed for old app versions that could otherwise process only the webhook reference.
-revoke all on function commerce_private.process_commerce_payment_webhook_internal(text,text,text,text,text) from public, anon, authenticated, service_role;
-revoke all on function public.process_commerce_payment_webhook(text,text,text,text,text) from public, anon, authenticated, service_role;
+-- Some existing installations may not have deployed the original webhook RPC yet.
+do $
+begin
+  if pg_catalog.to_regprocedure('commerce_private.process_commerce_payment_webhook_internal(text,text,text,text,text)') is not null then
+    execute 'revoke all on function commerce_private.process_commerce_payment_webhook_internal(text,text,text,text,text) from public, anon, authenticated, service_role';
+  end if;
+  if pg_catalog.to_regprocedure('public.process_commerce_payment_webhook(text,text,text,text,text)') is not null then
+    execute 'revoke all on function public.process_commerce_payment_webhook(text,text,text,text,text) from public, anon, authenticated, service_role';
+  end if;
+end;
+$;
