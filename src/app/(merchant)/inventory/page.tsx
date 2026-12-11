@@ -2,9 +2,9 @@ import { adjustInventoryAction } from '@/app/actions/merchant';
 import { getMerchantContext } from '@/lib/merchant';
 
 type Props = { searchParams: Promise<{ error?: string; adjusted?: string }> };
-type InventoryLevel = { id: string; variant_id: string; location_id: string; quantity_on_hand: number; quantity_reserved: number; commerce_product_variants?: { sku: string | null; title: string } | null };
+type InventoryLevel = { id: string; variant_id: string; location_id: string; quantity_on_hand: number; quantity_reserved: number; commerce_product_variants?: { sku: string | null; title: string }[] | null };
 type InventoryLocation = { id: string; name: string };
-type VariantProduct = { id: string; commerce_products?: { title: string } | null };
+type VariantProduct = { id: string; commerce_products?: { title: string }[] | null };
 
 export default async function InventoryPage({ searchParams }: Props) {
   const params = await searchParams;
@@ -16,7 +16,7 @@ export default async function InventoryPage({ searchParams }: Props) {
 
   const variantIds = [...new Set((levels.data ?? []).map((level: InventoryLevel) => level.variant_id))];
   const products = variantIds.length ? await supabase.from('commerce_product_variants').select('id,product_id,commerce_products!inner(title)').in('id', variantIds).eq('workspace_id', workspace.id) : { data: [] };
-  const productNames = new Map((products.data ?? []).map((variant: VariantProduct) => [variant.id, variant.commerce_products?.title ?? 'Product']));
+  const productNames = new Map((products.data ?? []).map((variant: VariantProduct) => [variant.id, variant.commerce_products?.[0]?.title ?? 'Product']));
 
   return (
     <>
@@ -26,7 +26,7 @@ export default async function InventoryPage({ searchParams }: Props) {
       <section className="surface-card">
         <div className="section-heading"><div><h2>Stock levels</h2><p className="muted">Reserved quantities are already committed to open orders.</p></div></div>
         {levels.data?.length ? <div className="table-wrap"><table><thead><tr><th>Product / SKU</th><th>Location</th><th>On hand</th><th>Reserved</th><th>Available</th></tr></thead><tbody>
-          {levels.data.map((level: InventoryLevel) => <tr key={level.id}><td><strong>{productNames.get(level.variant_id) ?? 'Product'}</strong><small>{level.commerce_product_variants?.sku || 'No SKU'}</small></td><td>{locations.data?.find((location: InventoryLocation) => location.id === level.location_id)?.name ?? 'Location'}</td><td>{level.quantity_on_hand}</td><td>{level.quantity_reserved}</td><td><strong>{level.quantity_on_hand - level.quantity_reserved}</strong></td></tr>)}
+          {levels.data.map((level: InventoryLevel) => <tr key={level.id}><td><strong>{productNames.get(level.variant_id) ?? 'Product'}</strong><small>{level.commerce_product_variants?.[0]?.sku || 'No SKU'}</small></td><td>{locations.data?.find((location: InventoryLocation) => location.id === level.location_id)?.name ?? 'Location'}</td><td>{level.quantity_on_hand}</td><td>{level.quantity_reserved}</td><td><strong>{level.quantity_on_hand - level.quantity_reserved}</strong></td></tr>)}
         </tbody></table></div> : <div className="empty-state"><span className="empty-icon">▦</span><strong>No stock tracked yet</strong><p>Create a product and set its opening stock.</p></div>}
       </section>
       <section className="surface-card form-card narrow-form">
