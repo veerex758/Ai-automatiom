@@ -8,6 +8,8 @@ This is an isolated Commerce deployment prerequisite. Do not execute these steps
 2. Supabase Queues provides persistent messages, visibility timeouts and an archive. The worker independently fetches the provider transaction and checks reference, transaction id, status, exact amount and currency before the database can mark an order paid.
 3. Transient failures are retried by queue visibility timeout. After eight reads, the event is moved to a dead-letter queue for operator review. The queue contains only an event-row UUID; no raw webhook body, customer profile or payment-card data is copied to it.
 
+4. Operators can inspect the service-role-only dead-letter reader, correct the underlying issue (provider configuration, credentials or payment record), call `requeue_commerce_payment_webhook_event(event_row_id)` to reset the bounded retry state, and archive the inspected dead-letter message with `archive_commerce_payment_webhook_dlq_job(message_id)`. Replays are recorded through the original event ledger and provider re-verification; they never mark an order paid by themselves.
+
 ## Deploy to the dedicated Commerce project
 
 After a dedicated project in Victor is available and the migrations are applied:
