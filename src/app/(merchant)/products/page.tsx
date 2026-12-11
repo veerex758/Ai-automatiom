@@ -1,9 +1,10 @@
-import Link from 'next/link';
 import { createProductAction } from '@/app/actions/merchant';
 import { getMerchantContext } from '@/lib/merchant';
 import { formatMinorAmount } from '@/lib/money';
 
 type Props = { searchParams: Promise<{ error?: string; created?: string }> };
+type ProductVariant = { id: string; sku: string | null; title: string; price_minor: number; currency: string };
+type ProductRow = { id: string; title: string; description: string | null; status: string; created_at: string; commerce_product_variants?: ProductVariant[] };
 
 export default async function ProductsPage({ searchParams }: Props) {
   const params = await searchParams;
@@ -21,7 +22,7 @@ export default async function ProductsPage({ searchParams }: Props) {
       <div className="content-columns">
         <section className="surface-card">
           <div className="section-heading"><div><h2>Your catalogue</h2><p className="muted">{products.data?.length ?? 0} products in this workspace</p></div></div>
-          {products.data?.length ? <div className="product-list">{products.data.map((product: any) => {
+          {products.data?.length ? <div className="product-list">{products.data.map((product: ProductRow) => {
             const variant = product.commerce_product_variants?.[0];
             return <article className="product-row" key={product.id}><div className="product-placeholder">◇</div><div className="product-details"><strong>{product.title}</strong><small>{variant?.sku || 'No SKU'} · {variant ? formatMinorAmount(variant.price_minor, variant.currency) : 'No price'}</small><p>{product.description || 'No description added.'}</p></div><span className={`status-pill status-${product.status}`}>{product.status}</span></article>;
           })}</div> : <div className="empty-state"><span className="empty-icon">◇</span><strong>Your catalogue is waiting</strong><p>Add a product to start tracking its price and stock.</p></div>}
@@ -33,7 +34,7 @@ export default async function ProductsPage({ searchParams }: Props) {
             <label>Description<textarea name="description" rows={3} placeholder="What should customers know?" /></label>
             <label>SKU <input name="sku" maxLength={80} placeholder="Optional stock code" /></label>
             <div className="form-row"><label>Price ({workspace.default_currency})<input name="price" inputMode="decimal" required placeholder="e.g. 12500.00" /></label><label>Opening stock<input name="initial_stock" type="number" min="0" step="1" defaultValue="0" required /></label></div>
-            <label>Stock location<select name="location_id" required>{(locations.data ?? []).map((location: any) => <option key={location.id} value={location.id}>{location.name}</option>)}</select></label>
+            <label>Stock location<select name="location_id" required>{(locations.data ?? []).map((location: { id: string; name: string }) => <option key={location.id} value={location.id}>{location.name}</option>)}</select></label>
             <button className="primary-button" type="submit">Save product</button>
           </form>
         </section>
