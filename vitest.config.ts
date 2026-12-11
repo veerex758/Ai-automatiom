@@ -10,6 +10,9 @@ export default defineConfig({
       '@': path.resolve(rootDir, 'src')
     }
   },
+  esbuild: {
+    jsx: 'automatic'
+  },
   test: {
     environment: 'node',
     include: ['src/**/*.test.{ts,tsx}']
