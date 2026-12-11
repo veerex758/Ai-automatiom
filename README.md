@@ -1,32 +1,58 @@
 # Commerce Platform
 
-A multi-tenant commerce operating system for merchants, social sellers, SMEs and retailers. Initial market focus: Nigeria, with an architecture designed to expand across Africa and globally.
+A multi-tenant commerce workspace for merchants, social sellers, SMEs and retailers. Nigeria is the first market, with a path to broader African and global operations.
 
-## Foundation included
-- Next.js App Router + TypeScript
-- Responsive merchant dashboard starter
-- PostgreSQL/Supabase-compatible multi-tenant schema and RLS policies
-- Environment template (no secrets)
-- Vitest test setup and GitHub Actions CI
+## Current foundation
 
-## Local development
-```bash
-npm install
-cp .env.example .env.local
-npm run dev
-```
+- Next.js App Router with server-side Supabase Auth.
+- Dedicated commerce-only environment variables and RLS-protected data.
+- A namespaced commerce data model in Victor's selected Supabase project. Existing Proofport tables and Aivanta resources are not modified.
+- Owner-only workspace bootstrap, role-based catalog/store permissions, stock adjustments and atomic/idempotent order placement.
+- Server-only payment webhook processing with amount/currency matching, event idempotency and retry support.
+- Merchant UI for workspace setup, products, inventory, customers, order intake and store channels.
+- Vitest unit tests and Playwright browser checks.
 
-The UI starter runs without external services. Configure a **dedicated commerce Supabase project** before enabling auth or persistence. Never point this project at Aivanta's database.
+## Local setup
+
+    npm install
+    cp .env.example .env.local
+    npm run dev
+
+Configure NEXT_PUBLIC_COMMERCE_SUPABASE_URL and NEXT_PUBLIC_COMMERCE_SUPABASE_PUBLISHABLE_KEY from the selected commerce project. Do not use Aivanta or Proofport keys. The secret key and payment provider credentials are server-only and must never be prefixed with NEXT_PUBLIC_.
+
+## Database layout
+
+Commerce tables are prefixed with commerce_ inside the existing Supabase project's public schema so they can coexist without replacing the pre-existing Proofport workspaces, workspace_members, profiles, or document tables. Privileged helper functions live in commerce_private; only tightly scoped invoker RPCs are exposed to the app.
+
+Migrations:
+- 202612110001_initial_commerce_schema.sql
+- 202612110002_commerce_security_indexes.sql
+- 202612110003_commerce_catalog_payments.sql
+- 202612110004_commerce_payment_webhooks.sql
+- 202612110005_commerce_payment_recovery.sql
+
+Tenant-isolation tests are in supabase/tests/tenant_isolation.sql. The test runs in a transaction and rolls back its temporary users and data.
 
 ## Checks
-```bash
-npm run lint
-npm test
-npm run build
-```
 
-## Security baseline
-- Merchant-owned records are scoped by workspace.
-- RLS is enabled for tenant-owned tables.
-- Payment state changes are reserved for verified server-side provider events.
-- Secrets belong in environment variables, never Git.
+    npm run lint
+    npm test
+    npm run build
+    npx playwright install --with-deps chromium
+    npm run test:e2e
+
+## Payment setup
+
+Payment initiation requires PAYSTACK_SECRET_KEY or FLUTTERWAVE_SECRET_KEY. Verified callbacks additionally require COMMERCE_SUPABASE_SECRET_KEY, PAYSTACK_WEBHOOK_SECRET, or FLUTTERWAVE_WEBHOOK_SECRET_HASH. Webhook handlers verify the provider signature and the database function checks the stored amount and currency before changing payment state. Do not accept a browser redirect as proof of payment.
+
+Payment integrations remain disabled until the merchant's production credentials and verified webhook endpoints have been configured.
+
+## Production release control
+
+Vercel Git builds are intentionally skipped and Preview deployments are disabled. The only repository release workflow is .github/workflows/production-release.yml, triggered manually from main. It requires the authorized GitHub actor and the exact approval phrase, reruns lint, unit tests, build and Playwright, then deploys the prebuilt artifact to Production with the configured Vercel token. Never trigger it without explicit production approval.
+
+The Vercel Hobby plan does not offer the advanced deployment-source policy needed for a hard platform-level approval gate. The manual GitHub workflow is therefore the enforced release path for this repository; do not use the Vercel dashboard or CLI to bypass it.
+
+## Separation
+
+This repository and its feature/commerce-foundation branch, Victor's Supabase project, and Victor's Vercel project are dedicated to this commerce app. Do not connect Aivanta's repository, database, service key, or deployments here.
