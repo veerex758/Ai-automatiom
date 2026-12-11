@@ -8,6 +8,10 @@ type PosVariant = { id: string; sku: string | null; title: string; price_minor: 
 type PosLocation = { id: string; name: string };
 type PosChannel = { id: string; kind: string; display_name: string };
 type PosCustomer = { id: string; full_name: string | null; email: string | null; phone: string | null };
+type PosVariant = { id: string; sku: string | null; title: string; price_minor: number; currency: string; commerce_products?: { title: string; status: string } | null };
+type PosLocation = { id: string; name: string };
+type PosChannel = { id: string; kind: string; display_name: string };
+type PosCustomer = { id: string; full_name: string | null; email: string | null; phone: string | null };
 
 export default async function PosPage({ searchParams }: Props) {
   const params = await searchParams;
