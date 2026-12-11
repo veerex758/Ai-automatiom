@@ -64,7 +64,7 @@ The public catalogue is returned through a curated RPC. Anonymous browsers do no
 
 Customers receive an opaque order-status link. It returns the order number, fulfilment status, payment status and total only; it does not expose customer contact information. Failed guest payments can be retried against the same order, provided the original stock reservation remains valid. Duplicate retry submissions reuse the existing pending attempt.
 
-Online guest checkout currently supports NGN and Paystack or Flutterwave. Tax, shipping rates, discounts and multi-address delivery are not yet part of this MVP. Payment configuration is checked before an order is created. If a gateway definitively rejects initialization, the order remains available for a same-order retry; ambiguous gateway timeouts remain pending for reconciliation.
+Online gateway checkout (guest, POS and staff-assisted WhatsApp) currently supports NGN only; workspaces may be configured with other currencies, but non-NGN online provider payments are not supported yet. Tax, shipping rates, discounts and multi-address delivery are not yet part of this MVP. Provider API and webhook-verification configuration must be present before creating an online-payment order. If a gateway definitively rejects initialization, the order remains available for a same-order retry; ambiguous gateway timeouts remain pending for reconciliation.
 
 ## Payment setup
 
