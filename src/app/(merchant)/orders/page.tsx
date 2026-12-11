@@ -4,12 +4,13 @@ import { getMerchantContext } from '@/lib/merchant';
 import { formatMinorAmount } from '@/lib/money';
 
 type Props = { searchParams: Promise<{ error?: string; created?: string; updated?: string }> };
-type OrderRow = { id: string; order_number: string; status: string; payment_status: string; currency: string; total_minor: number; created_at: string; commerce_sales_channels?: { display_name: string }[] | null };
+type DeliveryAddressRow = { recipient_name: string; phone: string; address_line1: string; address_line2: string | null; city: string; region: string; postal_code: string | null; country_code: string };
+type OrderRow = { id: string; order_number: string; status: string; payment_status: string; currency: string; total_minor: number; created_at: string; commerce_sales_channels?: { display_name: string }[] | null; commerce_order_addresses?: DeliveryAddressRow[] | null };
 
 export default async function OrdersPage({ searchParams }: Props) {
   const params = await searchParams;
   const { supabase, workspace } = await getMerchantContext();
-  const orders = await supabase.from('commerce_orders').select('id,order_number,status,payment_status,currency,total_minor,created_at,commerce_sales_channels(display_name)').eq('workspace_id', workspace.id).order('created_at', { ascending: false }).limit(100);
+  const orders = await supabase.from('commerce_orders').select('id,order_number,status,payment_status,currency,total_minor,created_at,commerce_sales_channels(display_name),commerce_order_addresses(recipient_name,phone,address_line1,address_line2,city,region,postal_code,country_code)').eq('workspace_id', workspace.id).order('created_at', { ascending: false }).limit(100);
 
   return (
     <>
@@ -22,8 +23,13 @@ export default async function OrdersPage({ searchParams }: Props) {
         {orders.data?.length ? <div className="table-wrap"><table><thead><tr><th>Order</th><th>Channel</th><th>Order status</th><th>Payment</th><th>Total</th><th>Next action</th></tr></thead><tbody>
           {orders.data.map((order: OrderRow) => {
             const next = order.status === 'pending' ? 'confirmed' : order.status === 'confirmed' ? 'processing' : order.status === 'processing' ? 'fulfilled' : null;
+            const delivery = order.commerce_order_addresses?.[0];
             return <tr key={order.id}>
-              <td><strong>{order.order_number}</strong><small>{new Date(order.created_at).toLocaleString()}</small></td>
+              <td>
+                <strong>{order.order_number}</strong>
+                <small>{new Date(order.created_at).toLocaleString()}</small>
+                {delivery ? <small>Ship to: {delivery.recipient_name}, {delivery.address_line1}, {delivery.city}, {delivery.region}</small> : null}
+              </td>
               <td>{order.commerce_sales_channels?.[0]?.display_name ?? 'Sales channel'}</td>
               <td><span className={`status-pill status-${order.status}`}>{order.status}</span></td>
               <td>{order.payment_status}</td>
