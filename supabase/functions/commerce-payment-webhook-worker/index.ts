@@ -159,12 +159,9 @@ async function processMessage(message: QueueMessage) {
 
     const expected = await getExpectedPayment(event);
     if (!expected) {
-      await rpc("mark_commerce_payment_webhook_terminal", {
-        p_event_row_id: eventRowId,
-        p_result: "unmatched_payment_reference"
-      });
-      await archive(message.message_id);
-      return "unmatched";
+      // The provider can notify before the transaction reference is visible in
+      // our database. Retry instead of discarding a potentially valid event.
+      throw new Error("Matching payment attempt is not visible yet; retry scheduled.");
     }
 
     const verified = await verifyTransaction(event, expected);
