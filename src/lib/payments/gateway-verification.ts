@@ -27,7 +27,7 @@ function amountToMinorUnits(value: unknown): number | null {
 
   const whole = BigInt(match[1]);
   const fraction = BigInt((match[2] ?? '').padEnd(2, '0'));
-  const minor = whole * 100n + fraction;
+  const minor = whole * BigInt(100) + fraction;
   return minor <= BigInt(Number.MAX_SAFE_INTEGER) ? Number(minor) : null;
 }
 
