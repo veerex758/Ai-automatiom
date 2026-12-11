@@ -27,11 +27,12 @@ Status terms: **VERIFIED COMPLETE**, **PARTIAL**, **BROKEN**, **MISSING**, **BLO
 | CHK-02 | Delivery/pickup fees, tax, discounts | README explicitly excludes tax/shipping/discounts/multi-address from MVP | Policy decision and checkout E2E | NOT APPLICABLE to current MVP, revisit before broader launch |
 | ORD-01 | Order states and authorized transitions | Order state routines and merchant actions exist | Order lifecycle/role E2E | PARTIAL |
 | ADR-01 | Immutable address snapshot and public tracking minimization | Address table and guest status RPC | `supabase/tests/guest_delivery_address.sql` | PARTIAL |
-| ADR-02 | Staff/driver/support address least privilege | Original policy too broad; role-restriction migration is under review | Staff denial plus customer/merchant/assigned driver/support matrix | BROKEN until corrective PR passes DB CI and further roles are built |
+| ADR-02 | Staff/driver/support address least privilege | Merged RLS policy allows owner/admin/manager; ordinary staff denied | `supabase/tests/guest_delivery_address.sql` on disposable DB; remaining assigned driver/support matrix | PARTIAL; fulfilment and support roles still missing |
 | PAY-01 | Internal attempts and provider reference | Payment attempts, internal references and constraints | Payment SQL tests | PARTIAL |
 | PAY-02 | Paystack initialization and provider verification | Server-side initialization/verification code | Paystack test credentials + sandbox checkout | PARTIAL |
 | PAY-03 | Timestamped Paystack webhook signature | Current fix maps key IDs to one or more `whsec_` secrets | Signature unit tests + GitHub CI; sandbox delivery pending | PARTIAL |
 | PAY-04 | Flutterwave initialization/verification/signature | Server code and `verif-hash` verification | Flutterwave sandbox contract/E2E | PARTIAL |
+| PAY-05 | Provider configuration and currency preflight | Paystack signing-secret map and NGN-only online checkout constraints | Unit tests plus checkout/POS/WhatsApp preflight; provider sandbox by currency | PARTIAL; code correction in PR #10 pending CI |
 | WEB-01 | Durable event ledger, PGMQ queue, DLQ and replay | Migrations, worker, operations runbook | `supabase/tests/durable_payment_webhook_queue.sql` | PARTIAL |
 | WEB-02 | Two-worker, lease, process-crash and restart recovery | Queue functions exist; exhaustive two-worker/crash tests not evidenced | Fault-injection tests on isolated Postgres | MISSING |
 | REC-01 | Payment reconciliation for pending outcomes | Reconciliation SQL and worker paths | `supabase/tests/payment_reconciliation_jobs.sql` | PARTIAL |
@@ -48,7 +49,7 @@ Status terms: **VERIFIED COMPLETE**, **PARTIAL**, **BROKEN**, **MISSING**, **BLO
 | UX-01 | Responsive/keyboard/screen-reader accessibility | Playwright browser checks exist; full accessibility audit not evidenced | Device/browser/accessibility matrix | PARTIAL |
 | PERF-01 | Measured performance/SEO | No measured target evidence | Realistic data, slow network, core web vitals | MISSING |
 | REL-01 | Full fault-injection/E2E acceptance | Existing SQL and Playwright coverage is partial | Full test matrix in master prompt | PARTIAL |
-| REL-02 | Migration replay and schema lint | Disposable local migration replay is in Database CI | Clean local Supabase reset + tests | PARTIAL pending corrected database run |
+| REL-02 | Migration replay and schema lint | Integrated feature branch passed clean local Supabase replay, security advisors, DB lint and rollback SQL suites | Database CI run `48874519446` on `f218850...` | PARTIAL; dedicated project/schema snapshot still blocked |
 | REL-03 | Safe release and no automatic deployments | Manual production workflow, Vercel Git builds disabled, previews disabled | Inspect configuration and deployment history | PARTIAL; Hobby platform policy limitation |
 | REL-04 | Production deployment and post-release checks | No approved Commerce deployment | Exact-SHA authorized release | BLOCKED |
 
