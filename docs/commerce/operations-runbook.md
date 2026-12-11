@@ -65,7 +65,7 @@ supabase db advisors --type security --level info
 supabase db lint --fail-on error
 ```
 
-The Database CI workflow executes each `supabase/tests/*.sql` file using local Docker Postgres and `psql -v ON_ERROR_STOP=1`. Never point these commands at the shared Victor/ProofPort project.
+The Database CI workflow executes each `supabase/tests/*.sql` file using local Docker Postgres and `psql -v ON_ERROR_STOP=1`, then runs `bash supabase/tests/durable_payment_worker_competition.sh` to verify that a second session cannot claim a leased message and that an expired lease permits redelivery. This shell test runs only inside the ephemeral local Supabase container. Never point these commands at the shared Victor/ProofPort project.
 
 ## Paystack webhook configuration
 
