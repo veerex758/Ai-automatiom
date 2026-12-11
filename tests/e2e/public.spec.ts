@@ -64,3 +64,17 @@ test('public order-status capability rejects malformed tokens', async ({ request
   const response = await request.get('/order-status/not-a-valid-token');
   expect(response.status()).toBe(404);
 });
+
+
+test('guest payment retry fails closed when server payment credentials are missing', async ({ request }) => {
+  test.skip(Boolean(
+    process.env.COMMERCE_SUPABASE_SECRET_KEY
+    && process.env.PAYSTACK_SECRET_KEY
+    && process.env.PAYSTACK_WEBHOOK_SECRET
+  ), 'This test covers the no-payment-credentials environment used by CI.');
+
+  const response = await request.post('/api/storefront/checkout/retry', {
+    data: { public_token: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', provider: 'paystack' }
+  });
+  expect(response.status()).toBe(503);
+});
