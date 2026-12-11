@@ -427,3 +427,58 @@ export async function captureWhatsAppOrderAction(formData: FormData) {
 
   redirect(`/whatsapp?created=1&order=${encodeURIComponent(orderId)}&phone=${encodeURIComponent(phone)}`);
 }
+
+
+export async function placeMultiLineOrderAction(formData: FormData) {
+  const { supabase, workspace } = await getMerchantContext();
+  const locationId = field(formData, 'location_id');
+  const channelId = field(formData, 'channel_id');
+  const customerId = field(formData, 'customer_id') || null;
+  const provider = field(formData, 'payment_provider') || 'cash';
+  const idempotencyKey = field(formData, 'idempotency_key');
+  let items: Array<{ variant_id: string; quantity: number }>;
+
+  try {
+    const parsed: unknown = JSON.parse(field(formData, 'items_json'));
+    if (!Array.isArray(parsed) || parsed.length < 1 || parsed.length > 50) {
+      redirect('/pos?error=invalid');
+    }
+    items = parsed.map((item: unknown) => {
+      if (typeof item !== 'object' || item === null) throw new Error('Invalid cart line');
+      const row = item as Record<string, unknown>;
+      if (typeof row.variant_id !== 'string'
+        || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(row.variant_id)
+        || !Number.isInteger(row.quantity) || Number(row.quantity) < 1 || Number(row.quantity) > 10000) {
+        throw new Error('Invalid cart line');
+      }
+      return { variant_id: row.variant_id, quantity: Number(row.quantity) };
+    });
+  } catch {
+    redirect('/pos?error=invalid');
+  }
+
+  if (!locationId || !channelId || !/^[a-zA-Z0-9_-]{8,128}$/.test(idempotencyKey)
+    || !['cash', 'bank_transfer', 'paystack', 'flutterwave'].includes(provider)) {
+    redirect('/pos?error=invalid');
+  }
+
+  const { data: orderId, error } = await supabase.rpc('place_commerce_multi_line_order', {
+    p_workspace_id: workspace.id,
+    p_items: items!,
+    p_location_id: locationId,
+    p_channel_id: channelId,
+    p_customer_id: customerId,
+    p_idempotency_key: idempotencyKey,
+    p_payment_provider: provider
+  });
+
+  if (error || !orderId) redirect('/pos?error=order');
+  revalidatePath('/orders');
+  revalidatePath('/inventory');
+  revalidatePath('/dashboard');
+
+  if (provider === 'paystack' || provider === 'flutterwave') {
+    redirect(`/orders/${orderId}/checkout?provider=${provider}`);
+  }
+  redirect(`/orders?created=${orderId}`);
+}
