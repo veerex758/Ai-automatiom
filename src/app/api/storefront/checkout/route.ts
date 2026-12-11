@@ -5,19 +5,6 @@ import { createCommercePaymentService } from '@/lib/payments/service';
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
-type GuestCheckoutBody = {
-  workspace_slug: string;
-  store_slug: string;
-  customer: {
-    name: string;
-    email: string;
-    phone: string;
-  };
-  items: Array<{ variant_id: string; quantity: number }>;
-  provider: 'paystack' | 'flutterwave';
-  idempotency_key: string;
-};
-
 type GuestOrderResult = {
   existing: boolean;
   error?: string;
