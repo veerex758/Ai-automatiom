@@ -2,6 +2,8 @@ import Link from 'next/link';
 import { getMerchantContext } from '@/lib/merchant';
 import { formatMinorAmount } from '@/lib/money';
 
+type RecentOrder = { id: string; order_number: string; status: string; payment_status: string; total_minor: number; currency: string; created_at: string };
+
 export default async function DashboardPage() {
   const { supabase, workspace } = await getMerchantContext();
 
@@ -34,7 +36,7 @@ export default async function DashboardPage() {
         <section className="surface-card">
           <div className="section-heading"><div><h2>Recent orders</h2><p className="muted">Latest activity across your business.</p></div><Link href="/orders">View all ↗</Link></div>
           {recent.data?.length ? <div className="table-wrap"><table><thead><tr><th>Order</th><th>Status</th><th>Payment</th><th>Total</th></tr></thead><tbody>
-            {recent.data.map((order: any) => <tr key={order.id}><td><Link href="/orders">{order.order_number}</Link><small>{new Date(order.created_at).toLocaleDateString()}</small></td><td><span className={`status-pill status-${order.status}`}>{order.status}</span></td><td>{order.payment_status}</td><td>{formatMinorAmount(order.total_minor, order.currency)}</td></tr>)}
+            {recent.data.map((order: RecentOrder) => <tr key={order.id}><td><Link href="/orders">{order.order_number}</Link><small>{new Date(order.created_at).toLocaleDateString()}</small></td><td><span className={`status-pill status-${order.status}`}>{order.status}</span></td><td>{order.payment_status}</td><td>{formatMinorAmount(order.total_minor, order.currency)}</td></tr>)}
           </tbody></table></div> : <div className="empty-state"><span className="empty-icon">↗</span><strong>No orders yet</strong><p>Your next sale will appear here.</p><Link href="/pos">Create your first order</Link></div>}
         </section>
         <section className="surface-card">
