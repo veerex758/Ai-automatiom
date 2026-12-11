@@ -67,7 +67,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: 'Invalid checkout request.' }, { status: 400 });
   }
 
-  if (!isRecord(body) || !isRecord(body.customer)) {
+  if (!isRecord(body) || !isRecord(body.customer) || !isRecord(body.delivery_address)) {
     return NextResponse.json({ error: 'Invalid checkout request.' }, { status: 400 });
   }
 
@@ -91,6 +91,17 @@ export async function POST(request: Request) {
   const customerPhone = typeof body.customer.phone === 'string' ? body.customer.phone.trim() : '';
   const items = body.items;
   const idempotencyKey = body.idempotency_key;
+  const rawAddress = body.delivery_address;
+  const deliveryAddress = {
+    recipient_name: customerName,
+    phone: customerPhone,
+    address_line1: typeof rawAddress.address_line1 === 'string' ? rawAddress.address_line1.trim() : '',
+    address_line2: typeof rawAddress.address_line2 === 'string' ? rawAddress.address_line2.trim() : null,
+    city: typeof rawAddress.city === 'string' ? rawAddress.city.trim() : '',
+    region: typeof rawAddress.region === 'string' ? rawAddress.region.trim() : '',
+    postal_code: typeof rawAddress.postal_code === 'string' ? rawAddress.postal_code.trim() : null,
+    country_code: typeof rawAddress.country_code === 'string' ? rawAddress.country_code.trim().toUpperCase() : ''
+  };
 
   if (!validSlug(workspaceSlug) || !validSlug(storeSlug)
     || customerName.length < 2 || customerName.length > 120
@@ -98,8 +109,14 @@ export async function POST(request: Request) {
     || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(customerEmail)
     || customerPhone.length < 7 || customerPhone.length > 40
     || typeof idempotencyKey !== 'string' || !/^[a-zA-Z0-9_-]{8,128}$/.test(idempotencyKey)
+    || deliveryAddress.address_line1.length < 5 || deliveryAddress.address_line1.length > 180
+    || (deliveryAddress.address_line2 !== null && deliveryAddress.address_line2.length > 120)
+    || deliveryAddress.city.length < 2 || deliveryAddress.city.length > 80
+    || deliveryAddress.region.length < 2 || deliveryAddress.region.length > 80
+    || (deliveryAddress.postal_code !== null && deliveryAddress.postal_code.length > 16)
+    || deliveryAddress.country_code !== 'NG'
     || !Array.isArray(items) || items.length < 1 || items.length > 20) {
-    return NextResponse.json({ error: 'Check your contact details and cart items.' }, { status: 400 });
+    return NextResponse.json({ error: 'Check your contact details, delivery address and cart items.' }, { status: 400 });
   }
 
   const validatedItems: Array<{ variant_id: string; quantity: number }> = [];
@@ -158,6 +175,21 @@ export async function POST(request: Request) {
     }
 
     const orderStatusUrl = statusUrl(origin, order.public_token);
+
+    // Attach the immutable delivery snapshot before initializing a gateway charge.
+    // On idempotent replays the RPC reuses the existing address instead of rewriting it.
+    const { data: addressSaved, error: addressError } = await supabase.rpc('attach_guest_commerce_delivery_address', {
+      p_order_id: order.order_id,
+      p_public_token: order.public_token,
+      p_address: deliveryAddress
+    });
+
+    if (addressError || addressSaved !== true) {
+      return NextResponse.json(
+        { pending: true, order_number: order.order_number, status_url: orderStatusUrl },
+        { status: 202 }
+      );
+    }
 
     // Replays return the existing capability URL, never initialize another charge.
     if (order.existing) {
