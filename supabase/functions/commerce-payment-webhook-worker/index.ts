@@ -10,7 +10,7 @@ type WebhookEvent = {
   processed_at: string | null;
 };
 
-type ExpectedPayment = { amount_minor: number | string; currency: string };
+type ExpectedPayment = { id: string; amount_minor: number | string; currency: string };
 type QueueMessage = { message_id: number; read_count: number; message: { event_row_id?: string } };
 
 const supabaseUrl = (Deno.env.get("SUPABASE_URL") ?? "").replace(/\/+$/, "");
@@ -61,7 +61,7 @@ async function getExpectedPayment(event: WebhookEvent): Promise<ExpectedPayment 
     provider: `eq.${event.provider}`,
     provider_reference: `eq.${event.reference}`,
     status: "in.(pending,failed)",
-    select: "amount_minor,currency",
+    select: "id,amount_minor,currency",
     limit: "1"
   });
   const rows = await api(`commerce_payment_attempts?${query.toString()}`) as ExpectedPayment[];
@@ -182,6 +182,9 @@ async function processMessage(message: QueueMessage) {
 
     const updated = await getEvent(eventRowId);
     if (!updated?.processed_at) throw new Error("Payment state update did not complete.");
+    await rpc("complete_commerce_payment_reconciliation", {
+      p_payment_attempt_id: expected.id
+    });
     await archive(message.message_id);
     return "processed";
   } catch (error) {
