@@ -43,6 +43,8 @@ describe('Paystack webhook verification', () => {
 
     expect(verifyPaystackSignature(body, headers, paystackSecretKey, bothSecrets, timestamp)).toBe(true);
     expect(verifyPaystackSignature(body, headers, paystackSecretKey, currentSecrets, timestamp)).toBe(true);
+    const previousSecrets = JSON.stringify({ [previousKeyId]: previousWebhookSecret });
+    expect(verifyPaystackSignature(body, headers, paystackSecretKey, previousSecrets, timestamp)).toBe(true);
   });
 
   it('rejects an unconfigured key ID even when a different key is configured', () => {
