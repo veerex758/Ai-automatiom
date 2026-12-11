@@ -1,7 +1,7 @@
 begin;
 
 insert into auth.users(id,aud,role,email,encrypted_password,email_confirmed_at,raw_app_meta_data,raw_user_meta_data,created_at,updated_at)
-values ('f6600000-0000-4000-8000-000000000001','authenticated','authenticated','commerce-whatsapp-test@example.invalid','',now(),'{\"provider\":\"email\",\"providers\":[\"email\"]}','{}',now(),now())
+values ('f6600000-0000-4000-8000-000000000001','authenticated','authenticated','commerce-whatsapp-test@example.invalid','',now(),'{"provider":"email","providers":["email"]}','{}',now(),now())
 on conflict (id) do nothing;
 
 insert into public.commerce_workspaces(id,name,slug,created_by,default_currency)
@@ -23,7 +23,7 @@ values ('f6600000-0000-4000-8000-000000000101','f6600000-0000-4000-8000-00000000
 
 set local role authenticated;
 select set_config('request.jwt.claim.sub','f6600000-0000-4000-8000-000000000001',true);
-select set_config('request.jwt.claims','{\"sub\":\"f6600000-0000-4000-8000-000000000001\",\"role\":\"authenticated\",\"aud\":\"authenticated\"}',true);
+select set_config('request.jwt.claims','{"sub":"f6600000-0000-4000-8000-000000000001","role":"authenticated","aud":"authenticated"}',true);
 
 do $$
 declare
