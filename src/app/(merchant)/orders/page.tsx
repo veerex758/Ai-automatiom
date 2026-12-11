@@ -4,6 +4,7 @@ import { getMerchantContext } from '@/lib/merchant';
 import { formatMinorAmount } from '@/lib/money';
 
 type Props = { searchParams: Promise<{ error?: string; created?: string; updated?: string }> };
+type OrderRow = { id: string; order_number: string; status: string; payment_status: string; currency: string; total_minor: number; created_at: string; commerce_sales_channels?: { display_name: string } | null };
 
 export default async function OrdersPage({ searchParams }: Props) {
   const params = await searchParams;
@@ -19,7 +20,7 @@ export default async function OrdersPage({ searchParams }: Props) {
       <section className="surface-card">
         <div className="section-heading"><div><h2>All orders</h2><p className="muted">{orders.data?.length ?? 0} latest orders</p></div></div>
         {orders.data?.length ? <div className="table-wrap"><table><thead><tr><th>Order</th><th>Channel</th><th>Order status</th><th>Payment</th><th>Total</th><th>Next action</th></tr></thead><tbody>
-          {orders.data.map((order: any) => {
+          {orders.data.map((order: OrderRow) => {
             const next = order.status === 'pending' ? 'confirmed' : order.status === 'confirmed' ? 'processing' : order.status === 'processing' ? 'fulfilled' : null;
             return <tr key={order.id}>
               <td><strong>{order.order_number}</strong><small>{new Date(order.created_at).toLocaleString()}</small></td>
