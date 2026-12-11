@@ -16,7 +16,7 @@
 | 9 | Product catalogue/media/pricing/publishing | PARTIAL | Basic product edit/status/SKU/price and variants exist. Secure image upload, categories/tags/option groups, search/filter/pagination remain incomplete. |
 | 10 | Inventory ledger/reservations/concurrency | PARTIAL | Atomic order/POS reservation, locations and adjustments exist. Expiry, full ledger/recovery matrix and concurrent PostgreSQL fault testing remain open. |
 | 11 | Storefront/discovery/cart/checkout | PARTIAL | Public storefront and guest checkout exist; pricing/stock are revalidated server-side. Persistent cart, search/filter, delivery/pickup, shipping/tax and full customer E2E are incomplete. |
-| 12 | Orders/fulfilment/address privacy | BLOCKED | Address snapshot and public tracking minimization exist. Original staff read policy was too broad; restricted policy/test submitted. Assigned fulfilment, support and full privacy matrix still missing. |
+| 12 | Orders/fulfilment/address privacy | BLOCKED | Address snapshot and public tracking minimization exist. Original staff read policy was too broad; restricted policy/test are in draft PR #6. Application CI passed on the prior head; the corrected staff SQL test is being rerun in local Database CI. Assigned fulfilment, support and full privacy matrix still missing. |
 | 13 | Payment model/orchestration | PARTIAL | Payment attempts, internal references, idempotency and amount/currency validation foundations exist. Refunds, disputes/chargebacks, settlement and complete provider interface remain open. |
 | 14 | Paystack | PARTIAL | Timestamped signature code, raw-byte verification, key-ID mapping and rotation support prepared in PR #5. Provider sandbox transactions and webhook delivery remain untested. |
 | 15 | Flutterwave | PARTIAL | Initialization, `verif-hash`, provider API verification and amount/currency checks exist. Sandbox and live-mode verification not performed. |
@@ -41,11 +41,11 @@
 
 | Work | Branch / PR | Latest evidence |
 |---|---|---|
-| Paystack key-ID / secret rotation | `fix/paystack-webhook-key-rotation`, PR #5 | Awaiting CI on final head |
+| Paystack key-ID / secret rotation | `fix/paystack-webhook-key-rotation`, PR #7 | Awaiting CI on final head |
 | Address read-role restriction | `fix/restrict-order-address-read-roles`, PR #6 | Corrected SQL test on final head; full Database CI pending |
 | Foundation | `feat/commerce-foundation`, PR #1 | Original feature remains a draft against `main` |
 
-PRs #2, #3 and #4 were closed unmerged when superseded by corrected branches/verification runs.
+PRs #2, #3, #4 and #5 were closed unmerged when superseded by corrected branches/verification runs.
 
 ## Current release decision
 
