@@ -5,6 +5,8 @@ import { applyVerifiedPayment } from '@/lib/payments/service';
 
 type FlutterwaveWebhook = { data?: { id?: unknown; tx_ref?: unknown; reference?: unknown; amount?: unknown; currency?: unknown; status?: unknown } };
 
+type FlutterwaveWebhook = { data?: { id?: unknown; tx_ref?: unknown; reference?: unknown; amount?: unknown; currency?: unknown; status?: unknown } };
+
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
