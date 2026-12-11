@@ -41,6 +41,21 @@ jobs:
       - run: npm run build
       - run: npx playwright install --with-deps chromium
       - run: npm run test:e2e
+      - name: Check all production integrations are configured
+        env:
+          NEXT_PUBLIC_COMMERCE_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_COMMERCE_SUPABASE_URL }}
+          NEXT_PUBLIC_COMMERCE_SUPABASE_PUBLISHABLE_KEY: ${{ secrets.NEXT_PUBLIC_COMMERCE_SUPABASE_PUBLISHABLE_KEY }}
+          COMMERCE_SUPABASE_SECRET_KEY: ${{ secrets.COMMERCE_SUPABASE_SECRET_KEY }}
+          PAYSTACK_SECRET_KEY: ${{ secrets.PAYSTACK_SECRET_KEY }}
+          PAYSTACK_WEBHOOK_SECRET: ${{ secrets.PAYSTACK_WEBHOOK_SECRET }}
+          FLUTTERWAVE_SECRET_KEY: ${{ secrets.FLUTTERWAVE_SECRET_KEY }}
+          FLUTTERWAVE_WEBHOOK_SECRET_HASH: ${{ secrets.FLUTTERWAVE_WEBHOOK_SECRET_HASH }}
+          NEXT_PUBLIC_SITE_URL: ${{ secrets.NEXT_PUBLIC_SITE_URL }}
+        run: |
+          for key in NEXT_PUBLIC_COMMERCE_SUPABASE_URL NEXT_PUBLIC_COMMERCE_SUPABASE_PUBLISHABLE_KEY COMMERCE_SUPABASE_SECRET_KEY PAYSTACK_SECRET_KEY PAYSTACK_WEBHOOK_SECRET FLUTTERWAVE_SECRET_KEY FLUTTERWAVE_WEBHOOK_SECRET_HASH NEXT_PUBLIC_SITE_URL; do
+            eval "value=\${$key}"
+            test -n "$value" || { echo "Missing required production setting: $key"; exit 1; }
+          done
       - name: Check Vercel token
         env:
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
