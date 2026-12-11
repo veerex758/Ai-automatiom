@@ -1,5 +1,6 @@
 import { createProductAction, updateProductAction } from '@/app/actions/merchant';
 import { getMerchantContext } from '@/lib/merchant';
+import { canManageCatalogue } from '@/lib/merchant-permissions';
 import { formatMinorAmount } from '@/lib/money';
 
 type Props = { searchParams: Promise<{ error?: string; created?: string; updated?: string }> };
@@ -8,7 +9,8 @@ type ProductRow = { id: string; title: string; description: string | null; statu
 
 export default async function ProductsPage({ searchParams }: Props) {
   const params = await searchParams;
-  const { supabase, workspace } = await getMerchantContext();
+  const { supabase, workspace, role } = await getMerchantContext();
+  const canEditCatalogue = canManageCatalogue(role);
   const [products, locations] = await Promise.all([
     supabase.from('commerce_products').select('id,title,description,status,created_at,commerce_product_variants(id,sku,title,price_minor,currency)').eq('workspace_id', workspace.id).order('created_at', { ascending: false }),
     supabase.from('commerce_inventory_locations').select('id,name').eq('workspace_id', workspace.id).order('created_at')
@@ -16,7 +18,7 @@ export default async function ProductsPage({ searchParams }: Props) {
 
   return (
     <>
-      <div className="page-heading"><div><p className="eyebrow">CATALOGUE</p><h1>Products</h1><p className="muted">Manage what you sell, how much it costs and how it is stocked.</p></div><a className="secondary-button" href="#new-product">＋ New product</a></div>
+      <div className="page-heading"><div><p className="eyebrow">CATALOGUE</p><h1>Products</h1><p className="muted">Manage what you sell, how much it costs and how it is stocked.</p></div>{canEditCatalogue ? <a className="secondary-button" href="#new-product">＋ New product</a> : null}</div>
       {params.created ? <p className="notice-success">Product added successfully.</p> : null}
       {params.updated ? <p className="notice-success">Product changes saved.</p> : null}
       {params.error ? <p className="notice-error">We could not save that product. Check the details and SKU uniqueness.</p> : null}
@@ -31,7 +33,7 @@ export default async function ProductsPage({ searchParams }: Props) {
                 <strong>{product.title}</strong>
                 <small>{variant?.sku || 'No SKU'} · {variant ? formatMinorAmount(variant.price_minor, variant.currency) : 'No price'}</small>
                 <p>{product.description || 'No description added.'}</p>
-                <details className="product-edit-details">
+                {canEditCatalogue ? <details className="product-edit-details">
                   <summary>Edit product</summary>
                   {variant ? <form action={updateProductAction} className="stack-form product-edit-form">
                     <input type="hidden" name="product_id" value={product.id} />
@@ -45,13 +47,13 @@ export default async function ProductsPage({ searchParams }: Props) {
                     <label>Catalogue status<select name="status" defaultValue={product.status}><option value="draft">Draft</option><option value="active">Active</option><option value="archived">Archived</option></select></label>
                     <button className="secondary-button" type="submit">Save product</button>
                   </form> : <p className="fine-print">This product has no default variant to edit.</p>}
-                </details>
+                </details> : null}
               </div>
               <span className={`status-pill status-${product.status}`}>{product.status}</span>
             </article>;
           })}</div> : <div className="empty-state"><span className="empty-icon">◇</span><strong>Your catalogue is waiting</strong><p>Add a product to start tracking its price and stock.</p></div>}
         </section>
-        <section className="surface-card form-card" id="new-product">
+        {canEditCatalogue ? <section className="surface-card form-card" id="new-product">
           <div className="section-heading"><div><h2>Add a product</h2><p className="muted">A product starts with one default variant.</p></div></div>
           <form action={createProductAction} className="stack-form">
             <label>Product name<input name="title" required maxLength={200} placeholder="e.g. Everyday trainers" /></label>
@@ -61,7 +63,7 @@ export default async function ProductsPage({ searchParams }: Props) {
             <label>Stock location<select name="location_id" required>{(locations.data ?? []).map((location: { id: string; name: string }) => <option key={location.id} value={location.id}>{location.name}</option>)}</select></label>
             <button className="primary-button" type="submit">Save product</button>
           </form>
-        </section>
+        </section> : <p className="notice-info">Your role has read-only catalogue access. Owners, admins and managers can create or edit products.</p>}
       </div>
     </>
   );
