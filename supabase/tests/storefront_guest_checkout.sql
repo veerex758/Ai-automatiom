@@ -17,7 +17,7 @@ values ('d5500000-0000-4000-8000-000000000401','d5500000-0000-4000-8000-00000000
 insert into public.commerce_products(id,workspace_id,title,description,status)
 values ('d5500000-0000-4000-8000-000000000501','d5500000-0000-4000-8000-000000000101','Guest Checkout Product','Public description','active');
 insert into public.commerce_product_variants(id,workspace_id,product_id,sku,title,price_minor,currency)
-values ('d5500000-0000-4000-8000-000000000601','d5500000-0000-4000-8000-000000000501','d5500000-0000-4000-8000-000000000501','GUEST-001','Default',250000,'NGN');
+values ('d5500000-0000-4000-8000-000000000601','d5500000-0000-4000-8000-000000000101','d5500000-0000-4000-8000-000000000501','GUEST-001','Default',250000,'NGN');
 insert into public.commerce_inventory_levels(workspace_id,variant_id,location_id,quantity_on_hand,quantity_reserved)
 values ('d5500000-0000-4000-8000-000000000101','d5500000-0000-4000-8000-000000000601','d5500000-0000-4000-8000-000000000401',100,0);
 
@@ -33,7 +33,6 @@ declare
   v_attempt_id uuid;
   v_public_token text;
   v_reserved integer;
-  v_attempt_count integer;
   v_rate_result jsonb;
   i integer;
 begin
