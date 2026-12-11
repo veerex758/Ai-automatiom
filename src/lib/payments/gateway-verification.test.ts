@@ -20,7 +20,7 @@ describe('Paystack transaction re-verification', () => {
     }));
     await expect(verifyPaystackTransaction(expected, 'sk_test_example', fetcher)).resolves.toBe(true);
     expect(fetcher).toHaveBeenCalledWith(
-      \`https://api.paystack.co/transaction/verify/\${expected.reference}\`,
+      `https://api.paystack.co/transaction/verify/${expected.reference}`,
       expect.objectContaining({ method: 'GET', headers: { Authorization: 'Bearer sk_test_example' }, cache: 'no-store' })
     );
   });
