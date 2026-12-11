@@ -1,6 +1,6 @@
 import { createHmac } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
-import { verifyFlutterwaveSignature, verifyPaystackSignature } from './signatures';
+import { hasPaystackWebhookSigningSecrets, verifyFlutterwaveSignature, verifyPaystackSignature } from './signatures';
 
 describe('Paystack webhook verification', () => {
   const paystackSecretKey = 'sk_test_api_secret';
@@ -131,5 +131,27 @@ describe('Flutterwave webhook verification', () => {
   it('rejects missing and incorrect secret hashes', () => {
     expect(verifyFlutterwaveSignature(new Headers(), secret)).toBe(false);
     expect(verifyFlutterwaveSignature(new Headers({ 'verif-hash': 'wrong' }), secret)).toBe(false);
+  });
+});
+
+
+describe('Paystack signing-secret configuration', () => {
+  it('accepts a non-empty key-ID to whsec_ map', () => {
+    expect(hasPaystackWebhookSigningSecrets(JSON.stringify({
+      whk_current: 'whsec_current_secret'
+    }))).toBe(true);
+  });
+
+  it('rejects empty, malformed and incorrectly shaped maps', () => {
+    expect(hasPaystackWebhookSigningSecrets(undefined)).toBe(false);
+    expect(hasPaystackWebhookSigningSecrets('{}')).toBe(false);
+    expect(hasPaystackWebhookSigningSecrets('not-json')).toBe(false);
+    expect(hasPaystackWebhookSigningSecrets('[]')).toBe(false);
+    expect(hasPaystackWebhookSigningSecrets(JSON.stringify({
+      whk_bad: 'wrong-prefix'
+    }))).toBe(false);
+    expect(hasPaystackWebhookSigningSecrets(JSON.stringify({
+      bad_key: 'whsec_secret'
+    }))).toBe(false);
   });
 });

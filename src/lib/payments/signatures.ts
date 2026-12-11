@@ -40,6 +40,15 @@ function parsePaystackWebhookSecrets(value?: string) {
 }
 
 /**
+ * Returns true only when at least one well-formed Paystack signing key is
+ * configured. Used by checkout to fail before creating an order when webhook
+ * authenticity cannot be verified.
+ */
+export function hasPaystackWebhookSigningSecrets(value?: string) {
+  return parsePaystackWebhookSecrets(value).size > 0;
+}
+
+/**
  * Verify Paystack's timestamped Paystack-Signature header. The signed message
  * is the timestamp, a period, and the exact raw request body. The environment
  * variable is a JSON map of signing key IDs to their whsec_ secrets so that
