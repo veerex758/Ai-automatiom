@@ -11,6 +11,7 @@ const navItems = [
   { href: '/inventory', label: 'Inventory', icon: '▦' },
   { href: '/customers', label: 'Customers', icon: '♙' },
   { href: '/pos', label: 'Point of sale', icon: '▣' },
+  { href: '/whatsapp', label: 'WhatsApp orders', icon: '◉' },
   { href: '/stores', label: 'Stores & channels', icon: '⌂' }
 ];
 
