@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { placeOrderAction } from '@/app/actions/merchant';
 import { getMerchantContext } from '@/lib/merchant';
 import { formatMinorAmount } from '@/lib/money';
@@ -6,6 +7,7 @@ type Props = { searchParams: Promise<{ error?: string }> };
 
 export default async function PosPage({ searchParams }: Props) {
   const params = await searchParams;
+  const idempotencyKey = randomUUID();
   const { supabase, workspace } = await getMerchantContext();
   const [variants, locations, channels, customers] = await Promise.all([
     supabase.from('commerce_product_variants').select('id,product_id,sku,title,price_minor,currency,commerce_products!inner(title,status)').eq('workspace_id', workspace.id).eq('commerce_products.status', 'active').order('created_at', { ascending: false }),
@@ -21,6 +23,7 @@ export default async function PosPage({ searchParams }: Props) {
       <div className="content-columns">
         <section className="surface-card"><div className="section-heading"><div><h2>New sale</h2><p className="muted">Stock is reserved atomically when the order is placed.</p></div></div>
           <form action={placeOrderAction} className="stack-form">
+            <input type="hidden" name="idempotency_key" value={idempotencyKey} />
             <label>Product<select name="variant_id" required>{(variants.data ?? []).map((variant: any) => <option key={variant.id} value={variant.id}>{variant.commerce_products?.title} · {variant.sku || variant.title} · {formatMinorAmount(variant.price_minor, variant.currency)}</option>)}</select></label>
             <label>Stock location<select name="location_id" required>{(locations.data ?? []).map((location: any) => <option key={location.id} value={location.id}>{location.name}</option>)}</select></label>
             <label>Sales channel<select name="channel_id" required>{(channels.data ?? []).map((channel: any) => <option key={channel.id} value={channel.id}>{channel.display_name}</option>)}</select></label>
