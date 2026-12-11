@@ -91,7 +91,7 @@ async function verifyTransaction(event: WebhookEvent, expected: ExpectedPayment)
 
   const url = event.provider === "paystack"
     ? `https://api.paystack.co/transaction/verify/${encodeURIComponent(event.reference)}`
-    : `https://api.flutterwave.com/v3/transactions/${encodeURIComponent(event.transaction_id)}/verify`;
+    : `https://api.flutterwave.com/v3/transactions/verify_by_reference?tx_ref=${encodeURIComponent(event.reference)}`;
   const response = await fetch(url, {
     method: "GET",
     headers: { Authorization: `Bearer ${secret}` },
