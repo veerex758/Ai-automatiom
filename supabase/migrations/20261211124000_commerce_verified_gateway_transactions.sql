@@ -54,7 +54,7 @@ begin
     on o.id = pa.order_id and o.workspace_id = pa.workspace_id
   where pa.provider = p_provider
     and pa.provider_reference = p_reference
-    and pa.status = 'pending'
+    and pa.status in ('pending','failed')
     and o.payment_status in ('pending','failed')
   order by pa.created_at desc
   limit 1
