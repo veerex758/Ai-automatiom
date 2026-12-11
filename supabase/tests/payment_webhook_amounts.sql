@@ -49,6 +49,16 @@ begin
     raise exception 'Underpaid webhook changed payment or order state';
   end if;
 
+  begin
+    perform public.process_commerce_payment_webhook_v2(
+      'paystack','payment-test-event-null-status','commerce-payment-test-reference',
+      null,12500,'NGN',repeat('c',64)
+    );
+    raise exception 'NULL payment status must be rejected';
+  exception when invalid_parameter_value then
+    null;
+  end;
+
   -- Correctly verified amount and currency are accepted once.
   v_result := public.process_commerce_payment_webhook_v2(
     'paystack','payment-test-event-correct','commerce-payment-test-reference',
