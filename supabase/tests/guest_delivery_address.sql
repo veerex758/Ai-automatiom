@@ -31,7 +31,6 @@ declare
   v_order_id uuid;
   v_token text;
   v_attached boolean;
-  v_status jsonb;
 begin
   v_order := public.create_guest_commerce_order(
     'address-test','main','Address Buyer','addressbuyer@example.invalid','+2348030000000',
@@ -75,10 +74,7 @@ begin
   );
   if v_attached is not true then raise exception 'Idempotent delivery-address attachment failed'; end if;
 
-  v_status := public.get_guest_commerce_order_status(v_token);
-  if v_status ? 'address' or v_status ? 'phone' or v_status ? 'email' then
-    raise exception 'Public order status exposed delivery or contact details';
-  end if;
+  perform set_config('test.guest_public_token', v_token, false);
 
   if has_function_privilege('anon','public.attach_guest_commerce_delivery_address(uuid,text,jsonb)','execute') then
     raise exception 'Anonymous users can attach guest delivery addresses';
@@ -131,6 +127,11 @@ do $$
 begin
   if has_table_privilege('anon','public.commerce_order_addresses','select') then
     raise exception 'Anonymous users have direct delivery-address table access';
+  end if;
+
+  v_status := public.get_guest_commerce_order_status(current_setting('test.guest_public_token', true));
+  if v_status ? 'address' or v_status ? 'phone' or v_status ? 'email' then
+    raise exception 'Public order status exposed delivery or contact details';
   end if;
 
   begin
