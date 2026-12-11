@@ -1,0 +1,248 @@
+'use client';
+
+import { useMemo, useState } from 'react';
+import { formatMinorAmount } from '@/lib/money';
+
+type StorefrontVariant = {
+  id: string;
+  title: string;
+  price_minor: number;
+  currency: string;
+  in_stock: boolean;
+};
+
+type StorefrontProduct = {
+  id: string;
+  title: string;
+  description: string | null;
+  variants: StorefrontVariant[];
+};
+
+type StorefrontCatalog = {
+  workspace: { slug: string; name: string; currency: string };
+  store: { id: string; name: string; slug: string };
+  products: StorefrontProduct[];
+};
+
+type Props = {
+  catalog: StorefrontCatalog;
+};
+
+export default function StorefrontClient({ catalog }: Props) {
+  const [cart, setCart] = useState<Record<string, number>>({});
+  const [customerName, setCustomerName] = useState('');
+  const [customerEmail, setCustomerEmail] = useState('');
+  const [customerPhone, setCustomerPhone] = useState('');
+  const [provider, setProvider] = useState<'paystack' | 'flutterwave'>('paystack');
+  const [idempotencyKey, setIdempotencyKey] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState('');
+
+  const variants = useMemo(() => {
+    return catalog.products.flatMap((product) =>
+      product.variants.map((variant) => ({ product, variant }))
+    );
+  }, [catalog.products]);
+
+  const cartLines = variants
+    .filter(({ variant }) => (cart[variant.id] ?? 0) > 0)
+    .map(({ product, variant }) => ({
+      product,
+      variant,
+      quantity: cart[variant.id]
+    }));
+
+  const totalMinor = cartLines.reduce(
+    (total, line) => total + Number(line.variant.price_minor) * line.quantity,
+    0
+  );
+
+  function changeQuantity(variantId: string, amount: number) {
+    setCart((current) => {
+      const next = { ...current };
+      const quantity = (next[variantId] ?? 0) + amount;
+      if (quantity <= 0) delete next[variantId];
+      else next[variantId] = Math.min(quantity, 100);
+      return next;
+    });
+    setError('');
+  }
+
+  async function submitCheckout(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!cartLines.length || submitting) return;
+
+    const key = idempotencyKey || crypto.randomUUID();
+    setIdempotencyKey(key);
+    setSubmitting(true);
+    setError('');
+
+    try {
+      const response = await fetch('/api/storefront/checkout', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        cache: 'no-store',
+        body: JSON.stringify({
+          workspace_slug: catalog.workspace.slug,
+          store_slug: catalog.store.slug,
+          customer: {
+            name: customerName,
+            email: customerEmail,
+            phone: customerPhone
+          },
+          items: cartLines.map((line) => ({
+            variant_id: line.variant.id,
+            quantity: line.quantity
+          })),
+          provider,
+          idempotency_key: key
+        })
+      });
+
+      const result = await response.json().catch(() => ({})) as {
+        checkout_url?: string;
+        status_url?: string;
+        error?: string;
+      };
+
+      if ((response.ok || response.status === 202 || response.status === 409) && result.checkout_url) {
+        window.location.assign(result.checkout_url);
+        return;
+      }
+
+      if (result.status_url && (response.status === 202 || response.status === 409)) {
+        window.location.assign(result.status_url);
+        return;
+      }
+
+      setError(result.error ?? 'Checkout could not be started. Please try again.');
+      if (response.status !== 202 && response.status !== 409) {
+        setIdempotencyKey('');
+      }
+    } catch {
+      setError('We could not reach the payment service. Your order may still be processing; submit again with the same cart to check its status.');
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  return (
+    <main className="storefront-shell">
+      <header className="storefront-nav">
+        <a className="brand" href={'/s/' + catalog.workspace.slug + '/' + catalog.store.slug}>
+          <span className="brandMark">C</span>
+          <span>{catalog.store.name}<span className="brandDot">.</span></span>
+        </a>
+        <span className="storefront-workspace">{catalog.workspace.name}</span>
+        <a className="storefront-cart-link" href="#your-cart">Your cart · {cartLines.reduce((n, line) => n + line.quantity, 0)}</a>
+      </header>
+
+      <section className="storefront-hero">
+        <p className="eyebrow">THE OFFICIAL STORE</p>
+        <h1>Thoughtful finds.<br /><em>Easy ordering.</em></h1>
+        <p>Shop {catalog.store.name}. Choose what you need, add your details and pay securely at checkout.</p>
+        <a className="primary-button" href="#catalogue">Explore the catalogue <span>↓</span></a>
+      </section>
+
+      <section className="storefront-body" id="catalogue">
+        <div className="storefront-catalogue">
+          <div className="storefront-section-heading">
+            <div>
+              <p className="eyebrow">THE COLLECTION</p>
+              <h2>Available products</h2>
+            </div>
+            <span>{catalog.products.length} products</span>
+          </div>
+
+          {catalog.products.length ? (
+            <div className="storefront-product-grid">
+              {catalog.products.map((product) => (
+                <article className="storefront-product-card" key={product.id}>
+                  <div className="storefront-product-art"><span>{product.title.slice(0, 1).toUpperCase()}</span></div>
+                  <div className="storefront-product-copy">
+                    <h3>{product.title}</h3>
+                    <p>{product.description || 'Quality selected by the store.'}</p>
+                    <div className="storefront-variants">
+                      {product.variants.map((variant) => (
+                        <div className="storefront-variant" key={variant.id}>
+                          <div>
+                            <strong>{variant.title}</strong>
+                            <b>{formatMinorAmount(variant.price_minor, variant.currency)}</b>
+                          </div>
+                          <button
+                            type="button"
+                            className="secondary-button"
+                            onClick={() => changeQuantity(variant.id, 1)}
+                          >
+                            Add +
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                </article>
+              ))}
+            </div>
+          ) : (
+            <div className="storefront-empty">
+              <span>◇</span>
+              <h3>Products are being prepared</h3>
+              <p>This store has not published any in-stock products yet. Please check back soon.</p>
+            </div>
+          )}
+        </div>
+
+        <aside className="storefront-checkout" id="your-cart">
+          <div className="storefront-section-heading">
+            <div><p className="eyebrow">READY WHEN YOU ARE</p><h2>Your cart</h2></div>
+            <span>{cartLines.length} lines</span>
+          </div>
+
+          {cartLines.length ? (
+            <div className="storefront-cart-lines">
+              {cartLines.map((line) => (
+                <div className="storefront-cart-line" key={line.variant.id}>
+                  <div>
+                    <strong>{line.product.title}</strong>
+                    <small>{line.variant.title} · {formatMinorAmount(line.variant.price_minor, line.variant.currency)}</small>
+                  </div>
+                  <div className="quantity-control">
+                    <button type="button" aria-label={'Remove one ' + line.product.title} onClick={() => changeQuantity(line.variant.id, -1)}>−</button>
+                    <span>{line.quantity}</span>
+                    <button type="button" aria-label={'Add one ' + line.product.title} onClick={() => changeQuantity(line.variant.id, 1)}>＋</button>
+                  </div>
+                </div>
+              ))}
+              <div className="storefront-total"><span>Subtotal</span><strong>{formatMinorAmount(totalMinor, catalog.workspace.currency)}</strong></div>
+            </div>
+          ) : (
+            <div className="storefront-cart-empty"><span>＋</span><p>Your cart is empty.</p><small>Add a product to begin checkout.</small></div>
+          )}
+
+          <form className="storefront-form" onSubmit={submitCheckout}>
+            <h3>Delivery contact</h3>
+            <label>Your name<input value={customerName} onChange={(event) => setCustomerName(event.target.value)} required minLength={2} maxLength={120} autoComplete="name" placeholder="Full name" /></label>
+            <label>Email address<input value={customerEmail} onChange={(event) => setCustomerEmail(event.target.value)} required type="email" maxLength={254} autoComplete="email" placeholder="you@example.com" /></label>
+            <label>Phone number<input value={customerPhone} onChange={(event) => setCustomerPhone(event.target.value)} required minLength={7} maxLength={40} type="tel" autoComplete="tel" placeholder="+234 ..." /></label>
+            <label>Payment method
+              <select value={provider} onChange={(event) => setProvider(event.target.value as 'paystack' | 'flutterwave')}>
+                <option value="paystack">Paystack</option>
+                <option value="flutterwave">Flutterwave</option>
+              </select>
+            </label>
+            {error ? <p className="notice-error" role="alert">{error}</p> : null}
+            <button className="primary-button full-width" type="submit" disabled={!cartLines.length || submitting}>
+              {submitting ? 'Preparing secure checkout…' : 'Continue to payment'}
+            </button>
+            <p className="storefront-privacy">Your payment is handled by the selected payment provider. This store never receives your card details.</p>
+          </form>
+        </aside>
+      </section>
+
+      <footer className="storefront-footer">
+        <span>{catalog.store.name}</span>
+        <span>Storefront powered by Commerce</span>
+      </footer>
+    </main>
+  );
+}
