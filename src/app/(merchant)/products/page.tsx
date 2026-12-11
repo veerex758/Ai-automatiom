@@ -1,0 +1,43 @@
+import Link from 'next/link';
+import { createProductAction } from '@/app/actions/merchant';
+import { getMerchantContext } from '@/lib/merchant';
+import { formatMinorAmount } from '@/lib/money';
+
+type Props = { searchParams: Promise<{ error?: string; created?: string }> };
+
+export default async function ProductsPage({ searchParams }: Props) {
+  const params = await searchParams;
+  const { supabase, workspace } = await getMerchantContext();
+  const [products, locations] = await Promise.all([
+    supabase.from('commerce_products').select('id,title,description,status,created_at,commerce_product_variants(id,sku,title,price_minor,currency)').eq('workspace_id', workspace.id).order('created_at', { ascending: false }),
+    supabase.from('commerce_inventory_locations').select('id,name').eq('workspace_id', workspace.id).order('created_at')
+  ]);
+
+  return (
+    <>
+      <div className="page-heading"><div><p className="eyebrow">CATALOGUE</p><h1>Products</h1><p className="muted">Manage what you sell, how much it costs and how it is stocked.</p></div><a className="secondary-button" href="#new-product">＋ New product</a></div>
+      {params.created ? <p className="notice-success">Product added successfully.</p> : null}
+      {params.error ? <p className="notice-error">We could not save that product. Check the details and SKU uniqueness.</p> : null}
+      <div className="content-columns">
+        <section className="surface-card">
+          <div className="section-heading"><div><h2>Your catalogue</h2><p className="muted">{products.data?.length ?? 0} products in this workspace</p></div></div>
+          {products.data?.length ? <div className="product-list">{products.data.map((product: any) => {
+            const variant = product.commerce_product_variants?.[0];
+            return <article className="product-row" key={product.id}><div className="product-placeholder">◇</div><div className="product-details"><strong>{product.title}</strong><small>{variant?.sku || 'No SKU'} · {variant ? formatMinorAmount(variant.price_minor, variant.currency) : 'No price'}</small><p>{product.description || 'No description added.'}</p></div><span className={`status-pill status-${product.status}`}>{product.status}</span></article>;
+          })}</div> : <div className="empty-state"><span className="empty-icon">◇</span><strong>Your catalogue is waiting</strong><p>Add a product to start tracking its price and stock.</p></div>}
+        </section>
+        <section className="surface-card form-card" id="new-product">
+          <div className="section-heading"><div><h2>Add a product</h2><p className="muted">A product starts with one default variant.</p></div></div>
+          <form action={createProductAction} className="stack-form">
+            <label>Product name<input name="title" required maxLength={200} placeholder="e.g. Everyday trainers" /></label>
+            <label>Description<textarea name="description" rows={3} placeholder="What should customers know?" /></label>
+            <label>SKU <input name="sku" maxLength={80} placeholder="Optional stock code" /></label>
+            <div className="form-row"><label>Price ({workspace.default_currency})<input name="price" inputMode="decimal" required placeholder="e.g. 12500.00" /></label><label>Opening stock<input name="initial_stock" type="number" min="0" step="1" defaultValue="0" required /></label></div>
+            <label>Stock location<select name="location_id" required>{(locations.data ?? []).map((location: any) => <option key={location.id} value={location.id}>{location.name}</option>)}</select></label>
+            <button className="primary-button" type="submit">Save product</button>
+          </form>
+        </section>
+      </div>
+    </>
+  );
+}
