@@ -30,41 +30,41 @@ async function api(path: string, init: RequestInit = {}) {
   if (!supabaseUrl || !supabaseKey) throw new Error("Worker Supabase credentials are missing.");
   const headers = new Headers(init.headers);
   headers.set("apikey", supabaseKey);
-  headers.set("Authorization", \`Bearer \${supabaseKey}\`);
+  headers.set("Authorization", `Bearer ${supabaseKey}`);
   headers.set("Content-Type", "application/json");
-  const response = await fetch(\`\${supabaseUrl}/rest/v1/\${path}\`, {
+  const response = await fetch(`${supabaseUrl}/rest/v1/${path}`, {
     ...init,
     headers,
     signal: init.signal ?? AbortSignal.timeout(12000)
   });
   const text = await response.text();
-  if (!response.ok) throw new Error(\`Database request failed (\${response.status}).\`);
+  if (!response.ok) throw new Error(`Database request failed (${response.status}).`);
   return text ? JSON.parse(text) : null;
 }
 
 async function rpc<T = unknown>(name: string, args: Record<string, unknown>): Promise<T> {
-  return await api(\`rpc/\${name}\`, { method: "POST", body: JSON.stringify(args) }) as T;
+  return await api(`rpc/${name}`, { method: "POST", body: JSON.stringify(args) }) as T;
 }
 
 async function getEvent(id: string): Promise<WebhookEvent | null> {
   const query = new URLSearchParams({
-    id: \`eq.\${id}\`,
+    id: `eq.${id}`,
     select: "id,provider,event_id,transaction_id,event_type,reference,payment_status,payload_sha256,processed_at",
     limit: "1"
   });
-  const rows = await api(\`commerce_payment_webhook_events?\${query.toString()}\`) as WebhookEvent[];
+  const rows = await api(`commerce_payment_webhook_events?${query.toString()}`) as WebhookEvent[];
   return rows[0] ?? null;
 }
 
 async function getExpectedPayment(event: WebhookEvent): Promise<ExpectedPayment | null> {
   const query = new URLSearchParams({
-    provider: \`eq.\${event.provider}\`,
-    provider_reference: \`eq.\${event.reference}\`,
+    provider: `eq.${event.provider}`,
+    provider_reference: `eq.${event.reference}`,
     status: "in.(pending,failed)",
     select: "amount_minor,currency",
     limit: "1"
   });
-  const rows = await api(\`commerce_payment_attempts?\${query.toString()}\`) as ExpectedPayment[];
+  const rows = await api(`commerce_payment_attempts?${query.toString()}`) as ExpectedPayment[];
   return rows[0] ?? null;
 }
 
@@ -87,18 +87,18 @@ async function verifyTransaction(event: WebhookEvent, expected: ExpectedPayment)
   const secret = event.provider === "paystack"
     ? Deno.env.get("PAYSTACK_SECRET_KEY")
     : Deno.env.get("FLUTTERWAVE_SECRET_KEY");
-  if (!secret) throw new Error(\`\${event.provider} verification secret is not configured.\`);
+  if (!secret) throw new Error(`${event.provider} verification secret is not configured.`);
 
   const url = event.provider === "paystack"
-    ? \`https://api.paystack.co/transaction/verify/\${encodeURIComponent(event.reference)}\`
-    : \`https://api.flutterwave.com/v3/transactions/\${encodeURIComponent(event.transaction_id)}/verify\`;
+    ? `https://api.paystack.co/transaction/verify/${encodeURIComponent(event.reference)}`
+    : `https://api.flutterwave.com/v3/transactions/${encodeURIComponent(event.transaction_id)}/verify`;
   const response = await fetch(url, {
     method: "GET",
-    headers: { Authorization: \`Bearer \${secret}\` },
+    headers: { Authorization: `Bearer ${secret}` },
     cache: "no-store",
     signal: AbortSignal.timeout(12000)
   });
-  if (!response.ok) throw new Error(\`\${event.provider} verification API returned \${response.status}.\`);
+  if (!response.ok) throw new Error(`${event.provider} verification API returned ${response.status}.`);
 
   const result = await response.json() as {
     status?: string | boolean;
