@@ -10,6 +10,7 @@ type Location = { id: string; name: string };
 export default async function WhatsAppOrdersPage({ searchParams }: Props) {
   const params = await searchParams;
   const { supabase, workspace } = await getMerchantContext();
+  const onlinePaymentSupported = workspace.default_currency === 'NGN';
   const [variants, locations, orderResult] = await Promise.all([
     supabase.from('commerce_product_variants')
       .select('id,sku,title,price_minor,currency,commerce_products!inner(title,status)')
@@ -41,7 +42,7 @@ export default async function WhatsAppOrdersPage({ searchParams }: Props) {
       <div className="page-heading">
         <div><p className="eyebrow">SOCIAL COMMERCE</p><h1>WhatsApp orders</h1><p className="muted">Turn an incoming WhatsApp conversation into a stock-aware order and customer record.</p></div>
       </div>
-      {params.error ? <p className="notice-error">The order could not be captured. Check the customer, product, stock location and WhatsApp channel.</p> : null}
+      {params.error === 'currency' ? <p className="notice-error">Online Paystack and Flutterwave checkout currently supports NGN orders only. Use cash or bank transfer for this currency.</p> : params.error === 'payment_not_configured' ? <p className="notice-error">Online payments are not enabled because provider API credentials and webhook verification secrets are not fully configured.</p> : params.error ? <p className="notice-error">The order could not be captured. Check the customer, product, stock location and WhatsApp channel.</p> : null}
       {params.created && order ? <section className="surface-card">
         <div className="section-heading"><div><h2>Order captured</h2><p className="muted">{order.order_number} · {formatMinorAmount(order.total_minor, order.currency)}</p></div></div>
         <p>The order is saved against your WhatsApp sales channel. You can open a pre-filled message to confirm it with the customer.</p>
@@ -60,8 +61,9 @@ export default async function WhatsAppOrdersPage({ searchParams }: Props) {
             <label>Stock location<select name="location_id" required>{(locations.data ?? []).map((location: Location) => <option key={location.id} value={location.id}>{location.name}</option>)}</select></label>
             <div className="form-row">
               <label>Quantity<input name="quantity" type="number" min="1" max="10000" step="1" defaultValue="1" required /></label>
-              <label>Payment method<select name="payment_provider"><option value="cash">Cash on delivery / collected</option><option value="bank_transfer">Bank transfer</option><option value="paystack">Paystack checkout</option><option value="flutterwave">Flutterwave checkout</option></select></label>
+              <label>Payment method<select name="payment_provider"><option value="cash">Cash on delivery / collected</option><option value="bank_transfer">Bank transfer</option>{onlinePaymentSupported ? <><option value="paystack">Paystack checkout</option><option value="flutterwave">Flutterwave checkout</option></> : null}</select></label>
             </div>
+            {!onlinePaymentSupported ? <p className="fine-print">Online Paystack and Flutterwave checkout is currently available for NGN orders only. Use cash or bank transfer for this workspace currency.</p> : null}
             <button className="primary-button" type="submit" disabled={!variants.data?.length || !locations.data?.length}>Save WhatsApp order</button>
           </form>
         </section>
