@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type FormEvent } from 'react';
 import { formatMinorAmount } from '@/lib/money';
 
 type StorefrontVariant = {
@@ -68,7 +68,7 @@ export default function StorefrontClient({ catalog }: Props) {
     setError('');
   }
 
-  async function submitCheckout(event: React.FormEvent<HTMLFormElement>) {
+  async function submitCheckout(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!cartLines.length || submitting) return;
 
