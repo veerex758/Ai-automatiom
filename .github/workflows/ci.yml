@@ -16,6 +16,10 @@ jobs:
         with:
           node-version: 22
       - run: npm ci --no-audit
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - run: deno check supabase/functions/commerce-payment-webhook-worker/index.ts
       - run: npm run lint
       - run: npm run typecheck
       - run: npm test
