@@ -8,11 +8,11 @@ type PaystackWebhook = { event?: unknown; data?: { id?: unknown; reference?: unk
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
-async function readBoundedBody(request: Request, maxBytes = 64 * 1024) {
+async function readBoundedBody(request: Request, maxBytes = 64 * 1024): Promise<Uint8Array | null> {
   const declaredLength = Number(request.headers.get('content-length') ?? 0);
   if (declaredLength > maxBytes) return null;
   const reader = request.body?.getReader();
-  if (!reader) return '';
+  if (!reader) return new Uint8Array();
   const chunks: Uint8Array[] = [];
   let total = 0;
   try {
@@ -32,18 +32,18 @@ async function readBoundedBody(request: Request, maxBytes = 64 * 1024) {
   const body = new Uint8Array(total);
   let offset = 0;
   for (const chunk of chunks) { body.set(chunk, offset); offset += chunk.byteLength; }
-  return new TextDecoder().decode(body);
+  return body;
 }
 
 export async function POST(request: Request) {
   const rawBody = await readBoundedBody(request);
   if (rawBody === null) return NextResponse.json({ error: 'Webhook payload is too large.' }, { status: 413 });
 
-  const valid = verifyPaystackSignature(rawBody, request.headers, process.env.PAYSTACK_SECRET_KEY);
+  const valid = verifyPaystackSignature(\n    rawBody,\n    request.headers,\n    process.env.PAYSTACK_SECRET_KEY,\n    process.env.PAYSTACK_WEBHOOK_SECRET\n  );
   if (!valid) return NextResponse.json({ error: 'Invalid webhook signature.' }, { status: 401 });
 
   let event: PaystackWebhook;
-  try { event = JSON.parse(rawBody); } catch {
+  try { event = JSON.parse(new TextDecoder().decode(rawBody)); } catch {
     return NextResponse.json({ error: 'Invalid JSON.' }, { status: 400 });
   }
 
