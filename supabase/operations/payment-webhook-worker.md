@@ -4,7 +4,7 @@ This is an isolated Commerce deployment prerequisite. Do not execute these steps
 
 ## Architecture
 
-1. The Paystack and Flutterwave HTTP routes validate the raw-body provider signature and durably add a minimal event envelope to Postgres plus the PGMQ queue in one transaction.
+1. The Paystack HTTP route validates the raw-body signing secret, and the Flutterwave route validates the configured `verif-hash` header and durably add a minimal event envelope to Postgres plus the PGMQ queue in one transaction.
 2. Supabase Queues provides persistent messages, visibility timeouts and an archive. The worker independently fetches the provider transaction and checks reference, transaction id, status, exact amount and currency before the database can mark an order paid.
 3. Transient failures are retried by queue visibility timeout. After eight reads, the event is moved to a dead-letter queue for operator review. The queue contains only an event-row UUID; no raw webhook body, customer profile or payment-card data is copied to it.
 
