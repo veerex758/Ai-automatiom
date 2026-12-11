@@ -1,6 +1,6 @@
 # Commerce payment webhook worker
 
-This is an isolated- Commerce deployment prerequisite. Do not execute these steps against the shared ProofPort Supabase project.
+This is an isolated Commerce deployment prerequisite. Do not execute these steps against the shared ProofPort Supabase project.
 
 ## Architecture
 
