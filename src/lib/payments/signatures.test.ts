@@ -9,14 +9,14 @@ describe('Paystack webhook verification', () => {
   it('verifies the timestamped signing-secret format', () => {
     const timestamp = 1_800_000_000;
     const digest = createHmac('sha512', secret).update(String(timestamp)).update('.').update(body).digest('hex');
-    const headers = new Headers({ 'Paystack-Signature': `t=${timestamp},v1=whk_test:${digest}` });
+    const headers = new Headers({ 'Paystack-Signature': \`t=\${timestamp},v1=whk_test:\${digest}\` });
     expect(verifyPaystackSignature(body, headers, secret, undefined, timestamp)).toBe(true);
   });
 
   it('rejects stale timestamp signatures', () => {
     const timestamp = 1_800_000_000;
     const digest = createHmac('sha512', secret).update(String(timestamp)).update('.').update(body).digest('hex');
-    const headers = new Headers({ 'Paystack-Signature': `t=${timestamp},v1=whk_test:${digest}` });
+    const headers = new Headers({ 'Paystack-Signature': \`t=\${timestamp},v1=whk_test:\${digest}\` });
     expect(verifyPaystackSignature(body, headers, secret, undefined, timestamp + 301)).toBe(false);
   });
 
@@ -30,30 +30,21 @@ describe('Paystack webhook verification', () => {
   it('rejects tampered raw payloads', () => {
     const timestamp = 1_800_000_000;
     const digest = createHmac('sha512', secret).update(String(timestamp)).update('.').update(body).digest('hex');
-    const headers = new Headers({ 'Paystack-Signature': `t=${timestamp},v1=whk_test:${digest}` });
+    const headers = new Headers({ 'Paystack-Signature': \`t=\${timestamp},v1=whk_test:\${digest}\` });
     expect(verifyPaystackSignature(body + ' ', headers, secret, undefined, timestamp)).toBe(false);
   });
 });
 
 describe('Flutterwave webhook verification', () => {
   const secret = 'configured-test-hash';
-  const body = '{"type":"charge.completed","data":{"id":"chg_Hq4oBRTJ4r"}}';
 
-  it('verifies the current raw-body HMAC-SHA256 base64 signature', () => {
-    const signature = createHmac('sha256', secret).update(body).digest('base64');
-    const headers = new Headers({ 'flutterwave-signature': signature });
-    expect(verifyFlutterwaveSignature(body, headers, secret)).toBe(true);
-  });
-
-  it('rejects a tampered raw body and a wrong signature', () => {
-    const signature = createHmac('sha256', secret).update(body).digest('base64');
-    const headers = new Headers({ 'flutterwave-signature': signature });
-    expect(verifyFlutterwaveSignature(body + ' ', headers, secret)).toBe(false);
-    expect(verifyFlutterwaveSignature(body, new Headers({ 'flutterwave-signature': 'wrong' }), secret)).toBe(false);
-  });
-
-  it('retains legacy verif-hash compatibility during migration', () => {
+  it('verifies the documented verif-hash header', () => {
     const headers = new Headers({ 'verif-hash': secret });
-    expect(verifyFlutterwaveSignature(body, headers, secret)).toBe(true);
+    expect(verifyFlutterwaveSignature(headers, secret)).toBe(true);
+  });
+
+  it('rejects missing and incorrect secret hashes', () => {
+    expect(verifyFlutterwaveSignature(new Headers(), secret)).toBe(false);
+    expect(verifyFlutterwaveSignature(new Headers({ 'verif-hash': 'wrong' }), secret)).toBe(false);
   });
 });
