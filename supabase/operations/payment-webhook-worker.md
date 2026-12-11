@@ -16,7 +16,7 @@ After a dedicated project in Victor is available and the migrations are applied:
    `supabase secrets set --project-ref <COMMERCE_PROJECT_REF> COMMERCE_WEBHOOK_WORKER_SECRET=<long-random-secret> PAYSTACK_SECRET_KEY=<paystack-secret> FLUTTERWAVE_SECRET_KEY=<flutterwave-secret>`
 2. Deploy the worker:
    `supabase functions deploy commerce-payment-webhook-worker --project-ref <COMMERCE_PROJECT_REF>`
-3. Add a Supabase project secret API key to Vault using the SQL below, together with the project URL and the same worker header secret. Use the dedicated project's secret API key, never a publishable key.
+3. Add a Supabase project secret API key to Vault using the SQL below, together with the project URL and the same worker header secret. The worker uses the dedicated project's built-in service-role JWT inside the Edge Function runtime. Store a separate secret API key in Vault only for the scheduled Edge Function HTTP invocation.
 
 ## Schedule every minute
 
