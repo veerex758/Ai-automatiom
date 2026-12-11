@@ -1,5 +1,3 @@
-import 'server-only';
-
 export type ExpectedGatewayPayment = {
   reference: string;
   eventId: string;
