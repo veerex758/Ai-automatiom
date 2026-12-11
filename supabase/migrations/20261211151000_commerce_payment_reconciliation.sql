@@ -6,7 +6,7 @@ alter table public.commerce_payment_attempts
     check (reconciliation_status in ('pending','resolved','manual_review')),
   add column if not exists reconciliation_attempts integer not null default 0
     check (reconciliation_attempts >= 0),
-  add column if not exists next_reconciliation_at timestamptz not null default (now() + interval '2 minutes'),
+  add column if not exists next_reconciliation_at timestamptz default (now() + interval '2 minutes'),
   add column if not exists last_reconciled_at timestamptz,
   add column if not exists last_reconciliation_error text;
 
