@@ -14,6 +14,10 @@ values (
   'd9900000-0000-4000-8000-000000000201',
   'd9900000-0000-4000-8000-000000000101',
   'PAY-TEST-001','payment-verification-test-001','pending','pending','NGN',12500,12500
+),(
+  'd9900000-0000-4000-8000-000000000202',
+  'd9900000-0000-4000-8000-000000000101',
+  'PAY-TEST-002','payment-verification-test-002','pending','pending','NGN',9900,9900
 );
 
 insert into public.commerce_payment_attempts(
@@ -24,6 +28,11 @@ values (
   'd9900000-0000-4000-8000-000000000101',
   'd9900000-0000-4000-8000-000000000201',
   'paystack','commerce-payment-test-reference',12500,'NGN','pending'
+),(
+  'd9900000-0000-4000-8000-000000000302',
+  'd9900000-0000-4000-8000-000000000101',
+  'd9900000-0000-4000-8000-000000000202',
+  'paystack','commerce-payment-test-reference-002',9900,'NGN','pending'
 );
 
 set local role service_role;
@@ -79,6 +88,28 @@ begin
   where id='d9900000-0000-4000-8000-000000000201';
   if v_payment_status <> 'succeeded' or v_order_payment_status <> 'paid' then
     raise exception 'Verified payment did not update order state';
+  end if;
+
+  -- A later success must be able to supersede a previously recorded failure
+  -- for the same provider transaction (eventual provider status propagation).
+  v_result := public.process_commerce_payment_webhook_v2(
+    'paystack','payment-test-event-initial-failure','commerce-payment-test-reference-002',
+    'failed',9900,'NGN',repeat('d',64)
+  );
+  if v_result is not true then raise exception 'Initial failed payment event was not recorded'; end if;
+
+  v_result := public.process_commerce_payment_webhook_v2(
+    'paystack','payment-test-event-final-success','commerce-payment-test-reference-002',
+    'succeeded',9900,'NGN',repeat('e',64)
+  );
+  if v_result is not true then raise exception 'Later successful payment event was not applied'; end if;
+
+  select status into v_payment_status from public.commerce_payment_attempts
+  where id='d9900000-0000-4000-8000-000000000302';
+  select payment_status into v_order_payment_status from public.commerce_orders
+  where id='d9900000-0000-4000-8000-000000000202';
+  if v_payment_status <> 'succeeded' or v_order_payment_status <> 'paid' then
+    raise exception 'Payment state did not recover from failed to succeeded';
   end if;
 end;
 $$;
