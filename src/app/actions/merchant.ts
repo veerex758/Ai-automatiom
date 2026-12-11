@@ -344,3 +344,86 @@ export async function initializePaymentAction(formData: FormData) {
 
   redirect(result.data.link);
 }
+
+
+export async function captureWhatsAppOrderAction(formData: FormData) {
+  const { supabase, workspace } = await getMerchantContext();
+  const fullName = field(formData, 'customer_name');
+  const phoneInput = field(formData, 'customer_phone');
+  const email = field(formData, 'customer_email').toLowerCase();
+  const variantId = field(formData, 'variant_id');
+  const locationId = field(formData, 'location_id');
+  const quantity = Number.parseInt(field(formData, 'quantity'), 10);
+  const idempotencyKey = field(formData, 'idempotency_key');
+  const provider = field(formData, 'payment_provider') || 'cash';
+  const phone = phoneInput.replace(/[\s().-]/g, '');
+
+  if (fullName.length < 2 || fullName.length > 120
+    || !/^\+[1-9]\d{7,14}$/.test(phone)
+    || (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))
+    || !variantId || !locationId
+    || !Number.isInteger(quantity) || quantity < 1 || quantity > 10000
+    || !/^[a-zA-Z0-9_-]{8,128}$/.test(idempotencyKey)
+    || !['cash', 'bank_transfer', 'paystack', 'flutterwave'].includes(provider)) {
+    redirect('/whatsapp?error=invalid');
+  }
+
+  const [{ data: channel }, { data: existingCustomer, error: customerLookupError }] = await Promise.all([
+    supabase.from('commerce_sales_channels')
+      .select('id')
+      .eq('workspace_id', workspace.id)
+      .eq('kind', 'whatsapp')
+      .eq('status', 'active')
+      .limit(1)
+      .maybeSingle(),
+    supabase.from('commerce_customers')
+      .select('id')
+      .eq('workspace_id', workspace.id)
+      .eq('phone', phone)
+      .maybeSingle()
+  ]);
+
+  if (!channel || customerLookupError) redirect('/whatsapp?error=channel');
+
+  let customerId = existingCustomer?.id ?? null;
+  if (!customerId) {
+    const { data: customer, error: customerError } = await supabase
+      .from('commerce_customers')
+      .insert({
+        workspace_id: workspace.id,
+        full_name: fullName,
+        email: email || null,
+        phone
+      })
+      .select('id')
+      .single();
+
+    if (customerError || !customer) redirect('/whatsapp?error=customer');
+    customerId = customer.id;
+  }
+
+  const { data: orderId, error: orderError } = await supabase.rpc('place_commerce_order', {
+    p_workspace_id: workspace.id,
+    p_variant_id: variantId,
+    p_location_id: locationId,
+    p_channel_id: channel.id,
+    p_customer_id: customerId,
+    p_quantity: quantity,
+    p_idempotency_key: idempotencyKey,
+    p_payment_provider: provider
+  });
+
+  if (orderError || !orderId) redirect('/whatsapp?error=order');
+
+  revalidatePath('/whatsapp');
+  revalidatePath('/orders');
+  revalidatePath('/customers');
+  revalidatePath('/inventory');
+  revalidatePath('/dashboard');
+
+  if (provider === 'paystack' || provider === 'flutterwave') {
+    redirect(`/orders/${orderId}/checkout?provider=${provider}`);
+  }
+
+  redirect(`/whatsapp?created=1&order=${encodeURIComponent(orderId)}&phone=${encodeURIComponent(phone)}`);
+}
