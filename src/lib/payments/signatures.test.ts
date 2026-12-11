@@ -3,35 +3,25 @@ import { describe, expect, it } from 'vitest';
 import { verifyFlutterwaveSignature, verifyPaystackSignature } from './signatures';
 
 describe('Paystack webhook verification', () => {
-  const secret = 'whsec_test_signing_secret';
+  const secret = 'sk_test_webhook_secret';
   const body = '{"event":"charge.success","data":{"reference":"ref-1","amount":2500}}';
 
-  it('verifies the timestamped signing-secret format', () => {
-    const timestamp = 1_800_000_000;
-    const digest = createHmac('sha512', secret).update(String(timestamp)).update('.').update(body).digest('hex');
-    const headers = new Headers({ 'Paystack-Signature': `t=${timestamp},v1=whk_test:${digest}` });
-    expect(verifyPaystackSignature(body, headers, secret, undefined, timestamp)).toBe(true);
-  });
-
-  it('rejects stale timestamp signatures', () => {
-    const timestamp = 1_800_000_000;
-    const digest = createHmac('sha512', secret).update(String(timestamp)).update('.').update(body).digest('hex');
-    const headers = new Headers({ 'Paystack-Signature': `t=${timestamp},v1=whk_test:${digest}` });
-    expect(verifyPaystackSignature(body, headers, secret, undefined, timestamp + 301)).toBe(false);
-  });
-
-  it('supports the legacy raw-body HMAC signature', () => {
-    const legacySecret = 'sk_test_legacy';
-    const digest = createHmac('sha512', legacySecret).update(body).digest('hex');
+  it('verifies the documented x-paystack-signature raw-body HMAC', () => {
+    const digest = createHmac('sha512', secret).update(body).digest('hex');
     const headers = new Headers({ 'x-paystack-signature': digest });
-    expect(verifyPaystackSignature(body, headers, undefined, legacySecret)).toBe(true);
+    expect(verifyPaystackSignature(body, headers, secret)).toBe(true);
   });
 
-  it('rejects tampered raw payloads', () => {
-    const timestamp = 1_800_000_000;
-    const digest = createHmac('sha512', secret).update(String(timestamp)).update('.').update(body).digest('hex');
-    const headers = new Headers({ 'Paystack-Signature': `t=${timestamp},v1=whk_test:${digest}` });
-    expect(verifyPaystackSignature(body + ' ', headers, secret, undefined, timestamp)).toBe(false);
+  it('rejects missing, incorrect and tampered signatures', () => {
+    const digest = createHmac('sha512', secret).update(body).digest('hex');
+    expect(verifyPaystackSignature(body, new Headers(), secret)).toBe(false);
+    expect(verifyPaystackSignature(body, new Headers({ 'x-paystack-signature': 'wrong' }), secret)).toBe(false);
+    expect(verifyPaystackSignature(body + ' ', new Headers({ 'x-paystack-signature': digest }), secret)).toBe(false);
+  });
+
+  it('fails closed without a configured secret', () => {
+    const digest = createHmac('sha512', secret).update(body).digest('hex');
+    expect(verifyPaystackSignature(body, new Headers({ 'x-paystack-signature': digest }))).toBe(false);
   });
 });
 
