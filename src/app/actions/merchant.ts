@@ -10,7 +10,8 @@ function field(formData: FormData, name: string) {
 }
 
 export async function createProductAction(formData: FormData) {
-  const { supabase, workspace } = await getMerchantContext();
+  const { supabase, workspace, role } = await getMerchantContext();
+  if (!['owner', 'admin', 'manager'].includes(role)) redirect('/products?error=permission');
   const title = field(formData, 'title');
   const description = field(formData, 'description');
   const sku = field(formData, 'sku');
@@ -79,7 +80,8 @@ export async function createCustomerAction(formData: FormData) {
 }
 
 export async function adjustInventoryAction(formData: FormData) {
-  const { supabase, workspace } = await getMerchantContext();
+  const { supabase, workspace, role } = await getMerchantContext();
+  if (!['owner', 'admin', 'manager'].includes(role)) redirect('/inventory?error=permission');
   const variantId = field(formData, 'variant_id');
   const locationId = field(formData, 'location_id');
   const delta = Number.parseInt(field(formData, 'delta'), 10);
@@ -104,7 +106,8 @@ export async function adjustInventoryAction(formData: FormData) {
 }
 
 export async function createStoreAction(formData: FormData) {
-  const { supabase, workspace } = await getMerchantContext();
+  const { supabase, workspace, role } = await getMerchantContext();
+  if (!['owner', 'admin'].includes(role)) redirect('/stores?error=permission');
   const name = field(formData, 'name');
   const slug = field(formData, 'slug')
     .toLowerCase()
@@ -482,7 +485,8 @@ export async function placeMultiLineOrderAction(formData: FormData) {
 }
 
 export async function updateProductAction(formData: FormData) {
-  const { supabase, workspace } = await getMerchantContext();
+  const { supabase, workspace, role } = await getMerchantContext();
+  if (!['owner', 'admin', 'manager'].includes(role)) redirect('/products?error=permission');
   const productId = field(formData, 'product_id');
   const variantId = field(formData, 'variant_id');
   const title = field(formData, 'title');

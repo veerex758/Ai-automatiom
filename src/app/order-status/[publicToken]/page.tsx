@@ -5,6 +5,7 @@ import { formatMinorAmount } from '@/lib/money';
 import GuestPaymentRetry from './guest-payment-retry';
 
 export const dynamic = 'force-dynamic';
+export const metadata = { robots: { index: false, follow: false } };
 
 type Props = { params: Promise<{ publicToken: string }> };
 type PublicOrderStatus = {
