@@ -27,6 +27,12 @@ jobs:
       - name: Apply all migrations to a clean local database
         run: supabase db reset --local --no-seed
 
+      - name: Run Supabase security advisors
+        run: supabase db advisors --type security --level info
+
+      - name: Lint database functions and schema
+        run: supabase db lint --fail-on error
+
       - name: Run rollback-based SQL test suites
         shell: bash
         run: |
