@@ -1,0 +1,169 @@
+# Commerce Platform — environment, release and operations runbook
+
+**Evidence snapshot:** 11 December 2026  
+**No secrets or credential values belong in this document.**
+
+## Infrastructure / ownership register
+
+| Resource | Verified identity | Disposition |
+|---|---|---|
+| GitHub repository | `veerex758/Ai-automatiom` | Canonical Commerce candidate |
+| Default branch | `main` | Production branch; do not merge without explicit authorization |
+| Commerce implementation | `feat/commerce-foundation` | Draft PR #1 |
+| Active Victor Supabase project | `supabase-bistre-mirror` (identifier redacted) | Shared with ProofPort; prohibited for Commerce writes |
+| Other Supabase candidate | `commerce-platform` (different organization; inactive) | Not selected |
+| Vercel project | `automation` in Victor | Project identified; not yet a verified live Commerce release target |
+| Vercel plan | Hobby | Advanced deployment-source policy unavailable |
+| Vercel preview setting | Preview deployments disabled | Verified after project setting update |
+| Repository deployment setting | `vercel.json` has `git.deploymentEnabled: false` | Git-triggered builds disabled by project config |
+| Current production deployment | Existing deployment from initial `main` commit | Not a Commerce deployment; do not treat as current product |
+| Commerce custom domain | Not verified | User/operator decision required |
+| Dedicated Commerce Supabase project | Not provisioned/identified in Victor | Release blocker |
+
+### Environment variables
+
+Configure values only through the correct local secret manager or Vercel environment settings. Never paste them into chat or commit them.
+
+| Variable | Local/test | Preview | Production |
+|---|---|---|---|
+| `NEXT_PUBLIC_SITE_URL` | Local URL only | Preview domain once approved | Approved Commerce domain |
+| `NEXT_PUBLIC_COMMERCE_SUPABASE_URL` | Dedicated disposable project only | Dedicated isolated Commerce project | Dedicated Commerce production project |
+| `NEXT_PUBLIC_COMMERCE_SUPABASE_PUBLISHABLE_KEY` | Same test project | Same preview project | Same production project |
+| `COMMERCE_SUPABASE_PROJECT_REF` | Matching isolated test ref | Matching preview ref | Matching production ref |
+| `COMMERCE_SUPABASE_SECRET_KEY` | Test project secret only | Preview project secret only | Production-only secret |
+| `PAYSTACK_SECRET_KEY` | Paystack test key | Paystack test key | Live key only after explicit approval |
+| `PAYSTACK_WEBHOOK_SECRETS` | JSON map of `whk_` IDs to test `whsec_` secrets | Separate preview/test map | Live-mode signing-secret map |
+| `FLUTTERWAVE_SECRET_KEY` | Test key | Test key | Live key only after approval |
+| `FLUTTERWAVE_WEBHOOK_SECRET_HASH` | Test webhook hash | Preview/test hash | Live webhook hash |
+| `VERCEL_TOKEN` | Not required for normal local tests | Protected CI secret if approved | Protected Production GitHub Environment secret |
+
+The connected Vercel Production environment had the Commerce Supabase URL, publishable-key and project-ref variable names. The repository/PR inspection states the Commerce URL, publishable key and project-ref are empty; production payment/Commerce server secret variable names were not present in the inspected name inventory. The release workflow deliberately fails closed until required variable names exist and the Commerce URL/ref match a dedicated project.
+
+Do not reuse generic `SUPABASE_*` variables from the existing Vercel project: they may point to another application/project.
+
+## Local verification commands
+
+From the repository root, after configuring an isolated disposable Supabase project/local environment:
+
+```bash
+npm ci
+cp .env.example .env.local
+npm run lint
+npm run typecheck
+npm test
+npm run build
+npx playwright install --with-deps chromium
+npm run test:e2e
+```
+
+Database CI commands:
+
+```bash
+supabase start
+supabase db reset --local --no-seed
+supabase db advisors --type security --level info
+supabase db lint --fail-on error
+```
+
+The Database CI workflow executes each `supabase/tests/*.sql` file using local Docker Postgres and `psql -v ON_ERROR_STOP=1`. Never point these commands at the shared Victor/ProofPort project.
+
+## Paystack webhook configuration
+
+- Use the test signing secret in test mode and a separate live signing secret in live mode.
+- Configure `PAYSTACK_WEBHOOK_SECRETS` as a server-only JSON object mapping each Paystack `whk_` key ID to its `whsec_` value.
+- During secret rotation, keep both the current and previous key-ID mappings until the provider overlap ends. The verifier accepts either matching `v1` signature.
+- Keep `PAYSTACK_SECRET_KEY` while the deprecated `x-paystack-signature` transition is still needed. The verifier checks `Paystack-Signature` first and never downgrades to the old header if a modern header is present but invalid.
+- Verify the raw request bytes and the five-minute timestamp window.
+- Set the public webhook URL only after the dedicated Commerce domain and provider environment are approved.
+- Verify a successful event from Paystack's dashboard/test mode before enabling payment acceptance.
+
+Official technical reference: https://paystack.com/docs/payments/webhooks/
+
+## Flutterwave webhook configuration
+
+- Keep `FLUTTERWAVE_SECRET_KEY` and `FLUTTERWAVE_WEBHOOK_SECRET_HASH` server-only.
+- Configure the exact webhook endpoint in the corresponding test/live account.
+- The route verifies the `verif-hash` value; the worker separately fetches provider transaction truth and validates transaction/reference/amount/currency before it can mark an order paid.
+- Do not treat a redirect or unsigned webhook body as proof of payment.
+
+## Worker deployment / scheduler
+
+The file `supabase/operations/payment-webhook-worker.md` is the deployment runbook. Execute it only after a dedicated Commerce Supabase project exists and the correct migration set has passed there. It requires:
+
+1. Configure the worker's Commerce-only service role/API settings and provider keys in the dedicated project.
+2. Deploy `commerce-payment-webhook-worker`.
+3. Store the project URL, API key and worker authorization secret in that project's Vault.
+4. Schedule the worker invocation at the documented interval.
+5. Configure Paystack and Flutterwave webhook URLs to the dedicated Commerce domain.
+6. Verify queue depth, oldest event age, successful processing and dead-letter count using test transactions.
+7. Inject a worker interruption and verify lease/visibility-timeout recovery and safe replay.
+
+The worker has not been deployed and the scheduler has not been configured.
+
+## Incident procedures
+
+### Stuck or uncertain payment
+
+1. Do not create a second charge merely because a browser return timed out.
+2. Locate the order/payment attempt by internal reference and inspect its status.
+3. Verify the transaction with the configured provider API using the stored reference.
+4. Compare provider transaction ID, reference, amount, currency and final status with the stored attempt.
+5. Allow the webhook/reconciliation process to apply a verified result. Contradictory or missing records go to manual review.
+6. Record the operator, reason and provider reference. Do not edit payment state directly.
+
+### Missing webhook / webhook outage
+
+1. Inspect the event ledger and queue age.
+2. Verify the provider dashboard delivery result and target URL.
+3. Confirm the signature key map / secret hash is present in the correct environment.
+4. Re-run provider transaction verification; do not trust the webhook payload by itself.
+5. Retry only after the root cause is corrected; preserve event identity/idempotency.
+
+### Dead-letter queue
+
+1. Read the DLQ through the service-role-only operator function.
+2. Inspect the failure reason and related event/payment attempt.
+3. Correct provider configuration or underlying payment data.
+4. Use `requeue_commerce_payment_webhook_event(event_row_id)` only after review; it reuses the original ledger event and requires provider re-verification.
+5. Archive the inspected DLQ message and confirm the normal queue processes the replay once.
+
+### Inventory mismatch
+
+1. Stop manual direct database edits.
+2. Compare order lines, payment evidence, reservations and adjustment ledger records.
+3. Use an authorized stock adjustment with a reason and audit actor.
+4. Add a regression test when a code defect caused the mismatch.
+
+### Delivery-address privacy incident
+
+1. Restrict access to the affected account/session and preserve audit evidence.
+2. Identify which user role, query path, export or log exposed the field.
+3. Revoke excessive membership/permissions through the approved workflow.
+4. Do not copy addresses into incident reports or chat.
+5. Add a negative RLS/API regression test and verify with synthetic records.
+
+### Backup and restore
+
+Backup provider, retention, RPO and RTO are currently unknown. Do not claim recoverability until an isolated restore test has succeeded. Do not use the ProofPort-shared database as a restore target.
+
+## Deployment / rollback
+
+- Do not trigger Vercel deployments from Git push, CLI or dashboard.
+- The supported release path is the manual `.github/workflows/production-release.yml` workflow from `main`, requiring the authorized actor, the approval phrase, production environment secrets and local migration/test verification.
+- The release workflow must be reviewed against an exact commit before execution.
+- A production deployment requires explicit approval for that exact SHA, target Vercel project/domain, dedicated Supabase project, migration set and provider mode.
+- Rollback must restore the prior application deployment and compatible environment values. Database changes require a separately reviewed forward-fix/compensation plan; do not blindly reverse migrations or restore a production database without approval.
+
+## Observability targets
+
+No values are currently agreed or measured for the following. Keep them marked UNKNOWN until baselines exist:
+
+- Maximum oldest pending webhook age.
+- Queue depth / DLQ count alert threshold.
+- Aged pending payment threshold.
+- Reconciliation retry exhaustion threshold.
+- Worker heartbeat / failure threshold.
+- Order creation / checkout error rate and latency.
+- Database capacity and backup RPO/RTO.
+
+Do not declare a provider healthy only because its secret is configured. Health must be based on a successful provider/API/worker check.
