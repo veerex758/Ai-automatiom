@@ -39,7 +39,12 @@ export async function POST(request: Request) {
   const rawBody = await readBoundedBody(request);
   if (rawBody === null) return NextResponse.json({ error: 'Webhook payload is too large.' }, { status: 413 });
 
-  const valid = verifyPaystackSignature(\n    rawBody,\n    request.headers,\n    process.env.PAYSTACK_SECRET_KEY,\n    process.env.PAYSTACK_WEBHOOK_SECRET\n  );
+  const valid = verifyPaystackSignature(
+    rawBody,
+    request.headers,
+    process.env.PAYSTACK_SECRET_KEY,
+    process.env.PAYSTACK_WEBHOOK_SECRET
+  );
   if (!valid) return NextResponse.json({ error: 'Invalid webhook signature.' }, { status: 401 });
 
   let event: PaystackWebhook;
