@@ -112,7 +112,7 @@ set local role authenticated;
 select set_config('request.jwt.claim.sub','d8800000-0000-4000-8000-000000000003',true);
 select set_config('request.jwt.claims','{"sub":"d8800000-0000-4000-8000-000000000003","role":"authenticated","aud":"authenticated"}',true);
 
-do $
+do $$
 declare
   v_count integer;
 begin
@@ -124,7 +124,7 @@ begin
     raise exception 'Ordinary workspace staff can read full delivery addresses';
   end if;
 end;
-$;
+$$;
 
 reset role;
 set local role authenticated;
