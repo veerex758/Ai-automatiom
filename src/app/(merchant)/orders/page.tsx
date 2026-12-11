@@ -1,0 +1,37 @@
+import Link from 'next/link';
+import { updateOrderStatusAction } from '@/app/actions/merchant';
+import { getMerchantContext } from '@/lib/merchant';
+import { formatMinorAmount } from '@/lib/money';
+
+type Props = { searchParams: Promise<{ error?: string; created?: string; updated?: string }> };
+
+export default async function OrdersPage({ searchParams }: Props) {
+  const params = await searchParams;
+  const { supabase, workspace } = await getMerchantContext();
+  const orders = await supabase.from('commerce_orders').select('id,order_number,status,payment_status,currency,total_minor,created_at,commerce_sales_channels(display_name)').eq('workspace_id', workspace.id).order('created_at', { ascending: false }).limit(100);
+
+  return (
+    <>
+      <div className="page-heading"><div><p className="eyebrow">SALES OPERATIONS</p><h1>Orders</h1><p className="muted">Track incoming orders, payment state and fulfilment.</p></div><Link className="primary-button link-button" href="/pos">＋ New order</Link></div>
+      {params.error ? <p className="notice-error">That order action could not be completed. Check the order state and try again.</p> : null}
+      {params.created ? <p className="notice-success">Order created successfully.</p> : null}
+      {params.updated ? <p className="notice-success">Order status updated.</p> : null}
+      <section className="surface-card">
+        <div className="section-heading"><div><h2>All orders</h2><p className="muted">{orders.data?.length ?? 0} latest orders</p></div></div>
+        {orders.data?.length ? <div className="table-wrap"><table><thead><tr><th>Order</th><th>Channel</th><th>Order status</th><th>Payment</th><th>Total</th><th>Next action</th></tr></thead><tbody>
+          {orders.data.map((order: any) => {
+            const next = order.status === 'pending' ? 'confirmed' : order.status === 'confirmed' ? 'processing' : order.status === 'processing' ? 'fulfilled' : null;
+            return <tr key={order.id}>
+              <td><strong>{order.order_number}</strong><small>{new Date(order.created_at).toLocaleString()}</small></td>
+              <td>{order.commerce_sales_channels?.display_name ?? 'Sales channel'}</td>
+              <td><span className={`status-pill status-${order.status}`}>{order.status}</span></td>
+              <td>{order.payment_status}</td>
+              <td>{formatMinorAmount(order.total_minor, order.currency)}</td>
+              <td>{next ? <form action={updateOrderStatusAction} className="inline-action"><input type="hidden" name="order_id" value={order.id} /><input type="hidden" name="status" value={next} /><button className="table-action" type="submit">Mark {next}</button></form> : order.payment_status === 'paid' ? 'Paid' : <Link href={`/orders/${order.id}/checkout?provider=paystack`}>Payment options</Link>}</td>
+            </tr>;
+          })}
+        </tbody></table></div> : <div className="empty-state"><span className="empty-icon">↗</span><strong>No orders yet</strong><p>Start an order from POS or capture one from WhatsApp/social.</p><Link href="/pos">Create an order</Link></div>}
+      </section>
+    </>
+  );
+}
