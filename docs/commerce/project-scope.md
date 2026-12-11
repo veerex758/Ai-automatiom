@@ -52,7 +52,7 @@ Steps 6–9 are architecture goals, not evidence that production integration, wo
 | Item | Evidence-backed position | Unresolved |
 |---|---|---|
 | First market | README says Nigeria is the first market | Exact launch regions/cities and legal entity not specified |
-| Currency | Default workspace currency is NGN in the onboarding tests; guest checkout README says NGN only | Multi-currency launch decision |
+| Currency | Workspace onboarding offers NGN, GHS, KES, ZAR and USD. The current guest-checkout SQL and merchant online-provider initialization enforce NGN-only gateway payments. | Full multi-currency provider support, settlement/refunds and sandbox coverage remain unimplemented. Confirm manual cash/bank currency behavior before claiming full multi-currency support. |
 | Tax | Not implemented in current MVP | Applicable tax rules and tax-inclusive/exclusive pricing |
 | Shipping | README says shipping rates are not part of the current MVP | Carriers, rate model, delivery zones and fees |
 | Pickup | Not sufficiently documented in the current product baseline | Whether pickup is a launch fulfilment mode |
@@ -109,3 +109,5 @@ flowchart TD
 ```
 
 **External dependencies:** GitHub Actions, Vercel, Supabase Auth/PostgreSQL/Queues/Edge Functions, Paystack, Flutterwave and (only when officially configured) Meta WhatsApp Business Platform.
+
+**Currency constraint:** Merchants can select NGN, GHS, KES, ZAR or USD at onboarding. That does not imply all payment providers support every currency in this build. Online gateway checkout is NGN-only in the current SQL and server implementation; do not advertise or accept other online-payment currencies until end-to-end provider verification supports them.
