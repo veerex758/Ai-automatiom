@@ -44,12 +44,12 @@ export async function createCustomerAction(formData: FormData) {
   const fullName = field(formData, 'full_name');
   const email = field(formData, 'email').toLowerCase();
   const rawPhone = field(formData, 'phone');
-  const phone = rawPhone.replace(/[\\s().-]/g, '');
+  const phone = rawPhone.replace(/[\s().-]/g, '');
 
   if (!fullName && !email && !phone) redirect('/customers?error=invalid');
   if (fullName.length > 120 || email.length > 254
-    || (email && !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email))
-    || (phone && !/^\\+[1-9]\\d{7,14}$/.test(phone))) {
+    || (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))
+    || (phone && !/^\+[1-9]\d{7,14}$/.test(phone))) {
     redirect('/customers?error=invalid');
   }
 
