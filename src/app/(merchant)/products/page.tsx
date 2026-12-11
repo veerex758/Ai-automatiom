@@ -21,7 +21,7 @@ export default async function ProductsPage({ searchParams }: Props) {
       <div className="page-heading"><div><p className="eyebrow">CATALOGUE</p><h1>Products</h1><p className="muted">Manage what you sell, how much it costs and how it is stocked.</p></div>{canEditCatalogue ? <a className="secondary-button" href="#new-product">＋ New product</a> : null}</div>
       {params.created ? <p className="notice-success">Product added successfully.</p> : null}
       {params.updated ? <p className="notice-success">Product changes saved.</p> : null}
-      {params.error ? <p className="notice-error">We could not save that product. Check the details and SKU uniqueness.</p> : null}
+      {params.error === 'permission' ? <p className="notice-error">Your role does not permit catalogue changes.</p> : params.error ? <p className="notice-error">We could not save that product. Check the details and SKU uniqueness.</p> : null}
       <div className="content-columns">
         <section className="surface-card">
           <div className="section-heading"><div><h2>Your catalogue</h2><p className="muted">{products.data?.length ?? 0} products in this workspace</p></div></div>
