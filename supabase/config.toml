@@ -1,0 +1,4 @@
+project_id = "commerce-platform"
+
+[functions.commerce-payment-webhook-worker]
+verify_jwt = false
