@@ -4,6 +4,8 @@ import { formatMinorAmount } from '@/lib/money';
 
 type RecentOrder = { id: string; order_number: string; status: string; payment_status: string; total_minor: number; currency: string; created_at: string };
 
+type RecentOrder = { id: string; order_number: string; status: string; payment_status: string; total_minor: number; currency: string; created_at: string };
+
 export default async function DashboardPage() {
   const { supabase, workspace } = await getMerchantContext();
 
