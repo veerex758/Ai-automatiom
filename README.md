@@ -8,8 +8,8 @@ A multi-tenant commerce workspace for merchants, social sellers, SMEs and retail
 - Dedicated commerce-only environment variables and RLS-protected data.
 - A Commerce-only data model and RLS boundaries. **The dedicated Commerce Supabase project is not yet provisioned.** Victor's only currently listed project contains Proofport data, so it must not be used as Commerce's production database.
 - Owner-only workspace bootstrap, role-based catalog/store permissions, stock adjustments and atomic/idempotent order placement.
-- Server-only payment webhook processing with amount/currency matching, event idempotency and retry support.
-- Merchant UI for workspace setup, products, inventory, customers, order intake and store channels.
+- Paystack/Flutterwave checkout foundations, signature-checked webhooks, provider API re-verification, exact reference/amount/currency matching, and idempotent database processing.
+- Merchant UI for signup/onboarding, product catalogue, stock adjustments, customers, orders, stores/channels, multi-line POS baskets and staff-assisted WhatsApp order capture.
 - Vitest unit tests and Playwright browser checks.
 
 ## Local setup
@@ -30,6 +30,10 @@ Migrations:
 - 202612110003_commerce_catalog_payments.sql
 - 202612110004_commerce_payment_webhooks.sql
 - 202612110005_commerce_payment_recovery.sql
+- 202612110007_commerce_payment_initialization_recovery.sql
+- 20261211121700_commerce_guest_payment_retry.sql
+- 20261211124000_commerce_verified_gateway_transactions.sql
+- 20261211125000_commerce_multi_line_pos_orders.sql
 
 Tenant-isolation tests are in supabase/tests/tenant_isolation.sql. The test runs in a transaction and rolls back its temporary users and data.
 
@@ -57,13 +61,13 @@ Online guest checkout currently supports NGN and Paystack or Flutterwave. Tax, s
 
 Authenticated merchant and guest checkout initiation require COMMERCE_SUPABASE_SECRET_KEY plus PAYSTACK_SECRET_KEY and PAYSTACK_WEBHOOK_SECRET, or FLUTTERWAVE_SECRET_KEY and FLUTTERWAVE_WEBHOOK_SECRET_HASH. These values must be added as server-only Vercel Production variables. The browser uses only the publishable key. Webhook handlers verify the provider signature and the database function checks the stored amount and currency before changing payment state. Do not accept a browser redirect as proof of payment.
 
-Payment integrations remain disabled until the merchant's production credentials and verified webhook endpoints have been configured.
+Provider transaction verification code and unit tests are implemented, but no real or sandbox payment has been executed because Commerce has no isolated database and the Paystack/Flutterwave credentials are not configured. Payment integrations must remain disabled until the dedicated project's secrets and public webhook endpoints are configured and provider sandbox tests pass.
 
 ## Production release control
 
 Vercel Git builds are intentionally skipped and Preview deployments are disabled. The only repository release workflow is .github/workflows/production-release.yml, triggered manually from main. It requires the authorized GitHub actor and the exact approval phrase, reruns lint, unit tests, build and Playwright, then deploys the prebuilt artifact to Production with the configured Vercel token. Never trigger it without explicit production approval.
 
-The Vercel Hobby plan does not offer the advanced deployment-source policy needed for a hard platform-level approval gate. The manual GitHub workflow is therefore the enforced release path for this repository; do not use the Vercel dashboard or CLI to bypass it.
+The Vercel Hobby plan does not offer the advanced deployment-source policy needed for a hard platform-level approval gate. The manual GitHub workflow checks the repository owner, main branch and exact approval phrase; this is the supported release path, but it cannot technically prevent the account owner from deploying manually through Vercel. Do not use the Vercel dashboard or CLI to bypass the workflow.
 
 ## Separation
 
