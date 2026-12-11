@@ -48,7 +48,6 @@ export default async function CheckoutPage({ params, searchParams }: Props) {
         {order.payment_status === 'paid' ? <p className="notice-success">This order has a verified payment confirmation.</p> :
           <form action={initializePaymentAction} className="stack-form">
             <input type="hidden" name="order_id" value={order.id} />
-            <input type="hidden" name="provider" value={provider} />
             <label>Payment provider<select name="provider" defaultValue={provider}><option value="paystack">Paystack</option><option value="flutterwave">Flutterwave</option></select></label>
             {activeAttempt?.provider_reference ? <p className="form-hint">An online payment is already in progress. Do not create another charge before checking its status.</p> : null}
             <button className="primary-button" type="submit" disabled={order.status === 'cancelled' || order.status === 'fulfilled'}>Continue to secure checkout</button>
