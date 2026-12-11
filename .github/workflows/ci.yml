@@ -5,39 +5,17 @@ on:
     branches: [main]
   pull_request:
 permissions:
-  contents: write
+  contents: read
 jobs:
   verify:
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
-        with:
-          ref: ${{ github.event.pull_request.head.ref || github.ref_name }}
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: Install locked dependencies
-        run: |
-          if [ -f package-lock.json ]; then
-            npm ci --no-audit
-          else
-            npm install --no-audit --no-fund
-          fi
-      - name: Commit generated lockfile on the same-repository feature branch
-        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.actor == 'veerex758'
-        env:
-          HEAD_REF: ${{ github.head_ref }}
-        run: |
-          if ! git ls-files --error-unmatch package-lock.json >/dev/null 2>&1 && [ -f package-lock.json ]; then
-            git config user.name "github-actions[bot]"
-            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-            git add package-lock.json
-            if ! git diff --cached --quiet; then
-              git commit -m "chore: add reproducible npm lockfile"
-              git push origin "HEAD:$HEAD_REF" || echo "A concurrent CI run may already have committed the lockfile."
-            fi
-          fi
+      - run: npm ci --no-audit
       - run: npm run lint
       - run: npm run typecheck
       - run: npm test
