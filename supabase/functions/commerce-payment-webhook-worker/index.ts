@@ -196,6 +196,143 @@ async function processMessage(message: QueueMessage) {
   }
 }
 
+
+type ReconciliationJob = {
+  payment_attempt_id: string;
+  provider: "paystack" | "flutterwave";
+  provider_reference: string;
+  amount_minor: number | string;
+  currency: string;
+  reconciliation_attempts: number;
+};
+
+type VerifiedTransaction = {
+  transactionId: string;
+  reference: string;
+  status: "succeeded" | "failed" | null;
+  amountMinor: number | null;
+  currency: string;
+};
+
+async function sha256Hex(value: string) {
+  const bytes = new TextEncoder().encode(value);
+  const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
+  return Array.from(digest).map((byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
+async function verifyByReference(job: ReconciliationJob): Promise<VerifiedTransaction> {
+  const secret = job.provider === "paystack"
+    ? Deno.env.get("PAYSTACK_SECRET_KEY")
+    : Deno.env.get("FLUTTERWAVE_SECRET_KEY");
+  if (!secret) throw new Error(\`\${job.provider} reconciliation secret is not configured.\`);
+
+  const url = job.provider === "paystack"
+    ? \`https://api.paystack.co/transaction/verify/\${encodeURIComponent(job.provider_reference)}\`
+    : \`https://api.flutterwave.com/v3/transactions/verify_by_reference?tx_ref=\${encodeURIComponent(job.provider_reference)}\`;
+  const response = await fetch(url, {
+    method: "GET",
+    headers: { Authorization: \`Bearer \${secret}\` },
+    cache: "no-store",
+    signal: AbortSignal.timeout(12000)
+  });
+  if (!response.ok) throw new Error(\`\${job.provider} reconciliation API returned \${response.status}.\`);
+
+  const result = await response.json() as {
+    status?: string | boolean;
+    data?: { id?: unknown; reference?: unknown; tx_ref?: unknown; status?: unknown; amount?: unknown; currency?: unknown };
+  };
+  const data = result.data;
+  if (!data || (job.provider === "paystack" ? result.status !== true : result.status !== "success")) {
+    throw new Error(\`\${job.provider} did not return a verifiable transaction.\`);
+  }
+
+  const returnedReference = job.provider === "paystack" ? String(data.reference ?? "") : String(data.tx_ref ?? "");
+  const providerStatus = String(data.status ?? "").toLowerCase();
+  const status = providerStatus === "success" || providerStatus === "successful" || providerStatus === "succeeded"
+    ? "succeeded"
+    : providerStatus === "failed" ? "failed" : null;
+  const amountMinor = job.provider === "paystack"
+    ? typeof data.amount === "number" && Number.isSafeInteger(data.amount) ? data.amount : null
+    : amountToMinor(data.amount);
+
+  if (returnedReference !== job.provider_reference) throw new Error("Reconciliation reference did not match.");
+  if (amountMinor !== Number(job.amount_minor)) throw new Error("Reconciliation amount did not exactly match the order.");
+  if (String(data.currency ?? "").toUpperCase() !== String(job.currency).toUpperCase()) {
+    throw new Error("Reconciliation currency did not match the order.");
+  }
+
+  return {
+    transactionId: String(data.id ?? ""),
+    reference: returnedReference,
+    status,
+    amountMinor,
+    currency: String(data.currency ?? "").toUpperCase()
+  };
+}
+
+async function reconcilePendingPayments() {
+  const jobs = await rpc<ReconciliationJob[]>("claim_commerce_payment_reconciliation_jobs", { p_batch_size: 5 });
+  const outcomes: Record<string, number> = {};
+
+  for (const job of jobs ?? []) {
+    try {
+      const verified = await verifyByReference(job);
+      if (!verified.status) {
+        await rpc("record_commerce_payment_reconciliation_error", {
+          p_payment_attempt_id: job.payment_attempt_id,
+          p_error: "Provider transaction remains non-terminal."
+        });
+        outcomes.pending = (outcomes.pending ?? 0) + 1;
+        continue;
+      }
+
+      const eventId = \`reconcile_\${job.payment_attempt_id}_\${verified.status}\`;
+      const eventHash = await sha256Hex(JSON.stringify({
+        provider: job.provider,
+        transaction_id: verified.transactionId,
+        reference: verified.reference,
+        status: verified.status,
+        amount_minor: verified.amountMinor,
+        currency: verified.currency
+      }));
+
+      await rpc("process_commerce_payment_webhook_v2", {
+        p_provider: job.provider,
+        p_event_id: eventId,
+        p_reference: job.provider_reference,
+        p_payment_status: verified.status,
+        p_amount_minor: verified.amountMinor,
+        p_currency: verified.currency,
+        p_payload_sha256: eventHash
+      });
+
+      const attemptQuery = new URLSearchParams({
+        id: \`eq.\${job.payment_attempt_id}\`,
+        select: "status",
+        limit: "1"
+      });
+      const attempts = await api(\`commerce_payment_attempts?\${attemptQuery.toString()}\`) as Array<{ status: string }>;
+      if (attempts[0]?.status !== verified.status) {
+        throw new Error("Verified reconciliation did not update the payment attempt.");
+      }
+
+      await rpc("complete_commerce_payment_reconciliation", {
+        p_payment_attempt_id: job.payment_attempt_id
+      });
+      outcomes[verified.status] = (outcomes[verified.status] ?? 0) + 1;
+    } catch (error) {
+      const detail = error instanceof Error ? error.message : "Unknown reconciliation failure.";
+      await rpc("record_commerce_payment_reconciliation_error", {
+        p_payment_attempt_id: job.payment_attempt_id,
+        p_error: detail
+      });
+      outcomes.retry_scheduled = (outcomes.retry_scheduled ?? 0) + 1;
+    }
+  }
+
+  return { count: jobs?.length ?? 0, outcomes };
+}
+
 Deno.serve(async (request: Request) => {
   if (request.method !== "POST") return new Response("Method not allowed", { status: 405 });
   if (!workerSecret || !constantTimeEqual(request.headers.get("x-worker-secret") ?? "", workerSecret)) {
@@ -205,15 +342,16 @@ Deno.serve(async (request: Request) => {
 
   try {
     const messages = await rpc<QueueMessage[]>("read_commerce_payment_webhook_jobs", {
-      p_visibility_timeout_seconds: 90,
-      p_batch_size: 10
+      p_visibility_timeout_seconds: 300,
+      p_batch_size: 5
     });
     const counts: Record<string, number> = {};
     for (const message of messages ?? []) {
       const result = await processMessage(message);
       counts[result] = (counts[result] ?? 0) + 1;
     }
-    return Response.json({ received: true, processed_count: messages?.length ?? 0, outcomes: counts });
+    const reconciliation = await reconcilePendingPayments();
+    return Response.json({ received: true, queued_count: messages?.length ?? 0, queue_outcomes: counts, reconciliation });
   } catch {
     // No queue rows are acknowledged on a batch-level failure; visibility timeout recovers them.
     return Response.json({ error: "Payment worker could not read its queue." }, { status: 503 });
