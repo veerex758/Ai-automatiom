@@ -3,6 +3,8 @@ import { NextResponse } from 'next/server';
 import { verifyPaystackSignature } from '@/lib/payments/signatures';
 import { applyVerifiedPayment } from '@/lib/payments/service';
 
+type PaystackWebhook = { event?: unknown; data?: { id?: unknown; reference?: unknown; amount?: unknown; currency?: unknown } };
+
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
@@ -19,7 +21,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: 'Invalid webhook signature.' }, { status: 401 });
   }
 
-  let event: any;
+  let event: PaystackWebhook;
   try {
     event = JSON.parse(rawBody);
   } catch {
