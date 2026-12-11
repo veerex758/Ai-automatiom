@@ -1,73 +1,79 @@
 import { createHash } from 'node:crypto';
 import { NextResponse } from 'next/server';
 import { verifyFlutterwaveSignature } from '@/lib/payments/signatures';
-import { applyVerifiedPayment, getPendingPaymentExpectation } from '@/lib/payments/service';
-import { verifyFlutterwaveTransaction } from '@/lib/payments/gateway-verification';
+import { enqueueCommercePaymentWebhook } from '@/lib/payments/service';
 
 type FlutterwaveWebhook = {
+  id?: unknown;
+  type?: unknown;
   data?: { id?: unknown; tx_ref?: unknown; reference?: unknown; status?: unknown };
 };
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
-export async function POST(request: Request) {
-  const rawBody = await request.text();
+async function readBoundedBody(request: Request, maxBytes = 64 * 1024) {
+  const declaredLength = Number(request.headers.get('content-length') ?? 0);
+  if (declaredLength > maxBytes) return null;
+  const reader = request.body?.getReader();
+  if (!reader) return '';
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > maxBytes) {
+        await reader.cancel();
+        return null;
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  const body = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) { body.set(chunk, offset); offset += chunk.byteLength; }
+  return new TextDecoder().decode(body);
+}
 
-  if (!verifyFlutterwaveSignature(request.headers, process.env.FLUTTERWAVE_WEBHOOK_SECRET_HASH)) {
+export async function POST(request: Request) {
+  const rawBody = await readBoundedBody(request);
+  if (rawBody === null) return NextResponse.json({ error: 'Webhook payload is too large.' }, { status: 413 });
+
+  if (!verifyFlutterwaveSignature(rawBody, request.headers, process.env.FLUTTERWAVE_WEBHOOK_SECRET_HASH)) {
     return NextResponse.json({ error: 'Invalid webhook signature.' }, { status: 401 });
   }
 
   let event: FlutterwaveWebhook;
-  try {
-    event = JSON.parse(rawBody);
-  } catch {
+  try { event = JSON.parse(rawBody); } catch {
     return NextResponse.json({ error: 'Invalid JSON.' }, { status: 400 });
   }
 
-  const status = String(event.data?.status ?? '').toLowerCase();
-  const paymentStatus = status === 'successful' ? 'succeeded' : status === 'failed' ? 'failed' : null;
+  const providerStatus = String(event.data?.status ?? '').toLowerCase();
+  const paymentStatus = providerStatus === 'succeeded' || providerStatus === 'successful' ? 'succeeded'
+    : providerStatus === 'failed' ? 'failed' : null;
+  if (!paymentStatus) return NextResponse.json({ received: true, ignored: true });
 
-  if (!paymentStatus) {
-    return NextResponse.json({ received: true, ignored: true });
-  }
-
+  const eventType = String(event.type ?? '');
+  const transactionId = String(event.data?.id ?? '');
   const reference = String(event.data?.tx_ref ?? event.data?.reference ?? '');
-  const eventId = String(event.data?.id ?? '');
-  if (!reference || !/^\d+$/.test(eventId)) {
+  const eventId = String(event.id ?? transactionId);
+
+  if (!transactionId || transactionId.length > 180 || !reference || reference.length > 180
+    || !eventId || eventId.length > 180) {
     return NextResponse.json({ error: 'Payment event was incomplete.' }, { status: 400 });
   }
 
-  const secret = process.env.FLUTTERWAVE_SECRET_KEY;
-  if (!secret) return NextResponse.json({ error: 'Payment verification is not configured.' }, { status: 503 });
-
   try {
-    const expected = await getPendingPaymentExpectation('flutterwave', reference);
-    if (!expected) return NextResponse.json({ received: true, ignored: true });
-
-    const verified = await verifyFlutterwaveTransaction({
-      reference,
-      eventId,
-      paymentStatus,
-      amountMinor: expected.amountMinor,
-      currency: expected.currency
-    }, secret);
-
-    if (!verified) {
-      return NextResponse.json({ received: true, verified: false, ignored: true });
-    }
-
-    await applyVerifiedPayment({
-      provider: 'flutterwave',
-      eventId,
-      reference,
-      paymentStatus,
-      amountMinor: expected.amountMinor,
-      currency: expected.currency,
+    await enqueueCommercePaymentWebhook({
+      provider: 'flutterwave', eventId, transactionId, eventType, reference, paymentStatus,
       payloadSha256: createHash('sha256').update(rawBody).digest('hex')
     });
-    return NextResponse.json({ received: true });
+    return NextResponse.json({ received: true, queued: true });
   } catch {
-    return NextResponse.json({ error: 'Payment verification or processing failed.' }, { status: 503 });
+    return NextResponse.json({ error: 'Webhook queue is temporarily unavailable.' }, { status: 503 });
   }
 }
