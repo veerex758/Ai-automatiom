@@ -28,7 +28,7 @@ begin
   if p_provider is null or p_provider not in ('paystack','flutterwave')
     or p_event_id is null or char_length(p_event_id) not between 1 and 180
     or p_reference is null or char_length(p_reference) not between 1 and 180
-    or p_payment_status not in ('succeeded','failed')
+    or p_payment_status is null or p_payment_status not in ('succeeded','failed')
     or p_amount_minor is null or p_amount_minor < 0
     or p_currency is null or upper(btrim(p_currency)) !~ '^[A-Z]{3}$'
     or p_payload_sha256 is null or p_payload_sha256 !~ '^[0-9a-f]{64}$' then
@@ -40,6 +40,7 @@ begin
   on conflict (provider, event_id) do update
     set received_at = public.commerce_payment_webhook_events.received_at
     where public.commerce_payment_webhook_events.processed_at is null
+      and public.commerce_payment_webhook_events.payload_sha256 = excluded.payload_sha256
   returning id into v_event_row;
 
   if v_event_row is null then
