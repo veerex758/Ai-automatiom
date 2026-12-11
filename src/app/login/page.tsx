@@ -1,4 +1,6 @@
 import Link from 'next/link';
+
+export const metadata = { robots: { index: false, follow: false } };
 import { signInAction } from '@/app/actions/auth';
 
 type Props = { searchParams: Promise<{ error?: string; check_email?: string }> };
