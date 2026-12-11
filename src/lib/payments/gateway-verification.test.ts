@@ -45,7 +45,7 @@ describe('Flutterwave transaction re-verification', () => {
     await expect(verifyFlutterwaveTransaction(expected, 'FLWSECK_TEST', fetcher)).resolves.toBe(true);
   });
 
-  it('accepts opaque transaction IDs and the current succeeded status', async () => {
+  it('accepts the transaction ID returned by the verify-by-reference API', async () => {
     const opaqueExpected = { ...expected, eventId: 'chg_Hq4oBRTJ4r' };
     const fetcher = vi.fn().mockResolvedValue(jsonResponse({
       status: 'success', data: { id: 'chg_Hq4oBRTJ4r', tx_ref: expected.reference, status: 'succeeded', amount: 750, currency: 'NGN' }
