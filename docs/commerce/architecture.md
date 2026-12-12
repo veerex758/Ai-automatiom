@@ -66,7 +66,7 @@ The server actions use the verified workspace membership helper. Sensitive opera
 - Order lines and payment attempts retain amount/currency snapshots.
 - Guest order status uses an opaque token; the public status response is designed to omit customer contact and address fields.
 - Delivery addresses are stored separately in `commerce_order_addresses`.
-- The initial address policy granted reads to every workspace member. A corrective migration is under review to restrict full-address reads to owner/admin/manager pending fulfilment assignment and support workflows.
+- PR #6's merged migration restricts full delivery-address reads to owner/admin/manager; ordinary staff are denied. Assigned fulfilment/driver access and audited support access are not yet implemented.
 - The connected Victor Supabase database also contains ProofPort objects and shares the Auth instance. Commerce must not use that database.
 
 ## Product media and storefront image delivery
