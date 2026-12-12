@@ -61,7 +61,7 @@ export async function createProductVariantAction(formData: FormData) {
 
   if (!uuid.test(productId) || !uuid.test(locationId)
     || title.length < 1 || title.length > 120 || sku.length > 80
-    || priceMinor === null || !Number.isInteger(initialStock) || initialStock < 0) {
+    || priceMinor === null || !Number.isInteger(initialStock) || initialStock < 0 || initialStock > 2147483647) {
     redirect('/products?error=variant_invalid');
   }
 
