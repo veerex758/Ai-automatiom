@@ -18,7 +18,7 @@
 | ACT-009 | Update stage, requirements, source-of-truth and runbook evidence | Reversible documentation change | Commerce feature branch | Stage 0–31 status, acceptance mapping and environment/runbook refreshed | Done |
 | ACT-010 | Review final integration PR | Read-only | PR #1 | PR #1 remains open/draft against `main`; not merged | Deliberately not merged |
 | ACT-011 | Integrate secure private product media | Reversible code merge | PR #15 → `feat/commerce-foundation` | Squash merge `b60e9c90fa029f7e1e5eeb13304e9ddc244e101b`; Application CI `48992499873` and Database CI `48992499821` passed on PR head `a50f9c4d450fad80fc1674b64604c45a9fa8bf9a`; no remote database or deployment touched | Done; feature branch only |
-| ACT-012 | Expand delivery-address privacy regression matrix | Reversible test-only change | `supabase/tests/guest_delivery_address.sql` on `feat/commerce-foundation` | Added positive owner/admin/manager reads, negative ordinary-staff and other-merchant reads, and guessed/altered public-token plus full address-field omission assertions. Application CI `48993355649` and Database CI `48993355516` are running; result not yet recorded. | Awaiting CI; disposable DB only |
+| ACT-012 | Expand delivery-address privacy regression matrix | Reversible test-only change | `supabase/tests/guest_delivery_address.sql` on `feat/commerce-foundation` | Added positive owner/admin/manager reads, negative ordinary-staff and other-merchant reads, and guessed/altered public-token plus full address-field omission assertions. Application CI `48994577646` and Database CI `48994577702` passed after correcting the SQL block delimiters; disposable local DB only. | Done; broader driver/support matrix open |
 
 ## Actions not taken
 
