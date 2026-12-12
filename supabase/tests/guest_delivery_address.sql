@@ -155,46 +155,46 @@ set local role authenticated;
 select set_config('request.jwt.claim.sub','d8800000-0000-4000-8000-000000000004',true);
 select set_config('request.jwt.claims','{"sub":"d8800000-0000-4000-8000-000000000004","role":"authenticated","aud":"authenticated"}',true);
 
-do $
+do $$
 declare v_count integer;
 begin
   select count(*) into v_count from public.commerce_order_addresses
   where workspace_id='d8800000-0000-4000-8000-000000000101';
   if v_count <> 1 then raise exception 'Workspace admin cannot read the authorized delivery address'; end if;
 end;
-$;
+$$;
 
 reset role;
 set local role authenticated;
 select set_config('request.jwt.claim.sub','d8800000-0000-4000-8000-000000000005',true);
 select set_config('request.jwt.claims','{"sub":"d8800000-0000-4000-8000-000000000005","role":"authenticated","aud":"authenticated"}',true);
 
-do $
+do $$
 declare v_count integer;
 begin
   select count(*) into v_count from public.commerce_order_addresses
   where workspace_id='d8800000-0000-4000-8000-000000000101';
   if v_count <> 1 then raise exception 'Workspace manager cannot read the authorized delivery address'; end if;
 end;
-$;
+$$;
 
 reset role;
 set local role authenticated;
 select set_config('request.jwt.claim.sub','d8800000-0000-4000-8000-000000000006',true);
 select set_config('request.jwt.claims','{"sub":"d8800000-0000-4000-8000-000000000006","role":"authenticated","aud":"authenticated"}',true);
 
-do $
+do $$
 declare v_count integer;
 begin
   select count(*) into v_count from public.commerce_order_addresses;
   if v_count <> 0 then raise exception 'A different merchant owner read another workspace delivery address'; end if;
 end;
-$;
+$$;
 
 reset role;
 set local role anon;
 
-do $
+do $$
 declare
   v_status jsonb;
 begin
