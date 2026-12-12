@@ -17,7 +17,7 @@ Status terms: **VERIFIED COMPLETE**, **PARTIAL**, **BROKEN**, **MISSING**, **BLO
 | WS-01 | Merchant dashboard/store/channel settings | Workspace pages and scoped records | Dashboard-to-database reconciliation E2E | PARTIAL |
 | CAT-01 | Product create/edit/status/SKU/price | Product page and `update_commerce_product` | `supabase/tests/onboarding_product_editing.sql` | PARTIAL |
 | CAT-02 | Product variants/options/categories/tags | Basic variants exist; complete option/category/media model not evidenced | Product/variant E2E | PARTIAL |
-| CAT-03 | Secure media upload | No complete upload workflow evidenced | MIME, size, tenancy and signed-URL tests | MISSING |
+| CAT-03 | Secure product media | PR #15 implements a private commerce-product-media bucket, workspace/product-scoped generated object paths, database path constraint, owner/admin/manager writes and member-only storage reads; audited RPC attaches/replaces/removes media. Merchant UI uploads/replaces/removes images and creates short-lived private previews; storefront image endpoint checks the public catalogue RPC before server-side delivery. PNG/JPEG/WebP are signature/MIME/dimension checked (maximum 4096x4096, 16 MP), capped at 4 MiB, and sanitized to strip common EXIF/XMP/IPTC/text/unknown metadata. | src/lib/product-media.test.ts; supabase/tests/product_media_storage.sql; Application CI 48992499873; Database CI 48992499821 | PARTIAL; malware scanning/re-encoding, categories/tags/options and broader catalogue coverage remain open |
 | INV-01 | Stock locations and stock adjustment ledger | Inventory level and adjustment tables/actions | Inventory adjustment SQL/E2E | PARTIAL |
 | INV-02 | Atomic reservations and POS baskets | Order SQL routines lock/validate stock; POS basket routine is idempotent | `supabase/tests/pos_multi_line_orders.sql` | PARTIAL |
 | INV-03 | Reservation expiry and recovery | Payment recovery functions exist; complete expiry/compensation policy not proven | PostgreSQL concurrent checkout/expiry tests | PARTIAL |
@@ -49,7 +49,7 @@ Status terms: **VERIFIED COMPLETE**, **PARTIAL**, **BROKEN**, **MISSING**, **BLO
 | UX-01 | Responsive/keyboard/screen-reader accessibility | Playwright browser checks exist; full accessibility audit not evidenced | Device/browser/accessibility matrix | PARTIAL |
 | PERF-01 | Measured performance/SEO | No measured target evidence | Realistic data, slow network, core web vitals | MISSING |
 | REL-01 | Full fault-injection/E2E acceptance | Existing SQL and Playwright coverage is partial | Full test matrix in master prompt | PARTIAL |
-| REL-02 | Migration replay and schema lint | PR #14 Database CI replayed the full migration chain and passed security advisors, DB lint, all rollback SQL tests and worker lease recovery; includes PR #13/14 forward-only migrations | Database CI `48942457141` | PARTIAL; no dedicated Commerce project or production-like schema snapshot |
+| REL-02 | Migration replay and schema lint | PR #15 Database CI replayed the full migration chain including the private product-media migration, then passed security advisors, DB lint, every rollback SQL suite and worker lease recovery | Database CI 48992499821 | PARTIAL; only disposable local PostgreSQL was changed; no dedicated Commerce project or production-like schema snapshot |
 | REL-03 | Safe release and no automatic deployments | Manual production workflow, Vercel Git builds disabled, previews disabled | Inspect configuration and deployment history | PARTIAL; Hobby platform policy limitation |
 | REL-04 | Production deployment and post-release checks | No approved Commerce deployment | Exact-SHA authorized release | BLOCKED |
 
@@ -70,6 +70,7 @@ These decisions affect money, privacy, legal compliance or business operations a
 
 - PR #13 merged feature-only as `ac5d0df854bb22b78eae4628d70b56dd8471a5ce`; new Paystack provider references are hyphen-safe and legacy underscore refs remain accepted. Application CI `48941759275` and Database CI `48941758108` passed.
 - PR #14 merged feature-only as `66d495bc174f44bfefa546a2dd4f26bfc0731b7a`; six direct staff RPC operations (single/multi POS, order status, payment retry, reference attachment, initialization failure) are blocked. Application CI `48942457131` and Database CI `48942457141` passed.
+- PR #15 merged feature-only as `b60e9c90fa029f7e1e5eeb13304e9ddc244e101b`; private product-media storage, workspace isolation, storefront gating and image metadata sanitization passed Application CI `48992499873` and Database CI `48992499821` on PR head `a50f9c4d450fad80fc1674b64604c45a9fa8bf9a`.
 
 ## High-risk acceptance tests
 
