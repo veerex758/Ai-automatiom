@@ -69,6 +69,14 @@ The server actions use the verified workspace membership helper. Sensitive opera
 - PR #6's merged migration restricts full delivery-address reads to owner/admin/manager; ordinary staff are denied. Assigned fulfilment/driver access and audited support access are not yet implemented.
 - The connected Victor Supabase database also contains ProofPort objects and shares the Auth instance. Commerce must not use that database.
 
+## Product catalogue variants and management
+
+- Product variants are created and edited through authenticated merchant Server Actions and database RPCs. Database authorization limits catalogue mutation to owner/admin/manager and validates that the product, stock location and variant all belong to the active workspace.
+- A new variant inherits the workspace currency. SKU uniqueness is enforced by PostgreSQL; negative price/stock and invalid product/location references are rejected.
+- Variant creation writes the variant row, initial inventory level, opening-stock adjustment ledger entry and audit event in one database transaction. Variant edits update name/SKU/price independently and append an audit event.
+- Merchant catalogue listing supports workspace-scoped title search, draft/active/archived filter, deterministic ordering and 20-item server-side pagination. Customer storefront selection already carries the selected variant ID into checkout, where price and stock are recalculated server-side.
+- Product categories/tags, option groups and richer customer-facing catalogue discovery remain incomplete.
+
 ## Product media and storefront image delivery
 
 - Product image objects are stored in the private commerce-product-media Storage bucket; no public bucket policy is created.
@@ -102,6 +110,7 @@ The server actions use the verified workspace membership helper. Sensitive opera
 
 - `.github/workflows/ci.yml`: install from lockfile; Deno check; lint; type-check; unit tests; build; Playwright E2E.
 - `.github/workflows/database-ci.yml`: start a local Supabase stack; reset only the disposable local database; apply migrations; run security advisors and schema lint; run rollback-based SQL tests.
+- The Database CI shell test `supabase/tests/durable_payment_worker_competition.sh` starts a disposable `psql` worker, proves a competing worker cannot claim its leased message, kills the first process, waits the enforced 30-second visibility timeout and verifies exactly one safe redelivery. This does not deploy or terminate the Supabase Edge Function in a target environment.
 - `.github/workflows/production-release.yml`: manual workflow from `main` requiring the repository owner and exact release approval phrase; pulls Vercel Production variables; verifies names and Commerce project URL/ref; runs checks; builds and deploys a prebuilt artifact.
 
 Vercel project-level preview deployments have been disabled. Repository `vercel.json` also sets `git.deploymentEnabled: false`. The Vercel Hobby plan does not permit the stronger deployment-source policy API; an owner could technically bypass GitHub controls via dashboard/CLI, so the runbook explicitly prohibits doing so.
