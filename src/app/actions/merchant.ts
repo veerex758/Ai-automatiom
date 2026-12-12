@@ -7,6 +7,8 @@ import { parseMajorAmount } from '@/lib/money';
 import { getConfiguredPaymentProviderSecret } from '@/lib/payments/config';
 import { canManageOrders, canManagePayments, canOperatePos } from '@/lib/merchant-permissions';
 import { createCommerceProviderReference } from '@/lib/payments/references';
+import { randomUUID } from 'node:crypto';
+import { inspectProductImage, sanitizeProductImage, MAX_PRODUCT_IMAGE_BYTES, PRODUCT_MEDIA_BUCKET } from '@/lib/product-media';
 
 function field(formData: FormData, name: string) {
   return String(formData.get(name) ?? '').trim();
@@ -41,6 +43,97 @@ export async function createProductAction(formData: FormData) {
   revalidatePath('/inventory');
   revalidatePath('/dashboard');
   redirect('/products?created=1');
+}
+
+
+
+export async function uploadProductMediaAction(formData: FormData) {
+  const { supabase, workspace, role } = await getMerchantContext();
+  if (!['owner', 'admin', 'manager'].includes(role)) redirect('/products?error=permission');
+
+  const productId = field(formData, 'product_id');
+  const image = formData.get('image');
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(productId)
+    || !(image instanceof File)
+    || image.size < 24
+    || image.size > MAX_PRODUCT_IMAGE_BYTES) {
+    redirect('/products?error=media_invalid');
+  }
+
+  const { data: product, error: productError } = await supabase
+    .from('commerce_products')
+    .select('id')
+    .eq('id', productId)
+    .eq('workspace_id', workspace.id)
+    .maybeSingle();
+  if (productError || !product) redirect('/products?error=media_product');
+
+  const bytes = new Uint8Array(await image.arrayBuffer());
+  const imageInfo = inspectProductImage(bytes, image.type);
+  if (!imageInfo) redirect('/products?error=media_invalid');
+
+  const sanitizedBytes = sanitizeProductImage(bytes, imageInfo.contentType);
+  if (!sanitizedBytes || !inspectProductImage(sanitizedBytes, imageInfo.contentType)) {
+    redirect('/products?error=media_invalid');
+  }
+
+  const objectPath = `${workspace.id}/${productId}/${randomUUID()}.${imageInfo.extension}`;
+  const { error: uploadError } = await supabase.storage
+    .from(PRODUCT_MEDIA_BUCKET)
+    .upload(objectPath, sanitizedBytes, {
+      cacheControl: '300',
+      contentType: imageInfo.contentType,
+      upsert: false
+    });
+
+  if (uploadError) redirect('/products?error=media_upload');
+
+  const { data: previousPath, error: mediaError } = await supabase.rpc('set_commerce_product_media', {
+    p_workspace_id: workspace.id,
+    p_product_id: productId,
+    p_media_object_path: objectPath
+  });
+
+  if (mediaError) {
+    await supabase.storage.from(PRODUCT_MEDIA_BUCKET).remove([objectPath]);
+    redirect('/products?error=media_save');
+  }
+
+  let cleanupFailed = false;
+  if (typeof previousPath === 'string' && previousPath.length > 0) {
+    const { error } = await supabase.storage.from(PRODUCT_MEDIA_BUCKET).remove([previousPath]);
+    cleanupFailed = Boolean(error);
+  }
+
+  revalidatePath('/products');
+  revalidatePath('/s/' + workspace.slug);
+  redirect('/products?media=uploaded' + (cleanupFailed ? '&cleanup=1' : ''));
+}
+
+export async function removeProductMediaAction(formData: FormData) {
+  const { supabase, workspace, role } = await getMerchantContext();
+  if (!['owner', 'admin', 'manager'].includes(role)) redirect('/products?error=permission');
+
+  const productId = field(formData, 'product_id');
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(productId)) {
+    redirect('/products?error=media_product');
+  }
+
+  const { data: previousPath, error } = await supabase.rpc('set_commerce_product_media', {
+    p_workspace_id: workspace.id,
+    p_product_id: productId,
+    p_media_object_path: null
+  });
+  if (error) redirect('/products?error=media_save');
+
+  let cleanupFailed = false;
+  if (typeof previousPath === 'string' && previousPath.length > 0) {
+    const { error: removeError } = await supabase.storage.from(PRODUCT_MEDIA_BUCKET).remove([previousPath]);
+    cleanupFailed = Boolean(removeError);
+  }
+
+  revalidatePath('/products');
+  redirect('/products?media=removed' + (cleanupFailed ? '&cleanup=1' : ''));
 }
 
 export async function createCustomerAction(formData: FormData) {
