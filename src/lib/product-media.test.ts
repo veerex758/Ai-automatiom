@@ -108,6 +108,7 @@ function webpWithMetadata(): Uint8Array {
     webpChunk('VP8X', vp8x),
     webpChunk('EXIF', new TextEncoder().encode('GPS-METADATA')),
     webpChunk('XMP ', new TextEncoder().encode('XMP-PRIVATE-DATA')),
+    webpChunk('JUNK', new TextEncoder().encode('UNKNOWN-PRIVATE-DATA')),
     webpChunk('VP8 ', new Uint8Array(10))
   ];
   const body = concatBytes(...chunks);
@@ -150,6 +151,8 @@ describe('sanitizeProductImage', () => {
     expect(text).not.toContain('XMP ');
     expect(text).not.toContain('GPS-METADATA');
     expect(text).not.toContain('XMP-PRIVATE-DATA');
+    expect(text).not.toContain('JUNK');
+    expect(text).not.toContain('UNKNOWN-PRIVATE-DATA');
     expect(sanitized![20] & 0x0c).toBe(0);
     expect(text).toContain('VP8 ');
   });
