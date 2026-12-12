@@ -145,7 +145,7 @@ begin
       'f7700000-0000-4000-8000-000000000301',
       v_variant_id,
       'Duplicate SKU update',
-      'VAR-BLUE-L',
+      'VAR-BLUE-M',
       1000
     );
     raise exception 'Variant update accepted a duplicate SKU';
