@@ -4,15 +4,23 @@ insert into auth.users(id,aud,role,email,encrypted_password,email_confirmed_at,r
 values
   ('d8800000-0000-4000-8000-000000000001','authenticated','authenticated','commerce-address-owner@example.invalid','',now(),'{"provider":"email","providers":["email"]}','{}',now(),now()),
   ('d8800000-0000-4000-8000-000000000002','authenticated','authenticated','commerce-address-outsider@example.invalid','',now(),'{"provider":"email","providers":["email"]}','{}',now(),now()),
-  ('d8800000-0000-4000-8000-000000000003','authenticated','authenticated','commerce-address-staff@example.invalid','',now(),'{"provider":"email","providers":["email"]}','{}',now(),now())
+  ('d8800000-0000-4000-8000-000000000003','authenticated','authenticated','commerce-address-staff@example.invalid','',now(),'{"provider":"email","providers":["email"]}','{}',now(),now()),
+  ('d8800000-0000-4000-8000-000000000004','authenticated','authenticated','commerce-address-admin@example.invalid','',now(),'{"provider":"email","providers":["email"]}','{}',now(),now()),
+  ('d8800000-0000-4000-8000-000000000005','authenticated','authenticated','commerce-address-manager@example.invalid','',now(),'{"provider":"email","providers":["email"]}','{}',now(),now()),
+  ('d8800000-0000-4000-8000-000000000006','authenticated','authenticated','commerce-address-other-owner@example.invalid','',now(),'{"provider":"email","providers":["email"]}','{}',now(),now())
 on conflict (id) do nothing;
 
 insert into public.commerce_workspaces(id,name,slug,created_by,default_currency)
 values ('d8800000-0000-4000-8000-000000000101','Address Test','address-test','d8800000-0000-4000-8000-000000000001','NGN');
+insert into public.commerce_workspaces(id,name,slug,created_by,default_currency)
+values ('d8800000-0000-4000-8000-000000000102','Other Merchant','other-merchant','d8800000-0000-4000-8000-000000000006','NGN');
 insert into public.commerce_workspace_members(workspace_id,user_id,role)
 values
   ('d8800000-0000-4000-8000-000000000101','d8800000-0000-4000-8000-000000000001','owner'),
-  ('d8800000-0000-4000-8000-000000000101','d8800000-0000-4000-8000-000000000003','staff');
+  ('d8800000-0000-4000-8000-000000000101','d8800000-0000-4000-8000-000000000003','staff'),
+  ('d8800000-0000-4000-8000-000000000101','d8800000-0000-4000-8000-000000000004','admin'),
+  ('d8800000-0000-4000-8000-000000000101','d8800000-0000-4000-8000-000000000005','manager'),
+  ('d8800000-0000-4000-8000-000000000102','d8800000-0000-4000-8000-000000000006','owner');
 insert into public.commerce_stores(id,workspace_id,name,slug,status)
 values ('d8800000-0000-4000-8000-000000000201','d8800000-0000-4000-8000-000000000101','Address Store','main','active');
 insert into public.commerce_sales_channels(id,workspace_id,kind,display_name,status)
@@ -143,9 +151,50 @@ end;
 $$;
 
 reset role;
+set local role authenticated;
+select set_config('request.jwt.claim.sub','d8800000-0000-4000-8000-000000000004',true);
+select set_config('request.jwt.claims','{"sub":"d8800000-0000-4000-8000-000000000004","role":"authenticated","aud":"authenticated"}',true);
+
+do $
+declare v_count integer;
+begin
+  select count(*) into v_count from public.commerce_order_addresses
+  where workspace_id='d8800000-0000-4000-8000-000000000101';
+  if v_count <> 1 then raise exception 'Workspace admin cannot read the authorized delivery address'; end if;
+end;
+$;
+
+reset role;
+set local role authenticated;
+select set_config('request.jwt.claim.sub','d8800000-0000-4000-8000-000000000005',true);
+select set_config('request.jwt.claims','{"sub":"d8800000-0000-4000-8000-000000000005","role":"authenticated","aud":"authenticated"}',true);
+
+do $
+declare v_count integer;
+begin
+  select count(*) into v_count from public.commerce_order_addresses
+  where workspace_id='d8800000-0000-4000-8000-000000000101';
+  if v_count <> 1 then raise exception 'Workspace manager cannot read the authorized delivery address'; end if;
+end;
+$;
+
+reset role;
+set local role authenticated;
+select set_config('request.jwt.claim.sub','d8800000-0000-4000-8000-000000000006',true);
+select set_config('request.jwt.claims','{"sub":"d8800000-0000-4000-8000-000000000006","role":"authenticated","aud":"authenticated"}',true);
+
+do $
+declare v_count integer;
+begin
+  select count(*) into v_count from public.commerce_order_addresses;
+  if v_count <> 0 then raise exception 'A different merchant owner read another workspace delivery address'; end if;
+end;
+$;
+
+reset role;
 set local role anon;
 
-do $$
+do $
 declare
   v_status jsonb;
 begin
@@ -154,8 +203,15 @@ begin
   end if;
 
   v_status := public.get_guest_commerce_order_status(current_setting('test.guest_public_token', true));
-  if v_status ? 'address' or v_status ? 'phone' or v_status ? 'email' then
+  if v_status ? 'address' or v_status ? 'phone' or v_status ? 'email'
+    or v_status ? 'recipient_name' or v_status ? 'address_line1' or v_status ? 'address_line2'
+    or v_status ? 'city' or v_status ? 'region' or v_status ? 'postal_code' or v_status ? 'country_code' then
     raise exception 'Public order status exposed delivery or contact details';
+  end if;
+
+  v_status := public.get_guest_commerce_order_status('00000000000000000000000000000000');
+  if v_status is not null then
+    raise exception 'A guessed/altered public token resolved an unrelated order';
   end if;
 
   begin
