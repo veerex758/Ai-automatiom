@@ -1,11 +1,11 @@
-import { createProductAction, updateProductAction, uploadProductMediaAction, removeProductMediaAction } from '@/app/actions/merchant';
+import { createProductAction, createProductVariantAction, updateProductAction, uploadProductMediaAction, removeProductMediaAction } from '@/app/actions/merchant';
 import Image from 'next/image';
 import { PRODUCT_MEDIA_BUCKET } from '@/lib/product-media';
 import { getMerchantContext } from '@/lib/merchant';
 import { canManageCatalogue } from '@/lib/merchant-permissions';
 import { formatMinorAmount } from '@/lib/money';
 
-type Props = { searchParams: Promise<{ error?: string; created?: string; updated?: string; media?: string; cleanup?: string }> };
+type Props = { searchParams: Promise<{ error?: string; created?: string; updated?: string; variant?: string; media?: string; cleanup?: string }> };
 type ProductVariant = { id: string; sku: string | null; title: string; price_minor: number; currency: string };
 type ProductRow = { id: string; title: string; description: string | null; status: string; created_at: string; media_object_path: string | null; media_url?: string | null; commerce_product_variants?: ProductVariant[] };
 
@@ -30,6 +30,7 @@ export default async function ProductsPage({ searchParams }: Props) {
       <div className="page-heading"><div><p className="eyebrow">CATALOGUE</p><h1>Products</h1><p className="muted">Manage what you sell, how much it costs and how it is stocked.</p></div>{canEditCatalogue ? <a className="secondary-button" href="#new-product">＋ New product</a> : null}</div>
       {params.created ? <p className="notice-success">Product added successfully.</p> : null}
       {params.updated ? <p className="notice-success">Product changes saved.</p> : null}
+      {params.variant === 'created' ? <p className="notice-success">Product variant added with its opening stock.</p> : null}
       {params.media === 'uploaded' ? <p className="notice-success">Product image uploaded.</p> : params.media === 'removed' ? <p className="notice-success">Product image removed.</p> : null}
       {params.cleanup ? <p className="notice-info">The new image is saved. An old image could not be deleted automatically and may need cleanup.</p> : null}
       {params.error === 'media_invalid' ? <p className="notice-error">Choose a PNG, JPEG or WebP image up to 4 MB, with dimensions no larger than 4096 × 4096.</p> : params.error === 'media_upload' ? <p className="notice-error">The image could not be uploaded. Check the private media storage configuration.</p> : params.error === 'media_save' ? <p className="notice-error">The image uploaded but could not be attached to the product.</p> : params.error === 'permission' ? <p className="notice-error">Your role does not permit catalogue changes.</p> : params.error ? <p className="notice-error">We could not save that product. Check the details and SKU uniqueness.</p> : null}
@@ -43,6 +44,7 @@ export default async function ProductsPage({ searchParams }: Props) {
               <div className="product-details">
                 <strong>{product.title}</strong>
                 <small>{variant?.sku || 'No SKU'} · {variant ? formatMinorAmount(variant.price_minor, variant.currency) : 'No price'}</small>
+                {product.commerce_product_variants?.length ? <div className="variant-summary">{product.commerce_product_variants.map((item: ProductVariant) => <small key={item.id}>{item.title} · {item.sku || 'No SKU'} · {formatMinorAmount(item.price_minor, item.currency)}</small>)}</div> : null}
                 <p>{product.description || 'No description added.'}</p>
                 {canEditCatalogue ? <details className="product-edit-details">
                   <summary>Edit product</summary>
@@ -58,6 +60,22 @@ export default async function ProductsPage({ searchParams }: Props) {
                     <label>Catalogue status<select name="status" defaultValue={product.status}><option value="draft">Draft</option><option value="active">Active</option><option value="archived">Archived</option></select></label>
                     <button className="secondary-button" type="submit">Save product</button>
                   </form> : <p className="fine-print">This product has no default variant to edit.</p>}
+                </details> : null}
+                {canEditCatalogue ? <details className="product-edit-details">
+                  <summary>Add variant</summary>
+                  <form action={createProductVariantAction} className="stack-form product-edit-form">
+                    <input type="hidden" name="product_id" value={product.id} />
+                    <label>Variant name<input name="variant_title" required maxLength={120} placeholder="e.g. Blue / Large" /></label>
+                    <div className="form-row">
+                      <label>SKU<input name="variant_sku" maxLength={80} placeholder="Optional unique stock code" /></label>
+                      <label>Price ({workspace.default_currency})<input name="variant_price" inputMode="decimal" required placeholder="e.g. 12500.00" /></label>
+                    </div>
+                    <div className="form-row">
+                      <label>Opening stock<input name="initial_stock" type="number" min="0" step="1" defaultValue="0" required /></label>
+                      <label>Stock location<select name="location_id" required>{(locations.data ?? []).map((location: { id: string; name: string }) => <option key={location.id} value={location.id}>{location.name}</option>)}</select></label>
+                    </div>
+                    <button className="secondary-button" type="submit">Add variant</button>
+                  </form>
                 </details> : null}
                 {canEditCatalogue ? <div className="product-media-actions">
                   <form action={uploadProductMediaAction} className="product-media-form">
