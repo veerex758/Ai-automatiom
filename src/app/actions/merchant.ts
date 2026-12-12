@@ -5,7 +5,7 @@ import { redirect } from 'next/navigation';
 import { getMerchantContext } from '@/lib/merchant';
 import { parseMajorAmount } from '@/lib/money';
 import { getConfiguredPaymentProviderSecret } from '@/lib/payments/config';
-import { canManageOrders, canOperatePos } from '@/lib/merchant-permissions';
+import { canManageOrders, canManagePayments, canOperatePos } from '@/lib/merchant-permissions';
 import { createCommerceProviderReference } from '@/lib/payments/references';
 
 function field(formData: FormData, name: string) {
@@ -238,7 +238,8 @@ export async function updateOrderStatusAction(formData: FormData) {
 }
 
 export async function initializePaymentAction(formData: FormData) {
-  const { supabase, workspace, user } = await getMerchantContext();
+  const { supabase, workspace, user, role } = await getMerchantContext();
+  if (!canManagePayments(role)) redirect('/orders?error=permission');
   const orderId = field(formData, 'order_id');
   const provider = field(formData, 'provider');
 
