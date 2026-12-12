@@ -24,7 +24,7 @@
 | DEF-009 | HIGH | Paystack sandbox end-to-end not run | Hosted checkout, provider verification and webhook processing | Configure sandbox credentials, callback/webhook URL and execute success/failure/duplicate/invalid-signature cases | OPEN |
 | DEF-010 | HIGH | Flutterwave sandbox end-to-end not run | Initialization, verification and webhook processing | Configure sandbox credentials and webhook secret hash; execute provider contract/E2E matrix | OPEN |
 | DEF-011 | HIGH | Webhook worker and scheduler not deployed | Durable queue can accumulate without active processing | Deploy to dedicated project only after approval; monitor queue age, retries, DLQ and heartbeats | BLOCKED |
-| DEF-012 | HIGH | Real worker kill/restart fault injection missing | Background payment processing recovery | Add process termination mid-job and restart tests; existing lease expiry test is narrower | OPEN |
+| DEF-012 | HIGH | Deployed worker and scheduler restart/recovery are unverified | Background payment processing recovery | PR #16 adds a disposable process-kill fault test: kill a `psql` worker during an active 30-second queue lease and verify one safe redelivery after expiry; Database CI `48996936816` passed. The Supabase Edge Function worker and scheduler are still not deployed. After the dedicated Commerce project is provisioned, deploy and test worker/container restart, heartbeat, queue age and DLQ recovery. | PARTIAL; live deployment blocked |
 | DEF-013 | HIGH | Refund/partial refund/reversal/chargeback lifecycle incomplete | Financial recovery and reconciliation | Obtain refund policy/approval, implement provider refund adapters, balance checks and immutable audit tests | OPEN |
 | DEF-014 | HIGH | Fulfilment assignment and driver address access incomplete | Dispatch, delivery, privacy | Define assignment model/field-level permissions and test assigned vs unassigned drivers | OPEN |
 | DEF-015 | HIGH | Support/admin access and elevated PII reveal absent | Customer support and platform operations | Define support role and audited reveal process; keep support distinct from financial admin | OPEN |
@@ -35,6 +35,7 @@
 | DEF-020 | HIGH | Full security/privacy matrix incomplete | Cross-tenant access, address data, support/export/logging | Run complete role/IDOR/export/logging tests against dedicated isolated DB | OPEN |
 | DEF-021 | HIGH | Backup and restore not proven | Data-loss recovery | Test restore to isolated environment; agree and measure RPO/RTO | OPEN |
 | DEF-022 | MEDIUM | Performance/accessibility evidence incomplete | Mobile checkout and merchant operations | Measure realistic page performance and run keyboard/screen-reader/device tests | OPEN |
+| DEF-025 | MEDIUM | Product catalogue taxonomy and richer customer discovery incomplete | Merchant product management and public storefront discovery | PR #16 delivers tenant-scoped title search, status filtering, pagination and variant create/edit. Still implement categories/tags/option groups and customer-facing browse/search/filter/persistent cart tests. | OPEN |
 | DEF-023 | MEDIUM | Vercel manual dashboard/CLI deployment bypass cannot be fully prevented on current Hobby plan | Release integrity | Keep exact-commit protected workflow, confirm project Preview toggle in UI and evaluate plan only with approval | OPEN |
 
 ## Current release status
