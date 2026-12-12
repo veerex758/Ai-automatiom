@@ -13,7 +13,7 @@
 | Repository default branch | `main` | GitHub repository metadata | HIGH |
 | Default-branch baseline | Initial commit `668dea7f9e5d9b6ed41cb77326067fed6dd923bf`; README on this branch is stale and describes AI automation | GitHub commit and main-branch README | HIGH |
 | Commerce implementation branch | `feat/commerce-foundation` | Feature branch files and open PR #1 | HIGH |
-| Commerce feature head (latest verified) | `66d495bc174f44bfefa546a2dd4f26bfc0731b7a` | GitHub PR #1 head SHA after PR #14 integration | HIGH |
+| Commerce implementation merge head after PR #14 | `66d495bc174f44bfefa546a2dd4f26bfc0731b7a` | PR #14 merge commit; subsequent commits on the feature branch are documentation evidence updates only | HIGH |
 | Integration PR | PR #1, draft, from `feat/commerce-foundation` to `main` | GitHub PR #1 | HIGH — not merged to main |
 | Related engineering PRs | PRs #6, #7, #8, #9, #11, #12, #13 and #14 merged into the Commerce feature branch. PR #12: `3322b63241c28d01dabb818a4f7d9a73b4d7e195`; PR #13: `ac5d0df854bb22b78eae4628d70b56dd8471a5ce`; PR #14: `66d495bc174f44bfefa546a2dd4f26bfc0731b7a` | GitHub PR and merge records; latest PR #14 CI passed (`48942457131`, `48942457141`) | HIGH |
 | Application stack | Next.js 15 App Router, React 19, TypeScript, Supabase Auth/PostgreSQL, PGMQ, Supabase Edge Function, Vitest and Playwright | Feature-branch package manifest and architecture inventory | HIGH |
