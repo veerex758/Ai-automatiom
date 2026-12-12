@@ -47,6 +47,74 @@ export async function createProductAction(formData: FormData) {
 
 
 
+export async function createProductVariantAction(formData: FormData) {
+  const { supabase, workspace, role } = await getMerchantContext();
+  if (!['owner', 'admin', 'manager'].includes(role)) redirect('/products?error=permission');
+
+  const productId = field(formData, 'product_id');
+  const title = field(formData, 'variant_title');
+  const sku = field(formData, 'variant_sku');
+  const locationId = field(formData, 'location_id');
+  const priceMinor = parseMajorAmount(field(formData, 'variant_price'));
+  const initialStock = Number(field(formData, 'initial_stock') || '0');
+  const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+  if (!uuid.test(productId) || !uuid.test(locationId)
+    || title.length < 1 || title.length > 120 || sku.length > 80
+    || priceMinor === null || !Number.isInteger(initialStock) || initialStock < 0 || initialStock > 2147483647) {
+    redirect('/products?error=variant_invalid');
+  }
+
+  const { error } = await supabase.rpc('create_commerce_product_variant', {
+    p_workspace_id: workspace.id,
+    p_product_id: productId,
+    p_title: title,
+    p_sku: sku || null,
+    p_price_minor: priceMinor,
+    p_location_id: locationId,
+    p_initial_stock: initialStock
+  });
+
+  if (error) redirect('/products?error=variant');
+  revalidatePath('/products');
+  revalidatePath('/inventory');
+  revalidatePath('/dashboard');
+  revalidatePath('/stores');
+  redirect('/products?variant=created');
+}
+
+export async function updateProductVariantAction(formData: FormData) {
+  const { supabase, workspace, role } = await getMerchantContext();
+  if (!['owner', 'admin', 'manager'].includes(role)) redirect('/products?error=permission');
+
+  const productId = field(formData, 'product_id');
+  const variantId = field(formData, 'variant_id');
+  const title = field(formData, 'variant_title');
+  const sku = field(formData, 'variant_sku');
+  const priceMinor = parseMajorAmount(field(formData, 'variant_price'));
+  const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+  if (!uuid.test(productId) || !uuid.test(variantId)
+    || title.length < 1 || title.length > 120 || sku.length > 80 || priceMinor === null) {
+    redirect('/products?error=variant_invalid');
+  }
+
+  const { error } = await supabase.rpc('update_commerce_product_variant', {
+    p_workspace_id: workspace.id,
+    p_product_id: productId,
+    p_variant_id: variantId,
+    p_title: title,
+    p_sku: sku || null,
+    p_price_minor: priceMinor
+  });
+
+  if (error) redirect('/products?error=variant');
+  revalidatePath('/products');
+  revalidatePath('/inventory');
+  revalidatePath('/stores');
+  redirect('/products?variant=updated');
+}
+
 export async function uploadProductMediaAction(formData: FormData) {
   const { supabase, workspace, role } = await getMerchantContext();
   if (!['owner', 'admin', 'manager'].includes(role)) redirect('/products?error=permission');
