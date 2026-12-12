@@ -59,7 +59,7 @@ begin
       'guest-order-key-0001',
       'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
       'paystack',
-      'commerce_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'
+      'commerce-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'
     );
     raise exception 'Anonymous browser role directly created a guest order';
   exception when insufficient_privilege then null;
@@ -74,7 +74,7 @@ begin
     'guest-order-key-0001',
     'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
     'paystack',
-    'commerce_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'
+    'commerce-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'
   );
 
   if (v_order_result->>'existing')::boolean is true then
@@ -103,7 +103,7 @@ begin
     'guest-order-key-0001',
     'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
     'paystack',
-    'commerce_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb'
+    'commerce-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb'
   );
 
   if (v_duplicate->>'existing')::boolean is not true
@@ -132,7 +132,7 @@ begin
       'rate-order-key-' || lpad(i::text,4,'0'),
       'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb',
       'flutterwave',
-      'commerce_' || lpad(to_hex(i),32,'0')
+      'commerce-' || lpad(to_hex(i),32,'0')
     );
     if v_rate_result ? 'error' then raise exception 'Rate limit triggered before ten requests'; end if;
   end loop;
@@ -143,7 +143,7 @@ begin
     'rate-order-key-0011',
     'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb',
     'flutterwave',
-    'commerce_' || lpad(to_hex(11),32,'0')
+    'commerce-' || lpad(to_hex(11),32,'0')
   );
   if v_rate_result->>'error' <> 'rate_limited' then
     raise exception 'Guest checkout rate limit did not block the eleventh attempt';

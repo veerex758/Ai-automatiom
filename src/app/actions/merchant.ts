@@ -5,6 +5,7 @@ import { redirect } from 'next/navigation';
 import { getMerchantContext } from '@/lib/merchant';
 import { parseMajorAmount } from '@/lib/money';
 import { getConfiguredPaymentProviderSecret } from '@/lib/payments/config';
+import { createCommerceProviderReference } from '@/lib/payments/references';
 
 function field(formData: FormData, name: string) {
   return String(formData.get(name) ?? '').trim();
@@ -296,7 +297,7 @@ export async function initializePaymentAction(formData: FormData) {
   }
 
   const siteUrl = process.env.NEXT_PUBLIC_SITE_URL ?? 'http://localhost:3000';
-  const reference = `commerce_${attempt.id.replace(/-/g, '')}`;
+  const reference = createCommerceProviderReference(attempt.id);
 
   // Attach the reference before calling the gateway so a fast webhook or network timeout
   // can still be reconciled against this attempt.

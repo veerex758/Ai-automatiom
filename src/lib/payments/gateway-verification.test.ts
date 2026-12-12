@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { verifyFlutterwaveTransaction, verifyPaystackTransaction } from './gateway-verification';
 
 const expected = {
-  reference: 'commerce_ref_1',
+  reference: 'commerce-00000000000000000000000000000001',
   eventId: '12345',
   amountMinor: 75000,
   currency: 'NGN',

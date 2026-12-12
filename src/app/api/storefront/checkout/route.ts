@@ -1,7 +1,8 @@
-import { createHmac, randomUUID } from 'node:crypto';
+import { createHmac } from 'node:crypto';
 import { NextResponse } from 'next/server';
 import { createCommercePaymentService } from '@/lib/payments/service';
 import { getConfiguredPaymentProviderSecret } from '@/lib/payments/config';
+import { createCommerceProviderReference } from '@/lib/payments/references';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -122,7 +123,7 @@ export async function POST(request: Request) {
     ?? request.headers.get('x-forwarded-for')?.split(',')[0]?.trim()
     ?? 'unknown';
   const rateLimitKey = createHmac('sha256', serviceSecret).update(forwardedIp).digest('hex');
-  const paymentReference = 'commerce_' + randomUUID().replace(/-/g, '');
+  const paymentReference = createCommerceProviderReference();
   const origin = new URL(request.url).origin;
 
   try {

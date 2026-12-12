@@ -43,7 +43,7 @@ begin
     'guest-retry-order-01',
     'cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc',
     'paystack',
-    'commerce_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'
+    'commerce-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'
   );
 
   v_order_id := (v_order->>'order_id')::uuid;
@@ -58,7 +58,7 @@ begin
     v_token,
     'flutterwave',
     'dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd',
-    'commerce_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb'
+    'commerce-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb'
   );
 
   if (v_retry->>'existing')::boolean is true then
@@ -80,7 +80,7 @@ begin
     v_token,
     'paystack',
     'eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee',
-    'commerce_cccccccccccccccccccccccccccccccc'
+    'commerce-cccccccccccccccccccccccccccccccc'
   );
 
   if (v_duplicate->>'existing')::boolean is not true
@@ -117,7 +117,7 @@ begin
     perform public.create_guest_commerce_payment_retry(
       v_token,'paystack',
       'ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff',
-      'commerce_dddddddddddddddddddddddddddddddd'
+      'commerce-dddddddddddddddddddddddddddddddd'
     );
     raise exception 'Anonymous role can invoke guest payment retry';
   exception when insufficient_privilege then null;

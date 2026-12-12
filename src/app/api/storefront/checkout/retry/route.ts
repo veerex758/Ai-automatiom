@@ -1,6 +1,8 @@
-import { createHmac, randomUUID } from 'node:crypto';
+import { createHmac } from 'node:crypto';
 import { NextResponse } from 'next/server';
 import { createCommercePaymentService } from '@/lib/payments/service';
+import { getConfiguredPaymentProviderSecret } from '@/lib/payments/config';
+import { createCommerceProviderReference } from '@/lib/payments/references';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -51,9 +53,8 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: 'Invalid payment retry request.' }, { status: 400 });
   }
 
-  const gatewaySecret = provider === 'paystack' ? process.env.PAYSTACK_SECRET_KEY : process.env.FLUTTERWAVE_SECRET_KEY;
-  const webhookSecret = provider === 'paystack' ? process.env.PAYSTACK_WEBHOOK_SECRET : process.env.FLUTTERWAVE_WEBHOOK_SECRET_HASH;
-  if (!gatewaySecret || !webhookSecret) {
+  const gatewaySecret = getConfiguredPaymentProviderSecret(provider);
+  if (!gatewaySecret) {
     return NextResponse.json({ error: 'This payment provider is not configured yet.' }, { status: 503 });
   }
 
@@ -61,7 +62,7 @@ export async function POST(request: Request) {
     ?? request.headers.get('x-forwarded-for')?.split(',')[0]?.trim()
     ?? 'unknown';
   const rateLimitKey = createHmac('sha256', serviceSecret).update(clientIp).digest('hex');
-  const reference = 'commerce_' + randomUUID().replace(/-/g, '');
+  const reference = createCommerceProviderReference();
   const origin = new URL(request.url).origin;
   const statusUrl = orderStatusUrl(origin, token);
 
