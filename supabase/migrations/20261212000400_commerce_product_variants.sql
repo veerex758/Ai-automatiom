@@ -135,3 +135,106 @@ revoke all on function public.create_commerce_product_variant(uuid,uuid,text,tex
   from public, anon;
 grant execute on function public.create_commerce_product_variant(uuid,uuid,text,text,bigint,uuid,integer)
   to authenticated;
+
+create or replace function commerce_private.update_commerce_product_variant_internal(
+  p_workspace_id uuid,
+  p_product_id uuid,
+  p_variant_id uuid,
+  p_title text,
+  p_sku text,
+  p_price_minor bigint
+)
+returns boolean
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_user_id uuid := (select auth.uid());
+  v_currency char(3);
+begin
+  if v_user_id is null
+    or not commerce_private.has_workspace_role(p_workspace_id, array['owner','admin','manager']) then
+    raise exception 'Not permitted to manage this catalogue' using errcode = '42501';
+  end if;
+
+  if p_workspace_id is null
+    or p_product_id is null
+    or p_variant_id is null
+    or p_title is null
+    or char_length(btrim(p_title)) not between 1 and 120
+    or p_price_minor is null
+    or p_price_minor < 0
+    or (p_sku is not null and char_length(btrim(p_sku)) > 80) then
+    raise exception 'Invalid product variant details' using errcode = '22023';
+  end if;
+
+  select w.default_currency::char(3)
+  into v_currency
+  from public.commerce_products p
+  join public.commerce_workspaces w on w.id = p.workspace_id
+  where p.id = p_product_id
+    and p.workspace_id = p_workspace_id
+  for update of p;
+
+  if not found then
+    raise exception 'Product not found in this workspace' using errcode = 'P0002';
+  end if;
+
+  update public.commerce_product_variants
+  set title = btrim(p_title),
+      sku = nullif(btrim(coalesce(p_sku, '')), ''),
+      price_minor = p_price_minor
+  where id = p_variant_id
+    and product_id = p_product_id
+    and workspace_id = p_workspace_id
+    and currency = v_currency;
+
+  if not found then
+    raise exception 'Variant not found for this product' using errcode = 'P0002';
+  end if;
+
+  insert into public.commerce_audit_logs(
+    workspace_id, actor_user_id, action, entity_type, entity_id, metadata
+  )
+  values (
+    p_workspace_id, v_user_id, 'product.variant_updated', 'product_variant', p_variant_id,
+    jsonb_build_object(
+      'product_id', p_product_id,
+      'title', btrim(p_title),
+      'sku', nullif(btrim(coalesce(p_sku, '')), ''),
+      'price_minor', p_price_minor,
+      'currency', v_currency
+    )
+  );
+
+  return true;
+end;
+$$;
+
+revoke all on function commerce_private.update_commerce_product_variant_internal(uuid,uuid,uuid,text,text,bigint)
+  from public, anon, service_role;
+grant execute on function commerce_private.update_commerce_product_variant_internal(uuid,uuid,uuid,text,text,bigint)
+  to authenticated;
+
+create or replace function public.update_commerce_product_variant(
+  p_workspace_id uuid,
+  p_product_id uuid,
+  p_variant_id uuid,
+  p_title text,
+  p_sku text,
+  p_price_minor bigint
+)
+returns boolean
+language sql
+set search_path = ''
+as $$
+  select commerce_private.update_commerce_product_variant_internal(
+    p_workspace_id, p_product_id, p_variant_id, p_title, p_sku, p_price_minor
+  );
+$$;
+
+revoke all on function public.update_commerce_product_variant(uuid,uuid,uuid,text,text,bigint)
+  from public, anon;
+grant execute on function public.update_commerce_product_variant(uuid,uuid,uuid,text,text,bigint)
+  to authenticated;
