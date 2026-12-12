@@ -97,6 +97,65 @@ begin
     raise exception 'Variant creation audit event was not recorded';
   end if;
 
+  if public.update_commerce_product_variant(
+    'f7700000-0000-4000-8000-000000000101',
+    'f7700000-0000-4000-8000-000000000301',
+    v_variant_id,
+    'Blue / Large / Updated',
+    'VAR-BLUE-L-UPDATED',
+    134900
+  ) is not true then
+    raise exception 'Variant update returned false';
+  end if;
+
+  if not exists (
+    select 1 from public.commerce_product_variants
+    where id=v_variant_id
+      and title='Blue / Large / Updated'
+      and sku='VAR-BLUE-L-UPDATED'
+      and price_minor=134900
+      and currency='NGN'
+  ) then
+    raise exception 'Variant details were not updated independently';
+  end if;
+
+  select count(*) into v_audit_count
+  from public.commerce_audit_logs
+  where workspace_id='f7700000-0000-4000-8000-000000000101'
+    and action='product.variant_updated'
+    and entity_id=v_variant_id;
+  if v_audit_count <> 1 then
+    raise exception 'Variant update audit event was not recorded';
+  end if;
+
+  begin
+    perform public.update_commerce_product_variant(
+      'f7700000-0000-4000-8000-000000000101',
+      'f7700000-0000-4000-8000-000000000301',
+      v_variant_id,
+      'Duplicate SKU update',
+      'VAR-BLUE-L',
+      1000
+    );
+    raise exception 'Variant update accepted a duplicate SKU';
+  exception when unique_violation then
+    null;
+  end;
+
+  begin
+    perform public.update_commerce_product_variant(
+      'f7700000-0000-4000-8000-000000000101',
+      'f7700000-0000-4000-8000-000000000302',
+      v_variant_id,
+      'Cross-workspace update',
+      'VAR-CROSS-UPDATE',
+      1000
+    );
+    raise exception 'A workspace updated another merchant product variant';
+  exception when no_data_found then
+    null;
+  end;
+
   begin
     perform public.create_commerce_product_variant(
       'f7700000-0000-4000-8000-000000000101',
@@ -174,6 +233,20 @@ begin
 
   perform set_config('request.jwt.claim.sub','f7700000-0000-4000-8000-000000000002',true);
   perform set_config('request.jwt.claims','{"sub":"f7700000-0000-4000-8000-000000000002","role":"authenticated","aud":"authenticated"}',true);
+
+  begin
+    perform public.update_commerce_product_variant(
+      'f7700000-0000-4000-8000-000000000101',
+      'f7700000-0000-4000-8000-000000000301',
+      v_variant_id,
+      'Staff forbidden update',
+      'VAR-STAFF-UPDATE',
+      1000
+    );
+    raise exception 'Ordinary staff updated a product variant';
+  exception when insufficient_privilege then
+    null;
+  end;
 
   begin
     perform public.create_commerce_product_variant(
