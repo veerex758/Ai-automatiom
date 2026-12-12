@@ -57,12 +57,6 @@ WORKER_TWO_COUNT="$(docker exec -e PGAPPNAME=commerce_worker_two "$DB_CONTAINER"
   psql -qAt -U postgres -d postgres -v ON_ERROR_STOP=1 \
   -c "select count(*) from public.read_commerce_payment_webhook_jobs(10, 1) where message->>'test_token' = '$TOKEN';" | tr -d '[:space:]')"
 
-WORKER_ONE_CLAIM="$(head -n 1 "$WORKER_ONE_OUTPUT" | tr -d '[:space:]')"
-if [[ "$WORKER_ONE_CLAIM" != "${MESSAGE_ID}:1" ]]; then
-  echo "Worker one did not uniquely claim the synthetic job. Actual: '$WORKER_ONE_CLAIM'"
-  exit 1
-fi
-
 if [[ "$WORKER_TWO_COUNT" != "0" ]]; then
   echo "A second worker claimed a message while the first worker's visibility lease was active."
   exit 1
@@ -77,6 +71,12 @@ fi
 docker exec "$DB_CONTAINER" kill -KILL "$WORKER_CONTAINER_PID"
 wait "$WORKER_ONE_DOCKER_PID" 2>/dev/null || true
 docker exec "$DB_CONTAINER" rm -f "$WORKER_PID_FILE" >/dev/null
+
+WORKER_ONE_CLAIM="$(head -n 1 "$WORKER_ONE_OUTPUT" | tr -d '[:space:]')"
+if [[ "$WORKER_ONE_CLAIM" != "${MESSAGE_ID}:1" ]]; then
+  echo "Worker one did not uniquely claim the synthetic job. Actual: '$WORKER_ONE_CLAIM'"
+  exit 1
+fi
 
 # The message remains hidden after process death until its real visibility
 # timeout elapses. A restarted worker must then receive the same message once.
