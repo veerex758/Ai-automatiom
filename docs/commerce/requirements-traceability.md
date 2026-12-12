@@ -27,7 +27,7 @@ Status terms: **VERIFIED COMPLETE**, **PARTIAL**, **BROKEN**, **MISSING**, **BLO
 | CHK-02 | Delivery/pickup fees, tax, discounts | README explicitly excludes tax/shipping/discounts/multi-address from MVP | Policy decision and checkout E2E | NOT APPLICABLE to current MVP, revisit before broader launch |
 | ORD-01 | Order states and authorized transitions | Order state routines and merchant actions exist | Order lifecycle/role E2E | PARTIAL |
 | ADR-01 | Immutable address snapshot and public tracking minimization | Address table and guest status RPC | `supabase/tests/guest_delivery_address.sql` | PARTIAL |
-| ADR-02 | Staff/driver/support address least privilege | Merged RLS policy allows owner/admin/manager; ordinary staff denied | `supabase/tests/guest_delivery_address.sql` on disposable DB; remaining assigned driver/support matrix | PARTIAL; fulfilment and support roles still missing |
+| ADR-02 | Staff/driver/support address least privilege | Merged RLS policy allows owner/admin/manager; ordinary staff and unrelated merchant owners denied. Public status response excludes all tested delivery/contact fields; guessed public tokens resolve no order. | Expanded `supabase/tests/guest_delivery_address.sql`; Application CI `48994577646`; Database CI `48994577702` | PARTIAL; assigned driver/fulfilment access, audited support access, exports/logs/notifications and broader privacy matrix remain open |
 | PAY-01 | Internal attempts and provider reference | Payment attempts, internal references and constraints | Payment SQL tests | PARTIAL |
 | PAY-02 | Paystack initialization and provider verification | Server-side initialization/verification code | Paystack test credentials + sandbox checkout | PARTIAL |
 | PAY-03 | Timestamped Paystack webhook signature | Current fix maps key IDs to one or more `whsec_` secrets | Signature unit tests + GitHub CI; sandbox delivery pending | PARTIAL |
@@ -67,6 +67,7 @@ These decisions affect money, privacy, legal compliance or business operations a
 - Retention, deletion, export and legal/privacy review requirements for the launch country.
 
 ## Latest hardening evidence
+- Expanded delivery-address privacy tests on the feature branch: owner/admin/manager positive reads, ordinary staff and cross-merchant denial, public tracking data minimization and guessed-token resistance; Application CI `48994577646` and Database CI `48994577702` passed.
 
 - PR #13 merged feature-only as `ac5d0df854bb22b78eae4628d70b56dd8471a5ce`; new Paystack provider references are hyphen-safe and legacy underscore refs remain accepted. Application CI `48941759275` and Database CI `48941758108` passed.
 - PR #14 merged feature-only as `66d495bc174f44bfefa546a2dd4f26bfc0731b7a`; six direct staff RPC operations (single/multi POS, order status, payment retry, reference attachment, initialization failure) are blocked. Application CI `48942457131` and Database CI `48942457141` passed.
