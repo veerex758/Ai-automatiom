@@ -9,7 +9,7 @@ A multi-tenant commerce workspace for merchants, social sellers, SMEs and retail
 - A Commerce-only data model and RLS boundaries. **The dedicated Commerce Supabase project is not yet provisioned.** Victor's only currently listed project contains Proofport data, so it must not be used as Commerce's production database.
 - Owner-only workspace bootstrap, role-based catalog/store permissions, stock adjustments and atomic/idempotent order placement.
 - Paystack/Flutterwave checkout foundations, provider-specific signature verification, durable PGMQ webhook queueing, provider API re-verification, bounded reconciliation retries, exact reference/amount/currency matching, and idempotent database processing.
-- Merchant UI for signup/onboarding, product catalogue, stock adjustments, customers, orders, stores/channels, multi-line POS baskets and staff-assisted WhatsApp order capture.
+- Merchant UI for signup/onboarding, product catalogue with private product-image upload/replace/remove, stock adjustments, customers, orders, stores/channels, multi-line POS baskets and staff-assisted WhatsApp order capture.
 - Vitest unit tests and Playwright browser checks.
 
 ## Local setup
@@ -43,6 +43,7 @@ Migrations:
 - 20261211150000_commerce_durable_payment_webhook_queue.sql
 - 20261211151000_commerce_payment_reconciliation.sql
 - 20261211152000_commerce_whatsapp_customer_capture.sql
+- 20261212000300_commerce_private_product_media.sql
 
 Transactional SQL tests cover tenant isolation, delivery-address privacy, payment failure/retry, verified webhook amount matching, durable queue/DLQ behavior, reconciliation retries, multi-line POS atomicity, WhatsApp capture and idempotent onboarding/product updates. The Database CI workflow recreates a local Supabase stack, applies all migrations, and runs the rollback-based SQL suites; never point it at the shared ProofPort project.
 
@@ -53,6 +54,10 @@ Transactional SQL tests cover tenant isolation, delivery-address privacy, paymen
     npm run build
     npx playwright install --with-deps chromium
     npm run test:e2e
+
+## Product images
+
+Product media uses the private commerce-product-media bucket with workspace/product-scoped object paths and Storage RLS. Only owners, admins and managers can upload, replace or remove an image; media pointers are changed through an audited RPC. PNG/JPEG/WebP uploads are validated by file signature, MIME type and dimensions, capped at 4 MiB, and stripped of common EXIF/XMP/IPTC/text metadata before storage. Merchant previews are short-lived signed URLs. Public storefront images are served through a server-side route that rechecks public catalogue eligibility and never exposes private Storage object paths. Malware scanning and full image transcoding remain future hardening.
 
 ## Customer-facing storefront
 
