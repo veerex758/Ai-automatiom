@@ -25,6 +25,7 @@
 |---|---|---|---|
 | Commerce Vercel project | `automation` in team `Victor` | Vercel project metadata and Git deployment context | HIGH — linked to this repository |
 | Vercel Git repository | `veerex758/Ai-automatiom` | Vercel Git deployment context | HIGH |
+| Vercel framework metadata | `framework: null` despite the repository using Next.js 15 | Current Vercel project metadata read | HIGH — confirm project framework/root/build settings before release |
 | Vercel plan | Hobby | Vercel team metadata | HIGH |
 | Vercel deployments observed | One READY Production deployment; built from `main` initial commit `668dea7f9e5d9b6ed41cb77326067fed6dd923bf` | Vercel deployment history | HIGH — no deployment was triggered during this work |
 | Vercel domains | Default `*.vercel.app` project/deployment domains; no Commerce custom domain verified | Vercel project metadata | HIGH for listed defaults; custom domain remains UNKNOWN |
