@@ -17,7 +17,7 @@ values (
   'commerce-product-media',
   'commerce-product-media',
   false,
-  5242880,
+  4194304,
   array['image/jpeg', 'image/png', 'image/webp']
 )
 on conflict (id) do nothing;
@@ -33,7 +33,7 @@ begin
   from storage.buckets
   where id = 'commerce-product-media';
 
-  if not found or v_public is distinct from false or v_limit <> 5242880
+  if not found or v_public is distinct from false or v_limit <> 4194304
     or not (v_types @> array['image/jpeg','image/png','image/webp']::text[]) then
     raise exception 'Commerce product media bucket has unexpected security settings';
   end if;
