@@ -1,6 +1,6 @@
 # Commerce Platform — architecture and implementation inventory
 
-**Evidence snapshot:** 11 December 2026  
+**Evidence snapshot:** 12 December 2026  
 **Source:** Repository `veerex758/Ai-automatiom`, feature branch `feat/commerce-foundation`, plus the connected GitHub/Supabase/Vercel inspection.
 
 ## Technology
@@ -68,6 +68,15 @@ The server actions use the verified workspace membership helper. Sensitive opera
 - Delivery addresses are stored separately in `commerce_order_addresses`.
 - The initial address policy granted reads to every workspace member. A corrective migration is under review to restrict full-address reads to owner/admin/manager pending fulfilment assignment and support workflows.
 - The connected Victor Supabase database also contains ProofPort objects and shares the Auth instance. Commerce must not use that database.
+
+## Product media and storefront image delivery
+
+- Product image objects are stored in the private commerce-product-media Storage bucket; no public bucket policy is created.
+- Object paths are constrained to workspace_id/product_id/generated-uuid.ext; database constraints and Storage RLS scope member reads to the owning workspace and writes/deletes to owner/admin/manager.
+- The set_commerce_product_media RPC updates the product media pointer and records an audit event. Upload/replace/remove operations are server actions and clean up superseded objects where possible.
+- Accepted inputs are PNG, JPEG and WebP, validated against their byte signature, declared MIME type and dimensions (maximum 4096 x 4096 and 16 MP). Raw uploads are capped at 4 MiB; Next.js Server Actions allow 4.4 MB for multipart overhead, below Vercel's standard 4.5 MB function request limit.
+- Before upload, server-side sanitization strips common EXIF/XMP/IPTC, PNG text and unknown WebP chunks while retaining standard rendering and colour-profile chunks. Malware scanning and full image re-encoding/transcoding are not implemented.
+- Merchant previews use short-lived authenticated signed URLs. Public storefronts receive only a same-origin media route; that route rechecks the public catalogue RPC and serves private object bytes only when the product remains eligible for public display. Storage object keys and privileged credentials are not sent to the browser.
 
 ## Payments and asynchronous processing
 
