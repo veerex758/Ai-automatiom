@@ -19,6 +19,7 @@
 | ACT-010 | Review final integration PR | Read-only | PR #1 | PR #1 remains open/draft against `main`; not merged | Deliberately not merged |
 | ACT-011 | Integrate secure private product media | Reversible code merge | PR #15 → `feat/commerce-foundation` | Squash merge `b60e9c90fa029f7e1e5eeb13304e9ddc244e101b`; Application CI `48992499873` and Database CI `48992499821` passed on PR head `a50f9c4d450fad80fc1674b64604c45a9fa8bf9a`; no remote database or deployment touched | Done; feature branch only |
 | ACT-012 | Expand delivery-address privacy regression matrix | Reversible test-only change | `supabase/tests/guest_delivery_address.sql` on `feat/commerce-foundation` | Added positive owner/admin/manager reads, negative ordinary-staff and other-merchant reads, and guessed/altered public-token plus full address-field omission assertions. Application CI `48994577646` and Database CI `48994577702` passed after correcting the SQL block delimiters; disposable local DB only. | Done; broader driver/support matrix open |
+| ACT-013 | Integrate product variants, searchable catalogue and worker process-kill test | Reversible feature-branch merge | PR #16 → `feat/commerce-foundation` | Squash merge `18019fbc6997623c8654a669c929aad4943dd996`; Application CI `48996936808` and Database CI `48996936816` passed on head `8bb68858176498cc733411b3062aa586109639c6`; tests used only synthetic data and disposable local Supabase. | Done; feature branch only |
 
 ## Actions not taken
 
