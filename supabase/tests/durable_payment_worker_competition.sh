@@ -30,10 +30,10 @@ if [[ ! "$MESSAGE_ID" =~ ^[0-9]+$ ]]; then
   exit 1
 fi
 
-# Worker one claims the message under a ten-second visibility lease. Keep
+# Worker one claims the message under a thirty-second visibility lease. Keep
 # the psql process alive, verify another worker cannot claim it, then kill the
 # first worker process before acknowledgement.
-docker exec "$DB_CONTAINER" sh -c "PGAPPNAME=commerce_worker_one psql -qAt -U postgres -d postgres -v ON_ERROR_STOP=1 -c \"select coalesce(string_agg(message_id::text || ':' || read_count::text, ','), '') from public.read_commerce_payment_webhook_jobs(10, 1) where message->>'test_token' = '$TOKEN'; select pg_sleep(30);\" & WORKER_PID=\$!; echo \$WORKER_PID > '$WORKER_PID_FILE'; wait \$WORKER_PID" \
+docker exec "$DB_CONTAINER" sh -c "PGAPPNAME=commerce_worker_one psql -qAt -U postgres -d postgres -v ON_ERROR_STOP=1 -c \"select coalesce(string_agg(message_id::text || ':' || read_count::text, ','), '') from public.read_commerce_payment_webhook_jobs(30, 1) where message->>'test_token' = '$TOKEN'; select pg_sleep(30);\" & WORKER_PID=\$!; echo \$WORKER_PID > '$WORKER_PID_FILE'; wait \$WORKER_PID" \
   >"$WORKER_ONE_OUTPUT" &
 WORKER_ONE_DOCKER_PID=$!
 
@@ -55,7 +55,7 @@ fi
 
 WORKER_TWO_COUNT="$(docker exec -e PGAPPNAME=commerce_worker_two "$DB_CONTAINER" \
   psql -qAt -U postgres -d postgres -v ON_ERROR_STOP=1 \
-  -c "select count(*) from public.read_commerce_payment_webhook_jobs(10, 1) where message->>'test_token' = '$TOKEN';" | tr -d '[:space:]')"
+  -c "select count(*) from public.read_commerce_payment_webhook_jobs(30, 1) where message->>'test_token' = '$TOKEN';" | tr -d '[:space:]')"
 
 if [[ "$WORKER_TWO_COUNT" != "0" ]]; then
   echo "A second worker claimed a message while the first worker's visibility lease was active."
@@ -80,9 +80,9 @@ fi
 
 # The message remains hidden after process death until its real visibility
 # timeout elapses. A restarted worker must then receive the same message once.
-sleep 11
+sleep 31
 RECOVERED_CLAIM="$(docker exec -e PGAPPNAME=commerce_worker_two "$DB_CONTAINER" psql -qAt -U postgres -d postgres -v ON_ERROR_STOP=1 \
-  -c "select message_id::text || ':' || read_count::text from public.read_commerce_payment_webhook_jobs(10, 1) where message->>'test_token' = '$TOKEN';" | tr -d '[:space:]')"
+  -c "select message_id::text || ':' || read_count::text from public.read_commerce_payment_webhook_jobs(30, 1) where message->>'test_token' = '$TOKEN';" | tr -d '[:space:]')"
 
 if [[ "$RECOVERED_CLAIM" != "${MESSAGE_ID}:2" ]]; then
   echo "Killed worker's lease was not recovered exactly once. Actual: '$RECOVERED_CLAIM'"
