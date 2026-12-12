@@ -269,6 +269,9 @@ function sanitizeWebp(bytes: Uint8Array): Uint8Array | null {
   if (riffEnd > bytes.length || riffEnd < 20) return null;
 
   const chunks: Uint8Array[] = [];
+  const safeChunks = new Set([
+    'VP8X', 'ICCP', 'ALPH', 'VP8 ', 'VP8L', 'ANIM', 'ANMF'
+  ]);
   let offset = 12;
   let hasImageData = false;
   while (offset + 8 <= riffEnd) {
@@ -280,7 +283,9 @@ function sanitizeWebp(bytes: Uint8Array): Uint8Array | null {
     if (paddedEnd > riffEnd) return null;
 
     if (type === 'VP8 ' || type === 'VP8L' || type === 'ANMF') hasImageData = true;
-    if (type !== 'EXIF' && type !== 'XMP ') {
+    // Keep only standardized image reconstruction/colour chunks. Unknown
+    // chunks are optional in WebP and may carry arbitrary private metadata.
+    if (safeChunks.has(type)) {
       const chunk = bytes.slice(offset, paddedEnd);
       if (type === 'VP8X') {
         if (size < 10) return null;
