@@ -35,6 +35,7 @@ select set_config('request.jwt.claims','{"sub":"f7700000-0000-4000-8000-00000000
 do $$
 declare
   v_variant_id uuid;
+  v_second_variant_id uuid;
   v_count integer;
   v_quantity integer;
   v_currency text;
@@ -48,6 +49,16 @@ begin
     129900,
     'f7700000-0000-4000-8000-000000000201',
     6
+  );
+
+  v_second_variant_id := public.create_commerce_product_variant(
+    'f7700000-0000-4000-8000-000000000101',
+    'f7700000-0000-4000-8000-000000000301',
+    'Blue / Medium',
+    'VAR-BLUE-M',
+    119900,
+    'f7700000-0000-4000-8000-000000000201',
+    0
   );
 
   select count(*), min(currency)
