@@ -1,12 +1,21 @@
 import { randomUUID } from 'node:crypto';
 import { getMerchantContext } from '@/lib/merchant';
+import { canOperatePos } from '@/lib/merchant-permissions';
 import PosCart, { type PosChannelOption, type PosCustomerOption, type PosProductOption, type PosSelectOption } from './pos-cart';
 
 type Props = { searchParams: Promise<{ error?: string }> };
 
 export default async function PosPage({ searchParams }: Props) {
   const params = await searchParams;
-  const { supabase, workspace } = await getMerchantContext();
+  const { supabase, workspace, role } = await getMerchantContext();
+  if (!canOperatePos(role)) {
+    return (
+      <section className="surface-card">
+        <div className="page-heading"><div><p className="eyebrow">SELL ANYWHERE</p><h1>Point of sale</h1></div></div>
+        <div className="empty-state"><strong>POS access is restricted</strong><p>A workspace owner, admin or manager must operate POS until a dedicated cashier permission is configured.</p></div>
+      </section>
+    );
+  }
   const [variants, locations, channels, customers] = await Promise.all([
     supabase.from('commerce_product_variants')
       .select('id,product_id,sku,title,price_minor,currency,commerce_products!inner(title,status)')
