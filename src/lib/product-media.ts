@@ -1,5 +1,5 @@
 export const PRODUCT_MEDIA_BUCKET = 'commerce-product-media';
-export const MAX_PRODUCT_IMAGE_BYTES = 5 * 1024 * 1024;
+export const MAX_PRODUCT_IMAGE_BYTES = 4 * 1024 * 1024;
 export const MAX_PRODUCT_IMAGE_DIMENSION = 4096;
 export const MAX_PRODUCT_IMAGE_PIXELS = 16_000_000;
 
