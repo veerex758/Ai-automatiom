@@ -8,7 +8,7 @@ Status terms: **VERIFIED COMPLETE**, **PARTIAL**, **BROKEN**, **MISSING**, **BLO
 | ID | Requirement / role | Current evidence | Verification | Status |
 |---|---|---|---|---|
 | ID-01 | Merchant email sign-up/login/logout | `src/app/actions/auth.ts` | Auth E2E; email redirect and lifecycle tests | PARTIAL |
-| ID-02 | Owner/admin/manager/staff permission model | Workspace membership table and role helper | RLS + server-action role matrix | PARTIAL |
+| ID-02 | Owner/admin/manager/staff permission model | Workspace membership table and role helper; PR #14 adds owner/admin/manager-only POS, order-state and payment-mutation roles with direct SQL-RPC denials for ordinary staff | `supabase/tests/staff_order_pos_authorization.sql`; Application CI `48942457131`; Database CI `48942457141` | PARTIAL; dedicated cashier, fulfilment, support and platform-admin roles remain open |
 | ID-03 | Customer / guest identity | Customer table and guest checkout form | Storefront E2E and cross-customer IDOR tests | PARTIAL |
 | TEN-01 | Merchant A/B data isolation | Tenant-isolation SQL suite passed in disposable local Supabase Database CI; no shared database was changed | `supabase/tests/tenant_isolation.sql` in Database CI run `48877531605` | PARTIAL; dedicated Commerce project and isolated project-level verification remain blocked |
 | ONB-01 | Idempotent workspace onboarding | Workspace creation routine creates owner/store/location/channels | `supabase/tests/onboarding_product_editing.sql` | PARTIAL |
@@ -32,13 +32,13 @@ Status terms: **VERIFIED COMPLETE**, **PARTIAL**, **BROKEN**, **MISSING**, **BLO
 | PAY-02 | Paystack initialization and provider verification | Server-side initialization/verification code | Paystack test credentials + sandbox checkout | PARTIAL |
 | PAY-03 | Timestamped Paystack webhook signature | Current fix maps key IDs to one or more `whsec_` secrets | Signature unit tests + GitHub CI; sandbox delivery pending | PARTIAL |
 | PAY-04 | Flutterwave initialization/verification/signature | Server code and `verif-hash` verification | Flutterwave sandbox contract/E2E | PARTIAL |
-| PAY-05 | Provider configuration and currency preflight | Paystack signing-secret map and NGN-only online checkout constraints; merged PR #11 shares provider readiness checks and validates variant currency before POS/WhatsApp online orders | Unit tests and application CI; sandbox by currency not executed | PARTIAL; provider sandbox remains open |
+| PAY-05 | Provider configuration, reference format and currency preflight | PR #11 shares provider readiness checks and NGN-only preflight; PR #13 uses `commerce-<32 hex>` for all new provider references, preserves legacy underscore acceptance and aligns guest retry with the provider configuration helper | `src/lib/payments/references.test.ts`; Application CI `48941759275`; Database CI `48941758108`; no external provider transactions | PARTIAL; credentials, webhook endpoints and sandbox remain open |
 | WEB-01 | Durable event ledger, PGMQ queue, DLQ and replay | Migrations, worker, operations runbook | `supabase/tests/durable_payment_webhook_queue.sql` | PARTIAL |
 | WEB-02 | Two-worker, lease and worker-restart recovery | PR #12 merged to `feat/commerce-foundation` (merge `3322b63241c28d01dabb818a4f7d9a73b4d7e195`); two sessions prove lease exclusion and redelivery after visibility expiry. Actual process-kill and full worker restart injection remain open | `supabase/tests/durable_payment_worker_competition.sh`; Database CI run `48877531605` passed | PARTIAL |
 | REC-01 | Payment reconciliation for pending outcomes | Reconciliation SQL and worker paths | `supabase/tests/payment_reconciliation_jobs.sql` | PARTIAL |
 | REF-01 | Authorized provider refunds and audit | Full refund API/state/approval lifecycle not evidenced | Provider refund sandbox tests and over-refund tests | MISSING |
 | POS-01 | Multi-line POS order and stock consistency | Browser cart and atomic SQL routine | `supabase/tests/pos_multi_line_orders.sql` | PARTIAL |
-| POS-02 | Cashier permission, cash tender/change, receipt, register and void/refund | Not fully implemented | POS cashier/receipt/tender E2E | MISSING |
+| POS-02 | Cashier permission, cash tender/change, receipt, register and void/refund | PR #14 restricts current POS operation to owner/admin/manager until a dedicated cashier role exists; direct database access as staff is denied. Tender/change, receipt, register, void/refund remain absent. | `supabase/tests/staff_order_pos_authorization.sql`; Database CI `48942457141` | PARTIAL for role safety; POS tender/register/receipt requirements remain MISSING |
 | WA-01 | Staff-assisted WhatsApp order capture | Customer matching, order placement, prefilled manual chat | `supabase/tests/whatsapp_order_capture.sql` | PARTIAL |
 | WA-02 | Official WhatsApp Business API, signed inbound, opt-in and handoff | No Meta/approved BSP webhook/configuration | Test Business account contract/E2E | MISSING |
 | NOT-01 | Reliable event-driven notifications/receipts | No fully configured delivery channel evidenced | Email/SMS/WhatsApp delivery/retry/opt-out | MISSING |
@@ -49,7 +49,7 @@ Status terms: **VERIFIED COMPLETE**, **PARTIAL**, **BROKEN**, **MISSING**, **BLO
 | UX-01 | Responsive/keyboard/screen-reader accessibility | Playwright browser checks exist; full accessibility audit not evidenced | Device/browser/accessibility matrix | PARTIAL |
 | PERF-01 | Measured performance/SEO | No measured target evidence | Realistic data, slow network, core web vitals | MISSING |
 | REL-01 | Full fault-injection/E2E acceptance | Existing SQL and Playwright coverage is partial | Full test matrix in master prompt | PARTIAL |
-| REL-02 | Migration replay and schema lint | Latest PR #12 Database CI passed clean local Supabase replay, security advisors, DB lint and rollback SQL suites | Database CI run `48877531605` on head `1cde0b0...` | PARTIAL; dedicated project/schema snapshot still blocked |
+| REL-02 | Migration replay and schema lint | PR #14 Database CI replayed the full migration chain and passed security advisors, DB lint, all rollback SQL tests and worker lease recovery; includes PR #13/14 forward-only migrations | Database CI `48942457141` | PARTIAL; no dedicated Commerce project or production-like schema snapshot |
 | REL-03 | Safe release and no automatic deployments | Manual production workflow, Vercel Git builds disabled, previews disabled | Inspect configuration and deployment history | PARTIAL; Hobby platform policy limitation |
 | REL-04 | Production deployment and post-release checks | No approved Commerce deployment | Exact-SHA authorized release | BLOCKED |
 
@@ -65,6 +65,11 @@ These decisions affect money, privacy, legal compliance or business operations a
 - POS cashier permission, tendered cash/change, register/session, void/refund authorization and receipt content.
 - WhatsApp account mapping, customer opt-in, conversation confirmation and human handoff.
 - Retention, deletion, export and legal/privacy review requirements for the launch country.
+
+## Latest hardening evidence
+
+- PR #13 merged feature-only as `ac5d0df854bb22b78eae4628d70b56dd8471a5ce`; new Paystack provider references are hyphen-safe and legacy underscore refs remain accepted. Application CI `48941759275` and Database CI `48941758108` passed.
+- PR #14 merged feature-only as `66d495bc174f44bfefa546a2dd4f26bfc0731b7a`; six direct staff RPC operations (single/multi POS, order status, payment retry, reference attachment, initialization failure) are blocked. Application CI `48942457131` and Database CI `48942457141` passed.
 
 ## High-risk acceptance tests
 
