@@ -74,6 +74,19 @@ begin
     raise exception 'Variant opening stock was not created atomically';
   end if;
 
+  select count(*) into v_count
+  from public.commerce_inventory_adjustments
+  where workspace_id='f7700000-0000-4000-8000-000000000101'
+    and variant_id=v_variant_id
+    and location_id='f7700000-0000-4000-8000-000000000201'
+    and delta=6
+    and reason='Initial stock for newly created product variant'
+    and actor_user_id='f7700000-0000-4000-8000-000000000001';
+
+  if v_count <> 1 then
+    raise exception 'Opening stock is missing from the inventory adjustment ledger';
+  end if;
+
   select count(*) into v_audit_count
   from public.commerce_audit_logs
   where workspace_id='f7700000-0000-4000-8000-000000000101'
