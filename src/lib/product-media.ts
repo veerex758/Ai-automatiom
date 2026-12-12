@@ -105,3 +105,215 @@ export function inspectProductImage(bytes: Uint8Array, declaredType: string): Pr
   if (!detected || detected.contentType !== declaredType.toLowerCase()) return null;
   return detected;
 }
+
+
+function joinSegments(segments: Uint8Array[]): Uint8Array {
+  const totalLength = segments.reduce((sum, segment) => sum + segment.byteLength, 0);
+  const output = new Uint8Array(totalLength);
+  let offset = 0;
+  for (const segment of segments) {
+    output.set(segment, offset);
+    offset += segment.byteLength;
+  }
+  return output;
+}
+
+function readUint32BE(bytes: Uint8Array, offset: number): number {
+  return new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength).getUint32(offset, false);
+}
+
+function readUint32LE(bytes: Uint8Array, offset: number): number {
+  return new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength).getUint32(offset, true);
+}
+
+function writeUint32LE(bytes: Uint8Array, offset: number, value: number): void {
+  new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength).setUint32(offset, value, true);
+}
+
+function sanitizePng(bytes: Uint8Array): Uint8Array | null {
+  const signature = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
+  if (bytes.length < 20 || signature.some((value, index) => bytes[index] !== value)) return null;
+
+  // Keep critical image chunks and rendering-related color/transparency chunks.
+  // Drop EXIF, textual, timestamp, animation and unknown ancillary chunks.
+  const safeAncillaryChunks = new Set([
+    'cHRM', 'gAMA', 'iCCP', 'sBIT', 'sRGB', 'bKGD',
+    'hIST', 'tRNS', 'pHYs', 'sPLT'
+  ]);
+  const segments: Uint8Array[] = [bytes.subarray(0, 8)];
+  let offset = 8;
+  let sawHeader = false;
+  let sawData = false;
+  let sawEnd = false;
+
+  while (offset + 12 <= bytes.length) {
+    const length = readUint32BE(bytes, offset);
+    const chunkEnd = offset + 12 + length;
+    if (chunkEnd > bytes.length) return null;
+
+    const type = ascii(bytes, offset + 4, 4);
+    if (!sawHeader && type !== 'IHDR') return null;
+    if (type === 'IHDR') {
+      if (sawHeader || offset !== 8 || length !== 13) return null;
+      sawHeader = true;
+    }
+    if (type === 'IDAT') sawData = true;
+
+    const isCritical = (type.charCodeAt(0) & 0x20) === 0;
+    if (isCritical || safeAncillaryChunks.has(type)) {
+      segments.push(bytes.subarray(offset, chunkEnd));
+    }
+
+    offset = chunkEnd;
+    if (type === 'IEND') {
+      if (length !== 0 || !sawHeader || !sawData) return null;
+      sawEnd = true;
+      break;
+    }
+  }
+
+  if (!sawEnd) return null;
+  return joinSegments(segments);
+}
+
+function sanitizeJpeg(bytes: Uint8Array): Uint8Array | null {
+  if (bytes.length < 4 || bytes[0] !== 0xff || bytes[1] !== 0xd8) return null;
+  const segments: Uint8Array[] = [bytes.subarray(0, 2)];
+  const startOfFrame = new Set([
+    0xc0, 0xc1, 0xc2, 0xc3, 0xc5, 0xc6, 0xc7,
+    0xc9, 0xca, 0xcb, 0xcd, 0xce, 0xcf
+  ]);
+  let offset = 2;
+  let sawFrame = false;
+  let sawScan = false;
+  let sawEnd = false;
+
+  while (offset < bytes.length) {
+    const markerStart = offset;
+    if (bytes[offset] !== 0xff) return null;
+    while (offset < bytes.length && bytes[offset] === 0xff) offset += 1;
+    if (offset >= bytes.length) return null;
+    const marker = bytes[offset];
+    offset += 1;
+    if (marker === 0x00) return null;
+
+    if (marker === 0xd9) {
+      segments.push(bytes.subarray(markerStart, offset));
+      sawEnd = true;
+      break;
+    }
+
+    if (marker === 0x01 || (marker >= 0xd0 && marker <= 0xd7)) {
+      segments.push(bytes.subarray(markerStart, offset));
+      continue;
+    }
+
+    if (offset + 1 >= bytes.length) return null;
+    const segmentLength = (bytes[offset] << 8) | bytes[offset + 1];
+    const segmentEnd = offset + segmentLength;
+    if (segmentLength < 2 || segmentEnd > bytes.length) return null;
+
+    if (startOfFrame.has(marker)) sawFrame = true;
+
+    if (marker === 0xda) {
+      segments.push(bytes.subarray(markerStart, segmentEnd));
+      sawScan = true;
+
+      // Scan data can contain marker-like bytes. Ignore stuffed FF00 and
+      // restart markers; the first other marker starts the next JPEG segment.
+      let scanOffset = segmentEnd;
+      let foundFollowingMarker = false;
+      while (scanOffset < bytes.length) {
+        if (bytes[scanOffset] !== 0xff) {
+          scanOffset += 1;
+          continue;
+        }
+
+        let next = scanOffset + 1;
+        while (next < bytes.length && bytes[next] === 0xff) next += 1;
+        if (next >= bytes.length) return null;
+        const scanMarker = bytes[next];
+        if (scanMarker === 0x00 || (scanMarker >= 0xd0 && scanMarker <= 0xd7)) {
+          scanOffset = next + 1;
+          continue;
+        }
+
+        segments.push(bytes.subarray(segmentEnd, scanOffset));
+        offset = scanOffset;
+        foundFollowingMarker = true;
+        break;
+      }
+      if (!foundFollowingMarker) return null;
+      continue;
+    }
+
+    // Keep JFIF, ICC color profiles and Adobe color-transform markers.
+    // Strip EXIF/XMP, IPTC/Photoshop, comments and other application metadata.
+    const isApplicationMarker = marker >= 0xe0 && marker <= 0xef;
+    const keepApplicationMarker = marker === 0xe0 || marker === 0xe2 || marker === 0xee;
+    const isComment = marker === 0xfe;
+    if (!isComment && (!isApplicationMarker || keepApplicationMarker)) {
+      segments.push(bytes.subarray(markerStart, segmentEnd));
+    }
+
+    offset = segmentEnd;
+  }
+
+  if (!sawFrame || !sawScan || !sawEnd) return null;
+  return joinSegments(segments);
+}
+
+function sanitizeWebp(bytes: Uint8Array): Uint8Array | null {
+  if (bytes.length < 20 || ascii(bytes, 0, 4) !== 'RIFF' || ascii(bytes, 8, 4) !== 'WEBP') return null;
+  const riffEnd = 8 + readUint32LE(bytes, 4);
+  if (riffEnd > bytes.length || riffEnd < 20) return null;
+
+  const chunks: Uint8Array[] = [];
+  let offset = 12;
+  let hasImageData = false;
+  while (offset + 8 <= riffEnd) {
+    const type = ascii(bytes, offset, 4);
+    const size = readUint32LE(bytes, offset + 4);
+    const payloadStart = offset + 8;
+    const payloadEnd = payloadStart + size;
+    const paddedEnd = payloadEnd + (size & 1);
+    if (paddedEnd > riffEnd) return null;
+
+    if (type === 'VP8 ' || type === 'VP8L' || type === 'ANMF') hasImageData = true;
+    if (type !== 'EXIF' && type !== 'XMP ') {
+      const chunk = bytes.slice(offset, paddedEnd);
+      if (type === 'VP8X') {
+        if (size < 10) return null;
+        // VP8X feature flags: clear EXIF (bit 3) and XMP (bit 2).
+        chunk[8] &= ~0x0c;
+      }
+      chunks.push(chunk);
+    }
+    offset = paddedEnd;
+  }
+
+  if (offset !== riffEnd || !hasImageData) return null;
+  const totalLength = 12 + chunks.reduce((sum, chunk) => sum + chunk.byteLength, 0);
+  const output = new Uint8Array(totalLength);
+  output.set([0x52, 0x49, 0x46, 0x46, 0, 0, 0, 0, 0x57, 0x45, 0x42, 0x50], 0);
+  writeUint32LE(output, 4, totalLength - 8);
+  let outputOffset = 12;
+  for (const chunk of chunks) {
+    output.set(chunk, outputOffset);
+    outputOffset += chunk.byteLength;
+  }
+  return output;
+}
+
+/**
+ * Removes embedded descriptive/location metadata before an uploaded image is
+ * made available on a public storefront. It preserves image data and the
+ * color-profile chunks needed for consistent rendering.
+ */
+export function sanitizeProductImage(bytes: Uint8Array, contentType: string): Uint8Array | null {
+  if (bytes.byteLength > MAX_PRODUCT_IMAGE_BYTES) return null;
+  if (contentType === 'image/png') return sanitizePng(bytes);
+  if (contentType === 'image/jpeg') return sanitizeJpeg(bytes);
+  if (contentType === 'image/webp') return sanitizeWebp(bytes);
+  return null;
+}
