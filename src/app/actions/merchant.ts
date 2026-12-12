@@ -8,7 +8,7 @@ import { getConfiguredPaymentProviderSecret } from '@/lib/payments/config';
 import { canManageOrders, canManagePayments, canOperatePos } from '@/lib/merchant-permissions';
 import { createCommerceProviderReference } from '@/lib/payments/references';
 import { randomUUID } from 'node:crypto';
-import { inspectProductImage, MAX_PRODUCT_IMAGE_BYTES, PRODUCT_MEDIA_BUCKET } from '@/lib/product-media';
+import { inspectProductImage, sanitizeProductImage, MAX_PRODUCT_IMAGE_BYTES, PRODUCT_MEDIA_BUCKET } from '@/lib/product-media';
 
 function field(formData: FormData, name: string) {
   return String(formData.get(name) ?? '').trim();
@@ -72,10 +72,15 @@ export async function uploadProductMediaAction(formData: FormData) {
   const imageInfo = inspectProductImage(bytes, image.type);
   if (!imageInfo) redirect('/products?error=media_invalid');
 
+  const sanitizedBytes = sanitizeProductImage(bytes, imageInfo.contentType);
+  if (!sanitizedBytes || !inspectProductImage(sanitizedBytes, imageInfo.contentType)) {
+    redirect('/products?error=media_invalid');
+  }
+
   const objectPath = `${workspace.id}/${productId}/${randomUUID()}.${imageInfo.extension}`;
   const { error: uploadError } = await supabase.storage
     .from(PRODUCT_MEDIA_BUCKET)
-    .upload(objectPath, bytes, {
+    .upload(objectPath, sanitizedBytes, {
       cacheControl: '300',
       contentType: imageInfo.contentType,
       upsert: false
