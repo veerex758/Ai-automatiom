@@ -19,14 +19,7 @@ export default async function ProductsPage({ searchParams }: Props) {
   const parsedPage = Number.parseInt(params.page ?? '1', 10);
   const pageSize = 20;
   const requestedPage = Number.isSafeInteger(parsedPage) && parsedPage > 0 ? Math.min(parsedPage, 10000) : 1;
-  const safeSearch = searchTerm.replace(/[\\%_]/g, '\\  const params = await searchParams;
-  const { supabase, workspace, role } = await getMerchantContext();
-  const canEditCatalogue = canManageCatalogue(role);
-  const [products, locations] = await Promise.all([
-    supabase.from('commerce_products').select('id,title,description,status,created_at,media_object_path,commerce_product_variants(id,sku,title,price_minor,currency)').eq('workspace_id', workspace.id).order('created_at', { ascending: false })
-      .order('created_at', { foreignTable: 'commerce_product_variants', ascending: true }),
-    supabase.from('commerce_inventory_locations').select('id,name').eq('workspace_id', workspace.id).order('created_at')
-  ]);');
+  const safeSearch = searchTerm.replace(/[\\%_]/g, (character) => '\\' + character);
 
   let productQuery = supabase.from('commerce_products')
     .select('id,title,description,status,created_at,media_object_path,commerce_product_variants(id,sku,title,price_minor,currency)', { count: 'exact' })
