@@ -5,7 +5,7 @@ const nextConfig: NextConfig = {
   reactStrictMode: true,
   experimental: {
     serverActions: {
-      bodySizeLimit: '4.2mb'
+      bodySizeLimit: '4.4mb'
     }
   },
   async headers() {
