@@ -1,6 +1,7 @@
 import { notFound } from 'next/navigation';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
 import StorefrontClient from '@/app/(storefront)/storefront-client';
+import { createCommerceAdminClient } from '@/lib/supabase/admin';
 
 export const dynamic = 'force-dynamic';
 
@@ -17,6 +18,7 @@ type StorefrontProduct = {
   title: string;
   description: string | null;
   variants: StorefrontVariant[];
+  image_url?: string | null;
 };
 
 type StorefrontCatalog = {
@@ -54,5 +56,36 @@ export default async function PublicStorefrontPage({ params }: Props) {
   const catalog = data as StorefrontCatalog;
   if (!catalog.store || !catalog.workspace || !Array.isArray(catalog.products)) notFound();
 
-  return <StorefrontClient catalog={catalog} />;
+  let productsWithMedia = catalog.products.map((product) => ({ ...product, image_url: null as string | null }));
+  if (process.env.COMMERCE_SUPABASE_SECRET_KEY && catalog.products.length > 0) {
+    try {
+      const admin = createCommerceAdminClient();
+      const { data: workspace } = await admin
+        .from('commerce_workspaces')
+        .select('id')
+        .eq('slug', workspaceSlug.toLowerCase())
+        .maybeSingle();
+
+      if (workspace) {
+        const productIds = catalog.products.map((product) => product.id);
+        const { data: mediaRows } = await admin
+          .from('commerce_products')
+          .select('id,media_object_path')
+          .eq('workspace_id', workspace.id)
+          .eq('status', 'active')
+          .in('id', productIds);
+        const mediaByProduct = new Map((mediaRows ?? []).map((row) => [row.id, row.media_object_path]));
+        productsWithMedia = catalog.products.map((product) => ({
+          ...product,
+          image_url: mediaByProduct.get(product.id)
+            ? `/api/storefront/media/${encodeURIComponent(workspaceSlug)}/${encodeURIComponent(storeSlug)}/${product.id}`
+            : null
+        }));
+      }
+    } catch {
+      // The storefront remains usable without images while server storage is unavailable.
+    }
+  }
+
+  return <StorefrontClient catalog={{ ...catalog, products: productsWithMedia }} />;
 }
