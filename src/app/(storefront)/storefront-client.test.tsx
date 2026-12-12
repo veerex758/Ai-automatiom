@@ -82,6 +82,18 @@ describe('customer storefront cart', () => {
 
     render(<StorefrontClient catalog={catalog} />);
     await waitFor(() => expect(screen.getByText('Your cart · 1')).toBeTruthy());
+    cleanup();
+
+    const otherStore = { ...catalog, store: { ...catalog.store, slug: 'outlet' } };
+    render(<StorefrontClient catalog={otherStore} />);
+    await waitFor(() => expect(screen.getByText('Your cart · 0')).toBeTruthy());
+  });
+
+  it('ignores malformed browser cart data without breaking the storefront', async () => {
+    window.localStorage.setItem('commerce-cart:northstar:main', '{not-json');
+    render(<StorefrontClient catalog={catalog} />);
+    await waitFor(() => expect(screen.getByText('Your cart · 0')).toBeTruthy());
+    expect(screen.getByText('Your cart is empty.')).toBeTruthy();
   });
 
   it('does not allow an out-of-stock variant to be added', () => {
@@ -93,7 +105,7 @@ describe('customer storefront cart', () => {
       }]
     };
     render(<StorefrontClient catalog={unavailableCatalog} />);
-    expect(screen.getByRole('button', { name: 'Out of stock' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Out of stock' }).hasAttribute('disabled')).toBe(true);
     expect(screen.getByText('Your cart · 0')).toBeTruthy();
   });
 });
