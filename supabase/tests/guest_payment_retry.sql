@@ -4,21 +4,21 @@ insert into auth.users(id,aud,role,email,encrypted_password,email_confirmed_at,r
 values ('d7700000-0000-4000-8000-000000000001','authenticated','authenticated','commerce-retry-test@example.invalid','',now(),'{"provider":"email","providers":["email"]}','{}',now(),now())
 on conflict (id) do nothing;
 
-insert into public.commerce-workspaces(id,name,slug,created_by,default_currency)
+insert into public.commerce_workspaces(id,name,slug,created_by,default_currency)
 values ('d7700000-0000-4000-8000-000000000101','Guest Retry Test','guest-retry-test','d7700000-0000-4000-8000-000000000001','NGN');
-insert into public.commerce-workspace_members(workspace_id,user_id,role)
+insert into public.commerce_workspace_members(workspace_id,user_id,role)
 values ('d7700000-0000-4000-8000-000000000101','d7700000-0000-4000-8000-000000000001','owner');
-insert into public.commerce-stores(id,workspace_id,name,slug,status)
+insert into public.commerce_stores(id,workspace_id,name,slug,status)
 values ('d7700000-0000-4000-8000-000000000201','d7700000-0000-4000-8000-000000000101','Retry Store','main','active');
-insert into public.commerce-sales_channels(id,workspace_id,kind,display_name,status)
+insert into public.commerce_sales_channels(id,workspace_id,kind,display_name,status)
 values ('d7700000-0000-4000-8000-000000000301','d7700000-0000-4000-8000-000000000101','online_store','Online Store','active');
-insert into public.commerce-inventory_locations(id,workspace_id,name)
+insert into public.commerce_inventory_locations(id,workspace_id,name)
 values ('d7700000-0000-4000-8000-000000000401','d7700000-0000-4000-8000-000000000101','Main');
-insert into public.commerce-products(id,workspace_id,title,status)
+insert into public.commerce_products(id,workspace_id,title,status)
 values ('d7700000-0000-4000-8000-000000000501','d7700000-0000-4000-8000-000000000101','Retry Item','active');
-insert into public.commerce-product_variants(id,workspace_id,product_id,sku,title,price_minor,currency)
+insert into public.commerce_product_variants(id,workspace_id,product_id,sku,title,price_minor,currency)
 values ('d7700000-0000-4000-8000-000000000601','d7700000-0000-4000-8000-000000000101','d7700000-0000-4000-8000-000000000501','RETRY-001','Default',125000,'NGN');
-insert into public.commerce-inventory_levels(workspace_id,variant_id,location_id,quantity_on_hand,quantity_reserved)
+insert into public.commerce_inventory_levels(workspace_id,variant_id,location_id,quantity_on_hand,quantity_reserved)
 values ('d7700000-0000-4000-8000-000000000101','d7700000-0000-4000-8000-000000000601','d7700000-0000-4000-8000-000000000401',5,0);
 
 set local role service_role;
@@ -37,7 +37,7 @@ declare
   v_pending integer;
   v_status jsonb;
 begin
-  v_order := public.create_guest_commerce-order(
+  v_order := public.create_guest_commerce_order(
     'guest-retry-test','main','Retry Buyer','retrybuyer@example.invalid','+2348123456789',
     '[{"variant_id":"d7700000-0000-4000-8000-000000000601","quantity":1}]'::jsonb,
     'guest-retry-order-01',
@@ -50,11 +50,11 @@ begin
   v_first_attempt := (v_order->>'payment_attempt_id')::uuid;
   v_token := v_order->>'public_token';
 
-  if public.fail_guest_commerce-payment_initialization(v_first_attempt) is not true then
+  if public.fail_guest_commerce_payment_initialization(v_first_attempt) is not true then
     raise exception 'Could not mark the first guest payment as failed';
   end if;
 
-  v_retry := public.create_guest_commerce-payment_retry(
+  v_retry := public.create_guest_commerce_payment_retry(
     v_token,
     'flutterwave',
     'dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd',
@@ -76,7 +76,7 @@ begin
     raise exception 'Server-only retry did not return the order email to the server';
   end if;
 
-  v_duplicate := public.create_guest_commerce-payment_retry(
+  v_duplicate := public.create_guest_commerce_payment_retry(
     v_token,
     'paystack',
     'eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee',
@@ -90,7 +90,7 @@ begin
 
   select count(*), count(*) filter (where status='pending')
   into v_attempts, v_pending
-  from public.commerce-payment_attempts
+  from public.commerce_payment_attempts
   where workspace_id='d7700000-0000-4000-8000-000000000101'
     and order_id=v_order_id;
 
@@ -99,14 +99,14 @@ begin
   end if;
 
   select payment_status into v_customer_email
-  from public.commerce-orders where id=v_order_id;
+  from public.commerce_orders where id=v_order_id;
   if v_customer_email <> 'pending' then
     raise exception 'Order did not return to pending payment state';
   end if;
 
   reset role;
   set local role anon;
-  v_status := public.get_guest_commerce-order_status(v_token);
+  v_status := public.get_guest_commerce_order_status(v_token);
   if v_status->>'order_number' is null
     or v_status ? 'email'
     or v_status ? 'phone' then
@@ -114,7 +114,7 @@ begin
   end if;
 
   begin
-    perform public.create_guest_commerce-payment_retry(
+    perform public.create_guest_commerce_payment_retry(
       v_token,'paystack',
       'ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff',
       'commerce-dddddddddddddddddddddddddddddddd'
