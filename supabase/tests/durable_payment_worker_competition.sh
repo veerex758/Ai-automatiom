@@ -33,7 +33,7 @@ fi
 # Worker one claims the message under a thirty-second visibility lease. Keep
 # the psql process alive, verify another worker cannot claim it, then kill the
 # first worker process before acknowledgement.
-docker exec "$DB_CONTAINER" sh -c "PGAPPNAME=commerce_worker_one psql -qAt -U postgres -d postgres -v ON_ERROR_STOP=1 -c \"select coalesce(string_agg(message_id::text || ':' || read_count::text, ','), '') from public.read_commerce_payment_webhook_jobs(30, 1) where message->>'test_token' = '$TOKEN';\" -c \"select pg_sleep(30);\" & WORKER_PID=\$!; echo \$WORKER_PID > '$WORKER_PID_FILE'; wait \$WORKER_PID"
+docker exec "$DB_CONTAINER" sh -c "PGAPPNAME=commerce_worker_one psql -qAt -U postgres -d postgres -v ON_ERROR_STOP=1 -c \"select coalesce(string_agg(message_id::text || ':' || read_count::text, ','), '') from public.read_commerce_payment_webhook_jobs(30, 1) where message->>'test_token' = '$TOKEN';\" -c \"select pg_sleep(30);\" & WORKER_PID=\$!; echo \$WORKER_PID > '$WORKER_PID_FILE'; wait \$WORKER_PID" \
   >"$WORKER_ONE_OUTPUT" &
 WORKER_ONE_DOCKER_PID=$!
 
