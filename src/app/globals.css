@@ -188,6 +188,12 @@ td small{display:block;color:#929d94;font-size:8px;margin-top:4px}
 .product-row,.customer-row{display:flex;align-items:center;gap:12px;padding:14px 0;border-bottom:1px solid #eff2ef}
 .product-row:last-child,.customer-row:last-child{border-bottom:0}
 .product-placeholder{width:42px;height:42px;display:grid;place-items:center;background:#f0f5f1;color:var(--forest);border-radius:10px;font-size:19px}
+.product-media-thumbnail{width:56px;height:56px;object-fit:cover;border-radius:10px;border:1px solid var(--line);background:#f4f7f4;flex:none}
+.product-media-actions{display:flex;align-items:flex-end;gap:10px;flex-wrap:wrap;margin-top:10px}
+.product-media-form{display:flex;align-items:flex-end;gap:8px;flex-wrap:wrap}
+.product-media-form label{display:grid;gap:5px;font-size:9px;color:#718078}
+.product-media-form input[type=file]{max-width:230px;font-size:9px}
+.product-media-actions .secondary-button{min-height:31px;padding:7px 10px;font-size:9px}
 .product-details{flex:1;min-width:0}
 .product-details strong,.customer-row strong{display:block;font-size:11px}
 .product-details small,.customer-row small{display:block;color:#8a958d;font-size:9px;margin-top:5px}
@@ -240,6 +246,8 @@ td small{display:block;color:#929d94;font-size:8px;margin-top:4px}
 .storefront-product-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
 .storefront-product-card{background:#fff;border:1px solid var(--line);border-radius:13px;overflow:hidden;box-shadow:0 8px 26px rgba(25,50,35,.035)}
 .storefront-product-art{height:135px;background:linear-gradient(145deg,#eef4ef,#e4eee5);display:grid;place-items:center}
+.storefront-product-art{overflow:hidden;position:relative}
+.storefront-product-image{display:block;width:100%;height:100%;object-fit:cover}
 .storefront-product-art span{width:58px;height:58px;border-radius:18px;display:grid;place-items:center;background:#fff;color:var(--forest);font:800 24px Manrope,sans-serif;box-shadow:0 9px 25px rgba(25,70,45,.09)}
 .storefront-product-copy{padding:16px}
 .storefront-product-copy h3{font:700 14px Manrope,sans-serif;margin:0 0 6px}
