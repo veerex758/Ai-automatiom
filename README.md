@@ -9,7 +9,7 @@ A multi-tenant commerce workspace for merchants, social sellers, SMEs and retail
 - A Commerce-only data model and RLS boundaries. **The dedicated Commerce Supabase project is not yet provisioned.** Victor's only currently listed project contains Proofport data, so it must not be used as Commerce's production database.
 - Owner-only workspace bootstrap, role-based catalog/store permissions, stock adjustments and atomic/idempotent order placement.
 - Paystack/Flutterwave checkout foundations, provider-specific signature verification, durable PGMQ webhook queueing, provider API re-verification, bounded reconciliation retries, exact reference/amount/currency matching, and idempotent database processing.
-- Merchant UI for signup/onboarding, product catalogue with private product-image upload/replace/remove, stock adjustments, customers, orders, stores/channels, multi-line POS baskets and staff-assisted WhatsApp order capture.
+- Merchant UI for signup/onboarding, product catalogue with private product images, independently editable variants, opening-stock ledger entries, title search, status filtering and 20-item pagination, plus stock adjustments, customers, orders, stores/channels, multi-line POS baskets and staff-assisted WhatsApp order capture.
 - Vitest unit tests and Playwright browser checks.
 
 ## Local setup
@@ -44,6 +44,7 @@ Migrations:
 - 20261211151000_commerce_payment_reconciliation.sql
 - 20261211152000_commerce_whatsapp_customer_capture.sql
 - 20261212000300_commerce_private_product_media.sql
+- 20261212000400_commerce_product_variants.sql
 
 Transactional SQL tests cover tenant isolation, delivery-address privacy, payment failure/retry, verified webhook amount matching, durable queue/DLQ behavior, reconciliation retries, multi-line POS atomicity, WhatsApp capture and idempotent onboarding/product updates. The Database CI workflow recreates a local Supabase stack, applies all migrations, and runs the rollback-based SQL suites; never point it at the shared ProofPort project.
 
@@ -54,6 +55,12 @@ Transactional SQL tests cover tenant isolation, delivery-address privacy, paymen
     npm run build
     npx playwright install --with-deps chromium
     npm run test:e2e
+
+## Product variants and catalogue management
+
+Merchants with owner/admin/manager permissions can add named variants with their own SKU, price, stock location and opening stock, then edit each variant's name/SKU/price independently. Variant creation inserts the variant, initial inventory balance, inventory adjustment ledger record and audit event atomically. PostgreSQL enforces unique SKUs; product and stock-location ownership is checked against the authenticated workspace. The merchant catalogue has workspace-scoped product-title search, draft/active/archived status filtering and 20-item pagination. Customer checkout receives the selected variant ID and recalculates price/stock on the server.
+
+Categories/tags, option groups and fuller customer-facing product search remain open.
 
 ## Product images
 
