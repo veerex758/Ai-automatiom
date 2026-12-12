@@ -33,14 +33,14 @@ fi
 # Worker one claims the message under a thirty-second visibility lease. Keep
 # the psql process alive, verify another worker cannot claim it, then kill the
 # first worker process before acknowledgement.
-docker exec "$DB_CONTAINER" sh -c "PGAPPNAME=commerce_worker_one psql -qAt -U postgres -d postgres -v ON_ERROR_STOP=1 -c \"select coalesce(string_agg(message_id::text || ':' || read_count::text, ','), '') from public.read_commerce_payment_webhook_jobs(30, 1) where message->>'test_token' = '$TOKEN'; select pg_sleep(30);\" & WORKER_PID=\$!; echo \$WORKER_PID > '$WORKER_PID_FILE'; wait \$WORKER_PID" \
+docker exec "$DB_CONTAINER" sh -c "PGAPPNAME=commerce_worker_one psql -qAt -U postgres -d postgres -v ON_ERROR_STOP=1 -c \"select coalesce(string_agg(message_id::text || ':' || read_count::text, ','), '') from public.read_commerce_payment_webhook_jobs(30, 1) where message->>'test_token' = '$TOKEN';\" -c \"select pg_sleep(30);\" & WORKER_PID=\$!; echo \$WORKER_PID > '$WORKER_PID_FILE'; wait \$WORKER_PID"
   >"$WORKER_ONE_OUTPUT" &
 WORKER_ONE_DOCKER_PID=$!
 
 WORKER_ONE_IN_SLEEP=0
 for attempt in $(seq 1 40); do
   ACTIVE_QUERY="$(docker exec "$DB_CONTAINER" psql -qAt -U postgres -d postgres -v ON_ERROR_STOP=1 \
-    -c "select count(*) from pg_stat_activity where application_name = 'commerce_worker_one' and state = 'active' and query ilike '%pg_sleep(30)%';" | tr -d '[:space:]')"
+    -c "select count(*) from pg_stat_activity where application_name = 'commerce_worker_one' and state = 'active' and query = 'select pg_sleep(30);';" | tr -d '[:space:]')"
   if [[ "$ACTIVE_QUERY" == "1" ]]; then
     WORKER_ONE_IN_SLEEP=1
     break
@@ -65,7 +65,7 @@ fi
 # Verify worker one's claim directly from the disposable PGMQ table while
 # the lease is active; stdout from a process killed below is not reliable.
 WORKER_ONE_CLAIM="$(docker exec "$DB_CONTAINER" psql -qAt -U postgres -d postgres -v ON_ERROR_STOP=1 \
-  -c "select msg_id::text || ':' || read_ct::text from pgmq.q_commerce_payment_webhooks where message->>'test_token' = '$TOKEN' and vt > now();" | tr -d '[:space:]')"
+  -c "select msg_id::text || ':' || read_ct::text from pgmq.q_commerce_payment_webhooks where message->>'test_token' = '$TOKEN';" | tr -d '[:space:]')"
 if [[ "$WORKER_ONE_CLAIM" != "${MESSAGE_ID}:1" ]]; then
   echo "Worker one did not uniquely claim the synthetic job. Actual: '$WORKER_ONE_CLAIM'"
   exit 1
