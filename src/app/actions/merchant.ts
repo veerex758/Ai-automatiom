@@ -5,6 +5,7 @@ import { redirect } from 'next/navigation';
 import { getMerchantContext } from '@/lib/merchant';
 import { parseMajorAmount } from '@/lib/money';
 import { getConfiguredPaymentProviderSecret } from '@/lib/payments/config';
+import { canManageOrders, canOperatePos } from '@/lib/merchant-permissions';
 import { createCommerceProviderReference } from '@/lib/payments/references';
 
 function field(formData: FormData, name: string) {
@@ -166,7 +167,8 @@ export async function updateStorePublicationAction(formData: FormData) {
 }
 
 export async function placeOrderAction(formData: FormData) {
-  const { supabase, workspace } = await getMerchantContext();
+  const { supabase, workspace, role } = await getMerchantContext();
+  if (!canOperatePos(role)) redirect('/pos?error=permission');
   const variantId = field(formData, 'variant_id');
   const locationId = field(formData, 'location_id');
   const channelId = field(formData, 'channel_id');
@@ -215,7 +217,8 @@ export async function placeOrderAction(formData: FormData) {
 }
 
 export async function updateOrderStatusAction(formData: FormData) {
-  const { supabase, workspace } = await getMerchantContext();
+  const { supabase, workspace, role } = await getMerchantContext();
+  if (!canManageOrders(role)) redirect('/orders?error=permission');
   const orderId = field(formData, 'order_id');
   const status = field(formData, 'status');
 
@@ -454,7 +457,8 @@ export async function captureWhatsAppOrderAction(formData: FormData) {
 }
 
 export async function placeMultiLineOrderAction(formData: FormData) {
-  const { supabase, workspace } = await getMerchantContext();
+  const { supabase, workspace, role } = await getMerchantContext();
+  if (!canOperatePos(role)) redirect('/pos?error=permission');
   const locationId = field(formData, 'location_id');
   const channelId = field(formData, 'channel_id');
   const customerId = field(formData, 'customer_id') || null;
