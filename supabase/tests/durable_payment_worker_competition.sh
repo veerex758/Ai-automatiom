@@ -62,6 +62,15 @@ if [[ "$WORKER_TWO_COUNT" != "0" ]]; then
   exit 1
 fi
 
+# Verify worker one's claim directly from the disposable PGMQ table while
+# the lease is active; stdout from a process killed below is not reliable.
+WORKER_ONE_CLAIM="$(docker exec "$DB_CONTAINER" psql -qAt -U postgres -d postgres -v ON_ERROR_STOP=1 \
+  -c "select msg_id::text || ':' || read_ct::text from pgmq.q_commerce_payment_webhooks where message->>'test_token' = '$TOKEN' and vt > now();" | tr -d '[:space:]')"
+if [[ "$WORKER_ONE_CLAIM" != "${MESSAGE_ID}:1" ]]; then
+  echo "Worker one did not uniquely claim the synthetic job. Actual: '$WORKER_ONE_CLAIM'"
+  exit 1
+fi
+
 WORKER_CONTAINER_PID="$(docker exec "$DB_CONTAINER" cat "$WORKER_PID_FILE" | tr -d '[:space:]')"
 if [[ ! "$WORKER_CONTAINER_PID" =~ ^[0-9]+$ ]]; then
   echo "Could not determine the disposable worker process ID."
@@ -71,12 +80,6 @@ fi
 docker exec "$DB_CONTAINER" kill -KILL "$WORKER_CONTAINER_PID"
 wait "$WORKER_ONE_DOCKER_PID" 2>/dev/null || true
 docker exec "$DB_CONTAINER" rm -f "$WORKER_PID_FILE" >/dev/null
-
-WORKER_ONE_CLAIM="$(head -n 1 "$WORKER_ONE_OUTPUT" | tr -d '[:space:]')"
-if [[ "$WORKER_ONE_CLAIM" != "${MESSAGE_ID}:1" ]]; then
-  echo "Worker one did not uniquely claim the synthetic job. Actual: '$WORKER_ONE_CLAIM'"
-  exit 1
-fi
 
 # The message remains hidden after process death until its real visibility
 # timeout elapses. A restarted worker must then receive the same message once.
