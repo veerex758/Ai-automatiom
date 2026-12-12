@@ -76,6 +76,16 @@ begin
     p_workspace_id, v_variant_id, p_location_id, p_initial_stock, 0
   );
 
+  if p_initial_stock > 0 then
+    insert into public.commerce_inventory_adjustments(
+      workspace_id, variant_id, location_id, delta, reason, actor_user_id
+    )
+    values (
+      p_workspace_id, v_variant_id, p_location_id, p_initial_stock,
+      'Initial stock for newly created product variant', v_user_id
+    );
+  end if;
+
   insert into public.commerce_audit_logs(
     workspace_id, actor_user_id, action, entity_type, entity_id, metadata
   )
