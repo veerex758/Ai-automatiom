@@ -27,3 +27,8 @@ export function canOperatePos(role: MerchantRole): boolean {
 export function canManageOrders(role: MerchantRole): boolean {
   return role === 'owner' || role === 'admin' || role === 'manager';
 }
+
+/** Financial state transitions and gateway setup are operator-only until roles are expanded. */
+export function canManagePayments(role: MerchantRole): boolean {
+  return role === 'owner' || role === 'admin' || role === 'manager';
+}
