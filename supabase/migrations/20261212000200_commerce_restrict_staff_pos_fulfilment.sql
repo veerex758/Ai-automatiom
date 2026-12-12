@@ -454,3 +454,168 @@ begin
           jsonb_build_object('from', v_current_status, 'to', p_new_status));
 end;
 $$;
+
+-- Financial RPC mutations are restricted to merchant operators as well.
+create or replace function commerce_private.attach_commerce_payment_reference_internal(
+  p_workspace_id uuid,
+  p_order_id uuid,
+  p_provider text,
+  p_reference text
+)
+returns uuid
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_user_id uuid := (select auth.uid());
+  v_payment_id uuid;
+begin
+  if v_user_id is null or not commerce_private.has_workspace_role(p_workspace_id, array['owner', 'admin', 'manager']) then
+    raise exception 'Not permitted to update this payment attempt' using errcode = '42501';
+  end if;
+  if p_provider not in ('paystack','flutterwave') or p_reference is null
+      or char_length(btrim(p_reference)) not between 1 and 180 then
+    raise exception 'A valid gateway and reference are required' using errcode = '22023';
+  end if;
+
+  update public.commerce_payment_attempts
+  set provider_reference = btrim(p_reference)
+  where id = (
+    select pa.id from public.commerce_payment_attempts pa
+    where pa.workspace_id = p_workspace_id and pa.order_id = p_order_id
+      and pa.provider = p_provider and pa.status = 'pending' and pa.provider_reference is null
+    order by pa.created_at desc
+    limit 1
+    for update
+  )
+  returning id into v_payment_id;
+
+  if v_payment_id is null then
+    raise exception 'No pending gateway payment attempt is available for this order' using errcode = 'P0002';
+  end if;
+  return v_payment_id;
+end;
+$$;
+
+create or replace function commerce_private.create_commerce_payment_retry_internal(
+  p_workspace_id uuid,
+  p_order_id uuid,
+  p_provider text
+)
+returns uuid
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_attempt_id uuid;
+  v_amount_minor bigint;
+  v_currency char(3);
+  v_order_status text;
+  v_payment_status text;
+begin
+  if (select auth.uid()) is null or not commerce_private.has_workspace_role(p_workspace_id, array['owner', 'admin', 'manager']) then
+    raise exception 'Not permitted to retry a payment for this workspace' using errcode = '42501';
+  end if;
+  if p_provider is null or p_provider not in ('paystack','flutterwave') then
+    raise exception 'Only supported online providers can be retried' using errcode = '22023';
+  end if;
+
+  select o.total_minor, o.currency, o.status, o.payment_status
+  into v_amount_minor, v_currency, v_order_status, v_payment_status
+  from public.commerce_orders o
+  where o.id = p_order_id and o.workspace_id = p_workspace_id
+  for update;
+  if not found then raise exception 'Order not found' using errcode = '23503'; end if;
+  if v_order_status in ('cancelled','fulfilled') or v_payment_status in ('paid','refunded') then
+    raise exception 'This order is not eligible for another payment attempt' using errcode = '23514';
+  end if;
+
+  if exists (
+    select 1 from public.commerce_payment_attempts pa
+    where pa.workspace_id = p_workspace_id and pa.order_id = p_order_id and pa.status = 'pending'
+  ) then
+    raise exception 'A payment attempt is already pending for this order' using errcode = '55000';
+  end if;
+
+  insert into public.commerce_payment_attempts(workspace_id, order_id, provider, amount_minor, currency, status)
+  values (p_workspace_id, p_order_id, p_provider, v_amount_minor, v_currency, 'pending')
+  returning id into v_attempt_id;
+
+  update public.commerce_orders set payment_status = 'pending', updated_at = now()
+  where id = p_order_id and workspace_id = p_workspace_id;
+
+  insert into public.commerce_audit_logs(workspace_id, actor_user_id, action, entity_type, entity_id, metadata)
+  values (p_workspace_id, (select auth.uid()), 'payment.retry_created', 'payment_attempt', v_attempt_id,
+    jsonb_build_object('provider', p_provider, 'order_id', p_order_id));
+
+  return v_attempt_id;
+end;
+$$;
+
+create or replace function commerce_private.fail_commerce_payment_initialization_internal(
+  p_workspace_id uuid,
+  p_order_id uuid,
+  p_provider text
+)
+returns boolean
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_user_id uuid := (select auth.uid());
+  v_attempt_id uuid;
+begin
+  if v_user_id is null or not commerce_private.has_workspace_role(p_workspace_id, array['owner', 'admin', 'manager']) then
+    raise exception 'Not permitted to update a payment attempt in this workspace' using errcode = '42501';
+  end if;
+
+  if p_provider is null or p_provider not in ('paystack', 'flutterwave') then
+    raise exception 'Unsupported payment provider' using errcode = '22023';
+  end if;
+
+  select pa.id
+  into v_attempt_id
+  from public.commerce_payment_attempts pa
+  where pa.workspace_id = p_workspace_id
+    and pa.order_id = p_order_id
+    and pa.provider = p_provider
+    and pa.status = 'pending'
+    and pa.provider_reference is not null
+  order by pa.created_at desc
+  limit 1
+  for update;
+
+  if v_attempt_id is null then
+    return false;
+  end if;
+
+  update public.commerce_payment_attempts
+  set status = 'failed'
+  where id = v_attempt_id
+    and workspace_id = p_workspace_id;
+
+  update public.commerce_orders
+  set payment_status = 'failed',
+      updated_at = now()
+  where id = p_order_id
+    and workspace_id = p_workspace_id
+    and payment_status <> 'paid';
+
+  insert into public.commerce_audit_logs(
+    workspace_id, actor_user_id, action, entity_type, entity_id, metadata
+  )
+  values (
+    p_workspace_id,
+    v_user_id,
+    'payment.initialization_failed',
+    'payment_attempt',
+    v_attempt_id,
+    jsonb_build_object('provider', p_provider, 'order_id', p_order_id)
+  );
+
+  return true;
+end;
+$$;
