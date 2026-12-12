@@ -1,6 +1,6 @@
 # Commerce Platform — environment, release and operations runbook
 
-**Evidence snapshot:** 11 December 2026  
+**Evidence snapshot:** 12 December 2026  
 **No secrets or credential values belong in this document.**
 
 ## Infrastructure / ownership register
@@ -14,7 +14,7 @@
 | Other Supabase candidate | `commerce-platform` (different organization; inactive) | Not selected |
 | Vercel project | `automation` in Victor | Project identified; not yet a verified live Commerce release target |
 | Vercel plan | Hobby | Advanced deployment-source policy unavailable |
-| Vercel preview setting | Preview deployments disabled | Verified after project setting update |
+| Vercel preview setting | Preview deployments documented as disabled | Current project metadata endpoint does not expose the Preview toggle; re-verify in Vercel settings before any release |
 | Repository deployment setting | `vercel.json` has `git.deploymentEnabled: false` | Git-triggered builds disabled by project config |
 | Current production deployment | Existing deployment from initial `main` commit | Not a Commerce deployment; do not treat as current product |
 | Commerce custom domain | Not verified | User/operator decision required |
@@ -98,7 +98,7 @@ The file `supabase/operations/payment-webhook-worker.md` is the deployment runbo
 6. Verify queue depth, oldest event age, successful processing and dead-letter count using test transactions.
 7. Inject a worker interruption and verify lease/visibility-timeout recovery and safe replay.
 
-The worker has not been deployed and the scheduler has not been configured.
+The worker has not been deployed and the scheduler has not been configured. The worker lease test only verifies lease exclusion and redelivery after visibility expiry; it does not yet prove operating-system process termination and restart.
 
 ## Incident procedures
 
