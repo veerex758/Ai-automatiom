@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { canManageCatalogue, canManageInventory, canManageStores } from './merchant-permissions';
+import { canManageCatalogue, canManageInventory, canManageOrders, canManageStores, canOperatePos } from './merchant-permissions';
 
 describe('merchant role capabilities', () => {
   it('restricts store administration to owners and admins', () => {
@@ -17,5 +17,17 @@ describe('merchant role capabilities', () => {
 
     expect(canManageCatalogue('staff')).toBe(false);
     expect(canManageInventory('staff')).toBe(false);
+  });
+});
+
+describe('order and POS capabilities', () => {
+  it('restricts order transitions and POS sales to owner, admin and manager', () => {
+    for (const role of ['owner', 'admin', 'manager'] as const) {
+      expect(canManageOrders(role)).toBe(true);
+      expect(canOperatePos(role)).toBe(true);
+    }
+
+    expect(canManageOrders('staff')).toBe(false);
+    expect(canOperatePos('staff')).toBe(false);
   });
 });
