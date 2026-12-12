@@ -1,6 +1,7 @@
 'use client';
 
 import { useMemo, useState, type FormEvent } from 'react';
+import Image from 'next/image';
 import { formatMinorAmount } from '@/lib/money';
 
 type StorefrontVariant = {
@@ -16,6 +17,7 @@ type StorefrontProduct = {
   title: string;
   description: string | null;
   variants: StorefrontVariant[];
+  image_url?: string | null;
 };
 
 type StorefrontCatalog = {
@@ -171,7 +173,7 @@ export default function StorefrontClient({ catalog }: Props) {
             <div className="storefront-product-grid">
               {catalog.products.map((product) => (
                 <article className="storefront-product-card" key={product.id}>
-                  <div className="storefront-product-art"><span>{product.title.slice(0, 1).toUpperCase()}</span></div>
+                  {product.image_url ? <div className="storefront-product-art"><Image src={product.image_url} alt={product.title + " product image"} width={640} height={360} unoptimized className="storefront-product-image" /></div> : <div className="storefront-product-art"><span>{product.title.slice(0, 1).toUpperCase()}</span></div>}
                   <div className="storefront-product-copy">
                     <h3>{product.title}</h3>
                     <p>{product.description || 'Quality selected by the store.'}</p>
