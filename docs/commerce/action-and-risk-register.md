@@ -17,6 +17,7 @@
 | ACT-008 | Restrict staff direct POS/order/payment RPC access | Reversible code merge | PR #14 → Commerce feature branch | Merge `66d495bc174f44bfefa546a2dd4f26bfc0731b7a`; Application CI `48942457131`, Database CI `48942457141` passed | Done; only disposable local DB in CI |
 | ACT-009 | Update stage, requirements, source-of-truth and runbook evidence | Reversible documentation change | Commerce feature branch | Stage 0–31 status, acceptance mapping and environment/runbook refreshed | Done |
 | ACT-010 | Review final integration PR | Read-only | PR #1 | PR #1 remains open/draft against `main`; not merged | Deliberately not merged |
+| ACT-011 | Integrate secure private product media | Reversible code merge | PR #15 → `feat/commerce-foundation` | Squash merge `b60e9c90fa029f7e1e5eeb13304e9ddc244e101b`; Application CI `48992499873` and Database CI `48992499821` passed on PR head `a50f9c4d450fad80fc1674b64604c45a9fa8bf9a`; no remote database or deployment touched | Done; feature branch only |
 
 ## Actions not taken
 
@@ -51,6 +52,7 @@
 | RSK-012 | MEDIUM | Accessibility/performance measurement incomplete | Playwright does not replace device, keyboard, screen-reader or measured performance audits | Execute mobile/tablet/desktop, accessibility and realistic-data performance matrix | OPEN |
 | RSK-013 | MEDIUM | Vercel deployment-source policy limited by Hobby plan | Repo Git deploy disabled; manual dashboard/CLI bypass may remain possible | Preserve protected production workflow; evaluate plan upgrade only with approval | OPEN |
 | RSK-014 | MEDIUM | Local working-tree state unverified | Remote GitHub access cannot establish local uncommitted files | Local maintainer runs `git status --short --branch` before any workstation operation | OPEN |
+| RSK-015 | MEDIUM | Product image malware scanning and re-encoding are not implemented | Signature/MIME/dimension checks and metadata stripping reduce risk, but do not detect malicious/polyglot or decoder-targeted content or re-encode untrusted files | Add an isolated image-decoding/re-encoding pipeline and malware scanning before large-scale uploads; preserve strict byte and pixel limits | OPEN — scale hardening |
 
 ## Approval boundary
 
