@@ -9,7 +9,7 @@
 |---|---|---|
 | GitHub repository | `veerex758/Ai-automatiom` | Canonical Commerce candidate |
 | Default branch | `main` | Production branch; do not merge without explicit authorization |
-| Commerce implementation | `feat/commerce-foundation` | PR #1 remains draft to `main`; PR #15 private media is merged into this feature branch at `b60e9c90fa029f7e1e5eeb13304e9ddc244e101b` |
+| Commerce implementation | `feat/commerce-foundation` | PR #1 remains draft to `main`; PR #15 private media and PR #16 variant/catalogue/worker-test changes are merged into this feature branch; PR #16 merge `18019fbc6997623c8654a669c929aad4943dd996` |
 | Active Victor Supabase project | `supabase-bistre-mirror` (identifier redacted) | Shared with ProofPort; prohibited for Commerce writes |
 | Other Supabase candidate | `commerce-platform` (different organization; inactive) | Not selected |
 | Vercel project | `automation` in Victor | Project identified; not yet a verified live Commerce release target |
@@ -65,7 +65,7 @@ supabase db advisors --type security --level info
 supabase db lint --fail-on error
 ```
 
-The Database CI workflow executes each `supabase/tests/*.sql` file using local Docker Postgres and `psql -v ON_ERROR_STOP=1`, then runs `bash supabase/tests/durable_payment_worker_competition.sh` to verify that a second session cannot claim a leased message and that an expired lease permits redelivery. This shell test runs only inside the ephemeral local Supabase container. Never point these commands at the shared Victor/ProofPort project.
+The Database CI workflow executes each `supabase/tests/*.sql` file using local Docker Postgres and `psql -v ON_ERROR_STOP=1`, then runs `bash supabase/tests/durable_payment_worker_competition.sh`. That shell test proves a second worker cannot claim an active lease, kills the first disposable `psql` worker process, waits for the enforced 30-second visibility timeout and verifies exactly one safe redelivery by a replacement worker. It runs only inside the ephemeral local Supabase container and does not deploy or terminate the Commerce Edge Function. Never point these commands at the shared Victor/ProofPort project.
 
 ## Product media operations
 
@@ -74,6 +74,14 @@ The Database CI workflow executes each `supabase/tests/*.sql` file using local D
 - The application strips common EXIF/XMP/IPTC and text metadata before storage. Malware scanning and full image re-encoding are not implemented; treat those as a scale-up hardening requirement.
 - Public images must be served through the storefront media API route, which rechecks public catalogue eligibility. Never create public Storage object URLs for merchant media.
 - If image pointer updates fail, inspect the product's audited media-change event before deleting objects manually. Retain the previous object until the replacement pointer is committed.
+
+## Product variant operations
+
+- Only merchant owners, admins and managers may create or edit variants. The database RPC rechecks this role and verifies the product and stock location belong to the active workspace.
+- New variants inherit the workspace currency. Choose a distinct SKU; PostgreSQL enforces uniqueness within the workspace.
+- Enter an initial stock quantity and the correct stock location when creating a variant. The application records the opening balance, inventory-adjustment ledger event and audit event atomically.
+- Variant name, SKU and price are edited per variant. Stock changes remain separate inventory adjustments; do not edit stock by changing the variant form.
+- The merchant catalogue search, status filter and pagination are tenant-scoped and do not change the public storefront's publication rules.
 
 ## Paystack webhook configuration
 
@@ -106,7 +114,7 @@ The file `supabase/operations/payment-webhook-worker.md` is the deployment runbo
 6. Verify queue depth, oldest event age, successful processing and dead-letter count using test transactions.
 7. Inject a worker interruption and verify lease/visibility-timeout recovery and safe replay.
 
-The worker has not been deployed and the scheduler has not been configured. The worker lease test only verifies lease exclusion and redelivery after visibility expiry; it does not yet prove operating-system process termination and restart.
+The worker has not been deployed and the scheduler has not been configured. Database CI now proves that killing a disposable database worker process while it holds a message lease does not lose the event and that a replacement worker can reclaim it after visibility expiry. This is not a live Edge Function/production worker deployment or scheduler restart test.
 
 ## Incident procedures
 
