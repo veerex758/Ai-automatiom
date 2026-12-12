@@ -1,4 +1,4 @@
-import { createProductAction, createProductVariantAction, updateProductAction, uploadProductMediaAction, removeProductMediaAction } from '@/app/actions/merchant';
+import { createProductAction, createProductVariantAction, updateProductAction, updateProductVariantAction, uploadProductMediaAction, removeProductMediaAction } from '@/app/actions/merchant';
 import Image from 'next/image';
 import { PRODUCT_MEDIA_BUCKET } from '@/lib/product-media';
 import { getMerchantContext } from '@/lib/merchant';
@@ -31,6 +31,7 @@ export default async function ProductsPage({ searchParams }: Props) {
       {params.created ? <p className="notice-success">Product added successfully.</p> : null}
       {params.updated ? <p className="notice-success">Product changes saved.</p> : null}
       {params.variant === 'created' ? <p className="notice-success">Product variant added with its opening stock.</p> : null}
+      {params.variant === 'updated' ? <p className="notice-success">Product variant details saved.</p> : null}
       {params.media === 'uploaded' ? <p className="notice-success">Product image uploaded.</p> : params.media === 'removed' ? <p className="notice-success">Product image removed.</p> : null}
       {params.cleanup ? <p className="notice-info">The new image is saved. An old image could not be deleted automatically and may need cleanup.</p> : null}
       {params.error === 'media_invalid' ? <p className="notice-error">Choose a PNG, JPEG or WebP image up to 4 MB, with dimensions no larger than 4096 × 4096.</p> : params.error === 'media_upload' ? <p className="notice-error">The image could not be uploaded. Check the private media storage configuration.</p> : params.error === 'media_save' ? <p className="notice-error">The image uploaded but could not be attached to the product.</p> : params.error === 'variant_invalid' ? <p className="notice-error">Enter a valid variant name, price, opening stock and stock location.</p> : params.error === 'variant' ? <p className="notice-error">The variant could not be saved. Check SKU uniqueness, product and stock-location access.</p> : params.error === 'permission' ? <p className="notice-error">Your role does not permit catalogue changes.</p> : params.error ? <p className="notice-error">We could not save that product. Check the details and SKU uniqueness.</p> : null}
@@ -44,7 +45,21 @@ export default async function ProductsPage({ searchParams }: Props) {
               <div className="product-details">
                 <strong>{product.title}</strong>
                 <small>{variant?.sku || 'No SKU'} · {variant ? formatMinorAmount(variant.price_minor, variant.currency) : 'No price'}</small>
-                {product.commerce_product_variants?.length ? <div className="variant-summary">{product.commerce_product_variants.map((item: ProductVariant) => <small key={item.id}>{item.title} · {item.sku || 'No SKU'} · {formatMinorAmount(item.price_minor, item.currency)}</small>)}</div> : null}
+                {product.commerce_product_variants?.length ? <div className="variant-summary">{product.commerce_product_variants.map((item: ProductVariant) => (
+  <details className="product-edit-details" key={item.id}>
+    <summary>{item.title} · {item.sku || 'No SKU'} · {formatMinorAmount(item.price_minor, item.currency)}</summary>
+    {canEditCatalogue ? <form action={updateProductVariantAction} className="stack-form product-edit-form">
+      <input type="hidden" name="product_id" value={product.id} />
+      <input type="hidden" name="variant_id" value={item.id} />
+      <label>Variant name<input name="variant_title" defaultValue={item.title} required maxLength={120} /></label>
+      <div className="form-row">
+        <label>SKU<input name="variant_sku" defaultValue={item.sku ?? ''} maxLength={80} /></label>
+        <label>Price ({item.currency})<input name="variant_price" inputMode="decimal" defaultValue={(Number(item.price_minor) / 100).toFixed(2)} required /></label>
+      </div>
+      <button className="secondary-button" type="submit">Save variant</button>
+    </form> : null}
+  </details>
+))}</div> : null}
                 <p>{product.description || 'No description added.'}</p>
                 {canEditCatalogue ? <details className="product-edit-details">
                   <summary>Edit product</summary>
