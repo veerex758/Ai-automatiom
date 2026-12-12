@@ -97,8 +97,10 @@ end;
 $$;
 
 revoke all on function commerce_private.create_commerce_product_variant_internal(uuid,uuid,text,text,bigint,uuid,integer)
-  from public, anon, authenticated, service_role;
+  from public, anon, service_role;
 grant usage on schema commerce_private to authenticated;
+grant execute on function commerce_private.create_commerce_product_variant_internal(uuid,uuid,text,text,bigint,uuid,integer)
+  to authenticated;
 
 create or replace function public.create_commerce_product_variant(
   p_workspace_id uuid,
