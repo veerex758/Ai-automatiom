@@ -5,7 +5,7 @@ import { getMerchantContext } from '@/lib/merchant';
 import { canManageCatalogue } from '@/lib/merchant-permissions';
 import { formatMinorAmount } from '@/lib/money';
 
-type Props = { searchParams: Promise<{ error?: string; created?: string; updated?: string; variant?: string; media?: string; cleanup?: string }> };
+type Props = { searchParams: Promise<{ error?: string; created?: string; updated?: string; variant?: string; media?: string; cleanup?: string; query?: string; status?: string; page?: string }> };
 type ProductVariant = { id: string; sku: string | null; title: string; price_minor: number; currency: string };
 type ProductRow = { id: string; title: string; description: string | null; status: string; created_at: string; media_object_path: string | null; media_url?: string | null; commerce_product_variants?: ProductVariant[] };
 
@@ -13,11 +13,46 @@ export default async function ProductsPage({ searchParams }: Props) {
   const params = await searchParams;
   const { supabase, workspace, role } = await getMerchantContext();
   const canEditCatalogue = canManageCatalogue(role);
+  const searchTerm = typeof params.query === 'string' ? params.query.trim().slice(0, 80) : '';
+  const requestedStatus = typeof params.status === 'string' ? params.status : 'all';
+  const statusFilter = ['all', 'draft', 'active', 'archived'].includes(requestedStatus) ? requestedStatus : 'all';
+  const parsedPage = Number.parseInt(params.page ?? '1', 10);
+  const pageSize = 20;
+  const requestedPage = Number.isSafeInteger(parsedPage) && parsedPage > 0 ? Math.min(parsedPage, 10000) : 1;
+  const safeSearch = searchTerm.replace(/[\\%_]/g, '\\  const params = await searchParams;
+  const { supabase, workspace, role } = await getMerchantContext();
+  const canEditCatalogue = canManageCatalogue(role);
   const [products, locations] = await Promise.all([
     supabase.from('commerce_products').select('id,title,description,status,created_at,media_object_path,commerce_product_variants(id,sku,title,price_minor,currency)').eq('workspace_id', workspace.id).order('created_at', { ascending: false })
       .order('created_at', { foreignTable: 'commerce_product_variants', ascending: true }),
     supabase.from('commerce_inventory_locations').select('id,name').eq('workspace_id', workspace.id).order('created_at')
+  ]);');
+
+  let productQuery = supabase.from('commerce_products')
+    .select('id,title,description,status,created_at,media_object_path,commerce_product_variants(id,sku,title,price_minor,currency)', { count: 'exact' })
+    .eq('workspace_id', workspace.id)
+    .order('created_at', { ascending: false })
+    .order('created_at', { foreignTable: 'commerce_product_variants', ascending: true });
+
+  if (searchTerm) productQuery = productQuery.ilike('title', `%${safeSearch}%`);
+  if (statusFilter !== 'all') productQuery = productQuery.eq('status', statusFilter);
+
+  const [products, locations] = await Promise.all([
+    productQuery.range((requestedPage - 1) * pageSize, requestedPage * pageSize - 1),
+    supabase.from('commerce_inventory_locations').select('id,name').eq('workspace_id', workspace.id).order('created_at')
   ]);
+
+  const totalCount = products.count ?? 0;
+  const totalPages = Math.max(1, Math.ceil(totalCount / pageSize));
+  const currentPage = Math.min(requestedPage, totalPages);
+  const pageParams = new URLSearchParams();
+  if (searchTerm) pageParams.set('query', searchTerm);
+  if (statusFilter !== 'all') pageParams.set('status', statusFilter);
+  const pageHref = (page: number) => {
+    const next = new URLSearchParams(pageParams);
+    next.set('page', String(page));
+    return '/products?' + next.toString();
+  };
 
   const productRows = await Promise.all((products.data ?? []).map(async (product: ProductRow) => {
     if (!product.media_object_path) return { ...product, media_url: null };
@@ -38,7 +73,15 @@ export default async function ProductsPage({ searchParams }: Props) {
       {params.error === 'media_invalid' ? <p className="notice-error">Choose a PNG, JPEG or WebP image up to 4 MB, with dimensions no larger than 4096 × 4096.</p> : params.error === 'media_upload' ? <p className="notice-error">The image could not be uploaded. Check the private media storage configuration.</p> : params.error === 'media_save' ? <p className="notice-error">The image uploaded but could not be attached to the product.</p> : params.error === 'variant_invalid' ? <p className="notice-error">Enter a valid variant name, price, opening stock and stock location.</p> : params.error === 'variant' ? <p className="notice-error">The variant could not be saved. Check SKU uniqueness, product and stock-location access.</p> : params.error === 'permission' ? <p className="notice-error">Your role does not permit catalogue changes.</p> : params.error ? <p className="notice-error">We could not save that product. Check the details and SKU uniqueness.</p> : null}
       <div className="content-columns">
         <section className="surface-card">
-          <div className="section-heading"><div><h2>Your catalogue</h2><p className="muted">{products.data?.length ?? 0} products in this workspace</p></div></div>
+          <div className="section-heading"><div><h2>Your catalogue</h2><p className="muted">{totalCount} products · Page {currentPage} of {totalPages}</p></div></div>
+          <form method="get" action="/products" className="catalogue-filter-form">
+            <label>Search products<input type="search" name="query" defaultValue={searchTerm} maxLength={80} placeholder="Search by product name" /></label>
+            <label>Status<select name="status" defaultValue={statusFilter}>
+              <option value="all">All statuses</option><option value="draft">Draft</option><option value="active">Active</option><option value="archived">Archived</option>
+            </select></label>
+            <button className="secondary-button" type="submit">Apply filters</button>
+            {searchTerm || statusFilter !== 'all' ? <a className="table-action" href="/products">Clear</a> : null}
+          </form>
           {productRows.length ? <div className="product-list">{productRows.map((product: ProductRow) => {
             const variant = product.commerce_product_variants?.[0];
             return <article className="product-row product-management-row" key={product.id}>
@@ -107,7 +150,12 @@ export default async function ProductsPage({ searchParams }: Props) {
               </div>
               <span className={`status-pill status-${product.status}`}>{product.status}</span>
             </article>;
-          })}</div> : <div className="empty-state"><span className="empty-icon">◇</span><strong>Your catalogue is waiting</strong><p>Add a product to start tracking its price and stock.</p></div>}
+          })}</div> : <div className="empty-state"><span className="empty-icon">◇</span><strong>{searchTerm || statusFilter !== 'all' ? 'No matching products' : 'Your catalogue is waiting'}</strong><p>{searchTerm || statusFilter !== 'all' ? 'Try another search or clear the filters.' : 'Add a product to start tracking its price and stock.'}</p></div>}
+          {totalPages > 1 ? <nav className="catalogue-pagination" aria-label="Product pages">
+            {currentPage > 1 ? <a className="secondary-button" href={pageHref(currentPage - 1)}>Previous</a> : <span />}
+            <span>Page {currentPage} of {totalPages}</span>
+            {currentPage < totalPages ? <a className="secondary-button" href={pageHref(currentPage + 1)}>Next</a> : <span />}
+          </nav> : null}
         </section>
         {canEditCatalogue ? <section className="surface-card form-card" id="new-product">
           <div className="section-heading"><div><h2>Add a product</h2><p className="muted">A product starts with one default variant.</p></div></div>
