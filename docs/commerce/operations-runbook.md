@@ -9,7 +9,7 @@
 |---|---|---|
 | GitHub repository | `veerex758/Ai-automatiom` | Canonical Commerce candidate |
 | Default branch | `main` | Production branch; do not merge without explicit authorization |
-| Commerce implementation | `feat/commerce-foundation` | Draft PR #1 |
+| Commerce implementation | `feat/commerce-foundation` | PR #1 remains draft to `main`; PR #15 private media is merged into this feature branch at `b60e9c90fa029f7e1e5eeb13304e9ddc244e101b` |
 | Active Victor Supabase project | `supabase-bistre-mirror` (identifier redacted) | Shared with ProofPort; prohibited for Commerce writes |
 | Other Supabase candidate | `commerce-platform` (different organization; inactive) | Not selected |
 | Vercel project | `automation` in Victor | Project identified; not yet a verified live Commerce release target |
@@ -66,6 +66,14 @@ supabase db lint --fail-on error
 ```
 
 The Database CI workflow executes each `supabase/tests/*.sql` file using local Docker Postgres and `psql -v ON_ERROR_STOP=1`, then runs `bash supabase/tests/durable_payment_worker_competition.sh` to verify that a second session cannot claim a leased message and that an expired lease permits redelivery. This shell test runs only inside the ephemeral local Supabase container. Never point these commands at the shared Victor/ProofPort project.
+
+## Product media operations
+
+- Product images are stored only in the private commerce-product-media bucket; do not make the bucket public or expose raw object keys.
+- The accepted upload formats are PNG, JPEG and WebP. Validate signature, declared MIME type and image dimensions (maximum 4096 x 4096 and 16 MP). The storage/upload cap is 4 MiB and the Server Action body cap is 4.4 MB to leave multipart overhead below Vercel's standard request ceiling.
+- The application strips common EXIF/XMP/IPTC and text metadata before storage. Malware scanning and full image re-encoding are not implemented; treat those as a scale-up hardening requirement.
+- Public images must be served through the storefront media API route, which rechecks public catalogue eligibility. Never create public Storage object URLs for merchant media.
+- If image pointer updates fail, inspect the product's audited media-change event before deleting objects manually. Retain the previous object until the replacement pointer is committed.
 
 ## Paystack webhook configuration
 
