@@ -1,6 +1,6 @@
 # Commerce requirements and acceptance traceability
 
-**Evidence snapshot:** 11 December 2026  
+**Evidence snapshot:** 12 December 2026  
 Status terms: **VERIFIED COMPLETE**, **PARTIAL**, **BROKEN**, **MISSING**, **BLOCKED**, **NOT APPLICABLE**. A page existing is not proof of feature completion.
 
 ## Requirement register
@@ -10,7 +10,7 @@ Status terms: **VERIFIED COMPLETE**, **PARTIAL**, **BROKEN**, **MISSING**, **BLO
 | ID-01 | Merchant email sign-up/login/logout | `src/app/actions/auth.ts` | Auth E2E; email redirect and lifecycle tests | PARTIAL |
 | ID-02 | Owner/admin/manager/staff permission model | Workspace membership table and role helper | RLS + server-action role matrix | PARTIAL |
 | ID-03 | Customer / guest identity | Customer table and guest checkout form | Storefront E2E and cross-customer IDOR tests | PARTIAL |
-| TEN-01 | Merchant A/B data isolation | Tenant-isolation SQL suite | `supabase/tests/tenant_isolation.sql` | BLOCKED pending dedicated DB full run |
+| TEN-01 | Merchant A/B data isolation | Tenant-isolation SQL suite passed in disposable local Supabase Database CI; no shared database was changed | `supabase/tests/tenant_isolation.sql` in Database CI run `48877531605` | PARTIAL; dedicated Commerce project and isolated project-level verification remain blocked |
 | ONB-01 | Idempotent workspace onboarding | Workspace creation routine creates owner/store/location/channels | `supabase/tests/onboarding_product_editing.sql` | PARTIAL |
 | ONB-02 | Verification, approval and suspension | Not found as a complete state machine | Duplicate, unverified, rejected/suspended tests | MISSING |
 | ONB-03 | Staff invitation lifecycle | No complete invitation workflow found | Invite expiry/revocation/acceptance tests | MISSING |
@@ -32,9 +32,9 @@ Status terms: **VERIFIED COMPLETE**, **PARTIAL**, **BROKEN**, **MISSING**, **BLO
 | PAY-02 | Paystack initialization and provider verification | Server-side initialization/verification code | Paystack test credentials + sandbox checkout | PARTIAL |
 | PAY-03 | Timestamped Paystack webhook signature | Current fix maps key IDs to one or more `whsec_` secrets | Signature unit tests + GitHub CI; sandbox delivery pending | PARTIAL |
 | PAY-04 | Flutterwave initialization/verification/signature | Server code and `verif-hash` verification | Flutterwave sandbox contract/E2E | PARTIAL |
-| PAY-05 | Provider configuration and currency preflight | Paystack signing-secret map and NGN-only online checkout constraints | Unit tests plus checkout/POS/WhatsApp preflight; provider sandbox by currency | PARTIAL; code correction in PR #10 pending CI |
+| PAY-05 | Provider configuration and currency preflight | Paystack signing-secret map and NGN-only online checkout constraints; merged PR #11 shares provider readiness checks and validates variant currency before POS/WhatsApp online orders | Unit tests and application CI; sandbox by currency not executed | PARTIAL; provider sandbox remains open |
 | WEB-01 | Durable event ledger, PGMQ queue, DLQ and replay | Migrations, worker, operations runbook | `supabase/tests/durable_payment_webhook_queue.sql` | PARTIAL |
-| WEB-02 | Two-worker, lease and worker-restart recovery | PR #12 adds a two-session lease-exclusion and simulated termination/lease-expiry test; actual process-kill and full worker restart injection remain open | Database CI shell test on disposable Supabase | PARTIAL pending PR #12 Database CI |
+| WEB-02 | Two-worker, lease and worker-restart recovery | PR #12 merged to `feat/commerce-foundation` (merge `3322b63241c28d01dabb818a4f7d9a73b4d7e195`); two sessions prove lease exclusion and redelivery after visibility expiry. Actual process-kill and full worker restart injection remain open | `supabase/tests/durable_payment_worker_competition.sh`; Database CI run `48877531605` passed | PARTIAL |
 | REC-01 | Payment reconciliation for pending outcomes | Reconciliation SQL and worker paths | `supabase/tests/payment_reconciliation_jobs.sql` | PARTIAL |
 | REF-01 | Authorized provider refunds and audit | Full refund API/state/approval lifecycle not evidenced | Provider refund sandbox tests and over-refund tests | MISSING |
 | POS-01 | Multi-line POS order and stock consistency | Browser cart and atomic SQL routine | `supabase/tests/pos_multi_line_orders.sql` | PARTIAL |
@@ -49,7 +49,7 @@ Status terms: **VERIFIED COMPLETE**, **PARTIAL**, **BROKEN**, **MISSING**, **BLO
 | UX-01 | Responsive/keyboard/screen-reader accessibility | Playwright browser checks exist; full accessibility audit not evidenced | Device/browser/accessibility matrix | PARTIAL |
 | PERF-01 | Measured performance/SEO | No measured target evidence | Realistic data, slow network, core web vitals | MISSING |
 | REL-01 | Full fault-injection/E2E acceptance | Existing SQL and Playwright coverage is partial | Full test matrix in master prompt | PARTIAL |
-| REL-02 | Migration replay and schema lint | Integrated feature branch passed clean local Supabase replay, security advisors, DB lint and rollback SQL suites | Database CI run `48874519446` on `f218850...` | PARTIAL; dedicated project/schema snapshot still blocked |
+| REL-02 | Migration replay and schema lint | Latest PR #12 Database CI passed clean local Supabase replay, security advisors, DB lint and rollback SQL suites | Database CI run `48877531605` on head `1cde0b0...` | PARTIAL; dedicated project/schema snapshot still blocked |
 | REL-03 | Safe release and no automatic deployments | Manual production workflow, Vercel Git builds disabled, previews disabled | Inspect configuration and deployment history | PARTIAL; Hobby platform policy limitation |
 | REL-04 | Production deployment and post-release checks | No approved Commerce deployment | Exact-SHA authorized release | BLOCKED |
 
