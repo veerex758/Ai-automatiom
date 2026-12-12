@@ -13,7 +13,7 @@
 | Repository default branch | `main` | GitHub repository metadata | HIGH |
 | Default-branch baseline | Initial commit `668dea7f9e5d9b6ed41cb77326067fed6dd923bf`; README on this branch is stale and describes AI automation | GitHub commit and main-branch README | HIGH |
 | Commerce implementation branch | `feat/commerce-foundation` | Feature branch files and open PR #1 | HIGH |
-| Commerce feature head at register creation | `69a9a9d748ee9e054fd0ec457b7dc653e3da427e` | GitHub PR #1 head SHA | HIGH |
+| Commerce feature head immediately before this register commit | `69a9a9d748ee9e054fd0ec457b7dc653e3da427e` | Parent feature-branch HEAD when the register was added | HIGH |
 | Integration PR | PR #1, draft, from `feat/commerce-foundation` to `main` | GitHub PR #1 | HIGH — not merged to main |
 | Related engineering PRs | PRs #6, #7, #8, #9, #11 and #12 merged into the Commerce feature branch; PR #12 merged on 12 Dec 2026 as `3322b63241c28d01dabb818a4f7d9a73b4d7e195` | GitHub PR and merge records | HIGH |
 | Application stack | Next.js 15 App Router, React 19, TypeScript, Supabase Auth/PostgreSQL, PGMQ, Supabase Edge Function, Vitest and Playwright | Feature-branch package manifest and architecture inventory | HIGH |
