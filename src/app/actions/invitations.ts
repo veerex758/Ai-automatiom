@@ -78,7 +78,7 @@ export async function createStaffInvitationAction(
 
 export async function revokeStaffInvitationAction(formData: FormData) {
   const { supabase, workspace, role } = await getMerchantContext();
-  if (role !== 'owner' && role !== 'admin') {
+  if (!canManageTeam(role)) {
     redirect('/team?error=permission');
   }
 
