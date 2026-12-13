@@ -10,7 +10,6 @@ permissions:
 
 jobs:
   lockfile:
-    if: github.event.head_commit.message != 'chore: refresh security dependency lockfile'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
