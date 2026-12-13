@@ -31,6 +31,15 @@ export async function createStaffInvitationAction(
     return { error: 'Enter a valid email address and choose a manager or staff role.' };
   }
 
+  let siteUrl: string;
+  try {
+    // Resolve the public origin before writing an invitation so a configuration
+    // error cannot leave a pending record whose one-time link was never returned.
+    siteUrl = getCommerceSiteUrl();
+  } catch {
+    return { error: 'The Commerce site URL is not configured for invitation links.' };
+  }
+
   // The raw bearer token is returned once as a link. Only its SHA-256 hash is stored.
   const token = randomBytes(32).toString('hex');
   const tokenHash = createHash('sha256').update(token, 'utf8').digest('hex');
@@ -56,7 +65,7 @@ export async function createStaffInvitationAction(
     return { error: 'The invitation could not be confirmed. Please retry.' };
   }
 
-  const invitationUrl = new URL('/invite/accept', getCommerceSiteUrl());
+  const invitationUrl = new URL('/invite/accept', siteUrl);
   invitationUrl.searchParams.set('token', token);
   revalidatePath('/team');
 
