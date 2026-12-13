@@ -873,3 +873,35 @@ td strong { color: #263b2d; }
   .invitation-row { flex-wrap: wrap; align-items: flex-start; }
   .invitation-details { flex: 1 1 100%; }
 }
+
+/* POS receipt */
+.receipt-page { max-width: 860px; margin: 0 auto; }
+.receipt-toolbar { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 10px; margin-bottom: 18px; }
+.receipt-paper { width: min(100%, 720px); margin: 0 auto; padding: 36px; background: #fff; color: #172033; border: 1px solid #e5e7eb; border-radius: 14px; box-shadow: 0 12px 36px rgba(15, 23, 42, .08); }
+.receipt-header { text-align: center; padding-bottom: 22px; border-bottom: 1px dashed #cbd5e1; }
+.receipt-header h1 { margin: 8px 0; font-size: 28px; }
+.receipt-header p { margin: 4px 0; color: #64748b; }
+.receipt-status { display: flex; justify-content: space-between; gap: 12px; padding: 16px 0; border-bottom: 1px solid #e2e8f0; font-size: 12px; letter-spacing: .08em; }
+.receipt-items { width: 100%; margin: 18px 0; border-collapse: collapse; font-size: 13px; }
+.receipt-items th, .receipt-items td { padding: 10px 6px; text-align: right; border-bottom: 1px solid #edf0f4; }
+.receipt-items th:first-child, .receipt-items td:first-child { text-align: left; }
+.receipt-items small { display: block; color: #64748b; }
+.receipt-total { margin-left: auto; width: min(100%, 300px); }
+.receipt-total div, .receipt-payment p { display: flex; justify-content: space-between; gap: 16px; padding: 8px 0; }
+.receipt-grand-total { border-top: 1px solid #cbd5e1; font-size: 18px; }
+.receipt-payment { margin-top: 20px; padding-top: 12px; border-top: 1px dashed #cbd5e1; }
+.receipt-payment p { margin: 0; }
+.receipt-payment span, .receipt-total span { color: #64748b; }
+.receipt-footer { margin-top: 28px; text-align: center; }
+.receipt-footer p { font-weight: 600; }
+.receipt-footer small, .receipt-note { color: #64748b; }
+@media print {
+  @page { size: auto; margin: 12mm; }
+  body { background: #fff !important; }
+  .sidebar, .topbar, .no-print { display: none !important; }
+  .main-area, .page-content { margin: 0 !important; padding: 0 !important; }
+  .receipt-page { max-width: none; }
+  .receipt-paper { width: 100%; max-width: none; margin: 0; padding: 0; border: 0; border-radius: 0; box-shadow: none; }
+  .receipt-items { break-inside: auto; }
+  .receipt-items tr { break-inside: avoid; }
+}
