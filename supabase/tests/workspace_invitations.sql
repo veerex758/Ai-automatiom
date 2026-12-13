@@ -101,7 +101,7 @@ $$;
 
 -- Inspect the secret hash and expiry only from the privileged test harness.
 reset role;
-do $
+do $invite_hash_check$
 begin
   if not exists (
     select 1 from public.commerce_workspace_invitations
@@ -114,7 +114,7 @@ begin
     raise exception 'Invite token hash or seven-day expiry was not persisted';
   end if;
 end;
-$;
+$invite_hash_check$;
 
 -- Simulate an already-expired invite from the trusted test harness.
 update public.commerce_workspace_invitations
