@@ -69,13 +69,6 @@ begin
     'unverified@example.invalid','staff',repeat('e',64)
   );
 
-  if not exists (
-    select 1 from public.commerce_workspace_invitations
-    where id=v_manager_invite and token_hash=repeat('a',64)
-      and expires_at > now() and expires_at <= now() + interval '7 days'
-      and status='pending'
-  ) then raise exception 'Invite token hash or seven-day expiry was not persisted'; end if;
-
   v_denied := false;
   begin
     perform public.create_commerce_workspace_invitation(
@@ -106,8 +99,24 @@ begin
 end;
 $$;
 
--- Simulate an already-expired invite from the trusted test harness.
+-- Inspect the secret hash and expiry only from the privileged test harness.
 reset role;
+do $
+begin
+  if not exists (
+    select 1 from public.commerce_workspace_invitations
+    where email='new-manager@example.invalid'
+      and token_hash=repeat('a',64)
+      and expires_at > now()
+      and expires_at <= now() + interval '7 days'
+      and status='pending'
+  ) then
+    raise exception 'Invite token hash or seven-day expiry was not persisted';
+  end if;
+end;
+$;
+
+-- Simulate an already-expired invite from the trusted test harness.
 update public.commerce_workspace_invitations
 set expires_at=now()-interval '1 second'
 where token_hash=repeat('d',64);
