@@ -6,10 +6,10 @@ A multi-tenant commerce workspace for merchants, social sellers, SMEs and retail
 
 - Next.js App Router with server-side Supabase Auth.
 - Dedicated commerce-only environment variables and RLS-protected data.
-- A Commerce-only data model and RLS boundaries. **The dedicated Commerce Supabase project is not yet provisioned.** Victor's only currently listed project contains Proofport data, so it must not be used as Commerce's production database.
+- A Commerce-only data model and RLS boundaries. The dedicated Victor `commerce-platform` Supabase project is ACTIVE_HEALTHY and is separate from the ProofPort-shared `supabase-bistre-mirror` project. Use only the dedicated Commerce project; never point this app at the shared ProofPort or any Aivanta project. Its live baseline currently has 25 applied migrations, 16 public Commerce tables with RLS and 32 policies. Migration 26 (workspace invitations) is on this branch and passed disposable Database CI, but has not been applied to the live target.
 - Owner-only workspace bootstrap, role-based catalog/store permissions, stock adjustments and atomic/idempotent order placement.
 - Paystack/Flutterwave checkout foundations, provider-specific signature verification, durable PGMQ webhook queueing, provider API re-verification, bounded reconciliation retries, exact reference/amount/currency matching, and idempotent database processing.
-- Merchant UI for signup/onboarding, product catalogue with private product images, independently editable variants, opening-stock ledger entries, title search, status filtering and 20-item pagination, plus stock adjustments, customers, orders, stores/channels, multi-line POS baskets and staff-assisted WhatsApp order capture.
+- Merchant UI for signup/onboarding, product catalogue with private product images, independently editable variants, opening-stock ledger entries, title search, status filtering and 20-item pagination, plus stock adjustments, customers, orders, stores/channels, multi-line POS baskets, cash tender/change recording, workspace-scoped printable POS receipts and staff-assisted WhatsApp order capture.
 - Vitest unit tests and Playwright browser checks.
 
 ## Local setup
@@ -18,34 +18,42 @@ A multi-tenant commerce workspace for merchants, social sellers, SMEs and retail
     cp .env.example .env.local
     npm run dev
 
-Provision a dedicated Commerce Supabase project first, then configure NEXT_PUBLIC_COMMERCE_SUPABASE_URL and NEXT_PUBLIC_COMMERCE_SUPABASE_PUBLISHABLE_KEY from that project. Do not use Aivanta or Proofport credentials, and do not point this app at the existing mixed Victor project. The secret key and payment provider credentials are server-only and must never be prefixed with NEXT_PUBLIC_.
+Use the dedicated `commerce-platform` project in the Victor Supabase organization for Commerce Preview and its isolated data. The Preview connection variables are configured for this project. Do not use the ProofPort-shared `supabase-bistre-mirror`, the inactive Commerce-named project in the other Supabase organization, or any Aivanta credentials/resources. The Production Commerce Supabase URL, publishable key and project reference are intentionally empty; do not deploy or accept production customers until the approved release process is completed. The Supabase secret key and payment-provider credentials are server-only and must never be prefixed with `NEXT_PUBLIC_`. For tests, use disposable local Supabase rather than writing fixtures to the live Commerce target.
 
 ## Database layout
 
 Commerce tables use the commerce_ prefix and privileged helpers live in commerce_private. These namespaces reduce accidental collisions but are not a substitute for database isolation. Commerce must use a dedicated Supabase project with its own Auth users, secrets, storage and data.
 
-Migrations:
-- 202612110001_initial_commerce_schema.sql
-- 202612110002_commerce_security_indexes.sql
-- 202612110003_commerce_catalog_payments.sql
-- 202612110004_commerce_payment_webhooks.sql
-- 202612110005_commerce_payment_recovery.sql
-- 202612110006_commerce_fulfilment_recovery_guards.sql
-- 202612110007_commerce_payment_initialization_recovery.sql
-- 20261211120000_commerce_storefront_guest_checkout.sql
-- 20261211120100_commerce_store_publication.sql
-- 20261211121500_commerce_rate_limit_guardrails.sql
-- 20261211121700_commerce_guest_payment_retry.sql
-- 20261211123000_commerce_order_delivery_addresses.sql
-- 20261211124000_commerce_verified_gateway_transactions.sql
-- 20261211125000_commerce_multi_line_pos_orders.sql
-- 20261211126000_commerce_onboarding_catalog_management.sql
-- 20261211150000_commerce_durable_payment_webhook_queue.sql
-- 20261211151000_commerce_payment_reconciliation.sql
-- 20261211152000_commerce_whatsapp_customer_capture.sql
-- 20261212000300_commerce_private_product_media.sql
-- 20261212000400_commerce_product_variants.sql
+**Migration files on `feat/commerce-foundation`:**
 
+- `20261213123730_initial_commerce_schema.sql`
+- `20261213123756_commerce_security_indexes.sql`
+- `20261213123800_commerce_catalog_payments.sql`
+- `20261213123811_commerce_payment_webhooks.sql`
+- `20261213123814_commerce_payment_recovery.sql`
+- `20261213123818_commerce_fulfilment_recovery_guards.sql`
+- `20261213123822_commerce_payment_initialization_recovery.sql`
+- `20261213123833_commerce_storefront_guest_checkout.sql`
+- `20261213123836_commerce_store_publication.sql`
+- `20261213123840_commerce_rate_limit_guardrails.sql`
+- `20261213123844_commerce_guest_payment_retry.sql`
+- `20261213123853_commerce_order_delivery_addresses.sql`
+- `20261213123856_commerce_verified_gateway_transactions.sql`
+- `20261213123900_commerce_multi_line_pos_orders.sql`
+- `20261213123904_commerce_onboarding_catalog_management.sql`
+- `20261213123956_commerce_durable_payment_webhook_queue.sql`
+- `20261213123959_commerce_payment_reconciliation.sql`
+- `20261213124004_commerce_whatsapp_customer_capture.sql`
+- `20261213124008_commerce_address_read_roles.sql`
+- `20261213124017_commerce_paystack_safe_reference_format.sql`
+- `20261213124021_commerce_restrict_staff_pos_fulfilment.sql`
+- `20261213124025_commerce_private_product_media.sql`
+- `20261213124028_commerce_product_variants.sql`
+- `20261213150507_commerce_pos_cash_tender.sql`
+- `20261213151027_commerce_cash_tender_invoker_wrapper.sql`
+- `20261213165300_commerce_workspace_invitations.sql`
+
+**Live database state:** migrations 1–25 are applied to the dedicated Victor Commerce project. Migration 26 (`20261213165300_commerce_workspace_invitations.sql`) is merged into the feature branch and has passed clean replay in the disposable Database CI environment, but is not applied to the live target. Do not apply it outside the explicitly approved release/migration process.
 Transactional SQL tests cover tenant isolation, delivery-address privacy, payment failure/retry, verified webhook amount matching, durable queue/DLQ behavior, reconciliation retries, multi-line POS atomicity, WhatsApp capture and idempotent onboarding/product updates. The Database CI workflow recreates a local Supabase stack, applies all migrations, and runs the rollback-based SQL suites; never point it at the shared ProofPort project.
 
 ## Checks
@@ -62,6 +70,10 @@ Transactional SQL tests cover tenant isolation, delivery-address privacy, paymen
 Merchants with owner/admin/manager permissions can add named variants with their own SKU, price, stock location and opening stock, then edit each variant's name/SKU/price independently. Variant creation inserts the variant, initial inventory balance, inventory adjustment ledger record and audit event atomically. PostgreSQL enforces unique SKUs; product and stock-location ownership is checked against the authenticated workspace. The merchant catalogue has workspace-scoped product-title search, draft/active/archived status filtering and 20-item pagination. Customer checkout receives the selected variant ID and recalculates price/stock on the server.
 
 Categories/tags, option groups and customer-facing taxonomy filters/sorting/pagination remain open. The public storefront now supports case-insensitive product name/description/variant search and a workspace/store-scoped browser cart that persists only variant IDs and bounded quantities; restored items are limited to currently in-stock catalogue variants. Checkout continues to recalculate price and stock on the server.
+
+## Point of sale
+
+The browser POS supports multi-line baskets, server-validated variant price/stock, idempotent sale submission and cash tendered/change captured in the same transaction as the order and stock reservation. Cash tender is audited, and underpayment or a changed-tender retry is rejected. PR #24 adds a workspace-scoped receipt page that reads saved order/item/payment snapshots, distinguishes paid from pending payment, shows cash received/change where applicable and provides browser printing. The receipt does not expose delivery-address data. Dedicated cashier permissions, register/session management, card-terminal integration, void/refund workflows and offline POS remain incomplete.
 
 ## Product images
 
@@ -87,7 +99,7 @@ The public storefront supports product-name, description and variant-name search
 
 Authenticated merchant and guest checkout initiation require COMMERCE_SUPABASE_SECRET_KEY plus PAYSTACK_SECRET_KEY and PAYSTACK_WEBHOOK_SECRETS, or FLUTTERWAVE_SECRET_KEY and FLUTTERWAVE_WEBHOOK_SECRET_HASH. Paystack webhook signing secrets are separate server-only `whsec_` values; they are not the Paystack API secret key. Configure `PAYSTACK_WEBHOOK_SECRETS` as a server-only JSON object mapping each `whk_` key ID to its corresponding `whsec_` secret. Keep both mappings during Paystack's signing-secret rotation overlap, then remove the previous mapping after the overlap ends. Paystack webhooks use the timestamped `Paystack-Signature` header with a five-minute replay window; the deprecated `x-paystack-signature` is accepted only as a fallback when the modern header is absent. Flutterwave uses `verif-hash`. The browser uses only the publishable Supabase key. The database verifies provider transaction, reference, amount and currency before changing payment state. Do not accept a browser redirect as proof of payment.
 
-Provider transaction verification code and unit tests are implemented, but no real or sandbox payment has been executed because Commerce has no isolated database and the Paystack/Flutterwave credentials are not configured. Payment integrations must remain disabled until the dedicated project's secrets and public webhook endpoints are configured and provider sandbox tests pass.
+Provider transaction initialization, signature verification, provider API verification and database reconciliation foundations exist. No Paystack or Flutterwave sandbox transaction or signed webhook has been executed yet: provider sandbox credentials and the server-only Commerce service key are not verified as configured. Keep gateway acceptance blocked until credentials are securely configured for the dedicated Commerce project and real sandbox success, failure, timeout, duplicate-event, invalid-signature and reconciliation cases pass. A code path or mocked test is not evidence of a provider transaction.
 
 ## Production release control
 
@@ -97,7 +109,7 @@ The Vercel Hobby plan does not offer the advanced deployment-source policy neede
 
 ## Separation
 
-This repository and its feature/commerce-foundation branch are dedicated to this commerce app. The currently connected Victor Supabase project is shared with Proofport and is not approved for Commerce production; provision a dedicated Victor project before connecting database credentials or accepting customer data.
+This repository and its `feat/commerce-foundation` branch hold the Commerce app. The correct database target is the dedicated ACTIVE_HEALTHY `commerce-platform` project in the Victor Supabase organization. The separate Victor `supabase-bistre-mirror` project is shared with ProofPort and is strictly excluded from Commerce. Aivanta's repository, Supabase and Vercel resources are also excluded. The dedicated Commerce project currently has no Auth users, workspaces, orders or media objects; the 26th branch migration remains unapplied. Production variables remain intentionally empty.
 
 ## Dependency security checks
 

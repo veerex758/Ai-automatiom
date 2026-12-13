@@ -13,7 +13,7 @@
 
 ## Dedicated database inventory
 
-The live migration ledger contains **25** Commerce migration records, matching the 25 SQL migration files in the feature branch.
+The live migration ledger contains **25** applied Commerce migration records. The feature branch contains **26** SQL migration files: migrations 1–25 are applied to the dedicated Victor Commerce project; migration 26 (`20261213165300_commerce_workspace_invitations.sql`, added through PR #23) is on the feature branch and passed clean replay in disposable Database CI, but is not applied to the live target.
 
 Read-only PostgreSQL catalog queries confirmed:
 
@@ -26,7 +26,7 @@ Read-only PostgreSQL catalog queries confirmed:
 - The durable queues `commerce_payment_webhooks` and `commerce_payment_webhooks_dlq` exist.
 - Supabase security and health advisor queries returned no lint findings.
 
-**Documentation correction:** older Commerce notes reported 17 RLS-enabled Commerce tables and 33 policies. The live catalog now confirms the correct counts are 16 tables and 32 policies. The 25-migration count is confirmed.
+**Documentation correction:** older Commerce notes reported 17 RLS-enabled Commerce tables and 33 policies. The live catalog now confirms the correct counts are 16 tables and 32 policies. The 25 applied-migration count is confirmed; one additional migration exists on the feature branch and remains pending live application.
 
 ## Vercel configuration and environment inventory
 
@@ -41,6 +41,7 @@ Read-only PostgreSQL catalog queries confirmed:
 
 - The dedicated Commerce Supabase project currently lists **no deployed Edge Functions**. The webhook worker and scheduler are therefore not running in the target project.
 - The current Vercel project deployment is an existing READY Production deployment from the repository's initial `main` commit, not the current Commerce feature branch.
+- The latest verified foundation head after PR #24 is `417ff8362ce0f85ec62779b1364fa7cbff316c3d`. Application CI run `49139775279` and Database CI run `49139775275` both completed successfully on that exact head at 2026-12-13 17:20:21 UTC. These are GitHub CI results, not proof of deployed runtime behavior.
 - No Preview or Production deployment was triggered during this verification.
 - No Paystack or Flutterwave sandbox transaction was executed; provider code is not the same as provider end-to-end evidence.
 - No migration was applied, no shared ProofPort/Aivanta database was touched, and no production customer/payment data was used.
