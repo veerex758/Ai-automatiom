@@ -115,7 +115,7 @@ begin
       )
     );
   elsif v_existing_tender <> p_cash_tendered_minor then
-    raise exception 'Cash tender conflicts with the original idempotent POS request' using errcode '23505';
+    raise exception 'Cash tender conflicts with the original idempotent POS request' using errcode = '23505';
   end if;
 
   return v_order_id;
