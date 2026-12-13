@@ -19,7 +19,7 @@
 | Current production deployment | Existing deployment from initial `main` commit | Not a Commerce deployment; do not treat as current product |
 | Commerce custom domain | Not verified | User/operator decision required |
 | Dedicated Commerce Supabase project | `commerce-platform` in Victor; ACTIVE_HEALTHY, `ap-south-1` (project ref omitted) | Dedicated Commerce database/Auth/Storage, separate from ProofPort and Aivanta |
-| Dedicated schema / migration ledger | 25/25 migrations applied; 17 Commerce tables have RLS enabled; 33 policies; private `commerce-product-media` bucket; PGMQ main/DLQ queues; cash-tender columns/check and SECURITY INVOKER public RPC | Verified 13 December 2026; zero users, workspace/order rows and storage objects; security/health advisors zero lints |
+| Dedicated schema / migration ledger | 25/25 migrations applied; 16 Commerce tables have RLS enabled; 32 policies; private `commerce-product-media` bucket; PGMQ main/DLQ queues; cash-tender columns/check and SECURITY INVOKER public RPC | Verified 13 December 2026; zero users, workspace/order rows and storage objects; security/health advisors zero lints |
 
 ### Environment variables
 
