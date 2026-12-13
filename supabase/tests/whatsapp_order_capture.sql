@@ -58,18 +58,19 @@ begin
   v_order_one := public.place_commerce_order(
     'f6600000-0000-4000-8000-000000000101','f6600000-0000-4000-8000-000000000601',
     'f6600000-0000-4000-8000-000000000401','f6600000-0000-4000-8000-000000000301',
-    v_customer_one,2,'whatsapp-capture-order-1','cash'
+    v_customer_one,2,'whatsapp-capture-order-1','bank_transfer'
   );
   v_order_two := public.place_commerce_order(
     'f6600000-0000-4000-8000-000000000101','f6600000-0000-4000-8000-000000000601',
     'f6600000-0000-4000-8000-000000000401','f6600000-0000-4000-8000-000000000301',
-    v_customer_two,2,'whatsapp-capture-order-1','cash'
+    v_customer_two,2,'whatsapp-capture-order-1','bank_transfer'
   );
   if v_order_one <> v_order_two then raise exception 'Repeated order submission created a second order'; end if;
 
   if not exists (select 1 from public.commerce_orders where id=v_order_one
-    and customer_id=v_customer_one and channel_id='f6600000-0000-4000-8000-000000000301') then
-    raise exception 'Captured order was not linked to its WhatsApp customer and channel';
+    and customer_id=v_customer_one and channel_id='f6600000-0000-4000-8000-000000000301'
+    and payment_status='pending') then
+    raise exception 'WhatsApp order was not linked correctly or was incorrectly marked paid';
   end if;
 
   select quantity_reserved into v_reserved from public.commerce_inventory_levels

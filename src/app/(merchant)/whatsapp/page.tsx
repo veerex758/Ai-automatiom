@@ -61,9 +61,10 @@ export default async function WhatsAppOrdersPage({ searchParams }: Props) {
             <label>Stock location<select name="location_id" required>{(locations.data ?? []).map((location: Location) => <option key={location.id} value={location.id}>{location.name}</option>)}</select></label>
             <div className="form-row">
               <label>Quantity<input name="quantity" type="number" min="1" max="10000" step="1" defaultValue="1" required /></label>
-              <label>Payment method<select name="payment_provider"><option value="cash">Cash on delivery / collected</option><option value="bank_transfer">Bank transfer</option>{onlinePaymentSupported ? <><option value="paystack">Paystack checkout</option><option value="flutterwave">Flutterwave checkout</option></> : null}</select></label>
+              <label>Payment method<select name="payment_provider"><option value="bank_transfer">Bank transfer (pending confirmation)</option>{onlinePaymentSupported ? <><option value="paystack">Paystack checkout</option><option value="flutterwave">Flutterwave checkout</option></> : null}</select></label>
             </div>
-            {!onlinePaymentSupported ? <p className="fine-print">Online Paystack and Flutterwave checkout is currently available for NGN orders only. Use cash or bank transfer for this workspace currency.</p> : null}
+            <p className="fine-print">Cash-on-delivery is not enabled yet because this capture flow cannot verify cash collection. Bank transfers stay pending until confirmed; online checkout uses the provider verification flow.</p>
+            {!onlinePaymentSupported ? <p className="fine-print">Online Paystack and Flutterwave checkout is currently available for NGN orders only. Use bank transfer for this workspace currency.</p> : null}
             <button className="primary-button" type="submit" disabled={!variants.data?.length || !locations.data?.length}>Save WhatsApp order</button>
           </form>
         </section>

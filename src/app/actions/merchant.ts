@@ -562,7 +562,7 @@ export async function captureWhatsAppOrderAction(formData: FormData) {
     || !variantId || !locationId
     || !Number.isInteger(quantity) || quantity < 1 || quantity > 10000
     || !/^[a-zA-Z0-9_-]{8,128}$/.test(idempotencyKey)
-    || !['cash', 'bank_transfer', 'paystack', 'flutterwave'].includes(provider)) {
+    || !['bank_transfer', 'paystack', 'flutterwave'].includes(provider)) {
     redirect('/whatsapp?error=invalid');
   }
 
