@@ -1,6 +1,7 @@
 import { redirect } from 'next/navigation';
 import { revokeStaffInvitationAction } from '@/app/actions/invitations';
 import { getMerchantContext } from '@/lib/merchant';
+import { canManageTeam } from '@/lib/merchant-permissions';
 import TeamInviteForm from './invite-form';
 
 type Props = { searchParams: Promise<{ error?: string; revoked?: string }> };
@@ -18,7 +19,7 @@ type InvitationRow = {
 export default async function TeamPage({ searchParams }: Props) {
   const params = await searchParams;
   const { supabase, workspace, role } = await getMerchantContext();
-  if (role !== 'owner' && role !== 'admin') redirect('/dashboard');
+  if (!canManageTeam(role)) redirect('/dashboard');
 
   const { data, error } = await supabase
     .from('commerce_workspace_invitations')
