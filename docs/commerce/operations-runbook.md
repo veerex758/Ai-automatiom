@@ -19,7 +19,7 @@
 | Current production deployment | Existing deployment from initial `main` commit | Not a Commerce deployment; do not treat as current product |
 | Commerce custom domain | Not verified | User/operator decision required |
 | Dedicated Commerce Supabase project | `commerce-platform` in Victor; ACTIVE_HEALTHY, `ap-south-1` (project ref omitted) | Dedicated Commerce database/Auth/Storage, separate from ProofPort and Aivanta |
-| Dedicated schema / migration ledger | 23/23 migrations applied; 17 Commerce tables have RLS enabled; 33 policies; private `commerce-product-media` bucket; PGMQ main/DLQ queues | Verified 13 December 2026; zero users, workspace/order rows and storage objects |
+| Dedicated schema / migration ledger | 25/25 migrations applied; 17 Commerce tables have RLS enabled; 33 policies; private `commerce-product-media` bucket; PGMQ main/DLQ queues; cash-tender columns/check and SECURITY INVOKER public RPC | Verified 13 December 2026; zero users, workspace/order rows and storage objects; security/health advisors zero lints |
 
 ### Environment variables
 
@@ -85,6 +85,14 @@ The Database CI workflow supports both pull-request checks and an explicit `work
 - Variant name, SKU and price are edited per variant. Stock changes remain separate inventory adjustments; do not edit stock by changing the variant form.
 - The merchant catalogue search, status filter and pagination are tenant-scoped and do not change the public storefront's publication rules.
 
+## POS cash tender operations
+
+- Cash POS sales collect the amount actually received; the browser previews change, but the database recalculates order total and change from persisted variant prices.
+- The RPC writes tendered amount, change, cash payment attempt and an audit event in the same transaction as order creation and stock reservation. Underpayment, changed tender on an idempotent retry, or stock failure rolls back the whole sale.
+- The public cash RPC is SECURITY INVOKER and authenticated-only; its private implementation checks owner/admin/manager roles. The dedicated database security advisor returns zero lints.
+- Dedicated cashier role, register/session, printed receipt, void/refund and hardware integrations remain unimplemented. Ordinary staff cannot operate POS.
+- WhatsApp capture does not claim cash-on-delivery collection. Bank transfers remain pending; online payment requires provider verification.
+
 ## Paystack webhook configuration
 
 - Use the test signing secret in test mode and a separate live signing secret in live mode.
@@ -106,7 +114,7 @@ Official technical reference: https://paystack.com/docs/payments/webhooks/
 
 ## Worker deployment / scheduler
 
-The file `supabase/operations/payment-webhook-worker.md` is the deployment runbook. The dedicated Commerce project exists and all 23 migrations have been applied there. Do not deploy the worker or schedule until Commerce-only server credentials and provider sandbox secrets are configured in that project and the deployment target/environment is confirmed. The remaining steps are:
+The file `supabase/operations/payment-webhook-worker.md` is the deployment runbook. The dedicated Commerce project exists and all 25 migrations have been applied there. Do not deploy the worker or schedule until Commerce-only server credentials and provider sandbox secrets are configured in that project and the deployment target/environment is confirmed. The remaining steps are:
 
 1. Configure the worker's Commerce-only service role/API settings and provider keys in the dedicated project.
 2. Deploy `commerce-payment-webhook-worker`.

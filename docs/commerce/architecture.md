@@ -103,9 +103,9 @@ The server actions use the verified workspace membership helper. Sensitive opera
 
 ## POS and WhatsApp
 
-- POS is a browser-based, multi-line order form. It submits one database routine that validates stock and writes the order atomically with an idempotency key.
-- Hardware terminals, printers, drawers, barcode peripherals, cashier sessions, tendered cash/change and offline operation are not implemented.
-- WhatsApp is staff-assisted capture. It matches/creates a customer, creates an order on the WhatsApp channel and opens a prefilled `wa.me` link. Staff must review and send the message.
+- POS is a browser-based, multi-line order form. It validates stock and writes the order atomically with an idempotency key. Cash sales also record tendered amount, change and audit event in the same transaction; underpayment and tender-changing retries fail closed. The public cash RPC is SECURITY INVOKER and calls a private role-checking SECURITY DEFINER implementation.
+- Cash amount received/change due are captured server-side in the same transaction as multi-line POS order/stock reservation; underpayment rolls back and the tender is audited. Hardware terminals, printers, drawers, barcode peripherals, dedicated cashier roles, register sessions, receipts, void/refund and offline operation are not implemented.
+- WhatsApp is staff-assisted capture. Cash-on-delivery is not offered because collection cannot be independently confirmed; bank transfer remains pending and online payment uses the provider verification flow.
 - No Meta Business webhook, signed inbound message, opt-in or automated Cloud API message flow is configured.
 
 ## CI and release workflows

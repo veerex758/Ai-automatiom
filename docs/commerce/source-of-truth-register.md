@@ -37,7 +37,7 @@
 | Project listed in Victor organization | `supabase-bistre-mirror`, ACTIVE_HEALTHY | Supabase project listing and PR #1 architecture/database notes | HIGH |
 | Victor project ownership/isolation | Shared with ProofPort, including Commerce-prefixed database objects and shared Auth references | Existing Commerce PR #1 description and feature-branch architecture docs | HIGH — explicitly NOT an approved Commerce database |
 | Dedicated Commerce Supabase project | `commerce-platform`, ACTIVE_HEALTHY in Victor, region `ap-south-1`; project reference omitted from this public register | Supabase project metadata and user-authorized creation, 13 December 2026 | HIGH — separate project/Auth/Storage from ProofPort and Aivanta |
-| Dedicated Commerce database state | 23/23 repository migrations applied; 17 Commerce tables with RLS enabled; 33 Commerce policies; private `commerce-product-media` bucket; PGMQ main and DLQ queues | Supabase migration ledger, schema/policy/queue queries and Storage bucket query, 13 December 2026 | HIGH — no user, order, workspace or storage data seeded |
+| Dedicated Commerce database state | 25/25 repository migrations applied; 17 Commerce tables with RLS enabled; 33 Commerce policies; private `commerce-product-media` bucket; PGMQ main and DLQ queues; cash-tender fields/constraint and invoker-wrapper hardening | Supabase migration ledger, schema/policy/queue queries, Storage bucket query and security/health advisors, 13 December 2026 | HIGH — no user, order, workspace or storage data seeded |
 | Other connected Supabase project named Commerce | `commerce-platform` in the separate email-named organization; status INACTIVE | Supabase project metadata | HIGH — outside Victor; not restored or connected |
 | Other project's migration ledger | Read attempt failed due connection timeout while project was inactive | Supabase migration-list request | UNKNOWN — no inference about its schema or suitability |
 | Aivanta Supabase | `aivanta-staging` in the other connected organization | Supabase project listing | HIGH — excluded; not used or modified |
@@ -45,7 +45,7 @@
 | Commerce Auth instance | Dedicated Auth instance is provided by the new `commerce-platform` project; no users have been provisioned | New project identity and zero-row `auth.users` read | HIGH — separate from the ProofPort-shared project |
 | Storage buckets | Private `commerce-product-media` bucket exists; public access is disabled; 4 MiB limit and PNG/JPEG/WebP MIME allowlist | Read-only query of `storage.buckets` | HIGH — no storage objects uploaded |
 | Database host identifier | Dedicated Commerce host identifier is omitted from this public register; it is distinct from the ProofPort-shared Victor host | Supabase project metadata | HIGH — never use the shared ProofPort host for Commerce writes |
-| Migration ledger for isolated Commerce | All 23 repository migrations recorded on dedicated project; source filenames aligned with generated ledger versions on feature branch commit `f4a388bc749ce8885301a164ce24c411ab4ca465` | Supabase migration listing and GitHub branch tree | HIGH — exact order verified |
+| Migration ledger for isolated Commerce | All 25 repository migrations recorded on dedicated project; source filenames match generated ledger versions, including `20261213150507_commerce_pos_cash_tender.sql` and `20261213151027_commerce_cash_tender_invoker_wrapper.sql` | Supabase migration listing and GitHub branch tree | HIGH — exact order verified |
 
 ## Environment matrix
 
@@ -53,7 +53,7 @@
 |---|---|---|---|---|
 | Local development | `feat/commerce-foundation`; variable names documented in `.env.example` | Disposable local Supabase stack or dedicated `commerce-platform` project only; never the ProofPort-shared project | Provider sandbox only after credentials are supplied | Local secret configuration not verified |
 | GitHub CI | Pull-request commit; isolated local Supabase started by Database CI | Ephemeral local Supabase/Postgres | No external live provider requests in the passing CI suites | Verified CI path |
-| Vercel Preview | No Preview release authorized; dedicated Commerce project now exists but its Vercel Preview variables are not configured | Preview deployment toggle remains unverified in Vercel settings | UNKNOWN | Not enabled/verified for Commerce use |
+| Vercel Preview | Preview-only Commerce Supabase URL, publishable key and project ref configured; one-time Preview deployment authorized and pending | Vercel environment inventory; Preview SSO/toggle settings and Auth redirect allowlist still require checking | PARTIAL | Server-only and provider sandbox secrets remain missing |
 | Vercel Production | Project `automation`; existing production deployment is the initial `main` commit | Commerce project reference, URL and publishable key are explicitly empty | Paystack/Flutterwave production variable names not present in the returned inventory | BLOCKED; no new deployment |
 | Aivanta environments | Separate repository/project | Separate Aivanta Supabase project | Out of Commerce scope | DO NOT reuse |
 
