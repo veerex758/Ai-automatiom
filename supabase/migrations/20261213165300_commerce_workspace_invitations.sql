@@ -105,7 +105,7 @@ begin
   values (
     p_workspace_id, v_user_id, 'workspace.invitation_created',
     'workspace_invitation', v_invitation_id,
-    jsonb_build_object('email', v_email, 'role', p_role, 'expires_at', v_expires_at)
+    jsonb_build_object('role', p_role, 'expires_at', v_expires_at)
   );
 
   return query select v_invitation_id, v_expires_at;
@@ -173,7 +173,7 @@ begin
   values (
     p_workspace_id, v_user_id, 'workspace.invitation_revoked',
     'workspace_invitation', p_invitation_id,
-    jsonb_build_object('email', v_email, 'role', v_role)
+    jsonb_build_object('role', v_role)
   );
 
   return true;
@@ -270,7 +270,7 @@ begin
   values (
     v_invitation.workspace_id, v_user_id, 'workspace.invitation_accepted',
     'workspace_invitation', v_invitation.id,
-    jsonb_build_object('email', v_email, 'role', v_invitation.role)
+    jsonb_build_object('role', v_invitation.role)
   );
 
   return v_invitation.workspace_id;
