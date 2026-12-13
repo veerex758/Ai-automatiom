@@ -77,7 +77,7 @@ export default async function PosReceiptPage({ params }: Props) {
         </section>
         <footer className="receipt-footer">
           <p>Thank you for your purchase.</p>
-          <small>Receipt generated from the merchant's recorded order.</small>
+          <small>Receipt generated from the merchant&apos;s recorded order.</small>
         </footer>
       </article>
       <p className="receipt-note no-print">This receipt reflects the saved order and payment record. Pending bank transfers are not marked as paid.</p>
