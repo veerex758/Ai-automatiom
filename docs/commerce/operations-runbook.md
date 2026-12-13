@@ -11,14 +11,15 @@
 | Default branch | `main` | Production branch; do not merge without explicit authorization |
 | Commerce implementation | `feat/commerce-foundation` | PR #1 remains draft to `main`; PRs #15/#16 (media/variants), #18 (premium UI), #17 (storefront search/cart) and #19 (dependency hardening) are merged. Latest merge is PR #19 `d2eb545d6c69cc12f03003cd8c185efc6b6665c6`. |
 | Active Victor Supabase project | `supabase-bistre-mirror` (identifier redacted) | Shared with ProofPort; prohibited for Commerce writes |
-| Other Supabase candidate | `commerce-platform` (different organization; inactive) | Not selected |
-| Vercel project | `automation` in Victor | Read-only project inspection completed; framework metadata is unset and only the initial-main Production deployment exists. SSO is enabled except custom domains. |
+| Other Supabase candidate | `commerce-platform` in the separate email-named organization (inactive) | Not selected; do not restore or use for Commerce |
+| Vercel project | `automation` in Victor | Git-linked to this repository; framework metadata is unset and only the initial-main Production deployment exists. Commerce-specific Production URL/ref/publishable-key values are empty; no deployment was triggered. |
 | Vercel plan | Hobby | Advanced deployment-source policy unavailable |
 | Vercel preview setting | Preview deployments documented as disabled | Current project metadata endpoint does not expose the Preview toggle; re-verify in Vercel settings before any release |
-| Repository deployment setting | `vercel.json` has `git.deploymentEnabled: false` | Git-triggered builds disabled by project config |
+| Repository deployment setting | `vercel.json` has `git.deploymentEnabled: false` | Git-triggered builds disabled by project config; project-level Preview toggle still needs dashboard verification |
 | Current production deployment | Existing deployment from initial `main` commit | Not a Commerce deployment; do not treat as current product |
 | Commerce custom domain | Not verified | User/operator decision required |
-| Dedicated Commerce Supabase project | Not provisioned/identified in Victor | Release blocker |
+| Dedicated Commerce Supabase project | `commerce-platform` in Victor; ACTIVE_HEALTHY, `ap-south-1` (project ref omitted) | Dedicated Commerce database/Auth/Storage, separate from ProofPort and Aivanta |
+| Dedicated schema / migration ledger | 23/23 migrations applied; 17 Commerce tables have RLS enabled; 33 policies; private `commerce-product-media` bucket; PGMQ main/DLQ queues | Verified 13 December 2026; zero users, workspace/order rows and storage objects |
 
 ### Environment variables
 
@@ -105,7 +106,7 @@ Official technical reference: https://paystack.com/docs/payments/webhooks/
 
 ## Worker deployment / scheduler
 
-The file `supabase/operations/payment-webhook-worker.md` is the deployment runbook. Execute it only after a dedicated Commerce Supabase project exists and the correct migration set has passed there. It requires:
+The file `supabase/operations/payment-webhook-worker.md` is the deployment runbook. The dedicated Commerce project exists and all 23 migrations have been applied there. Do not deploy the worker or schedule until Commerce-only server credentials and provider sandbox secrets are configured in that project and the deployment target/environment is confirmed. The remaining steps are:
 
 1. Configure the worker's Commerce-only service role/API settings and provider keys in the dedicated project.
 2. Deploy `commerce-payment-webhook-worker`.
@@ -115,7 +116,7 @@ The file `supabase/operations/payment-webhook-worker.md` is the deployment runbo
 6. Verify queue depth, oldest event age, successful processing and dead-letter count using test transactions.
 7. Inject a worker interruption and verify lease/visibility-timeout recovery and safe replay.
 
-The worker has not been deployed and the scheduler has not been configured. Database CI now proves that killing a disposable database worker process while it holds a message lease does not lose the event and that a replacement worker can reclaim it after visibility expiry. This is not a live Edge Function/production worker deployment or scheduler restart test.
+The worker has not been deployed and the scheduler has not been configured. The new target has the queue schema and the main/DLQ queues, but no queue messages or test transactions. Database CI proves that killing a disposable database worker process while it holds a message lease does not lose the event and that a replacement worker can reclaim it after visibility expiry. This is not a live Edge Function/worker deployment or scheduler restart test.
 
 ## Incident procedures
 

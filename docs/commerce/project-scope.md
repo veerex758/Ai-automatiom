@@ -1,6 +1,6 @@
 # Commerce Platform — canonical project scope
 
-**Evidence snapshot:** 12 December 2026  
+**Evidence snapshot:** 13 December 2026  
 **Status:** Working baseline; unknowns remain open until an owner approves them.
 
 ## Canonical identity
@@ -17,14 +17,16 @@ ProofPort is a separate product/workstream, not the canonical name of this appli
 
 **Disposition:** Do not use the shared Victor project for Commerce. Do not apply Commerce migrations, fixtures or application writes to it. A dedicated existing Commerce project must be identified and confirmed before database credentials are configured.
 
-## Infrastructure selection evidence — 12 December 2026
+## Infrastructure selection evidence — 13 December 2026
 
-- **Vercel Commerce project:** Project `automation` in team `Victor` is Git-linked to `veerex758/Ai-automatiom`. Its only recorded deployment is a READY production deployment built from the initial `main` commit, not the Commerce feature branch. The repository's `vercel.json` disables Git deployments. The project has SSO protection enabled for deployments except custom domains; no Commerce custom domain has been verified.
-- **Victor Supabase organization:** The only listed project is the active `supabase-bistre-mirror`. The Commerce PR and project evidence identify it as containing ProofPort data, Commerce-prefixed objects and shared Auth. It is therefore not an acceptable Commerce database.
-- **Other connected Supabase organization:** A project named `commerce-platform` exists in the separate email-named organization, but its status is `INACTIVE`; it is not in the explicitly requested Victor organization. Its migration-ledger inspection timed out. It has not been restored, connected, migrated or otherwise modified, and it is not accepted as the target.
+- **Vercel Commerce project:** Project `automation` in team `Victor` is Git-linked to `veerex758/Ai-automatiom`. Its only recorded deployment is a READY Production deployment built from the initial `main` commit, not the Commerce feature branch. The repository's `vercel.json` disables Git deployments. Framework metadata remains unset; SSO is documented as enabled for deployments except custom domains. No Commerce custom domain has been verified. No preview or production deployment was triggered.
+- **ProofPort-shared Victor Supabase project:** `supabase-bistre-mirror` remains ACTIVE_HEALTHY and contains ProofPort data plus the historical shared Commerce-prefixed schema/Auth. It is prohibited for Commerce migrations, customer records, storage or provider operations.
+- **Dedicated Victor Commerce Supabase project:** At the user's explicit direction, `commerce-platform` was created in Victor and verified `ACTIVE_HEALTHY` in `ap-south-1`. It is a distinct Supabase project with its own Auth and Storage services. The 23 repository migrations have been applied. The resulting target has 17 Commerce tables with RLS enabled, 33 Commerce policies, the private `commerce-product-media` bucket and the webhook main/DLQ queues. Read-only checks found no `proofport_*` or `aivanta_*` tables and zero Auth users, storage objects, workspaces or orders. The project reference is intentionally omitted from this public documentation.
+- **Other connected Supabase organization:** A separate `commerce-platform` project still exists in the email-named organization and remains INACTIVE. It was not restored, migrated or connected.
 - **Aivanta exclusion:** The active `aivanta-staging` project and the separate Vercel `ai-automation` project are not Commerce resources. They were not modified or used.
-- **Environment evidence:** The Vercel Commerce project's three Commerce-specific Production values—project reference, Supabase URL and publishable key—are explicitly empty. Generic Supabase integration variable names are present but their values were not inspected or reused. The Commerce server key and Paystack/Flutterwave secrets were not found in the returned name inventory.
-- **Disposition:** Stage 2 and Stage 5 remain blocked. Do not use the ProofPort-shared project, the inactive non-Victor candidate, or Aivanta resources. The user/organization owner must provide or authorize a dedicated active project in Victor and the necessary plan/capacity decision before Auth, migrations, worker, or provider endpoints can be configured.
+- **Environment evidence:** Vercel's three Commerce-specific Production values—project reference, Supabase URL and publishable key—remain explicitly empty. The server-only Commerce key and Paystack/Flutterwave secrets were not found in the returned variable-name inventory. Generic Supabase integration variables were not reused. The Vercel Preview disable setting remains unverified in the dashboard.
+- **Migration version alignment:** Supabase recorded generated execution versions for the 23 migrations. The feature-branch migration files now use those exact versions; this was committed as `f4a388bc749ce8885301a164ce24c411ab4ca465`. The project migration ledger and branch tree each contain 23 entries/files in the same order.
+- **Disposition:** The shared ProofPort project, inactive non-Victor candidate and all Aivanta resources remain out of scope. The new Victor Commerce database is the sole Commerce database target. Stage 2 and Stage 5 are PARTIAL until the Commerce-only environment variables, preview controls and full target-database isolation tests are verified; worker deployment and external provider testing remain separate gates.
 
 ## Product personas and roles
 

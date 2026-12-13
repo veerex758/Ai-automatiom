@@ -1,6 +1,6 @@
 # Commerce Platform — action and risk register
 
-**Evidence snapshot:** 12 December 2026  
+**Evidence snapshot:** 13 December 2026  
 **Scope:** Only `veerex758/Ai-automatiom` and its Commerce feature branch. Aivanta and ProofPort are separate systems.
 
 ## Action log
@@ -20,6 +20,11 @@
 | ACT-011 | Integrate secure private product media | Reversible code merge | PR #15 → `feat/commerce-foundation` | Squash merge `b60e9c90fa029f7e1e5eeb13304e9ddc244e101b`; Application CI `48992499873` and Database CI `48992499821` passed on PR head `a50f9c4d450fad80fc1674b64604c45a9fa8bf9a`; no remote database or deployment touched | Done; feature branch only |
 | ACT-012 | Expand delivery-address privacy regression matrix | Reversible test-only change | `supabase/tests/guest_delivery_address.sql` on `feat/commerce-foundation` | Added positive owner/admin/manager reads, negative ordinary-staff and other-merchant reads, and guessed/altered public-token plus full address-field omission assertions. Application CI `48994577646` and Database CI `48994577702` passed after correcting the SQL block delimiters; disposable local DB only. | Done; broader driver/support matrix open |
 | ACT-013 | Integrate product variants, searchable catalogue and worker process-kill test | Reversible feature-branch merge | PR #16 → `feat/commerce-foundation` | Squash merge `18019fbc6997623c8654a669c929aad4943dd996`; Application CI `48996936808` and Database CI `48996936816` passed on head `8bb68858176498cc733411b3062aa586109639c6`; tests used only synthetic data and disposable local Supabase. | Done; feature branch only |
+| ACT-014 | Provision isolated Commerce Supabase project | Explicitly user-authorized external resource creation | Victor Supabase organization | Created `commerce-platform` in `ap-south-1`; project status verified `ACTIVE_HEALTHY`. Project ref omitted from documentation. The ProofPort-shared project and Aivanta projects were not modified. | Done; dedicated resource only |
+| ACT-015 | Apply all existing Commerce migrations | Forward-only database DDL | Dedicated Victor `commerce-platform` project only | All 23 repository migrations applied successfully in source order. Ledger now contains 23 records; 17 Commerce tables have RLS enabled, 33 policies exist, private media bucket and two PGMQ queues exist. No Auth users, storage objects, workspaces or orders were seeded. | Done; no shared/production database touched |
+| ACT-016 | Align repository migration versions with target ledger | Reversible feature-branch Git change | `feat/commerce-foundation` | Renamed all 23 migration files to the exact versions generated in the dedicated database ledger; commit `f4a388bc749ce8885301a164ce24c411ab4ca465`. Old migration paths were removed and new filenames verified against branch tree. | Done; `main` untouched |
+| ACT-017 | Verify target database schema, RLS, queues and cross-app isolation | Read-only verification | Dedicated Victor `commerce-platform` | All 17 Commerce tables report RLS enabled; `pg_policies` lists 33 policies; `pgmq.list_queues()` returns main and DLQ queues; `storage.buckets` confirms private 4 MiB PNG/JPEG/WebP bucket; no `proofport_*`/`aivanta_*` tables; zero users/business rows/storage objects. Security and health advisors return no lints; 32 unused-index performance notices are expected on the empty database. | Done; no fixtures or destructive commands |
+
 
 ## Actions not taken
 
@@ -27,7 +32,7 @@
 |---|---|
 | Applying migrations or test fixtures to Victor's active Supabase project | It is shared with ProofPort; no approval to modify shared data |
 | Restoring the inactive Commerce-named project in another organization | Outside requested Victor organization; restoration is an external side effect and requires user authorization |
-| Creating a new Supabase project or paid resource | Project limit reached; no approval to create or pay for resources |
+| Creating any additional or paid Supabase project/resource beyond the explicitly authorized dedicated Free Commerce project | No approval for further projects, paid plans or subscriptions |
 | Configuring, rotating or printing credentials | Missing values must be set by the owner in the target environment; secrets must never be sent in chat |
 | Paystack/Flutterwave sandbox or live transactions | No confirmed sandbox credentials/account endpoints; no payment action authorization |
 | Refunds or financial adjustments | No provider/financial-operation authorization |
@@ -40,10 +45,10 @@
 
 | ID | Severity | Risk | Evidence / impact | Mitigation / owner | Status |
 |---|---|---|---|---|---|
-| RSK-001 | CRITICAL | Commerce and ProofPort share the active Victor Supabase database/Auth | Cross-app migration, RLS, identity and customer-data leakage risk | User/organization owner must provision or explicitly authorize a separate active Commerce project; no shared writes | OPEN — release blocker |
+| RSK-001 | CRITICAL | Accidental use of the ProofPort-shared Victor database remains an application-configuration risk | The old shared project still contains ProofPort data/Auth; the new dedicated Commerce project is isolated and has no ProofPort/Aivanta tables or business data | Keep the Commerce environment bound only to the new project ref; reject generic Supabase env variables and add host/ref preflight tests before customer use | MITIGATED at database-resource level; verify application config before release |
 | RSK-002 | HIGH | Commerce production Supabase environment is incomplete | Project ref, URL and publishable key are empty; server key/provider keys not present in inspected name inventory | User configures dedicated Commerce-only variables in correct Vercel environment | OPEN — release blocker |
 | RSK-003 | HIGH | No genuine Paystack/Flutterwave sandbox E2E | Provider init/verification/signature code exists but external transactions are untested | User configures provider test keys and webhook endpoints; engineering runs sandbox matrix | OPEN — release blocker |
-| RSK-004 | HIGH | Worker and scheduler are not deployed | Webhook queue may accumulate; no live worker heartbeat, backlog metrics or replay operations | Dedicated Supabase project first; then deploy worker/scheduler with approval and alerting | OPEN — release blocker |
+| RSK-004 | HIGH | Worker and scheduler are not deployed | Durable queue now exists in the dedicated project but can accumulate without active processing | Configure Commerce-only server/service credentials and provider sandbox secrets; deploy worker/scheduler only to the isolated project; verify heartbeat, backlog, DLQ and replay | OPEN — release blocker |
 | RSK-005 | HIGH | Staff previously had excess POS/order/payment RPC permissions | Fixed by PR #14; six direct-RPC negative tests passed | Keep owner/admin/manager restriction until cashier/fulfilment permissions are modeled | MITIGATED; recheck after role design |
 | RSK-006 | HIGH | Full fulfilment/support address privacy matrix is incomplete | Existing address RLS restricts staff; driver assignment/support access not implemented | Define driver assignment and support exception policy; run full IDOR/role matrix | OPEN — release blocker |
 | RSK-007 | HIGH | Refund/partial refund lifecycle absent | No verified provider refund, over-refund, retry and reconciliation E2E | Implement after refund and cancellation policies are approved | OPEN — release blocker |

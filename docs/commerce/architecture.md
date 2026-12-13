@@ -1,6 +1,6 @@
 # Commerce Platform — architecture and implementation inventory
 
-**Evidence snapshot:** 12 December 2026  
+**Evidence snapshot:** 13 December 2026  
 **Source:** Repository `veerex758/Ai-automatiom`, feature branch `feat/commerce-foundation`, plus the connected GitHub/Supabase/Vercel inspection.
 
 ## Technology
@@ -67,7 +67,7 @@ The server actions use the verified workspace membership helper. Sensitive opera
 - Guest order status uses an opaque token; the public status response is designed to omit customer contact and address fields.
 - Delivery addresses are stored separately in `commerce_order_addresses`.
 - PR #6's merged migration restricts full delivery-address reads to owner/admin/manager; ordinary staff are denied. Assigned fulfilment/driver access and audited support access are not yet implemented.
-- The connected Victor Supabase database also contains ProofPort objects and shares the Auth instance. Commerce must not use that database.
+- The ProofPort-shared Victor project also contains `proofport_*` objects and shares Auth; Commerce must not use it. Commerce now has a distinct, user-authorized Victor project (`commerce-platform`) with its own Auth and Storage services. Its 23 migrations are applied; all 17 Commerce tables have RLS enabled, the private product-media bucket and both webhook queues exist, and the database contains no users or business records.
 
 ## Product catalogue variants and management
 
@@ -97,7 +97,7 @@ The server actions use the verified workspace membership helper. Sensitive opera
 7. Bounded retry state moves exhausted events to a DLQ; operator procedures are documented in `supabase/operations/payment-webhook-worker.md`.
 8. A reconciliation function claims due payment attempts and rechecks uncertain provider outcomes.
 
-**Deployment status:** The worker and scheduled invocation are documented but not deployed to an isolated Commerce database. No provider sandbox transaction has been executed.
+**Deployment status:** The worker and scheduled invocation are documented; the isolated Commerce schema and queues now exist, but the Edge Function worker/scheduler are not deployed. No Paystack or Flutterwave sandbox transaction has been executed.
 
 ## POS and WhatsApp
 
