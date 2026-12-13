@@ -9,7 +9,7 @@
 |---|---|---|
 | GitHub repository | `veerex758/Ai-automatiom` | Canonical Commerce candidate |
 | Default branch | `main` | Production branch; do not merge without explicit authorization |
-| Commerce implementation | `feat/commerce-foundation` | PRs #6–#20 except #10 are integrated. Latest merge is PR #20 tenant resource isolation `38d6583bf200965bbab26952ca36c64f1829bf12`. PR #21 is documentation-only and remains open; PR #1 remains draft to `main`. |
+| Commerce implementation | `feat/commerce-foundation` | PRs #6–#21 except #10 are integrated, including PR #20 tenant isolation and PR #21 infrastructure evidence. PR #23 staff invitations is open from a clean current-base branch; PR #22's stale branch is superseded. PR #1 remains draft to `main`. |
 | Active Victor Supabase project | `supabase-bistre-mirror` (identifier redacted) | Shared with ProofPort; prohibited for Commerce writes |
 | Other Supabase candidate | `commerce-platform` in the separate email-named organization (inactive) | Not selected; do not restore or use for Commerce |
 | Vercel project | `automation` in Victor | Git-linked to this repository; framework metadata is unset and only the initial-main Production deployment exists. Commerce-specific Production URL/ref/publishable-key values are empty; no deployment was triggered. |
@@ -19,7 +19,7 @@
 | Current production deployment | Existing deployment from initial `main` commit | Not a Commerce deployment; do not treat as current product |
 | Commerce custom domain | Not verified | User/operator decision required |
 | Dedicated Commerce Supabase project | `commerce-platform` in Victor; ACTIVE_HEALTHY, `ap-south-1` (project ref omitted) | Dedicated Commerce database/Auth/Storage, separate from ProofPort and Aivanta |
-| Dedicated schema / migration ledger | 25/25 migrations applied; 16 Commerce tables have RLS enabled; 32 policies; private `commerce-product-media` bucket; PGMQ main/DLQ queues; cash-tender columns/check and SECURITY INVOKER public RPC | Verified 13 December 2026; zero users, workspace/order rows and storage objects; security/health advisors zero lints |
+| Dedicated schema / migration ledger | 25 baseline migrations applied; 16 live Commerce tables have RLS enabled; 32 policies; PR #23's 26th migration is branch-only; private `commerce-product-media` bucket; PGMQ main/DLQ queues; cash-tender columns/check and SECURITY INVOKER public RPC | Verified 13 December 2026; zero users, workspace/order rows and storage objects; security/health advisors zero lints |
 
 ### Environment variables
 
@@ -93,7 +93,7 @@ The Database CI workflow supports both pull-request checks and an explicit `work
 - Dedicated cashier role, register/session, printed receipt, void/refund and hardware integrations remain unimplemented. Ordinary staff cannot operate POS.
 - WhatsApp capture does not claim cash-on-delivery collection. Bank transfers remain pending; online payment requires provider verification.
 
-## Paystack webhook configuration
+## Staff invitation operations\n\n- Only workspace owners and admins can issue or revoke invitation links; both server actions and database RPCs enforce this permission.\n- Invitations may grant only `manager` or `staff`; they cannot grant `owner` or `admin`.\n- Invite links are single-use, expire after seven days and store only a SHA-256 token hash. Acceptance requires an authenticated account whose verified email matches the invited address.\n- Owners/admins copy and share the generated link directly. Email delivery is not configured; do not tell users that invitations have been emailed.\n- Pending invites can be revoked from the Team page. Used, revoked or expired links cannot be reused.\n- PR #23's invitation migration is not applied to the live Commerce database; wait for the approved release/migration process.\n\n## Paystack webhook configuration
 
 - Use the test signing secret in test mode and a separate live signing secret in live mode.
 - Configure `PAYSTACK_WEBHOOK_SECRETS` as a server-only JSON object mapping each Paystack `whk_` key ID to its `whsec_` value.
