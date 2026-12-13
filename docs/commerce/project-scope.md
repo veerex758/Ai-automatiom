@@ -84,7 +84,8 @@ Steps 6–9 are architecture goals, not evidence that production integration, wo
 - Paystack and Flutterwave initialization, webhook verification and provider API verification foundations.
 - Durable webhook event ledger, queue/DLQ and reconciliation SQL foundations.
 - Multi-line browser POS order creation.
-- Staff-assisted WhatsApp order capture with a pre-filled manual chat handoff.\n- Staff invitations are being added in PR #23: owners/admins can generate a one-time copy/share link for the `manager` or `staff` role; automatic email delivery is not configured.
+- Staff-assisted WhatsApp order capture with a pre-filled manual chat handoff.
+- Staff invitations are being added in PR #23: owners/admins can generate a one-time copy/share link for the `manager` or `staff` role; automatic email delivery is not configured.
 
 ## Explicitly not complete / not currently supported
 
