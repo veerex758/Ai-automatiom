@@ -19,6 +19,15 @@ export type PosCustomerOption = { id: string; label: string };
 
 type CartLine = { variant_id: string; quantity: number };
 
+function parseTenderMinor(value: string): number | null {
+  const match = /^(?:0|[1-9]\\d*)(?:\\.(\\d{1,2}))?$/.exec(value.trim());
+  if (!match) return null;
+  const major = Number(match[0].split('.')[0]);
+  const fraction = Number((match[1] ?? '').padEnd(2, '0'));
+  const minor = major * 100 + fraction;
+  return Number.isSafeInteger(minor) ? minor : null;
+}
+
 type Props = {
   products: PosProductOption[];
   locations: PosSelectOption[];
@@ -39,6 +48,8 @@ export default function PosCart({
   const [lines, setLines] = useState<CartLine[]>([
     { variant_id: products[0]?.id ?? '', quantity: 1 }
   ]);
+  const [paymentProvider, setPaymentProvider] = useState('cash');
+  const [cashTendered, setCashTendered] = useState('');
 
   const updateLine = (index: number, patch: Partial<CartLine>) => {
     setLines((current) => current.map((line, lineIndex) => lineIndex === index ? { ...line, ...patch } : line));
@@ -52,6 +63,10 @@ export default function PosCart({
     const product = selectedProducts[index];
     return sum + (product ? product.price_minor * line.quantity : 0);
   }, 0);
+  const cashTenderedMinor = parseTenderMinor(cashTendered);
+  const cashChangeMinor = cashTenderedMinor !== null ? cashTenderedMinor - totalMinor : null;
+  const cashTenderIsValid = paymentProvider !== 'cash'
+    || (cashTenderedMinor !== null && cashTenderedMinor >= totalMinor);
   const canSubmit = products.length > 0
     && locations.length > 0
     && channels.length > 0
@@ -59,7 +74,8 @@ export default function PosCart({
     && lines.every((line) => Boolean(line.variant_id)
       && Number.isInteger(line.quantity)
       && line.quantity >= 1
-      && line.quantity <= 10000);
+      && line.quantity <= 10000)
+    && cashTenderIsValid;
 
   return (
     <form action={placeMultiLineOrderAction} className="stack-form">
@@ -132,8 +148,8 @@ export default function PosCart({
         </select>
       </label>
       <label>Payment method
-        <select name="payment_provider">
-          <option value="cash">Cash collected</option>
+        <select name="payment_provider" value={paymentProvider} onChange={(event) => setPaymentProvider(event.target.value)}>
+          <option value="cash">Cash collected now</option>
           <option value="bank_transfer">Bank transfer (pending confirmation)</option>
           {onlinePaymentSupported ? <>
             <option value="paystack">Paystack checkout</option>
@@ -141,6 +157,24 @@ export default function PosCart({
           </> : null}
         </select>
       </label>
+      {paymentProvider === 'cash' ? <>
+        <label>Cash received ({defaultCurrency})
+          <input
+            name="cash_tendered"
+            type="number"
+            inputMode="decimal"
+            min={(totalMinor / 100).toFixed(2)}
+            step="0.01"
+            value={cashTendered}
+            onChange={(event) => setCashTendered(event.target.value)}
+            required
+            aria-describedby="cash-tender-help"
+          />
+        </label>
+        {cashTenderedMinor !== null && cashChangeMinor !== null && cashChangeMinor >= 0
+          ? <div className="pos-checkout-total"><span>Change due</span><strong>{formatMinorAmount(cashChangeMinor, defaultCurrency)}</strong></div>
+          : <p className="notice-error" id="cash-tender-help">Enter the amount actually received. It must cover the final order total.</p>}
+      </> : null}
       <div className="pos-checkout-total">
         <span>Cart total · {defaultCurrency}</span>
         <strong>{formatMinorAmount(totalMinor, defaultCurrency)}</strong>

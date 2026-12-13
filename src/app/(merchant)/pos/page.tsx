@@ -61,7 +61,7 @@ export default async function PosPage({ searchParams }: Props) {
       <div className="page-heading">
         <div><p className="eyebrow">SELL ANYWHERE</p><h1>Point of sale</h1><p className="muted">Build a multi-item basket for a counter sale or channel order.</p></div>
       </div>
-      {params.error === 'currency' ? <p className="notice-error">Online Paystack and Flutterwave checkout currently supports NGN orders only. Use cash or bank transfer for this currency.</p> : params.error === 'payment_not_configured' ? <p className="notice-error">Online payments are not enabled because provider API credentials and webhook verification secrets are not fully configured.</p> : params.error ? <p className="notice-error">The order could not be placed. Check stock, product and channel.</p> : null}
+      {params.error === 'currency' ? <p className="notice-error">Online Paystack and Flutterwave checkout currently supports NGN orders only. Use cash or bank transfer for this currency.</p> : params.error === 'payment_not_configured' ? <p className="notice-error">Online payments are not enabled because provider API credentials and webhook verification secrets are not fully configured.</p> : params.error === 'tender' ? <p className="notice-error">Cash received must cover the final server-calculated order total. No order or stock reservation was saved.</p> : params.error ? <p className="notice-error">The order could not be placed. Check stock, product and channel.</p> : null}
       <div className="content-columns">
         <section className="surface-card">
           <div className="section-heading"><div><h2>New sale</h2><p className="muted">Every line is validated and reserved in one database transaction.</p></div></div>
