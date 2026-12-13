@@ -4,6 +4,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { getMerchantContext } from '@/lib/merchant';
+import { canManageTeam } from '@/lib/merchant-permissions';
 import { getCommerceSiteUrl } from '@/lib/site-url';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
 
@@ -20,7 +21,7 @@ export async function createStaffInvitationAction(
   formData: FormData
 ): Promise<InvitationFormState> {
   const { supabase, workspace, role } = await getMerchantContext();
-  if (role !== 'owner' && role !== 'admin') {
+  if (!canManageTeam(role)) {
     return { error: 'Only workspace owners and admins can invite team members.' };
   }
 
