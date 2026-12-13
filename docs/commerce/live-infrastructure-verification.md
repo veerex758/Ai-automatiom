@@ -37,7 +37,7 @@ Read-only PostgreSQL catalog queries confirmed:
 - Generic Supabase integration variables exist, but their encrypted values were not decrypted and their project binding was not established. They must not be assumed to target the dedicated Commerce database or substituted for Commerce-specific variables.
 - No Commerce-specific Paystack/Flutterwave sandbox credentials or worker secrets were confirmed in the environment-name inventory.
 
-## Worker and release status
+## Tenant-isolation test evidence\n\n- PR #20 added `supabase/tests/tenant_resource_isolation.sql`, using two synthetic owner tenants and rollback-only fixtures across all 15 workspace-scoped Commerce tables. It verifies per-tenant visibility, cross-tenant update/insert denial, ownership-transfer denial and no authenticated access to the global payment webhook ledger.\n- Application CI `49131525288` and Database CI `49131525323` passed on the tested head. The database job replayed all migrations, ran security advisors and DB lint, executed the rollback SQL suite and passed the two-worker lease/termination recovery test.\n- The SQL tests run only against the ephemeral local Supabase stack in CI. The live dedicated Commerce project was not seeded or mutated. These owner-to-owner tests do not close the remaining staff/driver/support/admin privacy matrix.\n\n## Worker and release status
 
 - The dedicated Commerce Supabase project currently lists **no deployed Edge Functions**. The webhook worker and scheduler are therefore not running in the target project.
 - The current Vercel project deployment is an existing READY Production deployment from the repository's initial `main` commit, not the current Commerce feature branch.
