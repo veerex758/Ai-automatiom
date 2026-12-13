@@ -191,7 +191,7 @@ do $$
 declare v_denied boolean := false;
 begin
   begin
-    perform public.accept_commerce_workspace_invitation(repeat('c',64));
+    perform public.accept_commerce_workspace_invitation(repeat('b',64));
   exception when insufficient_privilege then v_denied := true;
   end;
   if not v_denied then raise exception 'A different email accepted an invitation'; end if;
