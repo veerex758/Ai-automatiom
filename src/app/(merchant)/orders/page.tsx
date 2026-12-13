@@ -34,7 +34,6 @@ export default async function OrdersPage({ searchParams }: Props) {
             const pendingGateway = pendingAttempt?.provider === 'paystack' || pendingAttempt?.provider === 'flutterwave'
               ? pendingAttempt.provider
               : null;
-            const canAdvance = canUpdateOrders && Boolean(next) && order.payment_status === 'paid';
             return <tr key={order.id}>
               <td>
                 <strong>{order.order_number}</strong>
@@ -45,7 +44,7 @@ export default async function OrdersPage({ searchParams }: Props) {
               <td><span className={`status-pill status-${order.status}`}>{order.status}</span></td>
               <td>{order.payment_status}</td>
               <td>{formatMinorAmount(order.total_minor, order.currency)}</td>
-              <td>{canAdvance ? <form action={updateOrderStatusAction} className="inline-action"><input type="hidden" name="order_id" value={order.id} /><input type="hidden" name="status" value={next} /><button className="table-action" type="submit">Mark {next}</button></form> : canUpdateOrders && order.payment_status !== 'paid' && pendingGateway ? <Link href={`/orders/${order.id}/checkout?provider=${pendingGateway}`}>Continue {pendingGateway}</Link> : canUpdateOrders && order.payment_status !== 'paid' && !pendingAttempt ? <Link href={`/orders/${order.id}/checkout?provider=paystack`}>Payment options</Link> : canUpdateOrders && order.payment_status !== 'paid' ? <span>Awaiting payment confirmation</span> : 'Manager action required'}</td>
+              <td>{canUpdateOrders && next && order.payment_status === 'paid' ? <form action={updateOrderStatusAction} className="inline-action"><input type="hidden" name="order_id" value={order.id} /><input type="hidden" name="status" value={next} /><button className="table-action" type="submit">Mark {next}</button></form> : canUpdateOrders && order.payment_status !== 'paid' && pendingGateway ? <Link href={`/orders/${order.id}/checkout?provider=${pendingGateway}`}>Continue {pendingGateway}</Link> : canUpdateOrders && order.payment_status !== 'paid' && !pendingAttempt ? <Link href={`/orders/${order.id}/checkout?provider=paystack`}>Payment options</Link> : canUpdateOrders && order.payment_status !== 'paid' ? <span>Awaiting payment confirmation</span> : 'Manager action required'}</td>
             </tr>;
           })}
         </tbody></table></div> : <div className="empty-state"><span className="empty-icon">↗</span><strong>No orders yet</strong><p>Start an order from POS or capture one from WhatsApp/social.</p>{canCreatePosSale ? <Link href="/pos">Create an order</Link> : <span>Contact a workspace manager to record a sale.</span>}</div>}

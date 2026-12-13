@@ -459,12 +459,14 @@ export async function initializePaymentAction(formData: FormData) {
 
     const { data: newAttempt, error: newAttemptError } = await supabase
       .from('commerce_payment_attempts')
-      .select('id, amount_minor, currency, status, provider_reference')
+      .select('id, provider, amount_minor, currency, status, provider_reference')
       .eq('id', newAttemptId)
       .single();
     if (newAttemptError || !newAttempt) redirect(`/orders/${orderId}/checkout?error=retry`);
     attempt = newAttempt;
   }
+
+  if (!attempt) redirect(`/orders/${orderId}/checkout?error=retry`);
 
   if (attempt.provider_reference) {
     redirect(`/orders/${orderId}/checkout?error=pending`);
