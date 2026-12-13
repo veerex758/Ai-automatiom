@@ -1,18 +1,18 @@
 import { createServerClient } from '@supabase/ssr';
 import { NextResponse, type NextRequest } from 'next/server';
+import { getCommerceSupabasePublicConfig } from './config';
 
 export async function updateSupabaseSession(request: NextRequest) {
-  const url = process.env.NEXT_PUBLIC_COMMERCE_SUPABASE_URL;
-  const publishableKey = process.env.NEXT_PUBLIC_COMMERCE_SUPABASE_PUBLISHABLE_KEY;
+  const config = getCommerceSupabasePublicConfig();
 
   // Public landing and auth screens remain testable before project credentials are configured.
-  if (!url || !publishableKey) {
+  if (!config) {
     return NextResponse.next({ request });
   }
 
   let response = NextResponse.next({ request });
 
-  const supabase = createServerClient(url, publishableKey, {
+  const supabase = createServerClient(config.url, config.publishableKey, {
     cookies: {
       getAll() {
         return request.cookies.getAll();

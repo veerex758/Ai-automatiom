@@ -2,18 +2,18 @@ import 'server-only';
 
 import { createServerClient } from '@supabase/ssr';
 import { cookies } from 'next/headers';
+import { getCommerceSupabasePublicConfig } from './config';
 
 export async function createSupabaseServerClient() {
-  const url = process.env.NEXT_PUBLIC_COMMERCE_SUPABASE_URL;
-  const publishableKey = process.env.NEXT_PUBLIC_COMMERCE_SUPABASE_PUBLISHABLE_KEY;
+  const config = getCommerceSupabasePublicConfig();
 
-  if (!url || !publishableKey) {
+  if (!config) {
     throw new Error('Commerce Supabase URL and publishable key must be configured.');
   }
 
   const cookieStore = await cookies();
 
-  return createServerClient(url, publishableKey, {
+  return createServerClient(config.url, config.publishableKey, {
     cookies: {
       getAll() {
         return cookieStore.getAll();
