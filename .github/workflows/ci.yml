@@ -16,6 +16,8 @@ jobs:
         with:
           node-version: 22
       - run: npm ci --no-audit
+      - name: Audit locked dependencies for high and critical advisories
+        run: npm audit --audit-level=high
       - uses: denoland/setup-deno@v2
         with:
           deno-version: v2.x
