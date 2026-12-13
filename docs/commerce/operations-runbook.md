@@ -93,7 +93,16 @@ The Database CI workflow supports both pull-request checks and an explicit `work
 - Dedicated cashier role, register/session, printed receipt, void/refund and hardware integrations remain unimplemented. Ordinary staff cannot operate POS.
 - WhatsApp capture does not claim cash-on-delivery collection. Bank transfers remain pending; online payment requires provider verification.
 
-## Staff invitation operations\n\n- Only workspace owners and admins can issue or revoke invitation links; the server action and database RPC both enforce this role check.\n- The only invitation roles are `manager` and `staff`. Never use an invitation link to grant `owner` or `admin`.\n- Invite links are single-use and expire after seven days. The database stores only a SHA-256 token hash. Acceptance requires an authenticated account with the verified email address that was invited.\n- Owners/admins copy the generated link and share it directly with the invited person. Email delivery is not configured; do not tell users that invitations were emailed.\n- A pending invite can be revoked from the Team page. Revocation prevents further acceptance. A used, revoked or expired link cannot be reused.\n- The invitation migration is currently pending in PR #22; do not apply it to the live Commerce database until the approved migration/release process authorizes it.\n\n## Paystack webhook configuration
+## Staff invitation operations
+
+- Only workspace owners and admins can issue or revoke invitation links; the server action and database RPC both enforce this role check.
+- The only invitation roles are `manager` and `staff`. Never use an invitation link to grant `owner` or `admin`.
+- Invite links are single-use and expire after seven days. The database stores only a SHA-256 token hash. Acceptance requires an authenticated account with the verified email address that was invited.
+- Owners/admins copy the generated link and share it directly with the invited person. Email delivery is not configured; do not tell users that invitations were emailed.
+- A pending invite can be revoked from the Team page. Revocation prevents further acceptance. A used, revoked or expired link cannot be reused.
+- The invitation migration is currently pending in PR #22; do not apply it to the live Commerce database until the approved migration/release process authorizes it.
+
+## Paystack webhook configuration
 
 - Use the test signing secret in test mode and a separate live signing secret in live mode.
 - Configure `PAYSTACK_WEBHOOK_SECRETS` as a server-only JSON object mapping each Paystack `whk_` key ID to its `whsec_` value.
