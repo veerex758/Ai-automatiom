@@ -8,7 +8,7 @@
 - Product name in the repository: **Commerce Platform**. Evidence: `package.json` declares `commerce-platform`; the README title is `Commerce Platform`.
 - Product purpose in the README: a multi-tenant commerce workspace for merchants, social sellers, SMEs and retailers.
 - Repository: `veerex758/Ai-automatiom`. The spelling is exact and verified against GitHub metadata, package manifest, application files and commit history.
-- The integrated Commerce implementation is on `feat/commerce-foundation`; PR #1 remains the draft integration request to `main`. PR #23 staff invitations is being reviewed from `feat/commerce-staff-invitations-clean`, created from the current feature head `9059bef7d29383c906c8e7e849299a534c2ffe4a`.
+- The integrated Commerce implementation is on `feat/commerce-foundation`; PR #1 remains the draft integration request to `main`. PR #23 staff invitations is integrated into `feat/commerce-foundation` as `4d0d43789cffd8479e576e6163ed107991b569aa`.
 - Aivanta is a separate application and is not part of this repository's scope.
 
 ## ProofPort relationship
@@ -21,11 +21,11 @@ ProofPort is a separate product/workstream, not the canonical name of this appli
 
 - **Vercel Commerce project:** Project `automation` in team `Victor` is Git-linked to `veerex758/Ai-automatiom`. Its only recorded deployment is a READY Production deployment built from the initial `main` commit, not the Commerce feature branch. The repository's `vercel.json` disables Git deployments. Framework metadata remains unset; SSO is documented as enabled for deployments except custom domains. No Commerce custom domain has been verified. No preview or production deployment was triggered.
 - **ProofPort-shared Victor Supabase project:** `supabase-bistre-mirror` remains ACTIVE_HEALTHY and contains ProofPort data plus the historical shared Commerce-prefixed schema/Auth. It is prohibited for Commerce migrations, customer records, storage or provider operations.
-- **Dedicated Victor Commerce Supabase project:** At the user's explicit direction, `commerce-platform` was created in Victor and verified `ACTIVE_HEALTHY` in `ap-south-1`. It is a distinct Supabase project with separate Auth and Storage. The live target has 25 baseline migrations applied, 16 RLS-enabled Commerce public tables and 32 policies, a private product-media bucket, and main/DLQ webhook queues. PR #23 adds a 26th workspace-invitation migration on its separate branch; it is not applied to the live target. Read-only checks found no ProofPort/Aivanta tables and zero Auth users, storage objects, workspaces or orders. Security and health advisors return zero lints; project reference remains omitted here.
+- **Dedicated Victor Commerce Supabase project:** At the user's explicit direction, `commerce-platform` was created in Victor and verified `ACTIVE_HEALTHY` in `ap-south-1`. It is a distinct Supabase project with separate Auth and Storage. The live target has 25 baseline migrations applied, 16 RLS-enabled Commerce public tables and 32 policies, a private product-media bucket, and main/DLQ webhook queues. The feature branch contains a 26th workspace-invitation migration from PR #23; it is not applied to the live target, whose baseline remains 25 migrations. Read-only checks found no ProofPort/Aivanta tables and zero Auth users, storage objects, workspaces or orders. Security and health advisors return zero lints; project reference remains omitted here.
 - **Other connected Supabase organization:** A separate `commerce-platform` project still exists in the email-named organization and remains INACTIVE. It was not restored, migrated or connected.
 - **Aivanta exclusion:** The active `aivanta-staging` project and the separate Vercel `ai-automation` project are not Commerce resources. They were not modified or used.
 - **Environment evidence:** Vercel's three Commerce-specific Production values—project reference, Supabase URL and publishable key—remain explicitly empty. The server-only Commerce key and Paystack/Flutterwave secrets were not found in the returned variable-name inventory. Generic Supabase integration variables were not reused. The Vercel Preview disable setting remains unverified in the dashboard.
-- **Migration version alignment:** Supabase recorded generated execution versions for the 25 baseline migrations. The feature-branch migration files use those exact versions; this was committed as `f4a388bc749ce8885301a164ce24c411ab4ca465`. PR #23 adds a 26th workspace-invitation migration; it is pending and must be applied only through the approved release/migration process.
+- **Migration version alignment:** Supabase recorded generated execution versions for the 25 baseline migrations. The feature-branch migration files use those exact versions; this was committed as `f4a388bc749ce8885301a164ce24c411ab4ca465`. PR #23's 26th workspace-invitation migration is merged into the feature branch but not applied to the live target; apply only through the approved release/migration process.
 - **Disposition:** The shared ProofPort project, inactive non-Victor candidate and all Aivanta resources remain out of scope. The new Victor Commerce database is the sole Commerce database target. Stage 2 and Stage 5 are PARTIAL until the Commerce-only environment variables, preview controls and full target-database isolation tests are verified; worker deployment and external provider testing remain separate gates.
 
 ## Product personas and roles
@@ -85,7 +85,7 @@ Steps 6–9 are architecture goals, not evidence that production integration, wo
 - Durable webhook event ledger, queue/DLQ and reconciliation SQL foundations.
 - Multi-line browser POS order creation.
 - Staff-assisted WhatsApp order capture with a pre-filled manual chat handoff.
-- Staff invitations are being added in PR #23: owners/admins can generate a one-time copy/share link for the `manager` or `staff` role; automatic email delivery is not configured.
+- Staff invitations were added by PR #23: owners/admins can generate a one-time copy/share link for the `manager` or `staff` role; automatic email delivery is not configured.
 
 ## Explicitly not complete / not currently supported
 
