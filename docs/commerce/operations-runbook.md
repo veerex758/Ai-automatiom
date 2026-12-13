@@ -93,7 +93,16 @@ The Database CI workflow supports both pull-request checks and an explicit `work
 - Dedicated cashier role, register/session, printed receipt, void/refund and hardware integrations remain unimplemented. Ordinary staff cannot operate POS.
 - WhatsApp capture does not claim cash-on-delivery collection. Bank transfers remain pending; online payment requires provider verification.
 
-## Staff invitation operations\n\n- Only workspace owners and admins can issue or revoke invitation links; both server actions and database RPCs enforce this permission.\n- Invitations may grant only `manager` or `staff`; they cannot grant `owner` or `admin`.\n- Invite links are single-use, expire after seven days and store only a SHA-256 token hash. Acceptance requires an authenticated account whose verified email matches the invited address.\n- Owners/admins copy and share the generated link directly. Email delivery is not configured; do not tell users that invitations have been emailed.\n- Pending invites can be revoked from the Team page. Used, revoked or expired links cannot be reused.\n- PR #23's invitation migration is not applied to the live Commerce database; wait for the approved release/migration process.\n\n## Paystack webhook configuration
+## Staff invitation operations
+
+- Only workspace owners and admins can issue or revoke invitation links; both server actions and database RPCs enforce this permission.
+- Invitations may grant only `manager` or `staff`; they cannot grant `owner` or `admin`.
+- Invite links are single-use, expire after seven days and store only a SHA-256 token hash. Acceptance requires an authenticated account whose verified email matches the invited address.
+- Owners/admins copy and share the generated link directly. Email delivery is not configured; do not tell users that invitations have been emailed.
+- Pending invites can be revoked from the Team page. Used, revoked or expired links cannot be reused.
+- PR #23's invitation migration is not applied to the live Commerce database; wait for the approved release/migration process.
+
+## Paystack webhook configuration
 
 - Use the test signing secret in test mode and a separate live signing secret in live mode.
 - Configure `PAYSTACK_WEBHOOK_SECRETS` as a server-only JSON object mapping each Paystack `whk_` key ID to its `whsec_` value.
