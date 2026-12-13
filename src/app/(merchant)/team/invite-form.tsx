@@ -7,15 +7,16 @@ const initialState: InvitationFormState = {};
 
 export default function TeamInviteForm() {
   const [state, formAction, pending] = useActionState(createStaffInvitationAction, initialState);
-  const [copied, setCopied] = useState(false);
+  const [copiedUrl, setCopiedUrl] = useState('');
+  const copied = Boolean(state.invitationUrl) && copiedUrl === state.invitationUrl;
 
   async function copyInvitation() {
     if (!state.invitationUrl || !navigator.clipboard?.writeText) return;
     try {
       await navigator.clipboard.writeText(state.invitationUrl);
-      setCopied(true);
+      setCopiedUrl(state.invitationUrl);
     } catch {
-      setCopied(false);
+      setCopiedUrl('');
     }
   }
 
