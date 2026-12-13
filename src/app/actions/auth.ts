@@ -3,58 +3,68 @@
 import { redirect } from 'next/navigation';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
 import { getCommerceSiteUrl } from '@/lib/site-url';
+import { safeInternalPath } from '@/lib/redirects';
 
 function value(formData: FormData, key: string) {
   return String(formData.get(key) ?? '').trim();
+}
+
+function withNext(path: string, nextPath: string) {
+  return nextPath ? path + (path.includes('?') ? '&' : '?') + 'next=' + encodeURIComponent(nextPath) : path;
 }
 
 export async function signUpAction(formData: FormData) {
   const email = value(formData, 'email').toLowerCase();
   const password = String(formData.get('password') ?? '');
   const fullName = value(formData, 'full_name');
+  const nextPath = safeInternalPath(value(formData, 'next'), '');
 
   if (!email.includes('@') || password.length < 10 || fullName.length < 2) {
-    redirect('/signup?error=invalid');
+    redirect(withNext('/signup?error=invalid', nextPath));
   }
 
   const supabase = await createSupabaseServerClient();
   const siteUrl = getCommerceSiteUrl();
+  const callbackUrl = new URL('/auth/callback', siteUrl);
+  if (nextPath) callbackUrl.searchParams.set('next', nextPath);
+
   const { data, error } = await supabase.auth.signUp({
     email,
     password,
     options: {
-      emailRedirectTo: new URL('/auth/callback', siteUrl).toString(),
+      emailRedirectTo: callbackUrl.toString(),
       data: { full_name: fullName }
     }
   });
 
   if (error) {
-    redirect('/signup?error=failed');
+    redirect(withNext('/signup?error=failed', nextPath));
   }
 
   if (data.session) {
-    redirect('/onboarding');
+    redirect(nextPath || '/onboarding');
   }
 
-  redirect('/login?check_email=1');
+  redirect(withNext('/login?check_email=1', nextPath));
 }
 
 export async function signInAction(formData: FormData) {
   const email = value(formData, 'email').toLowerCase();
   const password = String(formData.get('password') ?? '');
+  const nextPath = safeInternalPath(value(formData, 'next'), '');
 
   if (!email.includes('@') || !password) {
-    redirect('/login?error=invalid');
+    redirect(withNext('/login?error=invalid', nextPath));
   }
 
   const supabase = await createSupabaseServerClient();
   const { error } = await supabase.auth.signInWithPassword({ email, password });
 
   if (error) {
-    redirect('/login?error=failed');
+    redirect(withNext('/login?error=failed', nextPath));
   }
 
-  redirect('/dashboard');
+  redirect(nextPath || '/dashboard');
 }
 
 export async function signOutAction() {
