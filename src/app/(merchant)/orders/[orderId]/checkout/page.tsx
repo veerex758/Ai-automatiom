@@ -42,7 +42,6 @@ export default async function CheckoutPage({ params, searchParams }: Props) {
   const provider = pendingGatewayProvider ?? (query.provider === 'flutterwave' ? 'flutterwave' : 'paystack');
   const hasManualPendingAttempt = Boolean(pendingAttempt && !pendingGatewayProvider);
   const hasInitializedGatewayAttempt = Boolean(pendingGatewayProvider && pendingAttempt?.provider_reference);
-  const canContinuePayment = !hasManualPendingAttempt && !hasInitializedGatewayAttempt;
 
   return (
     <section className="checkout-wrap">
