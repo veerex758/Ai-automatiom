@@ -69,6 +69,8 @@ jobs:
         with:
           node-version: 22
       - run: npm ci --no-audit
+      - name: Audit locked dependencies for high and critical advisories
+        run: npm audit --audit-level=high
       - name: Check Vercel token
         env:
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
