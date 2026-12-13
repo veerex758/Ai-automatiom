@@ -40,7 +40,7 @@ Configure values only through the correct local secret manager or Vercel environ
 
 Read-only Vercel inspection (with `decrypt=false`) confirms the three Commerce Production values `COMMERCE_SUPABASE_PROJECT_REF`, `NEXT_PUBLIC_COMMERCE_SUPABASE_URL` and `NEXT_PUBLIC_COMMERCE_SUPABASE_PUBLISHABLE_KEY` are explicitly empty. The project variable-name inventory did not include `COMMERCE_SUPABASE_SECRET_KEY`, `PAYSTACK_SECRET_KEY`, `PAYSTACK_WEBHOOK_SECRETS`, `FLUTTERWAVE_SECRET_KEY`, `FLUTTERWAVE_WEBHOOK_SECRET_HASH` or `NEXT_PUBLIC_SITE_URL`. Generic integration-generated `SUPABASE_*` names exist, but their values were not decrypted and must not be reused for Commerce. The release workflow deliberately fails closed until required variable names exist and the Commerce URL/ref match a dedicated project.
 
-Do not reuse generic `SUPABASE_*` variables from the existing Vercel project: they may point to another application/project.
+Do not reuse generic `SUPABASE_*` variables from the existing Vercel project: they may point to another application/project. Runtime server, admin and middleware clients also fail closed for remote Supabase URLs unless the HTTPS hostname exactly matches the 20-character `COMMERCE_SUPABASE_PROJECT_REF`; local loopback Supabase URLs are allowed for disposable development stacks.
 
 ## Local verification commands
 

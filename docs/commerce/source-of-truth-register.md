@@ -64,7 +64,7 @@ Secret values were not requested or decrypted; the Vercel inventory was queried 
 - **Explicitly empty in Vercel Production:** `COMMERCE_SUPABASE_PROJECT_REF`, `NEXT_PUBLIC_COMMERCE_SUPABASE_PUBLISHABLE_KEY`, `NEXT_PUBLIC_COMMERCE_SUPABASE_URL`.
 - **Not present in the returned project variable-name inventory:** `COMMERCE_SUPABASE_SECRET_KEY`, `PAYSTACK_SECRET_KEY`, `PAYSTACK_WEBHOOK_SECRETS`, `FLUTTERWAVE_SECRET_KEY`, `FLUTTERWAVE_WEBHOOK_SECRET_HASH`, `NEXT_PUBLIC_SITE_URL`.
 - Generic integration-generated `SUPABASE_*` variable names are present for Preview and Production. Their values were not decrypted and must not be assumed to belong to Commerce or be reused.
-- `.env.example` documents the Commerce-specific names. It does not prove any local or sandbox value is configured.
+- `.env.example` documents the Commerce-specific names and warns against the ProofPort-shared Victor project. Runtime clients verify the remote URL/ref binding before connecting. It does not prove any local or sandbox secret value is configured.
 - A path-only scan of the public repository tree found `.env.example` and no `.env`, PEM/P12/PFX/private-key or service-account credential file path. This is not a content/history secret scan; that remains a Stage 22 security task.
 
 ## CI supply-chain controls

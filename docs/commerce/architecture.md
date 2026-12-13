@@ -19,6 +19,7 @@
 | Browser E2E | Playwright |
 | Delivery | GitHub Actions; Vercel project |
 | Runtime configuration | `.env.example`, Vercel environment scopes, protected production GitHub environment |
+| Supabase project identity guard | Runtime server/admin/middleware clients require HTTPS and an exact match between the remote Supabase host and `COMMERCE_SUPABASE_PROJECT_REF`; local loopback URLs are supported |
 
 ## Route / workflow inventory
 
@@ -68,6 +69,7 @@ The server actions use the verified workspace membership helper. Sensitive opera
 - Delivery addresses are stored separately in `commerce_order_addresses`.
 - PR #6's merged migration restricts full delivery-address reads to owner/admin/manager; ordinary staff are denied. Assigned fulfilment/driver access and audited support access are not yet implemented.
 - The ProofPort-shared Victor project also contains `proofport_*` objects and shares Auth; Commerce must not use it. Commerce now has a distinct, user-authorized Victor project (`commerce-platform`) with its own Auth and Storage services. Its 23 migrations are applied; all 17 Commerce tables have RLS enabled, the private product-media bucket and both webhook queues exist, and the database contains no users or business records.
+- Runtime Supabase clients read only Commerce-specific variables. For remote projects they fail closed unless the URL is HTTPS and the hostname exactly equals `<COMMERCE_SUPABASE_PROJECT_REF>.supabase.co`; local loopback Supabase is allowed for local development. Focused unit tests cover missing/partial configuration, host mismatch, invalid schemes and URL structure.
 
 ## Product catalogue variants and management
 

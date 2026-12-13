@@ -40,6 +40,8 @@
 | DEF-025 | MEDIUM | Product catalogue taxonomy and richer customer discovery incomplete | Merchant product management and public storefront discovery | PR #16 delivers tenant-scoped title search, status filtering, pagination and variant create/edit. PR #17 adds customer-facing product name/description/variant search and store-scoped cart persistence; its unit, E2E and Database CI passed. Categories/tags/option groups plus customer taxonomy filters/sorting/pagination remain open. | OPEN |
 | DEF-023 | MEDIUM | Vercel manual dashboard/CLI deployment bypass cannot be fully prevented on current Hobby plan | Release integrity | Keep exact-commit protected workflow, confirm project Preview toggle in UI and evaluate plan only with approval | OPEN |
 
+| DEF-026 | HIGH | Commerce Supabase URL could be misbound to a different project through environment configuration | Auth sessions and privileged database calls could silently target another Supabase project if a wrong URL/key pair were configured | Added `getCommerceSupabasePublicConfig` and wired it into server, admin and middleware clients; remote URL must be HTTPS and match the exact 20-character `COMMERCE_SUPABASE_PROJECT_REF`, while local loopback remains supported. Focused tests cover missing/partial, local, valid remote, mismatch, insecure and malformed config. Application CI `49111601785` / run `287` passed. | FIXED |
+
 ## Current release status
 
 **NO-GO.** The fixed code defects above have passing CI evidence, but critical infrastructure, provider sandbox, worker operation, privacy, financial recovery, backup and operational acceptance gates remain open.
