@@ -32,3 +32,8 @@ export function canManageOrders(role: MerchantRole): boolean {
 export function canManagePayments(role: MerchantRole): boolean {
   return role === 'owner' || role === 'admin' || role === 'manager';
 }
+
+/** Only workspace owners and admins may manage staff invitations. */
+export function canManageTeam(role: MerchantRole): boolean {
+  return role === 'owner' || role === 'admin';
+}
