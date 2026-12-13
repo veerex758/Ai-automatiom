@@ -13,7 +13,7 @@ afterEach(() => cleanup());
 
 describe('merchant navigation', () => {
   it('marks the current workspace route as active and exposes it accessibly', () => {
-    render(<MerchantNav />);
+    render(<MerchantNav role="owner" />);
 
     expect(screen.getByRole('link', { name: 'Orders' }).getAttribute('aria-current')).toBe('page');
     expect(screen.getByRole('link', { name: 'Overview' }).getAttribute('aria-current')).toBeNull();
@@ -21,10 +21,18 @@ describe('merchant navigation', () => {
   });
 
   it('keeps all workspace destinations available', () => {
-    render(<MerchantNav />);
+    render(<MerchantNav role="owner" />);
 
-    for (const label of ['Products', 'Inventory', 'Customers', 'Point of sale', 'WhatsApp orders', 'Stores & channels']) {
+    for (const label of ['Products', 'Inventory', 'Customers', 'Point of sale', 'WhatsApp orders', 'Stores & channels', 'Team']) {
       expect(screen.getByRole('link', { name: label })).toBeTruthy();
+    }
+  });
+
+  it('hides team management from managers and staff', () => {
+    for (const role of ['manager', 'staff'] as const) {
+      const { unmount } = render(<MerchantNav role={role} />);
+      expect(screen.queryByRole('link', { name: 'Team' })).toBeNull();
+      unmount();
     }
   });
 });
