@@ -19,7 +19,6 @@ create table public.commerce_workspace_invitations (
   accepted_by uuid references auth.users(id) on delete set null,
   accepted_at timestamptz,
   revoked_at timestamptz,
-  unique (id, workspace_id),
   check ((status = 'accepted') = (accepted_at is not null)),
   check ((status = 'accepted') = (accepted_by is not null)),
   check ((status = 'revoked') = (revoked_at is not null))
