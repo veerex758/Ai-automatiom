@@ -21,7 +21,7 @@ export default async function MerchantLayout({ children }: { children: React.Rea
           <span className="workspace-avatar">{workspace.name.slice(0, 1).toUpperCase()}</span>
           <span><strong>{workspace.name}</strong><small>{role} workspace</small></span>
         </div>
-        <MerchantNav />
+        <MerchantNav role={role} />
         <div className="sidebar-bottom">
           <div className="user-mini"><span className="user-avatar">{(user.email ?? 'M').slice(0, 1).toUpperCase()}</span><span><strong>{user.email}</strong><small>Signed in</small></span></div>
           <form action={signOutAction}><button className="signout-button" type="submit">Sign out</button></form>
