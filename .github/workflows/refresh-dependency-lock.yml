@@ -1,0 +1,41 @@
+name: Refresh dependency lockfile (temporary)
+
+on:
+  push:
+    branches: [chore/commerce-dependency-audit]
+
+permissions:
+  contents: write
+  actions: write
+
+jobs:
+  lockfile:
+    if: github.event.head_commit.message != 'chore: refresh security dependency lockfile'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: chore/commerce-dependency-audit
+          token: ${{ github.token }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Regenerate lockfile from reviewed manifest
+        run: npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+      - name: Commit the generated lockfile to this feature branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add package-lock.json
+          if ! git diff --cached --quiet; then
+            git commit -m "chore: refresh security dependency lockfile"
+            git push origin HEAD:chore/commerce-dependency-audit
+          fi
+      - name: Dispatch full application and database verification
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api --method POST repos/veerex758/Ai-automatiom/actions/workflows/ci.yml/dispatches -f ref=chore/commerce-dependency-audit
+          gh api --method POST repos/veerex758/Ai-automatiom/actions/workflows/database-ci.yml/dispatches -f ref=chore/commerce-dependency-audit
