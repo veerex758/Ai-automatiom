@@ -78,14 +78,14 @@ begin
 
   v_denied := false;
   begin
-    perform public.place_commerce_multi_line_order(
+    perform public.place_commerce_multi_line_order_with_cash_tender(
       'd9900000-0000-4000-8000-000000000101',
       '[{"variant_id":"d9900000-0000-4000-8000-000000000601","quantity":1}]'::jsonb,
       'd9900000-0000-4000-8000-000000000401',
       'd9900000-0000-4000-8000-000000000301',
       null,
       'staff-pos-multi-01',
-      'cash'
+      1000
     );
   exception when insufficient_privilege then
     v_denied := true;

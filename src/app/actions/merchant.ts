@@ -626,6 +626,9 @@ export async function placeMultiLineOrderAction(formData: FormData) {
   const customerId = field(formData, 'customer_id') || null;
   const provider = field(formData, 'payment_provider') || 'cash';
   const idempotencyKey = field(formData, 'idempotency_key');
+  const cashTenderedMinor = provider === 'cash'
+    ? parseMajorAmount(field(formData, 'cash_tendered'))
+    : null;
   let items: Array<{ variant_id: string; quantity: number }>;
 
   try {
@@ -651,6 +654,9 @@ export async function placeMultiLineOrderAction(formData: FormData) {
     || !['cash', 'bank_transfer', 'paystack', 'flutterwave'].includes(provider)) {
     redirect('/pos?error=invalid');
   }
+  if (provider === 'cash' && (cashTenderedMinor === null || cashTenderedMinor < 0)) {
+    redirect('/pos?error=tender');
+  }
 
   if (provider === 'paystack' || provider === 'flutterwave') {
     if (!getConfiguredPaymentProviderSecret(provider)) redirect('/pos?error=payment_not_configured');
@@ -666,17 +672,31 @@ export async function placeMultiLineOrderAction(formData: FormData) {
     }
   }
 
-  const { data: orderId, error } = await supabase.rpc('place_commerce_multi_line_order', {
-    p_workspace_id: workspace.id,
-    p_items: items!,
-    p_location_id: locationId,
-    p_channel_id: channelId,
-    p_customer_id: customerId,
-    p_idempotency_key: idempotencyKey,
-    p_payment_provider: provider
-  });
+  const orderResult = provider === 'cash'
+    ? await supabase.rpc('place_commerce_multi_line_order_with_cash_tender', {
+        p_workspace_id: workspace.id,
+        p_items: items!,
+        p_location_id: locationId,
+        p_channel_id: channelId,
+        p_customer_id: customerId,
+        p_idempotency_key: idempotencyKey,
+        p_cash_tendered_minor: cashTenderedMinor
+      })
+    : await supabase.rpc('place_commerce_multi_line_order', {
+        p_workspace_id: workspace.id,
+        p_items: items!,
+        p_location_id: locationId,
+        p_channel_id: channelId,
+        p_customer_id: customerId,
+        p_idempotency_key: idempotencyKey,
+        p_payment_provider: provider
+      });
 
-  if (error || !orderId) redirect('/pos?error=order');
+  const { data: orderId, error } = orderResult;
+  if (error || !orderId) {
+    if (error?.message?.toLowerCase().includes('cash tender')) redirect('/pos?error=tender');
+    redirect('/pos?error=order');
+  }
   revalidatePath('/orders');
   revalidatePath('/inventory');
   revalidatePath('/dashboard');

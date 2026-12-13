@@ -40,14 +40,14 @@ declare
   v_reserved_b integer;
 begin
   begin
-    perform public.place_commerce_multi_line_order(
+    perform public.place_commerce_multi_line_order_with_cash_tender(
       'e9900000-0000-4000-8000-000000000101',
       '[{"variant_id":"e9900000-0000-4000-8000-000000000601","quantity":2},{"variant_id":"e9900000-0000-4000-8000-000000000602","quantity":3}]'::jsonb,
       'e9900000-0000-4000-8000-000000000401',
       'e9900000-0000-4000-8000-000000000301',
       null,
       'pos-atomic-failure-001',
-      'cash'
+      9000
     );
   exception when check_violation then
     v_failed := true;
@@ -62,33 +62,74 @@ begin
     raise exception 'Failed multi-line order left a partial reservation or order';
   end if;
 
-  v_order_id := public.place_commerce_multi_line_order(
+  v_order_id := public.place_commerce_multi_line_order_with_cash_tender(
     'e9900000-0000-4000-8000-000000000101',
     '[{"variant_id":"e9900000-0000-4000-8000-000000000601","quantity":2},{"variant_id":"e9900000-0000-4000-8000-000000000602","quantity":1}]'::jsonb,
     'e9900000-0000-4000-8000-000000000401',
     'e9900000-0000-4000-8000-000000000301',
     null,
     'pos-atomic-success-001',
-    'cash'
+    7000
   );
 
-  v_retry_id := public.place_commerce_multi_line_order(
+  v_retry_id := public.place_commerce_multi_line_order_with_cash_tender(
     'e9900000-0000-4000-8000-000000000101',
     '[{"variant_id":"e9900000-0000-4000-8000-000000000601","quantity":2},{"variant_id":"e9900000-0000-4000-8000-000000000602","quantity":1}]'::jsonb,
     'e9900000-0000-4000-8000-000000000401',
     'e9900000-0000-4000-8000-000000000301',
     null,
     'pos-atomic-success-001',
-    'cash'
+    7000
   );
 
   if v_retry_id <> v_order_id then raise exception 'Idempotent retry did not return the original order'; end if;
+
+  begin
+    perform public.place_commerce_multi_line_order_with_cash_tender(
+      'e9900000-0000-4000-8000-000000000101',
+      '[{"variant_id":"e9900000-0000-4000-8000-000000000601","quantity":2},{"variant_id":"e9900000-0000-4000-8000-000000000602","quantity":1}]'::jsonb,
+      'e9900000-0000-4000-8000-000000000401',
+      'e9900000-0000-4000-8000-000000000301',
+      null,
+      'pos-atomic-success-001',
+      8000
+    );
+    raise exception 'A retry changed an already-recorded cash tender';
+  exception when unique_violation then
+    null;
+  end;
+
+  begin
+    perform public.place_commerce_multi_line_order_with_cash_tender(
+      'e9900000-0000-4000-8000-000000000101',
+      '[{"variant_id":"e9900000-0000-4000-8000-000000000601","quantity":1},{"variant_id":"e9900000-0000-4000-8000-000000000602","quantity":1}]'::jsonb,
+      'e9900000-0000-4000-8000-000000000401',
+      'e9900000-0000-4000-8000-000000000301',
+      null,
+      'pos-cash-underpaid-001',
+      3499
+    );
+    raise exception 'Cash underpayment should fail';
+  exception when check_violation then
+    null;
+  end;
 
   select count(*), min(o.total_minor) into v_count, v_total
   from public.commerce_order_items oi
   join public.commerce_orders o on o.id=oi.order_id
   where o.id=v_order_id;
   if v_count <> 2 or v_total <> 6000 then raise exception 'Multi-line order total or item count is incorrect'; end if;
+
+  select cash_tendered_minor, cash_change_minor into v_reserved_a, v_reserved_b
+  from public.commerce_payment_attempts
+  where order_id = v_order_id and provider = 'cash';
+  if v_reserved_a <> 7000 or v_reserved_b <> 1000 then
+    raise exception 'Cash tender or change was not recorded correctly';
+  end if;
+
+  if exists (select 1 from public.commerce_orders where idempotency_key = 'pos-cash-underpaid-001') then
+    raise exception 'Underpaid cash order was persisted';
+  end if;
 
   select quantity_reserved into v_reserved_a from public.commerce_inventory_levels
   where variant_id='e9900000-0000-4000-8000-000000000601';
