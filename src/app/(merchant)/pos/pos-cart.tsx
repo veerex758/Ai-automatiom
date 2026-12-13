@@ -20,7 +20,7 @@ export type PosCustomerOption = { id: string; label: string };
 type CartLine = { variant_id: string; quantity: number };
 
 function parseTenderMinor(value: string): number | null {
-  const match = /^(?:0|[1-9]\\d*)(?:\\.(\\d{1,2}))?$/.exec(value.trim());
+  const match = /^(?:0|[1-9]\d*)(?:\.(\d{1,2}))?$/.exec(value.trim());
   if (!match) return null;
   const major = Number(match[0].split('.')[0]);
   const fraction = Number((match[1] ?? '').padEnd(2, '0'));
