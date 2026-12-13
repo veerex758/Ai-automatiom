@@ -60,7 +60,7 @@ Transactional SQL tests cover tenant isolation, delivery-address privacy, paymen
 
 Merchants with owner/admin/manager permissions can add named variants with their own SKU, price, stock location and opening stock, then edit each variant's name/SKU/price independently. Variant creation inserts the variant, initial inventory balance, inventory adjustment ledger record and audit event atomically. PostgreSQL enforces unique SKUs; product and stock-location ownership is checked against the authenticated workspace. The merchant catalogue has workspace-scoped product-title search, draft/active/archived status filtering and 20-item pagination. Customer checkout receives the selected variant ID and recalculates price/stock on the server.
 
-Categories/tags, option groups and fuller customer-facing product search remain open.
+Categories/tags, option groups and customer-facing taxonomy filters/sorting/pagination remain open. The public storefront now supports case-insensitive product name/description/variant search and a workspace/store-scoped browser cart that persists only variant IDs and bounded quantities; restored items are limited to currently in-stock catalogue variants. Checkout continues to recalculate price and stock on the server.
 
 ## Product images
 
@@ -77,6 +77,10 @@ The public catalogue is returned through a curated RPC. Anonymous browsers do no
 Customers receive an opaque order-status link. It returns the order number, fulfilment status, payment status and total only; it does not expose customer contact information. Failed guest payments can be retried against the same order, provided the original stock reservation remains valid. Duplicate retry submissions reuse the existing pending attempt.
 
 Online gateway checkout (guest, POS and staff-assisted WhatsApp) currently supports NGN only; workspaces may be configured with other currencies, but non-NGN online provider payments are not supported yet. Tax, shipping rates, discounts and multi-address delivery are not yet part of this MVP. Provider API and webhook-verification configuration must be present before creating an online-payment order. If a gateway definitively rejects initialization, the order remains available for a same-order retry; ambiguous gateway timeouts remain pending for reconciliation.
+
+## Storefront discovery and cart continuity
+
+The public storefront supports product-name, description and variant-name search. The browser cart is scoped by workspace and store and stores only variant IDs with bounded quantities; it does not persist customer contact, delivery-address, payment or price data. Cart restoration ignores unknown or out-of-stock variants and tolerates malformed/unavailable browser storage. The browser cart is a convenience only: checkout remains server-authoritative for stock, prices, order creation and payment state. Category/tag filters, sorting and storefront pagination remain open.
 
 ## Payment setup
 

@@ -1,6 +1,6 @@
 # Commerce Platform — prioritized defect and gap register
 
-**Evidence snapshot:** 12 December 2026  
+**Evidence snapshot:** 13 December 2026  
 **Statuses:** FIXED, MITIGATED, OPEN, BLOCKED, DEFERRED. A CI test pass is not evidence of external provider or production readiness.
 
 ## Fixed / mitigated defects
@@ -14,6 +14,7 @@
 | DEF-005 | HIGH | Ordinary staff could mutate payment setup via exposed RPCs | Payment retry, reference attachment and initialization-failure functions used membership-only authorization | PR #14 restricts all three RPCs and payment initialization action to owner/admin/manager. Six direct-RPC SQL denials passed | MITIGATED |
 | DEF-006 | HIGH | Ordinary staff could see order address-related UI actions | Orders screen previously rendered address and state-transition controls for staff even though DB address policy denies full address | PR #14 hides address previews and management controls for staff; staff-specific negative RPC checks and existing address tests pass in Database CI | MITIGATED |
 | DEF-024 | HIGH | Product image upload could retain sensitive embedded metadata and exceed serverless request limits | Original PNG/JPEG/WebP uploads preserved EXIF/XMP/IPTC/text/unknown chunks; a 5 MiB file allowance plus multipart overhead could exceed Vercel's standard 4.5 MB request ceiling | PR #15 adds server-side format sanitization, metadata-stripping regression tests, a 4 MiB storage/upload cap and 4.4 MB Server Action limit; Application CI `48992499873` and Database CI `48992499821` passed | FIXED; malware scanning/re-encoding remains scale hardening |
+| DEF-026 | MEDIUM | Storefront tests had cross-test browser cart state and an ambiguous product text selector | Shared jsdom localStorage caused a cart-removal test to restore prior test state; `getByText` matched product heading and cart line in search coverage | PR #17 clears localStorage before each test and uses an accessible heading query while covering product/description/variant search; Application CI `49081392806` passed the full unit and Playwright suites | FIXED |
 
 ## Open / release-blocking defects and gaps
 
@@ -35,7 +36,7 @@
 | DEF-020 | HIGH | Full security/privacy matrix incomplete | Cross-tenant access, address data, support/export/logging | Run complete role/IDOR/export/logging tests against dedicated isolated DB | OPEN |
 | DEF-021 | HIGH | Backup and restore not proven | Data-loss recovery | Test restore to isolated environment; agree and measure RPO/RTO | OPEN |
 | DEF-022 | MEDIUM | Performance/accessibility evidence incomplete | Mobile checkout and merchant operations | Measure realistic page performance and run keyboard/screen-reader/device tests | OPEN |
-| DEF-025 | MEDIUM | Product catalogue taxonomy and richer customer discovery incomplete | Merchant product management and public storefront discovery | PR #16 delivers tenant-scoped title search, status filtering, pagination and variant create/edit. Still implement categories/tags/option groups and customer-facing browse/search/filter/persistent cart tests. | OPEN |
+| DEF-025 | MEDIUM | Product catalogue taxonomy and richer customer discovery incomplete | Merchant product management and public storefront discovery | PR #16 delivers tenant-scoped title search, status filtering, pagination and variant create/edit. PR #17 adds customer-facing product name/description/variant search and store-scoped cart persistence; its unit, E2E and Database CI passed. Categories/tags/option groups plus customer taxonomy filters/sorting/pagination remain open. | OPEN |
 | DEF-023 | MEDIUM | Vercel manual dashboard/CLI deployment bypass cannot be fully prevented on current Hobby plan | Release integrity | Keep exact-commit protected workflow, confirm project Preview toggle in UI and evaluate plan only with approval | OPEN |
 
 ## Current release status

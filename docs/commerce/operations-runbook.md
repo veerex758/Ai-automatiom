@@ -1,6 +1,6 @@
 # Commerce Platform — environment, release and operations runbook
 
-**Evidence snapshot:** 12 December 2026  
+**Evidence snapshot:** 13 December 2026  
 **No secrets or credential values belong in this document.**
 
 ## Infrastructure / ownership register
@@ -9,10 +9,10 @@
 |---|---|---|
 | GitHub repository | `veerex758/Ai-automatiom` | Canonical Commerce candidate |
 | Default branch | `main` | Production branch; do not merge without explicit authorization |
-| Commerce implementation | `feat/commerce-foundation` | PR #1 remains draft to `main`; PR #15 private media and PR #16 variant/catalogue/worker-test changes are merged into this feature branch; PR #16 merge `18019fbc6997623c8654a669c929aad4943dd996` |
+| Commerce implementation | `feat/commerce-foundation` | PR #1 remains draft to `main`; PRs #15/#16 (media/variants), #18 (premium UI) and #17 (storefront search/cart) are merged. Latest merge is PR #17 `d78df22262b4a1e330c41cbd0eba7beeaa23aed9`. |
 | Active Victor Supabase project | `supabase-bistre-mirror` (identifier redacted) | Shared with ProofPort; prohibited for Commerce writes |
 | Other Supabase candidate | `commerce-platform` (different organization; inactive) | Not selected |
-| Vercel project | `automation` in Victor | Project identified; not yet a verified live Commerce release target |
+| Vercel project | `automation` in Victor | Read-only project inspection completed; framework metadata is unset and only the initial-main Production deployment exists. SSO is enabled except custom domains. |
 | Vercel plan | Hobby | Advanced deployment-source policy unavailable |
 | Vercel preview setting | Preview deployments documented as disabled | Current project metadata endpoint does not expose the Preview toggle; re-verify in Vercel settings before any release |
 | Repository deployment setting | `vercel.json` has `git.deploymentEnabled: false` | Git-triggered builds disabled by project config |
@@ -37,7 +37,7 @@ Configure values only through the correct local secret manager or Vercel environ
 | `FLUTTERWAVE_WEBHOOK_SECRET_HASH` | Test webhook hash | Preview/test hash | Live webhook hash |
 | `VERCEL_TOKEN` | Not required for normal local tests | Protected CI secret if approved | Protected Production GitHub Environment secret |
 
-The connected Vercel Production environment had the Commerce Supabase URL, publishable-key and project-ref variable names. The repository/PR inspection states the Commerce URL, publishable key and project-ref are empty; production payment/Commerce server secret variable names were not present in the inspected name inventory. The release workflow deliberately fails closed until required variable names exist and the Commerce URL/ref match a dedicated project.
+Read-only Vercel inspection (with `decrypt=false`) confirms the three Commerce Production values `COMMERCE_SUPABASE_PROJECT_REF`, `NEXT_PUBLIC_COMMERCE_SUPABASE_URL` and `NEXT_PUBLIC_COMMERCE_SUPABASE_PUBLISHABLE_KEY` are explicitly empty. The project variable-name inventory did not include `COMMERCE_SUPABASE_SECRET_KEY`, `PAYSTACK_SECRET_KEY`, `PAYSTACK_WEBHOOK_SECRETS`, `FLUTTERWAVE_SECRET_KEY`, `FLUTTERWAVE_WEBHOOK_SECRET_HASH` or `NEXT_PUBLIC_SITE_URL`. Generic integration-generated `SUPABASE_*` names exist, but their values were not decrypted and must not be reused for Commerce. The release workflow deliberately fails closed until required variable names exist and the Commerce URL/ref match a dedicated project.
 
 Do not reuse generic `SUPABASE_*` variables from the existing Vercel project: they may point to another application/project.
 

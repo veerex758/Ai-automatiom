@@ -1,6 +1,6 @@
 # Commerce requirements and acceptance traceability
 
-**Evidence snapshot:** 12 December 2026  
+**Evidence snapshot:** 13 December 2026  
 Status terms: **VERIFIED COMPLETE**, **PARTIAL**, **BROKEN**, **MISSING**, **BLOCKED**, **NOT APPLICABLE**. A page existing is not proof of feature completion.
 
 ## Requirement register
@@ -22,7 +22,7 @@ Status terms: **VERIFIED COMPLETE**, **PARTIAL**, **BROKEN**, **MISSING**, **BLO
 | INV-02 | Atomic reservations and POS baskets | Order SQL routines lock/validate stock; POS basket routine is idempotent | `supabase/tests/pos_multi_line_orders.sql` | PARTIAL |
 | INV-03 | Reservation expiry and recovery | Payment recovery functions exist; complete expiry/compensation policy not proven | PostgreSQL concurrent checkout/expiry tests | PARTIAL |
 | STO-01 | Public storefront/public catalogue | Public store pages and curated catalogue RPC | Store publication/storefront SQL tests | PARTIAL |
-| STO-02 | Search, filters, pagination and persistent cart | Merchant catalogue now supports workspace-scoped product-title search, draft/active/archived status filter and 20-item server-side pagination. Customer storefront still lacks complete search/filter and persistent-cart coverage. | `src/app/(merchant)/products/page.tsx`; Application CI `48996936808`; Playwright | PARTIAL; customer browse/search/filter and persistent cart remain open |
+| STO-02 | Search, filters, pagination and persistent cart | Merchant catalogue supports workspace-scoped title search, status filtering and 20-item pagination. PR #17 adds storefront name/description/variant search and a store-scoped browser cart storing only variant IDs and bounded quantities; restoration filters to known in-stock variants and malformed storage is tolerated. | `src/app/(storefront)/storefront-client.tsx`, `storefront-client.test.tsx`; Application CI `49081392806`; Database CI `49081392837` | PARTIAL; customer taxonomy/category filters, sorting and pagination remain open |
 | CHK-01 | Server-calculated guest checkout | Service-role RPC recalculates prices, validates store and reserves stock | `supabase/tests/storefront_guest_checkout.sql` | PARTIAL |
 | CHK-02 | Delivery/pickup fees, tax, discounts | README explicitly excludes tax/shipping/discounts/multi-address from MVP | Policy decision and checkout E2E | NOT APPLICABLE to current MVP, revisit before broader launch |
 | ORD-01 | Order states and authorized transitions | Order state routines and merchant actions exist | Order lifecycle/role E2E | PARTIAL |
@@ -67,6 +67,8 @@ These decisions affect money, privacy, legal compliance or business operations a
 - Retention, deletion, export and legal/privacy review requirements for the launch country.
 
 ## Latest hardening evidence
+- PR #18 merged feature-only as `ce2cefae442850f03e0d8743e5abb9cfe1c95290`; premium merchant/storefront/marketing/auth UI, responsive layouts, merchant navigation and navigation tests passed Application CI `49017484730` and Database CI `49017484768` on head `009a0cb9f3329027fe0f4e21d450f99ea6c011ce`.
+- PR #17 merged feature-only as `d78df22262b4a1e330c41cbd0eba7beeaa23aed9`; customer-facing name/description/variant search, store-scoped cart persistence, invalid-storage handling and out-of-stock controls passed Application CI `49081392806` and Database CI `49081392837` on head `a9a05c1fc50f378818ac5b3a17b9b6316aaf8487`.
 - PR #16 merged feature-only as `18019fbc6997623c8654a669c929aad4943dd996`; variant create/edit, opening stock ledger/audit, workspace-scoped catalogue search/status/pagination and actual disposable worker process-kill/lease recovery passed Application CI `48996936808` and Database CI `48996936816` on head `8bb68858176498cc733411b3062aa586109639c6`.
 - Expanded delivery-address privacy tests on the feature branch: owner/admin/manager positive reads, ordinary staff and cross-merchant denial, public tracking data minimization and guessed-token resistance; Application CI `48994577646` and Database CI `48994577702` passed.
 

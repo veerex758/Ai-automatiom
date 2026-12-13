@@ -1,6 +1,6 @@
 # Commerce Platform — source-of-truth register
 
-**Evidence snapshot:** 12 December 2026  
+**Evidence snapshot:** 13 December 2026  
 **Purpose:** Record verified project identity and connected-resource selection. Unknowns are deliberately left unknown. Secret values and full infrastructure identifiers are excluded.
 
 ## Product and repository register
@@ -11,11 +11,12 @@
 | Product purpose | Multi-tenant commerce workspace for merchants, social sellers, SMEs and retailers; Nigeria is the first stated market | Feature-branch README and `docs/commerce/project-scope.md` | HIGH — exact launch regions remain unknown |
 | Repository | `veerex758/Ai-automatiom` | GitHub repository metadata, package manifest on feature branch, PR #1 and Vercel Git link | HIGH — exact spelling confirmed |
 | Repository default branch | `main` | GitHub repository metadata | HIGH |
+| Repository visibility | Public | GitHub repository metadata read on 13 December 2026 | HIGH — current tree path scan found `.env.example` but no `.env`, private-key or credential-file path; full file-content and git-history secret scanning remain unverified |
 | Default-branch baseline | Initial commit `668dea7f9e5d9b6ed41cb77326067fed6dd923bf`; README on this branch is stale and describes AI automation | GitHub commit and main-branch README | HIGH |
 | Commerce implementation branch | `feat/commerce-foundation` | Feature branch files and open PR #1 | HIGH |
-| Commerce implementation merge head after PR #14 | `66d495bc174f44bfefa546a2dd4f26bfc0731b7a` | PR #14 merge commit; subsequent commits on the feature branch are documentation evidence updates only | HIGH |
+| Commerce implementation merge head after PR #17 | `d78df22262b4a1e330c41cbd0eba7beeaa23aed9` | PR #17 merge commit; PR #18 premium UI is integrated in parent history at `ce2cefae442850f03e0d8743e5abb9cfe1c95290` | HIGH |
 | Integration PR | PR #1, draft, from `feat/commerce-foundation` to `main` | GitHub PR #1 | HIGH — not merged to main |
-| Related engineering PRs | PRs #6, #7, #8, #9, #11, #12, #13 and #14 merged into the Commerce feature branch. PR #12: `3322b63241c28d01dabb818a4f7d9a73b4d7e195`; PR #13: `ac5d0df854bb22b78eae4628d70b56dd8471a5ce`; PR #14: `66d495bc174f44bfefa546a2dd4f26bfc0731b7a` | GitHub PR and merge records; latest PR #14 CI passed (`48942457131`, `48942457141`) | HIGH |
+| Related engineering PRs | PRs #6–#18 except #10 are merged into the Commerce feature branch. PR #17 storefront search/cart merged as `d78df22262b4a1e330c41cbd0eba7beeaa23aed9`; PR #18 premium UI merged as `ce2cefae442850f03e0d8743e5abb9cfe1c95290`. | GitHub PR and merge records; PR #17 Application/Database CI `49081392806` / `49081392837`; PR #18 Application/Database CI `49017484730` / `49017484768` | HIGH |
 | Application stack | Next.js 15 App Router, React 19, TypeScript, Supabase Auth/PostgreSQL, PGMQ, Supabase Edge Function, Vitest and Playwright | Feature-branch package manifest and architecture inventory | HIGH |
 | Core personas | Merchant owner, admin, manager, staff, customer/guest buyer; cashier, fulfilment, support and platform-admin roles are not complete | Project scope and database role implementation | HIGH |
 
@@ -25,12 +26,12 @@
 |---|---|---|---|
 | Commerce Vercel project | `automation` in team `Victor` | Vercel project metadata and Git deployment context | HIGH — linked to this repository |
 | Vercel Git repository | `veerex758/Ai-automatiom` | Vercel Git deployment context | HIGH |
-| Vercel framework metadata | `framework: null` despite the repository using Next.js 15 | Current Vercel project metadata read | HIGH — confirm project framework/root/build settings before release |
+| Vercel framework metadata | `framework: null` despite the repository using Next.js 15 | Current Vercel project metadata read after team access was granted | HIGH — set/verify project framework, root and build settings before release |
 | Vercel plan | Hobby | Vercel team metadata | HIGH |
-| Vercel deployments observed | One READY Production deployment; built from `main` initial commit `668dea7f9e5d9b6ed41cb77326067fed6dd923bf` | Vercel deployment history | HIGH — no deployment was triggered during this work |
+| Vercel deployments observed | One READY Production deployment; built from `main` initial commit `668dea7f9e5d9b6ed41cb77326067fed6dd923bf` | Vercel deployment history read 13 December 2026 | HIGH — not the Commerce feature branch; no deployment was triggered during this work |
 | Vercel domains | Default `*.vercel.app` project/deployment domains; no Commerce custom domain verified | Vercel project metadata | HIGH for listed defaults; custom domain remains UNKNOWN |
-| Vercel SSO | Deployment protection enabled for deployments except custom domains | Vercel project metadata | HIGH — must be reviewed before public launch |
-| Automatic Git deployments | Repository `vercel.json` sets `git.deploymentEnabled: false`; Preview deployments are documented as disabled | Feature-branch configuration and runbook | HIGH for repo config; current project-level Preview toggle was not independently read |
+| Vercel SSO | Deployment protection enabled for deployments except custom domains | Vercel project metadata read 13 December 2026 | HIGH — custom domains are excluded and require review before public launch |
+| Automatic Git deployments | Repository `vercel.json` sets `git.deploymentEnabled: false`; Preview deployments are documented as disabled | Feature-branch config; Vercel project read did not expose `previewDeploymentsDisabled` | HIGH for repository Git deploy control; project-level Preview toggle remains unverified |
 | Production release control | Manual GitHub workflow only; checks repository owner, `main`, exact approval phrase and required environment variables | `.github/workflows/production-release.yml` | HIGH — no workflow dispatch or deployment performed |
 | Victor Supabase organization | Organization named `Victor` | Supabase organization listing | HIGH |
 | Project listed in Victor organization | `supabase-bistre-mirror`, ACTIVE_HEALTHY | Supabase project listing and PR #1 architecture/database notes | HIGH |
@@ -56,12 +57,13 @@
 
 ## Environment-variable inventory
 
-Values are intentionally not displayed.
+Secret values were not requested or decrypted; the Vercel inventory was queried with `decrypt=false`.
 
 - **Explicitly empty in Vercel Production:** `COMMERCE_SUPABASE_PROJECT_REF`, `NEXT_PUBLIC_COMMERCE_SUPABASE_PUBLISHABLE_KEY`, `NEXT_PUBLIC_COMMERCE_SUPABASE_URL`.
-- **Not present in the returned Commerce project variable-name inventory:** `COMMERCE_SUPABASE_SECRET_KEY`, `PAYSTACK_SECRET_KEY`, `PAYSTACK_WEBHOOK_SECRETS`, `FLUTTERWAVE_SECRET_KEY`, `FLUTTERWAVE_WEBHOOK_SECRET_HASH`, `NEXT_PUBLIC_SITE_URL`.
-- Generic Supabase integration variable names are present in Vercel, but their values were not decrypted or inspected and they must not be assumed to belong to Commerce.
-- `.env.example` documents the Commerce-specific names. It does not prove any local, Preview or Production value is configured.
+- **Not present in the returned project variable-name inventory:** `COMMERCE_SUPABASE_SECRET_KEY`, `PAYSTACK_SECRET_KEY`, `PAYSTACK_WEBHOOK_SECRETS`, `FLUTTERWAVE_SECRET_KEY`, `FLUTTERWAVE_WEBHOOK_SECRET_HASH`, `NEXT_PUBLIC_SITE_URL`.
+- Generic integration-generated `SUPABASE_*` variable names are present for Preview and Production. Their values were not decrypted and must not be assumed to belong to Commerce or be reused.
+- `.env.example` documents the Commerce-specific names. It does not prove any local or sandbox value is configured.
+- A path-only scan of the public repository tree found `.env.example` and no `.env`, PEM/P12/PFX/private-key or service-account credential file path. This is not a content/history secret scan; that remains a Stage 22 security task.
 
 ## External integrations
 
