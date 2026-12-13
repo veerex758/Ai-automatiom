@@ -2,18 +2,19 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
+import { canManageTeam, type MerchantRole } from '@/lib/merchant-permissions';
 
-type Props = { role: 'owner' | 'admin' | 'manager' | 'staff' };
+type Props = { role: MerchantRole };
 
 export default function MerchantNav({ role }: Props) {
   const pathname = usePathname();
-  const canManageTeam = role === 'owner' || role === 'admin';
+  const showTeam = canManageTeam(role);
   const sections = [
     {
       label: 'WORKSPACE',
       items: [
         { href: '/dashboard', label: 'Overview', icon: '◫' },
-        ...(canManageTeam ? [{ href: '/team', label: 'Team', icon: '♧' }] : [])
+        ...(showTeam ? [{ href: '/team', label: 'Team', icon: '♧' }] : [])
       ]
     },
     {
