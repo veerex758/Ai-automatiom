@@ -9,7 +9,7 @@
 |---|---|---|
 | GitHub repository | `veerex758/Ai-automatiom` | Canonical Commerce candidate |
 | Default branch | `main` | Production branch; do not merge without explicit authorization |
-| Commerce implementation | `feat/commerce-foundation` | PR #1 remains draft to `main`; PRs #15/#16 (media/variants), #18 (premium UI), #17 (storefront search/cart) and #19 (dependency hardening) are merged. Latest merge is PR #19 `d2eb545d6c69cc12f03003cd8c185efc6b6665c6`. |
+| Commerce implementation | `feat/commerce-foundation` | PRs #6–#20 except #10 are integrated. Latest merge is PR #20 tenant resource isolation `38d6583bf200965bbab26952ca36c64f1829bf12`. PR #21 is documentation-only and remains open; PR #1 remains draft to `main`. |
 | Active Victor Supabase project | `supabase-bistre-mirror` (identifier redacted) | Shared with ProofPort; prohibited for Commerce writes |
 | Other Supabase candidate | `commerce-platform` in the separate email-named organization (inactive) | Not selected; do not restore or use for Commerce |
 | Vercel project | `automation` in Victor | Git-linked to this repository; framework metadata is unset and only the initial-main Production deployment exists. Commerce-specific Production URL/ref/publishable-key values are empty; no deployment was triggered. |
@@ -19,7 +19,7 @@
 | Current production deployment | Existing deployment from initial `main` commit | Not a Commerce deployment; do not treat as current product |
 | Commerce custom domain | Not verified | User/operator decision required |
 | Dedicated Commerce Supabase project | `commerce-platform` in Victor; ACTIVE_HEALTHY, `ap-south-1` (project ref omitted) | Dedicated Commerce database/Auth/Storage, separate from ProofPort and Aivanta |
-| Dedicated schema / migration ledger | 25/25 migrations applied; 17 Commerce tables have RLS enabled; 33 policies; private `commerce-product-media` bucket; PGMQ main/DLQ queues; cash-tender columns/check and SECURITY INVOKER public RPC | Verified 13 December 2026; zero users, workspace/order rows and storage objects; security/health advisors zero lints |
+| Dedicated schema / migration ledger | 25/25 migrations applied; 16 Commerce tables have RLS enabled; 32 policies; private `commerce-product-media` bucket; PGMQ main/DLQ queues; cash-tender columns/check and SECURITY INVOKER public RPC | Verified 13 December 2026; zero users, workspace/order rows and storage objects; security/health advisors zero lints |
 
 ### Environment variables
 
