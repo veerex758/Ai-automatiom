@@ -375,7 +375,7 @@ export async function placeOrderAction(formData: FormData) {
     redirect(`/orders/${orderId}/checkout?provider=${provider}`);
   }
 
-  redirect(`/orders?created=${orderId}`);
+  redirect(`/pos/receipt/${orderId}`);
 }
 
 export async function updateOrderStatusAction(formData: FormData) {
