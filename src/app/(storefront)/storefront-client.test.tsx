@@ -1,10 +1,11 @@
 // @vitest-environment jsdom
 
-import { afterEach, describe, expect, it } from 'vitest';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import StorefrontClient from './storefront-client';
 import { formatMinorAmount } from '@/lib/money';
 
+beforeEach(() => window.localStorage.clear());
 afterEach(() => cleanup());
 
 const catalog = {
@@ -56,5 +57,63 @@ describe('customer storefront cart', () => {
 
     expect(screen.getByText('Your cart · 0')).toBeTruthy();
     expect(screen.getByText('Your cart is empty.')).toBeTruthy();
+  });
+
+  it('searches products by name, description and variant name without removing cart lines', () => {
+    render(<StorefrontClient catalog={catalog} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Add +' }));
+    const search = screen.getByRole('searchbox', { name: 'Search products' });
+
+    fireEvent.change(search, { target: { value: 'Everyday' } });
+    expect(screen.getByRole('heading', { name: 'Everyday Trainers' })).toBeTruthy();
+
+    fireEvent.change(search, { target: { value: 'footwear' } });
+    expect(screen.getByRole('heading', { name: 'Everyday Trainers' })).toBeTruthy();
+
+    fireEvent.change(search, { target: { value: 'Default' } });
+    expect(screen.getByRole('heading', { name: 'Everyday Trainers' })).toBeTruthy();
+    expect(screen.getByText('Your cart · 1')).toBeTruthy();
+
+    fireEvent.change(search, { target: { value: 'not found' } });
+    expect(screen.getByText('No matching products')).toBeTruthy();
+    expect(screen.getByText('Your cart · 1')).toBeTruthy();
+  });
+
+  it('persists only available variant quantities in a store-scoped browser cart', async () => {
+    window.localStorage.clear();
+    const { unmount } = render(<StorefrontClient catalog={catalog} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Add +' }));
+    await waitFor(() => {
+      expect(JSON.parse(window.localStorage.getItem('commerce-cart:northstar:main') || '{}')).toEqual({ 'variant-1': 1 });
+    });
+    unmount();
+
+    render(<StorefrontClient catalog={catalog} />);
+    await waitFor(() => expect(screen.getByText('Your cart · 1')).toBeTruthy());
+    cleanup();
+
+    const otherStore = { ...catalog, store: { ...catalog.store, slug: 'outlet' } };
+    render(<StorefrontClient catalog={otherStore} />);
+    await waitFor(() => expect(screen.getByText('Your cart · 0')).toBeTruthy());
+  });
+
+  it('ignores malformed browser cart data without breaking the storefront', async () => {
+    window.localStorage.setItem('commerce-cart:northstar:main', '{not-json');
+    render(<StorefrontClient catalog={catalog} />);
+    await waitFor(() => expect(screen.getByText('Your cart · 0')).toBeTruthy());
+    expect(screen.getByText('Your cart is empty.')).toBeTruthy();
+  });
+
+  it('does not allow an out-of-stock variant to be added', () => {
+    const unavailableCatalog = {
+      ...catalog,
+      products: [{
+        ...catalog.products[0],
+        variants: [{ ...catalog.products[0].variants[0], id: 'variant-oos', in_stock: false }]
+      }]
+    };
+    render(<StorefrontClient catalog={unavailableCatalog} />);
+    expect(screen.getByRole('button', { name: 'Out of stock' }).hasAttribute('disabled')).toBe(true);
+    expect(screen.getByText('Your cart · 0')).toBeTruthy();
   });
 });

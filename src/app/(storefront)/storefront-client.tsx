@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import Image from 'next/image';
 import { formatMinorAmount } from '@/lib/money';
 
@@ -32,6 +32,8 @@ type Props = {
 
 export default function StorefrontClient({ catalog }: Props) {
   const [cart, setCart] = useState<Record<string, number>>({});
+  const [cartLoaded, setCartLoaded] = useState(false);
+  const [searchTerm, setSearchTerm] = useState('');
   const [customerName, setCustomerName] = useState('');
   const [customerEmail, setCustomerEmail] = useState('');
   const [customerPhone, setCustomerPhone] = useState('');
@@ -51,6 +53,50 @@ export default function StorefrontClient({ catalog }: Props) {
     );
   }, [catalog.products]);
 
+  const cartStorageKey = `commerce-cart:${catalog.workspace.slug}:${catalog.store.slug}`;
+
+  useEffect(() => {
+    try {
+      const raw = window.localStorage.getItem(cartStorageKey);
+      if (raw) {
+        const parsed: unknown = JSON.parse(raw);
+        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+          const available = new Set(variants.filter(({ variant }) => variant.in_stock).map(({ variant }) => variant.id));
+          const restored: Record<string, number> = {};
+          for (const [variantId, quantity] of Object.entries(parsed)) {
+            if (available.has(variantId) && Number.isInteger(quantity) && Number(quantity) > 0) {
+              restored[variantId] = Math.min(Number(quantity), 100);
+            }
+          }
+          setCart(restored);
+        }
+      }
+    } catch {
+      // Storage may be unavailable or contain invalid JSON; the cart remains usable in memory.
+    } finally {
+      setCartLoaded(true);
+    }
+  }, [cartStorageKey, variants]);
+
+  useEffect(() => {
+    if (!cartLoaded) return;
+    try {
+      if (Object.keys(cart).length) window.localStorage.setItem(cartStorageKey, JSON.stringify(cart));
+      else window.localStorage.removeItem(cartStorageKey);
+    } catch {
+      // A blocked or full browser storage quota must not block shopping or checkout.
+    }
+  }, [cart, cartLoaded, cartStorageKey]);
+
+  const visibleProducts = useMemo(() => {
+    const query = searchTerm.trim().toLocaleLowerCase();
+    if (!query) return catalog.products;
+    return catalog.products.filter((product) =>
+      [product.title, product.description ?? '', ...product.variants.map((variant) => variant.title)]
+        .some((value) => value.toLocaleLowerCase().includes(query))
+    );
+  }, [catalog.products, searchTerm]);
+
   const cartLines = variants
     .filter(({ variant }) => (cart[variant.id] ?? 0) > 0)
     .map(({ product, variant }) => ({
@@ -69,7 +115,11 @@ export default function StorefrontClient({ catalog }: Props) {
       const next = { ...current };
       const quantity = (next[variantId] ?? 0) + amount;
       if (quantity <= 0) delete next[variantId];
-      else next[variantId] = Math.min(quantity, 100);
+      else {
+        const selected = variants.find(({ variant }) => variant.id === variantId)?.variant;
+        if (amount > 0 && !selected?.in_stock) return current;
+        next[variantId] = Math.min(quantity, 100);
+      }
       return next;
     });
     setError('');
@@ -166,12 +216,16 @@ export default function StorefrontClient({ catalog }: Props) {
               <p className="eyebrow">THE COLLECTION</p>
               <h2>Available products</h2>
             </div>
-            <span>{catalog.products.length} products</span>
+            <span>{visibleProducts.length} of {catalog.products.length} products</span>
           </div>
 
           {catalog.products.length ? (
-            <div className="storefront-product-grid">
-              {catalog.products.map((product) => (
+            <>
+              <label className="storefront-search">Search products
+                <input type="search" value={searchTerm} onChange={(event) => setSearchTerm(event.target.value)} maxLength={80} placeholder="Search products and variants" aria-label="Search products" />
+              </label>
+              {visibleProducts.length ? <div className="storefront-product-grid">
+              {visibleProducts.map((product) => (
                 <article className="storefront-product-card" key={product.id}>
                   {product.image_url ? <div className="storefront-product-art"><Image src={product.image_url} alt={product.title + " product image"} width={640} height={360} unoptimized className="storefront-product-image" /></div> : <div className="storefront-product-art"><span>{product.title.slice(0, 1).toUpperCase()}</span></div>}
                   <div className="storefront-product-copy">
@@ -187,9 +241,10 @@ export default function StorefrontClient({ catalog }: Props) {
                           <button
                             type="button"
                             className="secondary-button"
+                            disabled={!variant.in_stock}
                             onClick={() => changeQuantity(variant.id, 1)}
                           >
-                            Add +
+                            {variant.in_stock ? 'Add +' : 'Out of stock'}
                           </button>
                         </div>
                       ))}
@@ -197,7 +252,8 @@ export default function StorefrontClient({ catalog }: Props) {
                   </div>
                 </article>
               ))}
-            </div>
+            </div> : <div className="storefront-empty" role="status"><span>⌕</span><h3>No matching products</h3><p>Try a different product or variant name.</p></div>}
+            </>
           ) : (
             <div className="storefront-empty">
               <span>◇</span>

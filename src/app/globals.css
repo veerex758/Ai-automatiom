@@ -828,3 +828,29 @@ td strong { color: #263b2d; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
 }
+
+
+/* Accessible catalogue search for the customer storefront */
+.storefront-search {
+  display: grid;
+  gap: 6px;
+  max-width: 440px;
+  margin: 0 0 16px;
+  color: var(--muted);
+  font-size: 10px;
+}
+.storefront-search input {
+  width: 100%;
+  min-height: 44px;
+  padding: 11px 12px;
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  background: #fff;
+  color: var(--ink);
+  font: inherit;
+}
+.storefront-search input:focus {
+  border-color: var(--forest);
+  outline: 0;
+  box-shadow: 0 0 0 4px rgba(23,75,55,.09);
+}
