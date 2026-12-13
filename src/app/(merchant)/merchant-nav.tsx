@@ -3,34 +3,37 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 
-const sections = [
-  {
-    label: 'WORKSPACE',
-    items: [
-      { href: '/dashboard', label: 'Overview', icon: '◫' }
-    ]
-  },
-  {
-    label: 'MANAGE',
-    items: [
-      { href: '/orders', label: 'Orders', icon: '▤' },
-      { href: '/products', label: 'Products', icon: '◇' },
-      { href: '/inventory', label: 'Inventory', icon: '▦' },
-      { href: '/customers', label: 'Customers', icon: '♙' }
-    ]
-  },
-  {
-    label: 'SELL',
-    items: [
-      { href: '/pos', label: 'Point of sale', icon: '▣' },
-      { href: '/whatsapp', label: 'WhatsApp orders', icon: '◉' },
-      { href: '/stores', label: 'Stores & channels', icon: '⌂' }
-    ]
-  }
-];
+type Props = { role: 'owner' | 'admin' | 'manager' | 'staff' };
 
-export default function MerchantNav() {
+export default function MerchantNav({ role }: Props) {
   const pathname = usePathname();
+  const canManageTeam = role === 'owner' || role === 'admin';
+  const sections = [
+    {
+      label: 'WORKSPACE',
+      items: [
+        { href: '/dashboard', label: 'Overview', icon: '◫' },
+        ...(canManageTeam ? [{ href: '/team', label: 'Team', icon: '♧' }] : [])
+      ]
+    },
+    {
+      label: 'MANAGE',
+      items: [
+        { href: '/orders', label: 'Orders', icon: '▤' },
+        { href: '/products', label: 'Products', icon: '◇' },
+        { href: '/inventory', label: 'Inventory', icon: '▦' },
+        { href: '/customers', label: 'Customers', icon: '♙' }
+      ]
+    },
+    {
+      label: 'SELL',
+      items: [
+        { href: '/pos', label: 'Point of sale', icon: '▣' },
+        { href: '/whatsapp', label: 'WhatsApp orders', icon: '◉' },
+        { href: '/stores', label: 'Stores & channels', icon: '⌂' }
+      ]
+    }
+  ];
 
   return (
     <nav className="side-nav" aria-label="Main navigation">
