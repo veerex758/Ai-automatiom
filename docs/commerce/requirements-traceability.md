@@ -43,13 +43,13 @@ Status terms: **VERIFIED COMPLETE**, **PARTIAL**, **BROKEN**, **MISSING**, **BLO
 | WA-02 | Official WhatsApp Business API, signed inbound, opt-in and handoff | No Meta/approved BSP webhook/configuration | Test Business account contract/E2E | MISSING |
 | NOT-01 | Reliable event-driven notifications/receipts | No fully configured delivery channel evidenced | Email/SMS/WhatsApp delivery/retry/opt-out | MISSING |
 | ADM-01 | Platform admin/support/refund/DLQ console | No completed admin console | Role separation, audit, masked PII and pagination tests | MISSING |
-| SEC-01 | RLS, validation, rate limits, webhook authenticity | Multiple controls and regression SQL tests exist | Supabase advisors, database lint, adversarial tests | PARTIAL |
+| SEC-01 | RLS, validation, rate limits, webhook authenticity and dependency hygiene | RLS, validation, rate limits and webhook signatures exist. PR #19 adds `npm audit --audit-level=high` to pull-request CI and the gated production release, upgrades Vitest/mocker to 4.1.12, removes Tinypool from the resolved dependency tree and pins PostCSS 8.5.35. | Application CI `49083011109` (audit, lint, typecheck, unit, build, Playwright); Database CI `49083011113` (advisors, DB lint, migration replay, SQL and worker recovery) | PARTIAL; npm high/critical audit gate passes, but complete secret-history/source scanning, adversarial app/API tests, malware scanning, privacy retention and legal review remain open |
 | OPS-01 | Worker health, backlog/age metrics, alerting | Operations doc describes desired worker and schedule | Live queue/heartbeat/alert validation | BLOCKED |
 | OPS-02 | Backup configuration and isolated restore | No verified restore evidence | Restore into a disposable environment | BLOCKED |
 | UX-01 | Responsive/keyboard/screen-reader accessibility | Playwright browser checks exist; full accessibility audit not evidenced | Device/browser/accessibility matrix | PARTIAL |
 | PERF-01 | Measured performance/SEO | No measured target evidence | Realistic data, slow network, core web vitals | MISSING |
 | REL-01 | Full fault-injection/E2E acceptance | Existing SQL and Playwright coverage is partial | Full test matrix in master prompt | PARTIAL |
-| REL-02 | Migration replay and schema lint | PR #16 Database CI replayed the complete migration chain including product variants, then passed security advisors, schema lint, every rollback SQL suite, expanded address/variant role tests and process-kill/30-second lease recovery. | Database CI `48996936816` | PARTIAL; only disposable local PostgreSQL was changed; no dedicated Commerce project or production-like schema snapshot |
+| REL-02 | Migration replay and schema lint | PR #19 final-head Database CI started an isolated Supabase stack, replayed the full migration chain, passed security advisors and DB lint, ran every rollback SQL suite and passed competing-worker/lease recovery. | Database CI `49083011113` on head `a8682ba6191efd3ef28ba6da415c7278ea9a18a4` | PARTIAL; only disposable local PostgreSQL was changed; no dedicated Commerce project or production-like schema snapshot |
 | REL-03 | Safe release and no automatic deployments | Manual production workflow, Vercel Git builds disabled, previews disabled | Inspect configuration and deployment history | PARTIAL; Hobby platform policy limitation |
 | REL-04 | Production deployment and post-release checks | No approved Commerce deployment | Exact-SHA authorized release | BLOCKED |
 
@@ -85,3 +85,9 @@ These must run on disposable local PostgreSQL or the dedicated isolated project,
 3. Last-unit race between online checkout and POS sale; cancellation/restock; payment success after reservation expiry.
 4. Paystack and Flutterwave sandbox success/failure/cancel/timeout/underpayment/wrong currency/wrong reference/duplicate/forged webhook.
 5. POS cash tender/change, duplicate submit, void/refund permissions and receipt; WhatsApp inbound duplicate/invalid signature/opt-out/out-of-stock/handoff.
+
+### Latest dependency/security verification
+
+- PR #19 was merged into `feat/commerce-foundation` as `d2eb545d6c69cc12f03003cd8c185efc6b6665c6`.
+- The final reviewed PR head was `a8682ba6191efd3ef28ba6da415c7278ea9a18a4`. Application CI `49083011109` passed the npm audit gate, Deno validation, lint, type-check, unit tests, production build and Playwright E2E. Database CI `49083011113` passed isolated Supabase startup, full migration replay, security advisors, database lint, rollback SQL suites and competing-worker/lease recovery.
+- The lockfile resolves Vitest `4.1.12`, Vite `7.3.8`, PostCSS `8.5.35`; the vulnerable Tinypool package is absent from the resolved tree. The npm audit check is configured to fail on high/critical findings; lower-severity advisories and non-npm risk are not ruled out.

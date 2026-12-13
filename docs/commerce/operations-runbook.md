@@ -9,7 +9,7 @@
 |---|---|---|
 | GitHub repository | `veerex758/Ai-automatiom` | Canonical Commerce candidate |
 | Default branch | `main` | Production branch; do not merge without explicit authorization |
-| Commerce implementation | `feat/commerce-foundation` | PR #1 remains draft to `main`; PRs #15/#16 (media/variants), #18 (premium UI) and #17 (storefront search/cart) are merged. Latest merge is PR #17 `d78df22262b4a1e330c41cbd0eba7beeaa23aed9`. |
+| Commerce implementation | `feat/commerce-foundation` | PR #1 remains draft to `main`; PRs #15/#16 (media/variants), #18 (premium UI), #17 (storefront search/cart) and #19 (dependency hardening) are merged. Latest merge is PR #19 `d2eb545d6c69cc12f03003cd8c185efc6b6665c6`. |
 | Active Victor Supabase project | `supabase-bistre-mirror` (identifier redacted) | Shared with ProofPort; prohibited for Commerce writes |
 | Other Supabase candidate | `commerce-platform` (different organization; inactive) | Not selected |
 | Vercel project | `automation` in Victor | Read-only project inspection completed; framework metadata is unset and only the initial-main Production deployment exists. SSO is enabled except custom domains. |
@@ -47,6 +47,7 @@ From the repository root, after configuring an isolated disposable Supabase proj
 
 ```bash
 npm ci
+npm audit --audit-level=high
 cp .env.example .env.local
 npm run lint
 npm run typecheck
@@ -65,7 +66,7 @@ supabase db advisors --type security --level info
 supabase db lint --fail-on error
 ```
 
-The Database CI workflow executes each `supabase/tests/*.sql` file using local Docker Postgres and `psql -v ON_ERROR_STOP=1`, then runs `bash supabase/tests/durable_payment_worker_competition.sh`. That shell test proves a second worker cannot claim an active lease, kills the first disposable `psql` worker process, waits for the enforced 30-second visibility timeout and verifies exactly one safe redelivery by a replacement worker. It runs only inside the ephemeral local Supabase container and does not deploy or terminate the Commerce Edge Function. Never point these commands at the shared Victor/ProofPort project.
+The Database CI workflow supports both pull-request checks and an explicit `workflow_dispatch` rerun. It executes each `supabase/tests/*.sql` file using local Docker Postgres and `psql -v ON_ERROR_STOP=1`, then runs `bash supabase/tests/durable_payment_worker_competition.sh`. That shell test proves a second worker cannot claim an active lease, kills the first disposable `psql` worker process, waits for the enforced 30-second visibility timeout and verifies exactly one safe redelivery by a replacement worker. It runs only inside the ephemeral local Supabase container and does not deploy or terminate the Commerce Edge Function. Never point these commands at the shared Victor/ProofPort project.
 
 ## Product media operations
 
@@ -183,3 +184,10 @@ No values are currently agreed or measured for the following. Keep them marked U
 - Database capacity and backup RPO/RTO.
 
 Do not declare a provider healthy only because its secret is configured. Health must be based on a successful provider/API/worker check.
+
+## Dependency supply-chain checks
+
+- Run `npm ci` followed by `npm audit --audit-level=high`; CI enforces this on pull requests and the manual Production release workflow.
+- Dependabot checks npm and GitHub Actions weekly. Review update PRs individually; do not auto-merge major dependency upgrades without the full Application and Database CI suites.
+- Current patched toolchain: Vitest `4.1.12`, Vite `7.3.8`, PostCSS `8.5.35`; Next.js resolves to `15.5.29` in the lockfile. PR #19 final-head Application CI `49083011109` and Database CI `49083011113` passed.
+- The npm audit gate is not a secret scan, SAST, malware scan, or legal/privacy review. Keep those separate release requirements.

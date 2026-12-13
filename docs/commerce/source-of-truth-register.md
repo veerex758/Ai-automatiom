@@ -14,10 +14,10 @@
 | Repository visibility | Public | GitHub repository metadata read on 13 December 2026 | HIGH — current tree path scan found `.env.example` but no `.env`, private-key or credential-file path; full file-content and git-history secret scanning remain unverified |
 | Default-branch baseline | Initial commit `668dea7f9e5d9b6ed41cb77326067fed6dd923bf`; README on this branch is stale and describes AI automation | GitHub commit and main-branch README | HIGH |
 | Commerce implementation branch | `feat/commerce-foundation` | Feature branch files and open PR #1 | HIGH |
-| Commerce implementation merge head after PR #17 | `d78df22262b4a1e330c41cbd0eba7beeaa23aed9` | PR #17 merge commit; PR #18 premium UI is integrated in parent history at `ce2cefae442850f03e0d8743e5abb9cfe1c95290` | HIGH |
+| Commerce implementation merge head after PR #19 | `d2eb545d6c69cc12f03003cd8c185efc6b6665c6` | PR #19 dependency security hardening merge commit; PR #17 and #18 changes are included in the first-parent/merge history | HIGH |
 | Integration PR | PR #1, draft, from `feat/commerce-foundation` to `main` | GitHub PR #1 | HIGH — not merged to main |
-| Related engineering PRs | PRs #6–#18 except #10 are merged into the Commerce feature branch. PR #17 storefront search/cart merged as `d78df22262b4a1e330c41cbd0eba7beeaa23aed9`; PR #18 premium UI merged as `ce2cefae442850f03e0d8743e5abb9cfe1c95290`. | GitHub PR and merge records; PR #17 Application/Database CI `49081392806` / `49081392837`; PR #18 Application/Database CI `49017484730` / `49017484768` | HIGH |
-| Application stack | Next.js 15 App Router, React 19, TypeScript, Supabase Auth/PostgreSQL, PGMQ, Supabase Edge Function, Vitest and Playwright | Feature-branch package manifest and architecture inventory | HIGH |
+| Related engineering PRs | PRs #6–#19 except #10 are merged into the Commerce feature branch. PR #17 storefront search/cart merged as `d78df22262b4a1e330c41cbd0eba7beeaa23aed9`; PR #18 premium UI merged as `ce2cefae442850f03e0d8743e5abb9cfe1c95290`; PR #19 dependency hardening merged as `d2eb545d6c69cc12f03003cd8c185efc6b6665c6`. | GitHub PR and merge records; PR #17 CI `49081392806` / `49081392837`; PR #18 CI `49017484730` / `49017484768`; PR #19 CI `49083011109` / `49083011113` on final head `a8682ba6191efd3ef28ba6da415c7278ea9a18a4` | HIGH |
+| Application stack | Next.js 15 App Router, React 19, TypeScript, Supabase Auth/PostgreSQL, PGMQ, Supabase Edge Function, Vitest 4.1.12, Vite 7.3.8 and Playwright; lockfile resolves Next 15.5.29 and PostCSS 8.5.35 | Feature-branch package manifest/lockfile after PR #19 | HIGH |
 | Core personas | Merchant owner, admin, manager, staff, customer/guest buyer; cashier, fulfilment, support and platform-admin roles are not complete | Project scope and database role implementation | HIGH |
 
 ## Connected infrastructure register
@@ -32,7 +32,7 @@
 | Vercel domains | Default `*.vercel.app` project/deployment domains; no Commerce custom domain verified | Vercel project metadata | HIGH for listed defaults; custom domain remains UNKNOWN |
 | Vercel SSO | Deployment protection enabled for deployments except custom domains | Vercel project metadata read 13 December 2026 | HIGH — custom domains are excluded and require review before public launch |
 | Automatic Git deployments | Repository `vercel.json` sets `git.deploymentEnabled: false`; Preview deployments are documented as disabled | Feature-branch config; Vercel project read did not expose `previewDeploymentsDisabled` | HIGH for repository Git deploy control; project-level Preview toggle remains unverified |
-| Production release control | Manual GitHub workflow only; checks repository owner, `main`, exact approval phrase and required environment variables | `.github/workflows/production-release.yml` | HIGH — no workflow dispatch or deployment performed |
+| Production release control | Manual GitHub workflow only; checks repository owner, `main`, exact approval phrase and required environment variables; runs `npm audit --audit-level=high` before release | `.github/workflows/production-release.yml` after PR #19 | HIGH — no workflow dispatch or deployment performed |
 | Victor Supabase organization | Organization named `Victor` | Supabase organization listing | HIGH |
 | Project listed in Victor organization | `supabase-bistre-mirror`, ACTIVE_HEALTHY | Supabase project listing and PR #1 architecture/database notes | HIGH |
 | Victor project ownership/isolation | Shared with ProofPort, including Commerce-prefixed database objects and shared Auth references | Existing Commerce PR #1 description and feature-branch architecture docs | HIGH — explicitly NOT an approved Commerce database |
@@ -64,6 +64,14 @@ Secret values were not requested or decrypted; the Vercel inventory was queried 
 - Generic integration-generated `SUPABASE_*` variable names are present for Preview and Production. Their values were not decrypted and must not be assumed to belong to Commerce or be reused.
 - `.env.example` documents the Commerce-specific names. It does not prove any local or sandbox value is configured.
 - A path-only scan of the public repository tree found `.env.example` and no `.env`, PEM/P12/PFX/private-key or service-account credential file path. This is not a content/history secret scan; that remains a Stage 22 security task.
+
+## CI supply-chain controls
+
+- Pull-request Application CI installs from the lockfile and runs `npm audit --audit-level=high` before Deno/lint/typecheck/unit/build/E2E checks.
+- The manual Production release workflow runs the same audit gate before it can deploy.
+- `.github/dependabot.yml` schedules weekly npm and GitHub Actions updates.
+- PR #19 upgraded Vitest and its mocker to 4.1.12, removed Tinypool from the resolved dependency graph, and pins PostCSS to 8.5.35; final-head Application CI `49083011109` and Database CI `49083011113` passed.
+- This check fails on high/critical npm audit findings; it does not substitute for a source-code/secret-history scan or a complete security review.
 
 ## External integrations
 

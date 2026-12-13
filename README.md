@@ -50,6 +50,7 @@ Transactional SQL tests cover tenant isolation, delivery-address privacy, paymen
 
 ## Checks
 
+    npm audit --audit-level=high
     npm run lint
     npm test
     npm run build
@@ -97,3 +98,7 @@ The Vercel Hobby plan does not offer the advanced deployment-source policy neede
 ## Separation
 
 This repository and its feature/commerce-foundation branch are dedicated to this commerce app. The currently connected Victor Supabase project is shared with Proofport and is not approved for Commerce production; provision a dedicated Victor project before connecting database credentials or accepting customer data.
+
+## Dependency security checks
+
+Pull-request CI and the manual Production release workflow run `npm audit --audit-level=high` against the committed lockfile. Dependabot checks npm and GitHub Actions weekly. The current patched test toolchain uses Vitest 4.1.12, Vite 7.3.8 and PostCSS 8.5.35. This npm audit gate does not replace source-code analysis, repository-history secret scanning or a full security review.
