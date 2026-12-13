@@ -20,7 +20,10 @@ jobs:
         with:
           node-version: 22
       - name: Regenerate lockfile from reviewed manifest
-        run: npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+        run: |
+          npm install --global npm@11
+          rm package-lock.json
+          npm install --package-lock-only --ignore-scripts --no-audit --no-fund
       - name: Commit the generated lockfile to this feature branch
         env:
           GH_TOKEN: ${{ github.token }}
