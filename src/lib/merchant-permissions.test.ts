@@ -1,7 +1,22 @@
 import { describe, expect, it } from 'vitest';
-import { canManageCatalogue, canManageInventory, canManageOrders, canManagePayments, canManageStores, canOperatePos } from './merchant-permissions';
+import {
+  canManageCatalogue,
+  canManageInventory,
+  canManageOrders,
+  canManagePayments,
+  canManageStores,
+  canManageTeam,
+  canOperatePos
+} from './merchant-permissions';
 
 describe('merchant role capabilities', () => {
+  it('restricts team invitations to owners and admins', () => {
+    expect(canManageTeam('owner')).toBe(true);
+    expect(canManageTeam('admin')).toBe(true);
+    expect(canManageTeam('manager')).toBe(false);
+    expect(canManageTeam('staff')).toBe(false);
+  });
+
   it('restricts store administration to owners and admins', () => {
     expect(canManageStores('owner')).toBe(true);
     expect(canManageStores('admin')).toBe(true);
