@@ -1,9 +1,10 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
+import { getCommerceSiteUrl } from '@/lib/site-url';
 
 export async function GET(request: NextRequest) {
   const code = request.nextUrl.searchParams.get('code');
-  const siteUrl = process.env.NEXT_PUBLIC_SITE_URL ?? request.nextUrl.origin;
+  const siteUrl = getCommerceSiteUrl(process.env, request.nextUrl.origin);
 
   if (code) {
     const supabase = await createSupabaseServerClient();

@@ -1,13 +1,14 @@
 import 'server-only';
 
 import { createClient } from '@supabase/supabase-js';
+import { getCommerceSupabasePublicConfig } from '@/lib/supabase/config';
 
 export function createCommercePaymentService() {
-  const url = process.env.NEXT_PUBLIC_COMMERCE_SUPABASE_URL;
+  const config = getCommerceSupabasePublicConfig();
   const secret = process.env.COMMERCE_SUPABASE_SECRET_KEY;
-  if (!url || !secret) throw new Error('Commerce payment service credentials are not configured.');
+  if (!config || !secret) throw new Error('Commerce payment service credentials are not configured.');
 
-  return createClient(url, secret, {
+  return createClient(config.url, secret, {
     auth: { autoRefreshToken: false, persistSession: false },
     global: { headers: { 'X-Client-Info': 'commerce-payment-webhook' } }
   });
