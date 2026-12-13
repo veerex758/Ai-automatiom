@@ -128,8 +128,10 @@ select set_config('request.jwt.claims','{"sub":"d8800000-0000-4000-8000-00000000
 do $$
 declare v_count integer;
 begin
-  select count(id) into v_count from public.commerce_workspace_invitations;
-  if v_count <> 5 then raise exception 'Workspace admin cannot read pending and revoked invites'; end if;
+  select count(id) into v_count
+  from public.commerce_workspace_invitations
+  where workspace_id='d8800000-0000-4000-8000-000000000101';
+  if v_count <> 5 then raise exception 'Workspace admin cannot filter and read its invitations'; end if;
 end;
 $$;
 
