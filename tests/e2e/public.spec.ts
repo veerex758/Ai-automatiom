@@ -54,7 +54,7 @@ test('public store shows a safe setup state when its Supabase project is not con
 });
 
 test('guest checkout fails closed before order creation when server credentials are missing', async ({ request }) => {
-  test.skip(Boolean(process.env.COMMERCE_SUPABASE_SECRET_KEY && process.env.PAYSTACK_SECRET_KEY && process.env.PAYSTACK_WEBHOOK_SECRET),
+  test.skip(Boolean(process.env.COMMERCE_SUPABASE_SECRET_KEY && process.env.PAYSTACK_SECRET_KEY && process.env.PAYSTACK_WEBHOOK_SECRETS),
     'This test covers the no-payment-credentials environment used by CI.');
   const response = await request.post('/api/storefront/checkout', { data: {} });
   expect(response.status()).toBe(503);
