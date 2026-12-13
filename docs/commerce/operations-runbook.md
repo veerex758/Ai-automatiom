@@ -9,7 +9,7 @@
 |---|---|---|
 | GitHub repository | `veerex758/Ai-automatiom` | Canonical Commerce candidate |
 | Default branch | `main` | Production branch; do not merge without explicit authorization |
-| Commerce implementation | `feat/commerce-foundation` | PRs #6–#21 except #10 are integrated, including PR #20 tenant isolation and PR #21 infrastructure evidence. PR #23 staff invitations is open from a clean current-base branch; PR #22's stale branch is superseded. PR #1 remains draft to `main`. |
+| Commerce implementation | `feat/commerce-foundation` | PRs #6–#21 except #10 are integrated, including PR #20 tenant isolation and PR #21 infrastructure evidence. PR #23 staff invitations is merged as `4d0d43789cffd8479e576e6163ed107991b569aa`; stale PR #22 was closed as superseded. PR #1 remains draft to `main`. |
 | Active Victor Supabase project | `supabase-bistre-mirror` (identifier redacted) | Shared with ProofPort; prohibited for Commerce writes |
 | Other Supabase candidate | `commerce-platform` in the separate email-named organization (inactive) | Not selected; do not restore or use for Commerce |
 | Vercel project | `automation` in Victor | Git-linked to this repository; framework metadata is unset and only the initial-main Production deployment exists. Commerce-specific Production URL/ref/publishable-key values are empty; no deployment was triggered. |
@@ -19,7 +19,7 @@
 | Current production deployment | Existing deployment from initial `main` commit | Not a Commerce deployment; do not treat as current product |
 | Commerce custom domain | Not verified | User/operator decision required |
 | Dedicated Commerce Supabase project | `commerce-platform` in Victor; ACTIVE_HEALTHY, `ap-south-1` (project ref omitted) | Dedicated Commerce database/Auth/Storage, separate from ProofPort and Aivanta |
-| Dedicated schema / migration ledger | 25 baseline migrations applied; 16 live Commerce tables have RLS enabled; 32 policies; PR #23's 26th migration is branch-only; private `commerce-product-media` bucket; PGMQ main/DLQ queues; cash-tender columns/check and SECURITY INVOKER public RPC | Verified 13 December 2026; zero users, workspace/order rows and storage objects; security/health advisors zero lints |
+| Dedicated schema / migration ledger | 25 baseline migrations applied; 16 live Commerce tables have RLS enabled; 32 policies; PR #23's 26th migration is in the integrated feature branch but is not applied to live Supabase; private `commerce-product-media` bucket; PGMQ main/DLQ queues; cash-tender columns/check and SECURITY INVOKER public RPC | Verified 13 December 2026; zero users, workspace/order rows and storage objects; security/health advisors zero lints |
 
 ### Environment variables
 
@@ -100,7 +100,7 @@ The Database CI workflow supports both pull-request checks and an explicit `work
 - Invite links are single-use, expire after seven days and store only a SHA-256 token hash. Acceptance requires an authenticated account whose verified email matches the invited address.
 - Owners/admins copy and share the generated link directly. Email delivery is not configured; do not tell users that invitations have been emailed.
 - Pending invites can be revoked from the Team page. Used, revoked or expired links cannot be reused.
-- PR #23's invitation migration is not applied to the live Commerce database; wait for the approved release/migration process.
+- PR #23's invitation migration is merged into `feat/commerce-foundation` but is not applied to the live Commerce database. Wait for the separately approved migration/release process; do not apply manually.
 
 ## Paystack webhook configuration
 
