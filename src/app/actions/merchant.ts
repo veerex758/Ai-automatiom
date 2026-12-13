@@ -7,6 +7,7 @@ import { parseMajorAmount } from '@/lib/money';
 import { getConfiguredPaymentProviderSecret } from '@/lib/payments/config';
 import { canManageOrders, canManagePayments, canOperatePos } from '@/lib/merchant-permissions';
 import { createCommerceProviderReference } from '@/lib/payments/references';
+import { getCommerceSiteUrl } from '@/lib/site-url';
 import { randomUUID } from 'node:crypto';
 import { inspectProductImage, sanitizeProductImage, MAX_PRODUCT_IMAGE_BYTES, PRODUCT_MEDIA_BUCKET } from '@/lib/product-media';
 
@@ -429,16 +430,24 @@ export async function initializePaymentAction(formData: FormData) {
     redirect(`/orders/${orderId}/checkout?error=closed`);
   }
 
-  let { data: attempt } = await supabase
+  const { data: pendingAttempts, error: pendingAttemptsError } = await supabase
     .from('commerce_payment_attempts')
-    .select('id, amount_minor, currency, status, provider_reference')
+    .select('id,provider,status,provider_reference,amount_minor,currency')
     .eq('workspace_id', workspace.id)
     .eq('order_id', orderId)
-    .eq('provider', provider)
     .eq('status', 'pending')
     .order('created_at', { ascending: false })
-    .limit(1)
-    .maybeSingle();
+    .limit(10);
+
+  if (pendingAttemptsError) redirect(`/orders/${orderId}/checkout?error=pending`);
+
+  // Never switch provider while any earlier payment attempt is pending:
+  // the first gateway may still complete even when its browser flow was closed.
+  if (pendingAttempts?.some((pending) => pending.provider !== provider)) {
+    redirect(`/orders/${orderId}/checkout?error=pending`);
+  }
+
+  let attempt = pendingAttempts?.find((pending) => pending.provider === provider) ?? null;
 
   if (!attempt) {
     const { data: newAttemptId, error: retryError } = await supabase.rpc('create_commerce_payment_retry', {
@@ -461,7 +470,7 @@ export async function initializePaymentAction(formData: FormData) {
     redirect(`/orders/${orderId}/checkout?error=pending`);
   }
 
-  const siteUrl = process.env.NEXT_PUBLIC_SITE_URL ?? 'http://localhost:3000';
+  const siteUrl = getCommerceSiteUrl();
   const reference = createCommerceProviderReference(attempt.id);
 
   // Attach the reference before calling the gateway so a fast webhook or network timeout

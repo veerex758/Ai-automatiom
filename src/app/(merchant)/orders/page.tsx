@@ -6,14 +6,15 @@ import { formatMinorAmount } from '@/lib/money';
 
 type Props = { searchParams: Promise<{ error?: string; created?: string; updated?: string }> };
 type DeliveryAddressRow = { recipient_name: string; phone: string; address_line1: string; address_line2: string | null; city: string; region: string; postal_code: string | null; country_code: string };
-type OrderRow = { id: string; order_number: string; status: string; payment_status: string; currency: string; total_minor: number; created_at: string; commerce_sales_channels?: { display_name: string }[] | null; commerce_order_addresses?: DeliveryAddressRow[] | null };
+type PaymentAttemptRow = { provider: string; status: string; provider_reference: string | null; created_at: string };
+type OrderRow = { id: string; order_number: string; status: string; payment_status: string; currency: string; total_minor: number; created_at: string; commerce_sales_channels?: { display_name: string }[] | null; commerce_order_addresses?: DeliveryAddressRow[] | null; commerce_payment_attempts?: PaymentAttemptRow[] | null };
 
 export default async function OrdersPage({ searchParams }: Props) {
   const params = await searchParams;
   const { supabase, workspace, role } = await getMerchantContext();
   const canUpdateOrders = canManageOrders(role);
   const canCreatePosSale = canOperatePos(role);
-  const orders = await supabase.from('commerce_orders').select('id,order_number,status,payment_status,currency,total_minor,created_at,commerce_sales_channels(display_name),commerce_order_addresses(recipient_name,phone,address_line1,address_line2,city,region,postal_code,country_code)').eq('workspace_id', workspace.id).order('created_at', { ascending: false }).limit(100);
+  const orders = await supabase.from('commerce_orders').select('id,order_number,status,payment_status,currency,total_minor,created_at,commerce_sales_channels(display_name),commerce_order_addresses(recipient_name,phone,address_line1,address_line2,city,region,postal_code,country_code),commerce_payment_attempts(provider,status,provider_reference,created_at)').eq('workspace_id', workspace.id).order('created_at', { ascending: false }).limit(100);
 
   return (
     <>
@@ -27,6 +28,13 @@ export default async function OrdersPage({ searchParams }: Props) {
           {orders.data.map((order: OrderRow) => {
             const next = order.status === 'pending' ? 'confirmed' : order.status === 'confirmed' ? 'processing' : order.status === 'processing' ? 'fulfilled' : null;
             const delivery = canUpdateOrders ? order.commerce_order_addresses?.[0] : undefined;
+            const pendingAttempt = [...(order.commerce_payment_attempts ?? [])]
+              .filter((attempt) => attempt.status === 'pending')
+              .sort((a, b) => b.created_at.localeCompare(a.created_at))[0];
+            const pendingGateway = pendingAttempt?.provider === 'paystack' || pendingAttempt?.provider === 'flutterwave'
+              ? pendingAttempt.provider
+              : null;
+            const canAdvance = canUpdateOrders && Boolean(next) && order.payment_status === 'paid';
             return <tr key={order.id}>
               <td>
                 <strong>{order.order_number}</strong>
@@ -37,7 +45,7 @@ export default async function OrdersPage({ searchParams }: Props) {
               <td><span className={`status-pill status-${order.status}`}>{order.status}</span></td>
               <td>{order.payment_status}</td>
               <td>{formatMinorAmount(order.total_minor, order.currency)}</td>
-              <td>{canUpdateOrders && next ? <form action={updateOrderStatusAction} className="inline-action"><input type="hidden" name="order_id" value={order.id} /><input type="hidden" name="status" value={next} /><button className="table-action" type="submit">Mark {next}</button></form> : canUpdateOrders && order.payment_status !== 'paid' ? <Link href={`/orders/${order.id}/checkout?provider=paystack`}>Payment options</Link> : 'Manager action required'}</td>
+              <td>{canAdvance ? <form action={updateOrderStatusAction} className="inline-action"><input type="hidden" name="order_id" value={order.id} /><input type="hidden" name="status" value={next} /><button className="table-action" type="submit">Mark {next}</button></form> : canUpdateOrders && order.payment_status !== 'paid' && pendingGateway ? <Link href={`/orders/${order.id}/checkout?provider=${pendingGateway}`}>Continue {pendingGateway}</Link> : canUpdateOrders && order.payment_status !== 'paid' && !pendingAttempt ? <Link href={`/orders/${order.id}/checkout?provider=paystack`}>Payment options</Link> : canUpdateOrders && order.payment_status !== 'paid' ? <span>Awaiting payment confirmation</span> : 'Manager action required'}</td>
             </tr>;
           })}
         </tbody></table></div> : <div className="empty-state"><span className="empty-icon">↗</span><strong>No orders yet</strong><p>Start an order from POS or capture one from WhatsApp/social.</p>{canCreatePosSale ? <Link href="/pos">Create an order</Link> : <span>Contact a workspace manager to record a sale.</span>}</div>}
