@@ -9,7 +9,7 @@
 |---|---|---|
 | GitHub repository | `veerex758/Ai-automatiom` | Canonical Commerce candidate |
 | Default branch | `main` | Production branch; do not merge without explicit authorization |
-| Commerce implementation | `feat/commerce-foundation` | PR #1 remains draft to `main`; PRs #15/#16 (media/variants), #18 (premium UI), #17 (storefront search/cart) and #19 (dependency hardening) are merged. Latest merge is PR #19 `d2eb545d6c69cc12f03003cd8c185efc6b6665c6`. |
+| Commerce implementation | `feat/commerce-foundation` | PR #1 remains draft to `main`; PRs #6–#21 except #10 are integrated into `feat/commerce-foundation`, including PR #20 tenant isolation and PR #21 infrastructure evidence. PR #22 staff invitations is still open from `feat/commerce-staff-invitations`. |
 | Active Victor Supabase project | `supabase-bistre-mirror` (identifier redacted) | Shared with ProofPort; prohibited for Commerce writes |
 | Other Supabase candidate | `commerce-platform` in the separate email-named organization (inactive) | Not selected; do not restore or use for Commerce |
 | Vercel project | `automation` in Victor | Git-linked to this repository; framework metadata is unset and only the initial-main Production deployment exists. Commerce-specific Production URL/ref/publishable-key values are empty; no deployment was triggered. |
@@ -19,7 +19,7 @@
 | Current production deployment | Existing deployment from initial `main` commit | Not a Commerce deployment; do not treat as current product |
 | Commerce custom domain | Not verified | User/operator decision required |
 | Dedicated Commerce Supabase project | `commerce-platform` in Victor; ACTIVE_HEALTHY, `ap-south-1` (project ref omitted) | Dedicated Commerce database/Auth/Storage, separate from ProofPort and Aivanta |
-| Dedicated schema / migration ledger | 25/25 migrations applied; 17 Commerce tables have RLS enabled; 33 policies; private `commerce-product-media` bucket; PGMQ main/DLQ queues; cash-tender columns/check and SECURITY INVOKER public RPC | Verified 13 December 2026; zero users, workspace/order rows and storage objects; security/health advisors zero lints |
+| Dedicated schema / migration ledger | 25 baseline migrations applied; 16 live Commerce tables have RLS enabled; 32 policies; PR #22's 26th migration remains branch-only; private `commerce-product-media` bucket; PGMQ main/DLQ queues; cash-tender columns/check and SECURITY INVOKER public RPC | Verified 13 December 2026; zero users, workspace/order rows and storage objects; security/health advisors zero lints |
 
 ### Environment variables
 
@@ -93,7 +93,7 @@ The Database CI workflow supports both pull-request checks and an explicit `work
 - Dedicated cashier role, register/session, printed receipt, void/refund and hardware integrations remain unimplemented. Ordinary staff cannot operate POS.
 - WhatsApp capture does not claim cash-on-delivery collection. Bank transfers remain pending; online payment requires provider verification.
 
-## Paystack webhook configuration
+## Staff invitation operations\n\n- Only workspace owners and admins can issue or revoke invitation links; the server action and database RPC both enforce this role check.\n- The only invitation roles are `manager` and `staff`. Never use an invitation link to grant `owner` or `admin`.\n- Invite links are single-use and expire after seven days. The database stores only a SHA-256 token hash. Acceptance requires an authenticated account with the verified email address that was invited.\n- Owners/admins copy the generated link and share it directly with the invited person. Email delivery is not configured; do not tell users that invitations were emailed.\n- A pending invite can be revoked from the Team page. Revocation prevents further acceptance. A used, revoked or expired link cannot be reused.\n- The invitation migration is currently pending in PR #22; do not apply it to the live Commerce database until the approved migration/release process authorizes it.\n\n## Paystack webhook configuration
 
 - Use the test signing secret in test mode and a separate live signing secret in live mode.
 - Configure `PAYSTACK_WEBHOOK_SECRETS` as a server-only JSON object mapping each Paystack `whk_` key ID to its `whsec_` value.
