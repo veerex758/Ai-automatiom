@@ -201,10 +201,15 @@ begin
     end if;
   end loop;
 
-  select count(*) into v_count from public.commerce_payment_webhook_events;
-  if v_count <> 0 then
-    raise exception 'Tenant A can read the global payment webhook ledger';
-  end if;
+  begin
+    select count(*) into v_count from public.commerce_payment_webhook_events;
+    if v_count <> 0 then
+      raise exception 'Tenant A can read the global payment webhook ledger';
+    end if;
+  exception when insufficient_privilege then
+    -- No SELECT grant is also an acceptable client-denial boundary.
+    null;
+  end;
 
   update public.commerce_workspaces set name = 'Changed by tenant A'
   where id = v_workspace_b;
@@ -304,10 +309,15 @@ begin
     end if;
   end loop;
 
-  select count(*) into v_count from public.commerce_payment_webhook_events;
-  if v_count <> 0 then
-    raise exception 'Tenant B can read the global payment webhook ledger';
-  end if;
+  begin
+    select count(*) into v_count from public.commerce_payment_webhook_events;
+    if v_count <> 0 then
+      raise exception 'Tenant B can read the global payment webhook ledger';
+    end if;
+  exception when insufficient_privilege then
+    -- No SELECT grant is also an acceptable client-denial boundary.
+    null;
+  end;
 end;
 $$;
 
