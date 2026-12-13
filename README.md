@@ -91,7 +91,7 @@ Provider transaction verification code and unit tests are implemented, but no re
 
 ## Production release control
 
-Vercel Git builds are intentionally skipped and Preview deployments are disabled. The only repository release workflow is .github/workflows/production-release.yml, triggered manually from main. It requires the authorized GitHub actor and the exact approval phrase, reruns lint, unit tests, build and Playwright, then deploys the prebuilt artifact to Production with the configured Vercel token. Never trigger it without explicit production approval.
+Vercel Git-triggered builds are disabled through repository configuration. Preview deployments are intended to remain disabled, but the project-level Preview toggle has not been independently verified; no Commerce Preview or Production deployment was triggered. The only repository release workflow is .github/workflows/production-release.yml, triggered manually from main. It requires the authorized GitHub actor and the exact approval phrase, reruns lint, unit tests, build and Playwright, then deploys the prebuilt artifact to Production with the configured Vercel token. Never trigger it without explicit production approval.
 
 The Vercel Hobby plan does not offer the advanced deployment-source policy needed for a hard platform-level approval gate. The manual GitHub workflow checks the repository owner, main branch and exact approval phrase; this is the supported release path, but it cannot technically prevent the account owner from deploying manually through Vercel. Do not use the Vercel dashboard or CLI to bypass the workflow.
 
