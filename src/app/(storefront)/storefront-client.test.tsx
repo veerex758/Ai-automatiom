@@ -1,10 +1,11 @@
 // @vitest-environment jsdom
 
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import StorefrontClient from './storefront-client';
 import { formatMinorAmount } from '@/lib/money';
 
+beforeEach(() => window.localStorage.clear());
 afterEach(() => cleanup());
 
 const catalog = {
@@ -61,12 +62,19 @@ describe('customer storefront cart', () => {
   it('searches products by name, description and variant name without removing cart lines', () => {
     render(<StorefrontClient catalog={catalog} />);
     fireEvent.click(screen.getByRole('button', { name: 'Add +' }));
-    fireEvent.change(screen.getByRole('searchbox', { name: 'Search products' }), { target: { value: 'footwear' } });
+    const search = screen.getByRole('searchbox', { name: 'Search products' });
 
-    expect(screen.getByText('Everyday Trainers')).toBeTruthy();
+    fireEvent.change(search, { target: { value: 'Everyday' } });
+    expect(screen.getByRole('heading', { name: 'Everyday Trainers' })).toBeTruthy();
+
+    fireEvent.change(search, { target: { value: 'footwear' } });
+    expect(screen.getByRole('heading', { name: 'Everyday Trainers' })).toBeTruthy();
+
+    fireEvent.change(search, { target: { value: 'Default' } });
+    expect(screen.getByRole('heading', { name: 'Everyday Trainers' })).toBeTruthy();
     expect(screen.getByText('Your cart · 1')).toBeTruthy();
 
-    fireEvent.change(screen.getByRole('searchbox', { name: 'Search products' }), { target: { value: 'not found' } });
+    fireEvent.change(search, { target: { value: 'not found' } });
     expect(screen.getByText('No matching products')).toBeTruthy();
     expect(screen.getByText('Your cart · 1')).toBeTruthy();
   });
