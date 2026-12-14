@@ -53,11 +53,37 @@ test('public store shows a safe setup state when its Supabase project is not con
   await expect(page.getByRole('heading', { name: /this storefront is being configured/i })).toBeVisible();
 });
 
-test('guest checkout fails closed before order creation when server credentials are missing', async ({ request }) => {
-  test.skip(Boolean(process.env.COMMERCE_SUPABASE_SECRET_KEY && process.env.PAYSTACK_SECRET_KEY && process.env.PAYSTACK_WEBHOOK_SECRETS),
-    'This test covers the no-payment-credentials environment used by CI.');
-  const response = await request.post('/api/storefront/checkout', { data: {} });
+test('guest checkout fails closed before order creation when Paystack sandbox credentials are missing', async ({ request }) => {
+  test.skip(Boolean(
+    process.env.COMMERCE_SUPABASE_SECRET_KEY
+    && process.env.NEXT_PUBLIC_COMMERCE_SUPABASE_URL
+    && process.env.NEXT_PUBLIC_COMMERCE_SUPABASE_PUBLISHABLE_KEY
+    && process.env.PAYSTACK_SECRET_KEY
+    && process.env.PAYSTACK_WEBHOOK_SECRETS
+  ), 'This test covers the no-Paystack-sandbox-credentials environment used by CI.');
+
+  const response = await request.post('/api/storefront/checkout', {
+    data: {
+      workspace_slug: 'playwright-synthetic-shop',
+      store_slug: 'main',
+      customer: { name: 'Synthetic Browser Customer', email: 'customer@example.test', phone: '+2348012345678' },
+      delivery_address: {
+        address_line1: '12 Test Street',
+        address_line2: null,
+        city: 'Abuja',
+        region: 'FCT',
+        postal_code: null,
+        country_code: 'NG'
+      },
+      items: [{ variant_id: '00000000-0000-4000-8000-000000000001', quantity: 1 }],
+      provider: 'paystack',
+      idempotency_key: 'playwright-checkout-guard-001'
+    }
+  });
   expect(response.status()).toBe(503);
+  await expect(response.json()).resolves.toMatchObject({
+    error: expect.stringMatching(/Paystack checkout is not configured|Online checkout is not configured/)
+  });
 });
 
 test('public order-status capability rejects malformed tokens', async ({ request }) => {
@@ -70,7 +96,7 @@ test('guest payment retry fails closed when server payment credentials are missi
   test.skip(Boolean(
     process.env.COMMERCE_SUPABASE_SECRET_KEY
     && process.env.PAYSTACK_SECRET_KEY
-    && process.env.PAYSTACK_WEBHOOK_SECRET
+    && process.env.PAYSTACK_WEBHOOK_SECRETS
   ), 'This test covers the no-payment-credentials environment used by CI.');
 
   const response = await request.post('/api/storefront/checkout/retry', {
