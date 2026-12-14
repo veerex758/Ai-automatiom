@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { createClient } from '@supabase/supabase-js';
+import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { expect, test, type Page } from '@playwright/test';
 
 const baseUrl = process.env.PLAYWRIGHT_BASE_URL ?? 'http://127.0.0.1:3000';
@@ -26,15 +26,34 @@ const variantTitle = 'Blue / Large';
 const variantSku = 'E2E-' + randomUUID().slice(0, 8).toUpperCase();
 const ownerEmail = 'commerce-e2e-' + randomUUID() + '@example.test';
 
-let admin: ReturnType<typeof createClient<any>> | undefined;
-let ownerUserId: string | undefined;
-let secondUserId: string | undefined;
-let workspaceId: string | undefined;
-let baseVariantId: string | undefined;
-let locationId: string | undefined;
-let receiptId: string | undefined;
-let posOrderNumber: string | undefined;
-let whatsappOrderNumber: string | undefined;
+type TestTable<Row> = { Row: Row; Insert: Partial<Row>; Update: Partial<Row>; Relationships: [] };
+type TestDatabase = {
+  public: {
+    Tables: {
+      commerce_workspaces: TestTable<{ id: string; slug: string }>;
+      commerce_workspace_members: TestTable<{ workspace_id: string; user_id: string; role: string }>;
+      commerce_inventory_locations: TestTable<{ id: string; workspace_id: string; name: string }>;
+      commerce_product_variants: TestTable<{ id: string; workspace_id: string; sku: string | null; price_minor: number; currency: string }>;
+      commerce_inventory_levels: TestTable<{ workspace_id: string; variant_id: string; location_id: string; quantity_on_hand: number; quantity_reserved: number }>;
+      commerce_orders: TestTable<{ id: string; workspace_id: string; order_number: string; payment_status: string; total_minor: number; currency: string; status: string; created_at: string }>;
+      commerce_payment_attempts: TestTable<{ order_id: string; provider: string; status: string; cash_tendered_minor: number | null; cash_change_minor: number | null }>;
+    };
+    Views: Record<never, never>;
+    Functions: Record<never, never>;
+    Enums: Record<never, never>;
+    CompositeTypes: Record<never, never>;
+  };
+};
+
+let admin: SupabaseClient<TestDatabase> | undefined;
+let ownerUserId = '';
+let secondUserId = '';
+let workspaceId = '';
+let baseVariantId = '';
+let locationId = '';
+let receiptId = '';
+let posOrderNumber = '';
+let whatsappOrderNumber = '';
 
 async function signIn(page: Page, email: string, userPassword = password) {
   await page.goto('/login');
