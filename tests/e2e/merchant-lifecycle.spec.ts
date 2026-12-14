@@ -48,6 +48,7 @@ type TestDatabase = {
 let admin: SupabaseClient<TestDatabase> | undefined;
 let ownerUserId = '';
 let secondUserId = '';
+let secondWorkspaceId = '';
 let workspaceId = '';
 let baseVariantId = '';
 let locationId = '';
@@ -121,6 +122,7 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
     // CI recreates this disposable database before each run. Clean up the
     // synthetic workspaces/users as a convenience for local developers.
     if (workspaceId) await admin.from('commerce_workspaces').delete().eq('id', workspaceId);
+    if (secondWorkspaceId) await admin.from('commerce_workspaces').delete().eq('id', secondWorkspaceId);
     if (secondUserId) await admin.auth.admin.deleteUser(secondUserId);
     if (ownerUserId) await admin.auth.admin.deleteUser(ownerUserId);
   });
@@ -415,6 +417,13 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
       await secondPage.getByLabel('Default currency').selectOption('NGN');
       await secondPage.getByRole('button', { name: 'Create workspace' }).click();
       await expect(secondPage.getByRole('heading', { name: 'Good to see you.' })).toBeVisible();
+      const { data: secondWorkspace, error: secondWorkspaceError } = await admin!
+        .from('commerce_workspaces')
+        .select('id')
+        .eq('slug', otherSlug)
+        .single();
+      if (secondWorkspaceError || !secondWorkspace) throw new Error('Second synthetic workspace was not created.');
+      secondWorkspaceId = secondWorkspace.id;
 
       await secondPage.goto('/products');
       await expect(secondPage.getByText('Your catalogue is waiting')).toBeVisible();
