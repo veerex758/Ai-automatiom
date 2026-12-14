@@ -182,7 +182,8 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
     await addVariantDetails.locator('select[name="location_id"]').selectOption({ label: 'Main location' });
     await addVariantDetails.getByRole('button', { name: 'Add variant' }).click();
     await expect(page.getByText('Product variant added with its opening stock.')).toBeVisible();
-    await expect(page.getByText(variantTitle, { exact: true })).toBeVisible();
+    const variantDetails = page.locator('.product-management-row').filter({ hasText: productTitle }).locator('details').filter({ hasText: variantTitle });
+    await expect(variantDetails.locator('summary')).toContainText(variantTitle);
 
     // Invalid bytes declared as PNG must not reach the private storage bucket.
     productRow = page.locator('.product-management-row').filter({ hasText: productTitle });
