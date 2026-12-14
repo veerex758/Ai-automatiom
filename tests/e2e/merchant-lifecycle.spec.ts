@@ -233,14 +233,14 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
     expect(initialLevel?.quantity_reserved).toBe(0);
 
     await page.getByLabel('Product variant').selectOption(baseVariantId!);
-    await page.getByLabel('Location').selectOption(locationId!);
+    await page.locator('select[name="location_id"]').selectOption(locationId!);
     await page.getByLabel('Quantity change').fill('-99');
     await page.getByLabel('Reason').fill('E2E oversell prevention check');
     await page.getByRole('button', { name: 'Save adjustment' }).click();
     await expect(page.getByText(/Stock could not be adjusted/)).toBeVisible();
 
     await page.getByLabel('Product variant').selectOption(baseVariantId!);
-    await page.getByLabel('Location').selectOption(locationId!);
+    await page.locator('select[name="location_id"]').selectOption(locationId!);
     await page.getByLabel('Quantity change').fill('2');
     await page.getByLabel('Reason').fill('E2E synthetic goods receipt');
     await page.getByRole('button', { name: 'Save adjustment' }).click();
