@@ -9,7 +9,7 @@ permissions:
 jobs:
   verify:
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -26,5 +26,31 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
-      - run: npx playwright install --with-deps chromium
-      - run: npm run test:e2e
+      - uses: supabase/setup-cli@v3
+        with:
+          version: ^2
+      - name: Start an isolated local Supabase stack
+        run: supabase start
+      - name: Apply Commerce migrations to disposable local Supabase
+        run: supabase db reset --local --no-seed
+      - name: Export loopback-only credentials for Playwright
+        shell: bash
+        run: |
+          set -euo pipefail
+          eval "$(supabase status -o env)"
+          {
+            printf 'PLAYWRIGHT_BASE_URL=%s\n' 'http://127.0.0.1:3000'
+            printf 'PLAYWRIGHT_SUPABASE_URL=%s\n' "$API_URL"
+            printf 'PLAYWRIGHT_SUPABASE_SERVICE_ROLE_KEY=%s\n' "$SERVICE_ROLE_KEY"
+            printf 'NEXT_PUBLIC_SITE_URL=%s\n' 'http://127.0.0.1:3000'
+            printf 'NEXT_PUBLIC_COMMERCE_SUPABASE_URL=%s\n' "$API_URL"
+            printf 'NEXT_PUBLIC_COMMERCE_SUPABASE_PUBLISHABLE_KEY=%s\n' "$ANON_KEY"
+            printf 'COMMERCE_SUPABASE_SECRET_KEY=%s\n' "$SERVICE_ROLE_KEY"
+          } >> "$GITHUB_ENV"
+      - name: Install Playwright Chromium
+        run: npx playwright install --with-deps chromium
+      - name: Run public and merchant-lifecycle browser acceptance tests
+        run: npm run test:e2e
+      - name: Stop disposable local Supabase
+        if: always()
+        run: supabase stop --no-backup
