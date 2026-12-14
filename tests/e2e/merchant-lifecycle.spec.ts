@@ -406,7 +406,7 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
     await page.getByLabel('City / town').fill('Abuja');
     await page.getByLabel('State').fill('FCT');
     await page.getByRole('button', { name: 'Continue to payment' }).click();
-    await expect(page.getByRole('alert')).toContainText(/Paystack checkout is not configured yet/i);
+    await expect(page.locator('.storefront-checkout [role="alert"]')).toContainText(/Paystack checkout is not configured yet/i);
 
     // Missing provider credentials must fail before order creation or stock reservation.
     const { data: orders, error } = await admin!
