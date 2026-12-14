@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { expect, test, type Page } from '@playwright/test';
 
@@ -26,6 +26,7 @@ const variantTitle = 'Blue / Large';
 const variantSku = 'E2E-' + randomUUID().slice(0, 8).toUpperCase();
 const e2eCustomerEmail = 'commerce-e2e-buyer-' + randomUUID() + '@example.test';
 const e2eCustomerPhone = '+2348012345678';
+const invitedManagerEmail = 'commerce-e2e-manager-' + randomUUID() + '@example.test';
 const ownerEmail = 'commerce-e2e-' + randomUUID() + '@example.test';
 
 type TestTable<Row> = { Row: Row; Insert: Partial<Row>; Update: Partial<Row>; Relationships: [] };
@@ -35,6 +36,7 @@ type TestDatabase = {
       commerce_workspaces: TestTable<{ id: string; slug: string }>;
       commerce_workspace_members: TestTable<{ workspace_id: string; user_id: string; role: string }>;
       commerce_customers: TestTable<{ id: string; workspace_id: string; full_name: string | null; email: string | null; phone: string | null }>;
+      commerce_workspace_invitations: TestTable<{ id: string; workspace_id: string; email: string; role: string; token_hash: string; status: string; expires_at: string; accepted_at: string | null; accepted_by: string | null }>;
       commerce_inventory_locations: TestTable<{ id: string; workspace_id: string; name: string }>;
       commerce_product_variants: TestTable<{ id: string; workspace_id: string; sku: string | null; price_minor: number; currency: string }>;
       commerce_inventory_levels: TestTable<{ workspace_id: string; variant_id: string; location_id: string; quantity_on_hand: number; quantity_reserved: number }>;
@@ -51,6 +53,7 @@ type TestDatabase = {
 let admin: SupabaseClient<TestDatabase> | undefined;
 let ownerUserId = '';
 let secondUserId = '';
+let invitedUserId = '';
 let secondWorkspaceId = '';
 let workspaceId = '';
 let baseVariantId = '';
@@ -131,6 +134,7 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
     if (workspaceId) await admin.from('commerce_workspaces').delete().eq('id', workspaceId);
     if (secondWorkspaceId) await admin.from('commerce_workspaces').delete().eq('id', secondWorkspaceId);
     if (secondUserId) await admin.auth.admin.deleteUser(secondUserId);
+    if (invitedUserId) await admin.auth.admin.deleteUser(invitedUserId);
     if (ownerUserId) await admin.auth.admin.deleteUser(ownerUserId);
   });
 
@@ -242,6 +246,82 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
     if (error || !customer) throw new Error('Customer profile was not persisted.');
     expect(customer.full_name).toBe('Browser Test Buyer');
     expect(customer.phone).toBe(e2eCustomerPhone);
+  });
+
+  test('owner invites a manager, the verified member accepts once, and replay is rejected', async ({ page, browser }) => {
+    expect(admin).toBeDefined();
+    expect(workspaceId).toBeTruthy();
+
+    await page.goto('/team');
+    await expect(page.getByRole('heading', { name: 'Team' })).toBeVisible();
+    await page.getByLabel('Team member email').fill(invitedManagerEmail);
+    await page.getByLabel('Workspace role').selectOption('manager');
+    await page.getByRole('button', { name: 'Create invitation' }).click();
+    await expect(page.getByText('Invitation link ready')).toBeVisible();
+    await expect(page.getByText(/Email delivery is not connected yet/)).toBeVisible();
+
+    const invitationUrl = await page.getByLabel('Invitation link').inputValue();
+    const invitationToken = new URL(invitationUrl).searchParams.get('token') ?? '';
+    expect(invitationToken).toMatch(/^[a-f0-9]{64}$/);
+    const tokenHash = createHash('sha256').update(invitationToken, 'utf8').digest('hex');
+
+    const { data: invitation, error: invitationError } = await admin!
+      .from('commerce_workspace_invitations')
+      .select('id,email,role,token_hash,status,expires_at,accepted_at,accepted_by')
+      .eq('workspace_id', workspaceId)
+      .eq('email', invitedManagerEmail)
+      .single();
+    if (invitationError || !invitation) throw new Error('Manager invitation was not persisted.');
+    expect(invitation.role).toBe('manager');
+    expect(invitation.status).toBe('pending');
+    expect(invitation.token_hash).toBe(tokenHash);
+
+    const { data: invitedUser, error: invitedUserError } = await admin!.auth.admin.createUser({
+      email: invitedManagerEmail,
+      password,
+      email_confirm: true,
+      user_metadata: { full_name: 'Commerce E2E Manager' }
+    });
+    if (invitedUserError || !invitedUser.user) throw new Error('Verified invited user could not be created.');
+    invitedUserId = invitedUser.user.id;
+
+    const invitedContext = await browser.newContext();
+    try {
+      const invitedPage = await invitedContext.newPage();
+      await signIn(invitedPage, invitedManagerEmail);
+      await invitedPage.goto(invitationUrl);
+      await expect(invitedPage.getByText(invitedManagerEmail)).toBeVisible();
+      await invitedPage.getByRole('button', { name: 'Accept invitation' }).click();
+      await expect(invitedPage).toHaveURL(/\/dashboard\?joined=1$/);
+
+      const { data: membership, error: membershipError } = await admin!
+        .from('commerce_workspace_members')
+        .select('role')
+        .eq('workspace_id', workspaceId)
+        .eq('user_id', invitedUserId)
+        .single();
+      if (membershipError || !membership) throw new Error('Accepted manager membership was not persisted.');
+      expect(membership.role).toBe('manager');
+
+      const { data: acceptedInvitation, error: acceptedError } = await admin!
+        .from('commerce_workspace_invitations')
+        .select('status,accepted_by,accepted_at')
+        .eq('id', invitation.id)
+        .single();
+      if (acceptedError || !acceptedInvitation) throw new Error('Invitation acceptance was not recorded.');
+      expect(acceptedInvitation.status).toBe('accepted');
+      expect(acceptedInvitation.accepted_by).toBe(invitedUserId);
+      expect(acceptedInvitation.accepted_at).toBeTruthy();
+
+      await invitedPage.goto(invitationUrl);
+      await invitedPage.getByRole('button', { name: 'Accept invitation' }).click();
+      await expect(invitedPage).toHaveURL(/\/invite\/accept\?token=.*&error=accept$/);
+
+      await page.reload();
+      await expect(page.locator('.invitation-row').filter({ hasText: invitedManagerEmail })).toContainText('accepted');
+    } finally {
+      await invitedContext.close();
+    }
   });
 
   test('inventory records opening stock, rejects overselling adjustments, and persists valid adjustments', async ({ page }) => {
