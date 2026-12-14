@@ -26,7 +26,7 @@ const variantTitle = 'Blue / Large';
 const variantSku = 'E2E-' + randomUUID().slice(0, 8).toUpperCase();
 const ownerEmail = 'commerce-e2e-' + randomUUID() + '@example.test';
 
-let admin: ReturnType<typeof createClient> | undefined;
+let admin: ReturnType<typeof createClient<any>> | undefined;
 let ownerUserId: string | undefined;
 let secondUserId: string | undefined;
 let workspaceId: string | undefined;
