@@ -71,9 +71,8 @@ async function loadWorkspaceRecords() {
     .select('id')
     .eq('slug', workspaceSlug)
     .single();
-  expect(workspaceError).toBeNull();
-  workspaceId = workspace?.id;
-  expect(workspaceId).toBeTruthy();
+  if (workspaceError || !workspace) throw new Error('Synthetic workspace was not persisted.');
+  workspaceId = workspace.id;
 
   const { data: location, error: locationError } = await admin
     .from('commerce_inventory_locations')
@@ -81,9 +80,8 @@ async function loadWorkspaceRecords() {
     .eq('workspace_id', workspaceId)
     .eq('name', 'Main location')
     .single();
-  expect(locationError).toBeNull();
-  locationId = location?.id;
-  expect(locationId).toBeTruthy();
+  if (locationError || !location) throw new Error('Synthetic main inventory location was not created.');
+  locationId = location.id;
 
   const { data: variant, error: variantError } = await admin
     .from('commerce_product_variants')
@@ -91,9 +89,8 @@ async function loadWorkspaceRecords() {
     .eq('workspace_id', workspaceId)
     .eq('sku', baseSku)
     .single();
-  expect(variantError).toBeNull();
-  baseVariantId = variant?.id;
-  expect(baseVariantId).toBeTruthy();
+  if (variantError || !variant) throw new Error('Synthetic base product variant was not created.');
+  baseVariantId = variant.id;
 }
 
 test.describe.serial('Commerce end-to-end merchant and customer acceptance', () => {
@@ -312,8 +309,9 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
     await page.getByRole('button', { name: 'Create order' }).click();
 
     await expect(page).toHaveURL(/\/pos\/receipt\/[0-9a-f-]+$/);
-    receiptId = page.url().split('/').at(-1);
-    expect(receiptId).toBeTruthy();
+    const savedReceiptId = page.url().split('/').pop();
+    if (!savedReceiptId) throw new Error('POS receipt URL did not contain an order id.');
+    receiptId = savedReceiptId;
     await expect(page.getByText('PAID', { exact: true })).toBeVisible();
     await expect(page.getByText(productTitle)).toBeVisible();
     await expect(page.getByText('Cash received')).toBeVisible();
@@ -327,10 +325,10 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
       .eq('id', receiptId)
       .eq('workspace_id', workspaceId)
       .single();
-    expect(orderError).toBeNull();
-    expect(order?.payment_status).toBe('paid');
-    expect(order?.total_minor).toBe(12_500);
-    posOrderNumber = order?.order_number;
+    if (orderError || !order) throw new Error('POS order was not persisted.');
+    expect(order.payment_status).toBe('paid');
+    expect(order.total_minor).toBe(12_500);
+    posOrderNumber = order.order_number;
 
     const { data: payment, error: paymentError } = await admin!
       .from('commerce_payment_attempts')
@@ -370,10 +368,10 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
       .order('created_at', { ascending: false })
       .limit(1)
       .single();
-    expect(error).toBeNull();
-    expect(order?.payment_status).toBe('pending');
-    expect(order?.status).toBe('pending');
-    whatsappOrderNumber = order?.order_number;
+    if (error || !order) throw new Error('WhatsApp order was not persisted.');
+    expect(order.payment_status).toBe('pending');
+    expect(order.status).toBe('pending');
+    whatsappOrderNumber = order.order_number;
   });
 
   test('merchant order list shows persisted POS and WhatsApp orders without fabricating payment status', async ({ page }) => {
