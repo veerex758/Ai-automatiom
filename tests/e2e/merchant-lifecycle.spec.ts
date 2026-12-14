@@ -84,6 +84,10 @@ async function loadWorkspaceRecords() {
   if (locationError || !location) throw new Error('Synthetic main inventory location was not created.');
   locationId = location.id;
 
+}
+
+async function loadBaseVariantRecord() {
+  if (!admin || !workspaceId) throw new Error('Synthetic workspace must exist before looking up its product variant.');
   const { data: variant, error: variantError } = await admin
     .from('commerce_product_variants')
     .select('id')
@@ -199,6 +203,7 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
     await expect(page.getByText(/Choose a PNG, JPEG or WebP image up to 4 MB/)).toBeVisible();
 
     await loadWorkspaceRecords();
+    await loadBaseVariantRecord();
     const { data: variantRow, error: variantError } = await admin!
       .from('commerce_product_variants')
       .select('id,price_minor,currency')
