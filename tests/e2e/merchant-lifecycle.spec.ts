@@ -24,6 +24,8 @@ const productTitle = 'E2E Test Trainers ' + randomUUID().slice(0, 6);
 const baseSku = 'E2E-' + randomUUID().slice(0, 8).toUpperCase();
 const variantTitle = 'Blue / Large';
 const variantSku = 'E2E-' + randomUUID().slice(0, 8).toUpperCase();
+const e2eCustomerEmail = 'commerce-e2e-buyer-' + randomUUID() + '@example.test';
+const e2eCustomerPhone = '+2348012345678';
 const ownerEmail = 'commerce-e2e-' + randomUUID() + '@example.test';
 
 type TestTable<Row> = { Row: Row; Insert: Partial<Row>; Update: Partial<Row>; Relationships: [] };
@@ -32,6 +34,7 @@ type TestDatabase = {
     Tables: {
       commerce_workspaces: TestTable<{ id: string; slug: string }>;
       commerce_workspace_members: TestTable<{ workspace_id: string; user_id: string; role: string }>;
+      commerce_customers: TestTable<{ id: string; workspace_id: string; full_name: string | null; email: string | null; phone: string | null }>;
       commerce_inventory_locations: TestTable<{ id: string; workspace_id: string; name: string }>;
       commerce_product_variants: TestTable<{ id: string; workspace_id: string; sku: string | null; price_minor: number; currency: string }>;
       commerce_inventory_levels: TestTable<{ workspace_id: string; variant_id: string; location_id: string; quantity_on_hand: number; quantity_reserved: number }>;
@@ -213,6 +216,32 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
     expect(variantError).toBeNull();
     expect(variantRow?.price_minor).toBe(17_500);
     expect(variantRow?.currency).toBe('NGN');
+  });
+
+  test('merchant creates a customer profile and sees the persisted contact details', async ({ page }) => {
+    expect(admin).toBeDefined();
+    expect(workspaceId).toBeTruthy();
+    await page.goto('/customers');
+    await expect(page.getByRole('heading', { name: 'Customers' })).toBeVisible();
+
+    await page.getByLabel('Full name').fill('Browser Test Buyer');
+    await page.getByLabel('Email').fill(e2eCustomerEmail);
+    await page.getByLabel('Phone').fill(e2eCustomerPhone);
+    await page.getByRole('button', { name: 'Save customer' }).click();
+
+    await expect(page.getByText('Customer added.')).toBeVisible();
+    await expect(page.locator('.customer-row').filter({ hasText: e2eCustomerEmail })).toContainText('Browser Test Buyer');
+    await expect(page.locator('.customer-row').filter({ hasText: e2eCustomerEmail })).toContainText(e2eCustomerPhone);
+
+    const { data: customer, error } = await admin!
+      .from('commerce_customers')
+      .select('id,full_name,email,phone')
+      .eq('workspace_id', workspaceId)
+      .eq('email', e2eCustomerEmail)
+      .single();
+    if (error || !customer) throw new Error('Customer profile was not persisted.');
+    expect(customer.full_name).toBe('Browser Test Buyer');
+    expect(customer.phone).toBe(e2eCustomerPhone);
   });
 
   test('inventory records opening stock, rejects overselling adjustments, and persists valid adjustments', async ({ page }) => {
@@ -433,6 +462,10 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
       await secondPage.goto('/products');
       await expect(secondPage.getByText('Your catalogue is waiting')).toBeVisible();
       await expect(secondPage.getByText(productTitle)).toHaveCount(0);
+
+      await secondPage.goto('/customers');
+      await expect(secondPage.getByText('No customers added')).toBeVisible();
+      await expect(secondPage.getByText('Browser Test Buyer')).toHaveCount(0);
 
       const foreignReceipt = await secondPage.goto(new URL('/pos/receipt/' + receiptId, baseUrl).toString());
       expect(foreignReceipt?.status()).toBe(404);
