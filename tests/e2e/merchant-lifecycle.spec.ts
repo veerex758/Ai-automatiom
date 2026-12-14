@@ -313,6 +313,9 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
       expect(acceptedInvitation.accepted_by).toBe(invitedUserId);
       expect(acceptedInvitation.accepted_at).toBeTruthy();
 
+      await invitedPage.goto('/team');
+      await expect(invitedPage).toHaveURL(/\/dashboard(?:\?|$)/);
+
       await invitedPage.goto(invitationUrl);
       await invitedPage.getByRole('button', { name: 'Accept invitation' }).click();
       await expect(invitedPage).toHaveURL(/\/invite\/accept\?token=.*&error=accept$/);
@@ -547,6 +550,10 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
       await expect(secondPage.getByText('No customers added')).toBeVisible();
       await expect(secondPage.getByText('Browser Test Buyer')).toHaveCount(0);
 
+      await secondPage.goto('/team');
+      await expect(secondPage.getByText('No invitations yet')).toBeVisible();
+      await expect(secondPage.getByText(invitedManagerEmail)).toHaveCount(0);
+
       const foreignReceipt = await secondPage.goto(new URL('/pos/receipt/' + receiptId, baseUrl).toString());
       expect(foreignReceipt?.status()).toBe(404);
       await expect(secondPage.getByRole('heading', { name: '404' })).toBeVisible();
@@ -559,7 +566,7 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
     const anonymousContext = await browser.newContext();
     try {
       const anonymousPage = await anonymousContext.newPage();
-      for (const path of ['/dashboard', '/products', '/inventory', '/orders', '/pos', '/whatsapp', '/stores']) {
+      for (const path of ['/dashboard', '/products', '/inventory', '/customers', '/orders', '/pos', '/whatsapp', '/stores', '/team']) {
         await anonymousPage.goto(new URL(path, baseUrl).toString());
         await expect(anonymousPage).toHaveURL(/\/login(?:\?|$)/);
       }
