@@ -27,6 +27,7 @@ jobs:
       - run: npm test
       - run: npm run build
       - uses: supabase/setup-cli@v3
+        id: supabase-cli
         with:
           version: ^2
       - name: Start an isolated local Supabase stack
@@ -52,5 +53,5 @@ jobs:
       - name: Run public and merchant-lifecycle browser acceptance tests
         run: npm run test:e2e
       - name: Stop disposable local Supabase
-        if: always()
+        if: always() && steps.supabase-cli.outcome == 'success'
         run: supabase stop --no-backup
