@@ -6,11 +6,11 @@ A multi-tenant commerce workspace for merchants, social sellers, SMEs and retail
 
 - Next.js App Router with server-side Supabase Auth.
 - Dedicated commerce-only environment variables and RLS-protected data.
-- A Commerce-only data model and RLS boundaries. The dedicated Victor `commerce-platform` Supabase project is ACTIVE_HEALTHY and is separate from the ProofPort-shared `supabase-bistre-mirror` project. Use only the dedicated Commerce project; never point this app at the shared ProofPort or any Aivanta project. Its live baseline currently has 25 applied migrations, 16 public Commerce tables with RLS and 32 policies. Migration 26 (workspace invitations) is on this branch and passed disposable Database CI, but has not been applied to the live target.
+- A Commerce-only data model and RLS boundaries. The dedicated Victor `commerce-platform` Supabase project is ACTIVE_HEALTHY and is separate from the ProofPort-shared `supabase-bistre-mirror` project. Use only the dedicated Commerce project; never point this app at the shared ProofPort or any Aivanta project. The live project currently records 27 applied migrations and 17 public Commerce tables, all RLS-enabled and reporting zero rows. This branch contains 28 migration files; the latest invitation foreign-key-index migration is not applied to the live target. The live security advisor currently reports one warning for pg_net installed in the public schema; the health advisor reports no lints.
 - Owner-only workspace bootstrap, role-based catalog/store permissions, stock adjustments and atomic/idempotent order placement.
 - Paystack/Flutterwave checkout foundations, provider-specific signature verification, durable PGMQ webhook queueing, provider API re-verification, bounded reconciliation retries, exact reference/amount/currency matching, and idempotent database processing.
 - Merchant UI for signup/onboarding, product catalogue with private product images, independently editable variants, opening-stock ledger entries, title search, status filtering and 20-item pagination, plus stock adjustments, customers, orders, stores/channels, multi-line POS baskets, cash tender/change recording, workspace-scoped printable POS receipts and staff-assisted WhatsApp order capture.
-- Vitest unit tests and Playwright browser checks.
+- Vitest unit tests, PostgreSQL security/concurrency suites, and Playwright desktop/mobile browser checks. The isolated merchant lifecycle coverage and safe local setup are documented in `docs/commerce/playwright-acceptance-matrix.md`.
 
 ## Local setup
 
@@ -18,7 +18,7 @@ A multi-tenant commerce workspace for merchants, social sellers, SMEs and retail
     cp .env.example .env.local
     npm run dev
 
-Use the dedicated `commerce-platform` project in the Victor Supabase organization for Commerce Preview and its isolated data. The Preview connection variables are configured for this project. Do not use the ProofPort-shared `supabase-bistre-mirror`, the inactive Commerce-named project in the other Supabase organization, or any Aivanta credentials/resources. The Production Commerce Supabase URL, publishable key and project reference are intentionally empty; do not deploy or accept production customers until the approved release process is completed. The Supabase secret key and payment-provider credentials are server-only and must never be prefixed with `NEXT_PUBLIC_`. For tests, use disposable local Supabase rather than writing fixtures to the live Commerce target.
+Use the dedicated `commerce-platform` project in the Victor Supabase organization for Commerce Preview and its isolated data. The Preview public connection variables are configured for this project; the sensitive server-only Commerce key entry exists but its value has not been independently verified. Do not use the ProofPort-shared `supabase-bistre-mirror`, the inactive Commerce-named project in the other Supabase organization, or any Aivanta credentials/resources. The Production Commerce Supabase URL, publishable key and project reference are intentionally empty; do not deploy or accept production customers until the approved release process is completed. The Supabase secret key and payment-provider credentials are server-only and must never be prefixed with `NEXT_PUBLIC_`. For tests, use disposable local Supabase rather than writing fixtures to the live Commerce target.
 
 ## Database layout
 
@@ -51,10 +51,12 @@ Commerce tables use the commerce_ prefix and privileged helpers live in commerce
 - `20261213124028_commerce_product_variants.sql`
 - `20261213150507_commerce_pos_cash_tender.sql`
 - `20261213151027_commerce_cash_tender_invoker_wrapper.sql`
-- `20261213165300_commerce_workspace_invitations.sql`
+- `20261214082437_commerce_workspace_invitations.sql`
+- `20261214082657_commerce_worker_scheduler_extensions.sql`
+- `20261214090000_commerce_workspace_invitation_fk_indexes.sql`
 
-**Live database state:** migrations 1–25 are applied to the dedicated Victor Commerce project. Migration 26 (`20261213165300_commerce_workspace_invitations.sql`) is merged into the feature branch and has passed clean replay in the disposable Database CI environment, but is not applied to the live target. Do not apply it outside the explicitly approved release/migration process.
-Transactional SQL tests cover tenant isolation, delivery-address privacy, payment failure/retry, verified webhook amount matching, durable queue/DLQ behavior, reconciliation retries, multi-line POS atomicity, WhatsApp capture and idempotent onboarding/product updates. The Database CI workflow recreates a local Supabase stack, applies all migrations, and runs the rollback-based SQL suites; never point it at the shared ProofPort project.
+**Live database state:** the dedicated Victor Commerce project records 27 applied migrations, with 17 RLS-enabled public tables and zero rows. The branch has 28 migration files, with the latest invitation FK-index migration not applied to the live target. Do not apply branch migrations outside the explicitly approved release/migration process.
+Transactional SQL tests cover tenant isolation, delivery-address privacy, payment failure/retry, verified webhook amount matching, durable queue/DLQ behavior, reconciliation retries, multi-line POS atomicity, WhatsApp capture and idempotent onboarding/product updates. The Database CI workflow recreates a local Supabase stack, applies all branch migrations, and runs the rollback-based SQL suites. Application CI now also creates a clean local Supabase stack and runs merchant-lifecycle Playwright; never point these workflows at the shared ProofPort project.
 
 ## Checks
 
@@ -109,7 +111,7 @@ The Vercel Hobby plan does not offer the advanced deployment-source policy neede
 
 ## Separation
 
-This repository and its `feat/commerce-foundation` branch hold the Commerce app. The correct database target is the dedicated ACTIVE_HEALTHY `commerce-platform` project in the Victor Supabase organization. The separate Victor `supabase-bistre-mirror` project is shared with ProofPort and is strictly excluded from Commerce. Aivanta's repository, Supabase and Vercel resources are also excluded. The dedicated Commerce project currently has no Auth users, workspaces, orders or media objects; the 26th branch migration remains unapplied. Production variables remain intentionally empty.
+This repository and its `feat/commerce-foundation` branch hold the Commerce app. The correct database target is the dedicated ACTIVE_HEALTHY `commerce-platform` project in the Victor Supabase organization. The separate Victor `supabase-bistre-mirror` project is shared with ProofPort and is strictly excluded from Commerce. Aivanta's repository, Supabase and Vercel resources are also excluded. The dedicated Commerce project currently has no Auth users, workspaces, orders or media objects; the 28th branch migration remains unapplied. Production variables remain intentionally empty.
 
 ## Dependency security checks
 
