@@ -125,6 +125,8 @@ jobs:
           printf '{"projectId":"prj_jAXOeBbEgFZBlULGbLNiqEZTiIIP","orgId":"team_X1fVoqRmLq2cm0NDrorOpSnT"}' > .vercel/project.json
           npx --yes vercel@68.9.0 pull --yes --environment=production
       - name: Verify required runtime variables pulled from Vercel
+        env:
+          APPROVED_COMMERCE_PRODUCTION_SUPABASE_PROJECT_REF: ${{ vars.APPROVED_COMMERCE_PRODUCTION_SUPABASE_PROJECT_REF }}
         run: |
           node <<'NODE'
           const fs = require('node:fs');
@@ -181,8 +183,20 @@ jobs:
             }
             const ref = values.COMMERCE_SUPABASE_PROJECT_REF;
             const url = new URL(values.NEXT_PUBLIC_COMMERCE_SUPABASE_URL);
-            if (ref === 'cszkhqmdfvhvyxfqpcyv' || url.hostname !== ref + '.supabase.co' || url.protocol !== 'https:') {
-              console.error('Commerce Supabase URL/ref is not a dedicated project or does not match.');
+            const approvedRef = process.env.APPROVED_COMMERCE_PRODUCTION_SUPABASE_PROJECT_REF || '';
+            const blockedRefs = new Set([
+              'ooflgfianrnbgtrnispu', // dedicated Commerce Preview — Production must be separate
+              'cszkhqmdfvhvyxfqpcyv', // ProofPort-shared Bistre project
+              'ygclofqxtztnynkljipj', // Aivanta staging project
+              'udbtdkyqfeesafggdzmk'  // inactive, unselected Commerce candidate in another account
+            ]);
+            if (!/^[a-z0-9]{20}$/.test(approvedRef)) {
+              console.error('Set APPROVED_COMMERCE_PRODUCTION_SUPABASE_PROJECT_REF in the protected GitHub Production environment after the dedicated Production project is provisioned.');
+              process.exit(1);
+            }
+            if (blockedRefs.has(ref) || ref !== approvedRef
+              || url.hostname !== ref + '.supabase.co' || url.protocol !== 'https:') {
+              console.error('Commerce Supabase URL/ref does not match the separately approved Production project.');
               process.exit(1);
             }
           }
