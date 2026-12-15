@@ -422,7 +422,7 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
     await page.goto('/pos');
     await expect(page.getByRole('heading', { name: 'Point of sale', exact: true, level: 1 })).toBeVisible();
 
-    await page.getByLabel('Item 1').selectOption(baseVariantId!);
+    await page.getByLabel(/^Item 1/).selectOption(baseVariantId!);
     await page.getByLabel('Cash received (NGN)').fill('140.00');
     await expect(page.getByText(/Change due/)).toBeVisible();
     await expect(page.getByText(/₦15\.00/)).toBeVisible();
