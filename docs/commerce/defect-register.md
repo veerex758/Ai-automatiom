@@ -1,3 +1,10 @@
+## Production Supabase decision — 15 December 2026
+
+- The active Victor `commerce-platform` project is a dedicated Commerce project and is the only active isolated Commerce project found in Victor. It is currently wired to Vercel Preview.
+- Production Commerce URL/publishable-key/project-ref variables are unset. This is a BLOCKED release configuration, but it does not by itself prove that a second project must be created. The project brief says to use an existing Victor project and not create one as a shortcut.
+- Owner decision required: approve the existing dedicated Commerce project for Production as well, or explicitly approve a separate Production database for stronger environment separation. Until then do not change Production variables or deploy.
+- Release workflow hardening: protected GitHub Production environment must set `APPROVED_COMMERCE_PRODUCTION_SUPABASE_PROJECT_REF`; release requires an exact match with the Vercel Production ref and blocks known ProofPort/Bistre, Aivanta staging and inactive other-account refs.
+
 ## Evidence update — 15 December 2026
 
 > This addendum supersedes older infrastructure counts and stale migration notes in the historical defect entries below.
