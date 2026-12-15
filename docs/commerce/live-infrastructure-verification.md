@@ -1,3 +1,33 @@
+## Evidence update — 15 December 2026
+
+> This is the latest live-state addendum and supersedes older counts or project labels below. It records configuration and metadata only; secret values are never inspected or printed.
+
+### Verified targets and isolation
+
+- GitHub repository: `veerex758/Ai-automatiom`; active engineering branch `feat/commerce-foundation`; PR #1 remains draft/open and `main` is unchanged.
+- Vercel project: `commerce-platform` in the Victor team, project ID `prj_jAXOeBbEgFZBlULGbLNiqEZTiIIP`, linked to the Commerce repository. The project uses Next.js and Node 22.
+- `vercel.json` has `git.deploymentEnabled: false`; Git-triggered deployments remain disabled.
+- Dedicated Supabase project: Victor `commerce-platform`, project ref `ooflgfianrnbgtrnispu`, status `ACTIVE_HEALTHY`.
+- ProofPort-shared `supabase-bistre-mirror` and Aivanta projects remain untouched.
+
+### Live database inventory
+
+- **28 applied migrations**, latest: `20261215073254_commerce_workspace_invitation_fk_indexes`.
+- **17 Commerce tables**, **17 RLS-enabled**, and **33 Commerce RLS policies**.
+- The 17 Commerce tables currently report zero rows.
+- The new `commerce_workspace_invitations_created_by_idx` and `commerce_workspace_invitations_accepted_by_idx` indexes are both present and match their intended columns.
+- Security Advisor: one WARN for `pg_net` in the `public` schema. Health Advisor: no lints. Performance Advisor: informational unused-index findings remain; the two invitation foreign-key index warnings are resolved.
+- Edge Function inventory is empty. The payment webhook worker and scheduled worker invocation are not deployed/active.
+
+### Environment and release status
+
+- Vercel Git-triggered deployment is disabled. No Preview or Production deployment was created during this work.
+- Preview has Commerce-specific Supabase connection settings; do not substitute generic Supabase variables. Production has not been proven to contain a valid matching dedicated-Commerce URL/project ref/publishable key and server key.
+- Paystack/Flutterwave sandbox keys and webhook-signing secrets, plus the Commerce worker authorization secret, have not been confirmed. Never paste secret values into chat.
+- The Production release workflow is manual-only and verifies owner, `main` branch and an explicit approval phrase. Its deploy job now also depends on separate disposable-DB and Playwright verification jobs, including worker process-kill/lease-recovery coverage. This workflow has not been dispatched.
+- Latest feature-head Application CI and Database CI were still running at the time of this snapshot. No passing result is claimed here.
+- Production remains **NO-GO** until the current CI finishes, provider sandbox tests pass, worker/recovery and backup restore are proven, the remaining security/role/feature matrix closes, and the owner gives exact release authorization.
+
 # Commerce Platform — live infrastructure verification
 
 **Evidence snapshot:** 13 December 2026  
