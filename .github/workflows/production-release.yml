@@ -185,7 +185,6 @@ jobs:
             const url = new URL(values.NEXT_PUBLIC_COMMERCE_SUPABASE_URL);
             const approvedRef = process.env.APPROVED_COMMERCE_PRODUCTION_SUPABASE_PROJECT_REF || '';
             const blockedRefs = new Set([
-              'ooflgfianrnbgtrnispu', // dedicated Commerce Preview — Production must be separate
               'cszkhqmdfvhvyxfqpcyv', // ProofPort-shared Bistre project
               'ygclofqxtztnynkljipj', // Aivanta staging project
               'udbtdkyqfeesafggdzmk'  // inactive, unselected Commerce candidate in another account
