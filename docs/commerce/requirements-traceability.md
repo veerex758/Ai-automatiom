@@ -1,3 +1,10 @@
+## Production Supabase target — 15 December 2026
+
+- The existing Victor `commerce-platform` project is dedicated to Commerce, ACTIVE_HEALTHY and currently connected to Vercel Preview. No second active dedicated Commerce project appears in the verified Victor inventory.
+- Production connection variables remain unset. Before release, the owner must decide whether to use the existing dedicated Commerce project for Production as well or authorize a separate Production project. The master brief directs use of an existing Victor project and prohibits creating one as a shortcut.
+- The manual release workflow now requires a protected GitHub Production environment allowlist variable, `APPROVED_COMMERCE_PRODUCTION_SUPABASE_PROJECT_REF`, and exact matching with the Vercel Production ref/URL. Known ProofPort/Bistre, Aivanta staging and inactive other-account refs are blocked.
+- This remains a release blocker; no Production config was changed and no deployment was triggered.
+
 ## Evidence update — 15 December 2026
 
 > This update supersedes the older 14 December migration counts and "invitation migration unapplied" notes below. Older CI identifiers remain historical evidence for the commits they reference.
