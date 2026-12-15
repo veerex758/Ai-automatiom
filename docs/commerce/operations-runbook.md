@@ -1,3 +1,33 @@
+## Evidence update — 15 December 2026
+
+> This current-state section supersedes the older December 13 infrastructure table and environment notes below. Keep the historical notes for audit context only.
+
+### Verified resource ownership
+
+| Resource | Current verified state |
+|---|---|
+| GitHub | `veerex758/Ai-automatiom`; implementation remains on `feat/commerce-foundation`; PR #1 is open/draft, not merged; `main` remains unchanged. |
+| Vercel | Project renamed to `commerce-platform` in Victor; project ID `prj_jAXOeBbEgFZBlULGbLNiqEZTiIIP`; Next.js, Node 22; linked to this Commerce repository. Historical deployment records still show the old name `automation`. |
+| Vercel Git deployment | `vercel.json` sets `git.deploymentEnabled: false`. No Preview or Production deployment was triggered by this engineering work. Existing deployment records are from `main`, not the feature branch. |
+| Dedicated Commerce Preview Supabase | Victor project `commerce-platform`, ref `ooflgfianrnbgtrnispu`, ACTIVE_HEALTHY, ap-south-1. Preview's Commerce URL, publishable key and project-ref entries are configured. |
+| ProofPort shared Supabase | Victor `supabase-bistre-mirror`, ref `cszkhqmdfvhvyxfqpcyv`. Shared with ProofPort; prohibited for Commerce writes or migration application. |
+| Other-account candidate | `commerce-platform` in the separate Supabase account is INACTIVE. Do not restore or adopt it without an explicit ownership decision. |
+| Production Supabase | No separate dedicated Commerce Production project exists in the verified Victor inventory. Vercel Production's Commerce URL, publishable key and project-ref values are explicitly unset pending provisioning. Do not reuse the Preview project, Bistre/ProofPort, Aivanta or the inactive other-account project as a shortcut. |
+
+### Dedicated Commerce Preview database
+
+- The live migration ledger contains **28 applied migrations**, including `20261214082437_commerce_workspace_invitations` and the latest `20261215073254_commerce_workspace_invitation_fk_indexes`.
+- The database contains **17 Commerce tables**, all **17 have RLS enabled**, with **33 Commerce policies**. The table inventory reports zero business rows.
+- The two invitation foreign-key indexes (`created_by`, `accepted_by`) were applied and verified; their migration name/version matches the repository file.
+- Security Advisor still warns that `pg_net` is installed in `public`. Health Advisor has no lints. The two unindexed invitation foreign keys are resolved. Do not drop unused indexes on an empty database.
+- The payment worker is not live: the Edge Function inventory is empty, there is no `cron.job` entry matching a Commerce worker, and the Vault names `commerce_project_url`, `commerce_worker_api_key` and `commerce_worker_header_secret` are absent. Do not set placeholders or schedule an unauthenticated worker.
+
+### Production configuration remains blocked
+
+The Vercel Production entries `NEXT_PUBLIC_COMMERCE_SUPABASE_URL`, `NEXT_PUBLIC_COMMERCE_SUPABASE_PUBLISHABLE_KEY` and `COMMERCE_SUPABASE_PROJECT_REF` are explicitly unset, with comments saying they await a separate dedicated Production project. Required provider variables (`PAYSTACK_SECRET_KEY`, `PAYSTACK_WEBHOOK_SECRETS`, `FLUTTERWAVE_SECRET_KEY`, `FLUTTERWAVE_WEBHOOK_SECRET_HASH`) are not present in the inspected environment-name inventory. Sensitive variable values were not decrypted or printed.
+
+Keep Production at **NO-GO** until the Production database target is explicitly identified/provisioned, its isolated environment is configured, provider sandbox tests pass, worker runtime/scheduler is deployed and verified, remaining privacy/financial/operational gates close, and the exact release receives approval. Never paste credentials into chat.
+
 # Commerce Platform — environment, release and operations runbook
 
 **Evidence snapshot:** 13 December 2026  
