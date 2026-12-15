@@ -1,3 +1,29 @@
+## Evidence update — 15 December 2026
+
+> This update supersedes the older 14 December migration counts and "invitation migration unapplied" notes below. Older CI identifiers remain historical evidence for the commits they reference.
+
+### Live Preview database / tenancy / privacy
+
+- Dedicated Victor Commerce Preview database ref: `ooflgfianrnbgtrnispu`.
+- Current migration ledger: **28 applied migrations**, including `20261214082437_commerce_workspace_invitations` and `20261215073254_commerce_workspace_invitation_fk_indexes`. The invitation migration is applied; it is no longer pending on this Preview database.
+- Current schema inventory: **17 Commerce tables, all 17 RLS-enabled, 33 Commerce policies**, with zero rows in the current business-table inventory.
+- Invitation index migration was applied to the isolated Preview target and both `created_by` / `accepted_by` indexes were verified.
+- Address privacy SQL tests include owner/admin/manager positive reads; ordinary staff, non-member, different merchant and anonymous denial; and public tracking field minimization plus invalid-token resistance. Driver/fulfilment and support access, revoked-staff behavior, export/log/notification leakage and operational reveal auditing remain open.
+- Tenant SQL tests run with synthetic records inside a rollback transaction or disposable local CI database. They are not evidence of a live production multi-merchant customer dataset.
+
+### Payment worker and external integrations
+
+- Database CI on feature commit `a0f08f854e08fb81e8145adf43da8ee03321e2d0` passed clean migration replay, security advisor scan, database lint, rollback SQL tests and the competing-worker/process-kill/lease-recovery script.
+- The real Edge Function runtime is still absent: no function is deployed, no `cron.job` matching a Commerce webhook worker exists, and the expected Vault names `commerce_project_url`, `commerce_worker_api_key` and `commerce_worker_header_secret` are absent.
+- Paystack and Flutterwave code has not been proven against actual sandbox transactions or signed sandbox webhooks. Do not substitute mocked provider success as release evidence.
+- Official WhatsApp Business Cloud API/BSP, provider-backed notifications, refund/chargeback workflow, support/admin console and backup restore are still unverified/open.
+
+### Release and current branch
+
+- PR #1 remains open/draft against `main`; no merge has occurred. Production is **NO-GO**.
+- Vercel Git-triggered deployments remain disabled. The manual release workflow now gates deployment on explicit owner/branch/phrase authorization, disposable database and worker-recovery tests, and a separate Playwright run against a disposable local Supabase stack.
+- A separate dedicated Commerce Production Supabase project is not present in the verified Victor inventory. Production Commerce URL, publishable key and project ref are intentionally unset in Vercel. Do not reuse Preview, ProofPort/Bistre, Aivanta or the inactive other-account project.
+
 # Commerce requirements and acceptance traceability
 
 **Evidence snapshot:** 14 December 2026  
