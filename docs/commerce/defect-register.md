@@ -1,3 +1,17 @@
+## Evidence update — 15 December 2026
+
+> This addendum supersedes older infrastructure counts and stale migration notes in the historical defect entries below.
+
+- **DEF-007:** The dedicated Victor Commerce project is now verified as ACTIVE_HEALTHY and isolated for **Preview**. Its live ledger has 28 migrations; 17 Commerce tables, all with RLS; and 33 Commerce policies. The ProofPort-shared Bistre mirror remains prohibited. This does **not** resolve Production isolation: no separate dedicated Commerce Production project exists in the verified Victor inventory.
+- **DEF-008:** Still BLOCKED for Production. The Preview Commerce URL, publishable key and project ref are configured. The Production equivalents are explicitly unset in Vercel until a separate dedicated Production project is provisioned. The secret key value is not inspected/decrypted. Required Paystack/Flutterwave variable names are absent from the Vercel inventory.
+- **DEF-009 / DEF-010:** Still OPEN. The implementation is present and has been checked against current provider docs, but no real Paystack or Flutterwave sandbox initialization, verification or signed webhook has been performed because sandbox credentials are not configured.
+- **DEF-011 / DEF-012:** Still BLOCKED/PARTIAL. The database contains PGMQ/worker schema and the repository's worker process-kill/30-second lease-recovery test passes in disposable Database CI. However, no Edge Function is deployed, no Commerce worker cron job exists, and Vault worker URL/API-key/header-secret entries are absent. A local worker race test is not proof of a live worker.
+- **DEF-020:** Address SQL coverage now explicitly tests owner/admin/manager access, ordinary-staff denial, unrelated merchant denial, anonymous denial, and public status token/data minimization. Driver/fulfilment and support roles, revoked staff, exports/logs/notifications and the full operational privacy matrix remain open.
+- Live database migration alignment includes `20261214082437_commerce_workspace_invitations` and `20261215073254_commerce_workspace_invitation_fk_indexes`. The latter's two invitation foreign-key indexes are verified; Performance Advisor no longer reports those unindexed foreign keys.
+- CI on the latest feature branch is still being rerun after Playwright locator fixes. No current all-green Application CI claim is made here.
+- PR #1 remains draft/open and unmerged. Vercel Git-triggered deployment is disabled. No Preview/Production deployment was triggered by this work; existing deployments point to historical `main` commits.
+- Production release remains **NO-GO**.
+
 # Commerce Platform — prioritized defect and gap register
 
 **Evidence snapshot:** 13 December 2026  
