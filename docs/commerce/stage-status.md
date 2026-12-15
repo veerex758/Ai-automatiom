@@ -1,3 +1,11 @@
+## Production database decision — 15 December 2026
+
+- The Victor `commerce-platform` project (`ooflgfianrnbgtrnispu`) was provisioned specifically for Commerce and is the only active, dedicated Commerce project in the verified Victor inventory. Vercel Preview currently points to it.
+- Vercel Production's Commerce URL, publishable key and project-ref values remain unset. The master brief specifies using an existing Victor project and prohibits creating a new one as a shortcut. Do not assume a second database is required.
+- The manual release workflow now requires `APPROVED_COMMERCE_PRODUCTION_SUPABASE_PROJECT_REF` in the protected GitHub Production environment. It accepts only an exact match to the Vercel Production Commerce ref and rejects the known ProofPort/Bistre, Aivanta staging and inactive other-account refs. The active dedicated Commerce project may be allowlisted only after the owner explicitly approves its Production use.
+- Whether the same dedicated project may serve both the currently configured Preview target and Production remains a release decision. No Production environment values were changed and no deployment was run.
+- Current code branch advanced through the POS saved-receipt redirect fix and the exact Playwright receipt-label locator; CI is being rerun on the latest branch head. Do not mark Application CI green until the current Playwright job reports success.
+
 ## Evidence update — 15 December 2026
 
 > This update supersedes older migration, database-count, Vercel-project-name and worker-deployment statements in the historical stage rows below. Historical PR/CI snapshots remain historical, not current release evidence.
