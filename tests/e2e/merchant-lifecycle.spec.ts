@@ -144,14 +144,14 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
 
   test('merchant completes first-time onboarding and receives an owner workspace', async ({ page }) => {
     await page.goto('/onboarding');
-    await expect(page.getByRole('heading', { name: 'Set up your business workspace' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Set up your business workspace', exact: true })).toBeVisible();
 
     await page.getByLabel('Business name').fill(workspaceName);
     await page.getByLabel('Workspace address').fill(workspaceSlug);
     await page.getByLabel('Default currency').selectOption('NGN');
     await page.getByRole('button', { name: 'Create workspace' }).click();
 
-    await expect(page.getByRole('heading', { name: 'Good to see you.' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Good to see you.', exact: true })).toBeVisible();
     await expect(page.getByText('No orders yet')).toBeVisible();
     await loadWorkspaceRecords();
 
@@ -226,7 +226,7 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
     expect(admin).toBeDefined();
     expect(workspaceId).toBeTruthy();
     await page.goto('/customers');
-    await expect(page.getByRole('heading', { name: 'Customers' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Customers', exact: true })).toBeVisible();
 
     await page.getByLabel('Full name').fill('Browser Test Buyer');
     await page.getByLabel('Email').fill(e2eCustomerEmail);
@@ -376,13 +376,13 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
     await expect(page.getByText('Your storefront is live.')).toBeVisible();
 
     await page.goto('/s/' + workspaceSlug + '/main');
-    await expect(page.getByRole('heading', { name: 'Available products' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Available products', exact: true })).toBeVisible();
     let productCard = page.locator('.storefront-product-card').filter({ hasText: productTitle });
     await expect(productCard).toBeVisible();
 
     const search = page.getByRole('searchbox', { name: 'Search products' });
     await search.fill(variantTitle);
-    await expect(productCard.getByRole('heading', { name: productTitle })).toBeVisible();
+    await expect(productCard.getByRole('heading', { name: productTitle, exact: true })).toBeVisible();
     await search.fill('no-such-commerce-product');
     await expect(page.getByText('No matching products')).toBeVisible();
     await search.fill(productTitle);
@@ -420,7 +420,7 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
   test('POS creates a paid cash order, stores tender and change, and renders a private-data-safe receipt', async ({ page }) => {
     expect(baseVariantId).toBeTruthy();
     await page.goto('/pos');
-    await expect(page.getByRole('heading', { name: 'Point of sale' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Point of sale', exact: true })).toBeVisible();
 
     await page.getByLabel('Item 1').selectOption(baseVariantId!);
     await page.getByLabel('Cash received (NGN)').fill('140.00');
@@ -464,7 +464,7 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
 
   test('WhatsApp-assisted capture creates a pending bank-transfer order and a manual handoff link', async ({ page }) => {
     await page.goto('/whatsapp');
-    await expect(page.getByRole('heading', { name: 'WhatsApp orders' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'WhatsApp orders', exact: true })).toBeVisible();
     await page.getByLabel('Customer name').fill('Synthetic WhatsApp Buyer');
     await page.getByLabel('WhatsApp number').fill('+2348012345678');
     await page.getByLabel('Email (optional)').fill('whatsapp-buyer@example.test');
@@ -474,7 +474,7 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
     await page.getByLabel('Payment method').selectOption('bank_transfer');
     await page.getByRole('button', { name: 'Save WhatsApp order' }).click();
 
-    await expect(page.getByRole('heading', { name: 'Order captured' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Order captured', exact: true })).toBeVisible();
     await expect(page.getByText(/The message is not sent automatically/)).toBeVisible();
     await expect(page.getByRole('link', { name: 'Open WhatsApp chat' })).toHaveAttribute(
       'href',
@@ -496,7 +496,7 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
 
   test('merchant order list shows persisted POS and WhatsApp orders without fabricating payment status', async ({ page }) => {
     await page.goto('/orders');
-    await expect(page.getByRole('heading', { name: 'Orders' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Orders', exact: true })).toBeVisible();
     await expect(page.getByText(posOrderNumber!)).toBeVisible();
     await expect(page.getByText(whatsappOrderNumber!)).toBeVisible();
 
@@ -533,7 +533,7 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
       await secondPage.getByLabel('Workspace address').fill(otherSlug);
       await secondPage.getByLabel('Default currency').selectOption('NGN');
       await secondPage.getByRole('button', { name: 'Create workspace' }).click();
-      await expect(secondPage.getByRole('heading', { name: 'Good to see you.' })).toBeVisible();
+      await expect(secondPage.getByRole('heading', { name: 'Good to see you.', exact: true })).toBeVisible();
       const { data: secondWorkspace, error: secondWorkspaceError } = await admin!
         .from('commerce_workspaces')
         .select('id')
@@ -556,7 +556,7 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
 
       const foreignReceipt = await secondPage.goto(new URL('/pos/receipt/' + receiptId, baseUrl).toString());
       expect(foreignReceipt?.status()).toBe(404);
-      await expect(secondPage.getByRole('heading', { name: '404' })).toBeVisible();
+      await expect(secondPage.getByRole('heading', { name: '404', exact: true })).toBeVisible();
     } finally {
       await isolatedContext.close();
     }
