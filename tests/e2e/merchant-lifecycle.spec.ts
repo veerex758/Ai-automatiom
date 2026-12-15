@@ -435,7 +435,7 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
     await expect(page.getByText('PAID', { exact: true })).toBeVisible();
     await expect(page.getByText(productTitle)).toBeVisible();
     await expect(page.getByText('Cash received')).toBeVisible();
-    await expect(page.getByText('Change')).toBeVisible();
+    await expect(page.getByText('Change', { exact: true })).toBeVisible();
     const receiptText = await page.locator('body').innerText();
     expect(receiptText).not.toMatch(/delivery address|street address|customer phone/i);
 
