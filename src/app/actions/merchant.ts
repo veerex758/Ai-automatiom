@@ -715,7 +715,7 @@ export async function placeMultiLineOrderAction(formData: FormData) {
   if (provider === 'paystack' || provider === 'flutterwave') {
     redirect(`/orders/${orderId}/checkout?provider=${provider}`);
   }
-  redirect(`/orders?created=${orderId}`);
+  redirect(`/pos/receipt/${orderId}`);
 }
 
 export async function updateProductAction(formData: FormData) {
