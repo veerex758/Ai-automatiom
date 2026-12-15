@@ -84,13 +84,13 @@ jobs:
           set -euo pipefail
           eval "$(supabase status -o env)"
           {
-            printf 'PLAYWRIGHT_BASE_URL=%s\\n' 'http://127.0.0.1:3000'
-            printf 'PLAYWRIGHT_SUPABASE_URL=%s\\n' "$API_URL"
-            printf 'PLAYWRIGHT_SUPABASE_SERVICE_ROLE_KEY=%s\\n' "$SERVICE_ROLE_KEY"
-            printf 'NEXT_PUBLIC_SITE_URL=%s\\n' 'http://127.0.0.1:3000'
-            printf 'NEXT_PUBLIC_COMMERCE_SUPABASE_URL=%s\\n' "$API_URL"
-            printf 'NEXT_PUBLIC_COMMERCE_SUPABASE_PUBLISHABLE_KEY=%s\\n' "$ANON_KEY"
-            printf 'COMMERCE_SUPABASE_SECRET_KEY=%s\\n' "$SERVICE_ROLE_KEY"
+            printf 'PLAYWRIGHT_BASE_URL=%s\n' 'http://127.0.0.1:3000'
+            printf 'PLAYWRIGHT_SUPABASE_URL=%s\n' "$API_URL"
+            printf 'PLAYWRIGHT_SUPABASE_SERVICE_ROLE_KEY=%s\n' "$SERVICE_ROLE_KEY"
+            printf 'NEXT_PUBLIC_SITE_URL=%s\n' 'http://127.0.0.1:3000'
+            printf 'NEXT_PUBLIC_COMMERCE_SUPABASE_URL=%s\n' "$API_URL"
+            printf 'NEXT_PUBLIC_COMMERCE_SUPABASE_PUBLISHABLE_KEY=%s\n' "$ANON_KEY"
+            printf 'COMMERCE_SUPABASE_SECRET_KEY=%s\n' "$SERVICE_ROLE_KEY"
           } >> "$GITHUB_ENV"
       - name: Install Playwright Chromium
         run: npx playwright install --with-deps chromium
