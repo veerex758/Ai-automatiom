@@ -57,9 +57,51 @@ jobs:
             docker exec -i "$DB_CONTAINER" psql -U postgres -d postgres -v ON_ERROR_STOP=1 < "$test_file"
             echo "::endgroup::"
           done
+      - name: Verify competing webhook workers and lease recovery
+        run: bash supabase/tests/durable_payment_worker_competition.sh
+
+  browser-verification:
+    needs: [authorize, database-verification]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci --no-audit
+      - uses: supabase/setup-cli@v3
+        id: supabase-cli
+        with:
+          version: ^2
+      - name: Start isolated local Supabase
+        run: supabase start
+      - name: Apply Commerce migrations to disposable local Supabase
+        run: supabase db reset --local --no-seed
+      - name: Export loopback-only credentials for Playwright
+        shell: bash
+        run: |
+          set -euo pipefail
+          eval "$(supabase status -o env)"
+          {
+            printf 'PLAYWRIGHT_BASE_URL=%s\\n' 'http://127.0.0.1:3000'
+            printf 'PLAYWRIGHT_SUPABASE_URL=%s\\n' "$API_URL"
+            printf 'PLAYWRIGHT_SUPABASE_SERVICE_ROLE_KEY=%s\\n' "$SERVICE_ROLE_KEY"
+            printf 'NEXT_PUBLIC_SITE_URL=%s\\n' 'http://127.0.0.1:3000'
+            printf 'NEXT_PUBLIC_COMMERCE_SUPABASE_URL=%s\\n' "$API_URL"
+            printf 'NEXT_PUBLIC_COMMERCE_SUPABASE_PUBLISHABLE_KEY=%s\\n' "$ANON_KEY"
+            printf 'COMMERCE_SUPABASE_SECRET_KEY=%s\\n' "$SERVICE_ROLE_KEY"
+          } >> "$GITHUB_ENV"
+      - name: Install Playwright Chromium
+        run: npx playwright install --with-deps chromium
+      - name: Run public and merchant-lifecycle browser acceptance tests
+        run: npm run test:e2e
+      - name: Stop disposable local Supabase
+        if: always() && steps.supabase-cli.outcome == 'success'
+        run: supabase stop --no-backup
 
   deploy:
-    needs: [authorize, database-verification]
+    needs: [authorize, database-verification, browser-verification]
     runs-on: ubuntu-24.04
     environment: production
     timeout-minutes: 30
