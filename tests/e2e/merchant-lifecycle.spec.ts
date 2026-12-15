@@ -420,7 +420,7 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
   test('POS creates a paid cash order, stores tender and change, and renders a private-data-safe receipt', async ({ page }) => {
     expect(baseVariantId).toBeTruthy();
     await page.goto('/pos');
-    await expect(page.getByRole('heading', { name: 'Point of sale', exact: true })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Point of sale', exact: true, level: 1 })).toBeVisible();
 
     await page.getByLabel('Item 1').selectOption(baseVariantId!);
     await page.getByLabel('Cash received (NGN)').fill('140.00');
