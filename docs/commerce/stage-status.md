@@ -1,3 +1,35 @@
+## Evidence update — 15 December 2026
+
+> This update supersedes older migration, database-count, Vercel-project-name and worker-deployment statements in the historical stage rows below. Historical PR/CI snapshots remain historical, not current release evidence.
+
+### Current source-of-truth snapshot
+
+- Repository: `veerex758/Ai-automatiom`; engineering branch: `feat/commerce-foundation`.
+- Engineering baseline before this documentation update: `e2d28a85954a885f2fe46362895f9e9bb6927474`.
+- PR #1 remains OPEN and DRAFT against `main`; it is not merged. The verified `main` head remains `17cbe537de6920130b13de2760d0457203bcf2ee`.
+- Vercel project is now named `commerce-platform` (Victor team), linked to this repository. `vercel.json` keeps Git-triggered deployments disabled. No deployment was triggered by this engineering work.
+- Supabase target is the dedicated Victor `commerce-platform` project (`ooflgfianrnbgtrnispu`). The ProofPort-shared `supabase-bistre-mirror` and all Aivanta resources remain out of scope and untouched.
+
+### Dedicated Commerce database — current live counts
+
+- Migration ledger: **28 applied migrations**. The latest is `20261215073254_commerce_workspace_invitation_fk_indexes`.
+- Public Commerce tables: **17**; all **17/17 have RLS enabled**.
+- Commerce RLS policies: **33**.
+- Read-only table inventory reports zero rows in each Commerce business table. No production customer, merchant, order, address or payment records were used as test data.
+- The latest migration adds b-tree indexes on `commerce_workspace_invitations.created_by` and `accepted_by`. Both definitions were verified in `pg_indexes`; the migration ledger and repository filename now use the same version.
+- Performance Advisor no longer reports unindexed foreign keys for those two columns. Its remaining unused-index notices are informational and must not be treated as grounds to drop indexes from an empty database.
+- Security Advisor still reports one warning: `pg_net` is installed in `public`. Health Advisor reports no lints. Do not move the extension until the `net.http_post` worker/scheduler dependency has a tested migration plan.
+- No Edge Functions are deployed to the dedicated Commerce project; the webhook worker and its scheduled invocation are not active.
+
+### Latest CI and release controls
+
+- The current feature head's Application CI and Database CI were still running at the time of this evidence snapshot. Do not report the current end-to-end run as passing until both checks finish successfully.
+- The previous browser run exposed ambiguous Playwright heading locators on the Team and POS pages. Those selectors have been made exact; the POS page assertion additionally targets heading level 1 because both the page and a section use the text "Point of sale". The replacement run is the current CI gate.
+- The manual Production release workflow now has three independent prerequisites: owner/branch/approval-phrase authorization, disposable database/migration/SQL/worker-recovery verification, and a separate disposable-Supabase Playwright browser-verification job. The deployment job depends on all three.
+- The Playwright job exports only disposable loopback Supabase credentials to its own runner; the production deployment job no longer runs Playwright without that test database.
+- Production environment/provider credentials have not been verified as complete. Genuine Paystack and Flutterwave sandbox transactions, webhook delivery and worker runtime tests have not been performed.
+- Production decision remains **NO-GO**. No Preview or Production deployment, PR merge, live payment, shared-database operation or destructive data operation was performed.
+
 # Commerce Platform — Stage 0–31 evidence status
 
 **Evidence snapshot:** 14 December 2026 (latest read-only infrastructure check and Playwright lifecycle work)  
