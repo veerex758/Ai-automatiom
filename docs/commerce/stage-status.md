@@ -1,10 +1,10 @@
 ## Production database decision — 15 December 2026
 
 - The Victor `commerce-platform` project (`ooflgfianrnbgtrnispu`) was provisioned specifically for Commerce and is the only active, dedicated Commerce project in the verified Victor inventory. Vercel Preview currently points to it.
-- Vercel Production's Commerce URL, publishable key and project-ref values remain unset. The master brief specifies using an existing Victor project and prohibits creating a new one as a shortcut. Do not assume a second database is required.
-- The manual release workflow now requires `APPROVED_COMMERCE_PRODUCTION_SUPABASE_PROJECT_REF` in the protected GitHub Production environment. It accepts only an exact match to the Vercel Production Commerce ref and rejects the known ProofPort/Bistre, Aivanta staging and inactive other-account refs. The active dedicated Commerce project may be allowlisted only after the owner explicitly approves its Production use.
-- Whether the same dedicated project may serve both the currently configured Preview target and Production remains a release decision. No Production environment values were changed and no deployment was run.
-- Current code branch advanced through the POS saved-receipt redirect fix and the exact Playwright receipt-label locator; CI is being rerun on the latest branch head. Do not mark Application CI green until the current Playwright job reports success.
+- The owner explicitly approved the Victor `commerce-platform` project for both Preview and Production. Both Vercel targets now use the same URL, publishable key and project reference (`ooflgfianrnbgtrnispu`). Preview is therefore not database-isolated: any Preview application write can affect the shared live dataset.
+- The manual release workflow still requires `APPROVED_COMMERCE_PRODUCTION_SUPABASE_PROJECT_REF` in the protected GitHub Production environment. It exact-matches the Vercel Production Commerce ref and rejects the known ProofPort/Bistre, Aivanta staging and inactive other-account refs. The protected GitHub variable remains to be configured with the owner-approved Commerce project ref.
+- The Production Vercel public URL, publishable key and project-ref values have been populated and verified. The privileged server-only Supabase secret remains blank. No Production deployment or live migration was run.
+- Latest branch head `8f76b96901c1b6a738686dd0ece2036eabf059e4`: Application CI and Database CI both completed successfully.
 
 ## Evidence update — 15 December 2026
 
@@ -31,12 +31,12 @@
 
 ### Latest CI and release controls
 
-- The current feature head's Application CI and Database CI were still running at the time of this evidence snapshot. Do not report the current end-to-end run as passing until both checks finish successfully.
+- On latest branch head `8f76b96901c1b6a738686dd0ece2036eabf059e4`, Application CI and Database CI both completed successfully.
 - The previous browser run exposed ambiguous Playwright heading locators on the Team and POS pages. Those selectors have been made exact; the POS page assertion additionally targets heading level 1 because both the page and a section use the text "Point of sale". The replacement run is the current CI gate.
 - The manual Production release workflow now has three independent prerequisites: owner/branch/approval-phrase authorization, disposable database/migration/SQL/worker-recovery verification, and a separate disposable-Supabase Playwright browser-verification job. The deployment job depends on all three.
 - The Playwright job exports only disposable loopback Supabase credentials to its own runner; the production deployment job no longer runs Playwright without that test database.
-- Production environment/provider credentials have not been verified as complete. Genuine Paystack and Flutterwave sandbox transactions, webhook delivery and worker runtime tests have not been performed.
-- Production decision remains **NO-GO**. No Preview or Production deployment, PR merge, live payment, shared-database operation or destructive data operation was performed.
+- Production public Supabase settings are populated. The Commerce server-only Supabase secret and Paystack/Flutterwave provider credentials are still missing or unverified. Genuine Paystack and Flutterwave sandbox transactions, webhook delivery and worker runtime tests have not been performed.
+- Production decision remains **NO-GO**. No Preview or Production deployment, PR merge, live payment or destructive data operation was performed. Preview and Production now intentionally share the same Victor Commerce database; Preview writes can affect live data.
 
 # Commerce Platform — Stage 0–31 evidence status
 
