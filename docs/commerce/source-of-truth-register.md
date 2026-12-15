@@ -1,8 +1,8 @@
 ## Current infrastructure addendum — 15 December 2026
 
-- Active Victor `commerce-platform` (`ooflgfianrnbgtrnispu`) is the dedicated Commerce Supabase project and the only active dedicated Commerce project found in Victor. It is ACTIVE_HEALTHY and currently wired to the Vercel Preview environment.
-- Vercel Production's Commerce URL, publishable key and project-ref variables are unset. The project brief requires use of an existing Victor project and says not to create a new project as a shortcut. Whether the current dedicated Commerce project can serve both Preview and Production requires explicit owner approval; do not assume or silently repoint Production.
-- The manual Production release workflow now requires `APPROVED_COMMERCE_PRODUCTION_SUPABASE_PROJECT_REF` from the protected GitHub Production environment, exact-matches it against the Vercel Production ref/URL, and blocks known ProofPort/Bistre, Aivanta staging and inactive other-account Commerce refs.
+- Active Victor `commerce-platform` (`ooflgfianrnbgtrnispu`) is the dedicated Commerce Supabase project and the only active dedicated Commerce project found in Victor. It is ACTIVE_HEALTHY and is intentionally shared by Vercel Preview and Production, per the owner's explicit decision.
+- Vercel Preview and Production now both have the Commerce-specific URL, publishable key and project-ref values configured for this same project. Preview is not isolated from Production data; Preview writes can affect live customer data.
+- The protected GitHub Production environment must still set `APPROVED_COMMERCE_PRODUCTION_SUPABASE_PROJECT_REF=ooflgfianrnbgtrnispu`. The release workflow exact-matches this approval to the Vercel Production ref/URL and blocks known ProofPort/Bistre, Aivanta staging and inactive other-account Commerce refs. The privileged `COMMERCE_SUPABASE_SECRET_KEY` remains unconfigured in Vercel.
 - The Bistre mirror remains shared with ProofPort, Aivanta staging remains separate, and the inactive Commerce project in the other account remains excluded.
 
 # Commerce Platform — source-of-truth register
