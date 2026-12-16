@@ -105,7 +105,7 @@ begin
   v_total := (v_order->>'amount_minor')::bigint;
 
   if v_fee <> 125000 or v_total <> 625000 then
-    raise exception 'Expected ₦2,500 subtotal + ₦1,250 delivery = ₦3,750 (minor units: 625000)';
+    raise exception 'Expected ₦5,000 subtotal + ₦1,250 delivery = ₦6,250 (minor units: 625000)';
   end if;
 
   if (select delivery_fee_minor from public.commerce_orders where id=v_order_id) <> 125000
