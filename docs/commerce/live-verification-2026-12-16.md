@@ -1,90 +1,62 @@
 # Commerce live verification — 16 December 2026
 
-This file records a fresh read-only infrastructure and CI verification for the Commerce workstream. Secret values were not decrypted, returned, or written here. No production deployment, merge, provider webhook registration, customer transaction, or destructive database action was performed.
+This report records the current Commerce implementation and live checks. Secret values were not decrypted or copied into this report. Only the dedicated Victor Commerce Supabase project was changed. ProofPort/Bistre and Aivanta were not touched.
 
 ## Project boundary
 
 - Repository: `veerex758/Ai-automatiom`.
-- Implementation branch: `feat/commerce-foundation`.
-- Pull request: [#1 — feat: establish commerce platform foundation](https://github.com/veerex758/Ai-automatiom/pull/1), open and draft against `main`.
-- The branch head at the time of this verification was `fc632e720c8847f5023e084aa426dd4a5975a276`. The documentation commit adding this evidence will advance the branch head.
-- Vercel: `commerce-platform` in the Victor team.
-- Supabase: Victor organization project `commerce-platform`, ref `ooflgfianrnbgtrnispu`. The owner directed Preview and Production to use this same dedicated Commerce project. It is separate from ProofPort/Bistre and Aivanta.
+- Feature branch: `feat/commerce-foundation`; PR #1 remains draft/open against `main`.
+- Current implementation includes Nigeria-first storefront checkout, merchant operations, permanent account/business IDs, supplier-to-reseller dropshipping, and supplier fulfilment tracking.
+- Vercel project: `commerce-platform` in the Victor team.
+- Supabase project: Victor organization `commerce-platform`, ref `ooflgfianrnbgtrnispu`. Preview and Production intentionally share this dedicated project.
 
-## CI verification on the pre-report branch head
+## Live database release — applied
 
-Both workflows completed successfully on `fc632e720c8847f5023e084aa426dd4a5975a276`:
+The owner explicitly authorized applying the two additive migrations after database tests. Both were applied sequentially to the active Victor Commerce database:
 
-- Application CI run [49722200780](https://github.com/veerex758/Ai-automatiom/actions/runs/49722200780): passed dependency audit, Deno worker type-check, lint, typecheck, unit tests, production build, disposable Supabase start/migration replay, and Playwright public/merchant-lifecycle acceptance.
-- Database CI run [49722200776](https://github.com/veerex758/Ai-automatiom/actions/runs/49722200776): passed disposable database migration replay, Supabase security advisors, database lint, rollback SQL test suites, and the competing-worker/process-termination/lease-recovery test.
+| Applied migration | Supabase ledger version |
+| --- | --- |
+| `commerce_public_account_ids` | `20261216064004` |
+| `commerce_dropshipping` | `20261216064024` |
 
-These are CI results against disposable local infrastructure. They do not prove live provider transactions, live webhook delivery, a deployed worker, production deployment, backup restoration, or live runtime health.
+The repository migration filenames were renamed to these exact applied versions to prevent future CLI pushes from trying to apply the migrations again.
 
-## Dedicated Supabase database
+Live checks after application:
+- Migration ledger: 31 applied migrations.
+- Public tables: 22; all 22 have RLS enabled.
+- New tables: `commerce_accounts`, `commerce_dropship_profiles`, `commerce_dropship_listings`, `commerce_dropship_imports`, and `commerce_dropship_fulfilments`.
+- Five new-table policies were present; an additional policy scopes delivery-address read access to assigned supplier operators.
+- Required signup, permanent-ID, source-stock reservation, fulfilment creation/payment advancement and reseller fulfilment-guard triggers are enabled.
+- Existing accounts were backfilled: every current account had a unique `NGA-...` ID; every current business had a unique `BIZ-...` ID. The identifiers do not expose the internal Auth UUID.
+- There are currently no active dropship listings. A supplier must enable its profile and publish an active, stocked NGN product before resellers can import it.
 
-Fresh live checks returned:
+## Database test evidence
 
-- Migration ledger: 29 applied migrations; latest is `20261216045135_commerce_move_pg_net_to_extensions`.
-- Commerce public tables: 17; all 17 have RLS enabled.
-- Commerce RLS policies: 33.
-- `pg_net` 0.20.4 is installed in the `extensions` schema. `pg_cron` 1.6.4 is installed.
-- The previous `pg_net in public` Security Advisor warning is cleared. The only current Security Advisor warning is `auth_leaked_password_protection` (leaked-password protection disabled).
-- No Supabase Edge Functions are deployed.
-- No Commerce cron job exists.
-- No Vault secret with a `commerce%` name exists yet.
+- A combined rollback-only SQL run using the exact account-ID and dropshipping migrations plus both acceptance test files passed against the actual Victor Commerce database. The transaction ended with `ROLLBACK`; the test fixtures and temporary DDL were not retained.
+- The first run exposed an RLS-invalid test lookup: a supplier test attempted to read a reseller's order row. The test was corrected to resolve the task through the supplier-visible fulfilment row, then re-run successfully. Supplier isolation remained intact.
+- A hosted Database CI run was started on the updated branch. At the time of this report it had not completed the isolated local Supabase stack startup; its migration replay, advisors, database lint and CI SQL steps were still pending. Do not describe this hosted run as green until its final result arrives.
+- Application CI had passed the latest completed lint, type-check, unit-test and production-build steps on the earlier test-fix commit. A fresh run started after the migration filename and dashboard updates; it was still in progress at report time.
 
-The database inventory did not require changing any records during this verification.
+## Security and performance advisors
 
-## Vercel and domain
+- Security Advisor: the remaining warning is `auth_leaked_password_protection` (disabled). Supabase indicates this feature requires a higher plan; no paid upgrade was made.
+- Performance Advisor: it reports 14 foreign keys without covering indexes in the newly added dropshipping tables, plus a multiple-permissive-policy note on order-address reads (merchant and assigned-supplier access are intentionally separate). It also reports unused indexes, which are expected before meaningful production traffic. The missing foreign-key indexes are recorded as follow-up performance work; no additional schema changes were made under this authorization.
 
-- The repository's `vercel.json` sets `git.deploymentEnabled: false`; Git-triggered Vercel deployments remain disabled.
-- The latest Vercel deployment returned READY at `commerce-platform-jdz1akycc-victor-35bc.vercel.app`, but it was built from `cb754bef0b1fae0c405d98a8f192f5d5f3a6a2ae`, not the current documentation-updated branch head.
-- Vercel's project-domain inventory shows one verified attached domain: `automation-hazel-sigma.vercel.app`. No branded Commerce domain is attached.
-- The selected intended brand domain `rexnora.xyz` was checked through a read-only availability lookup and is currently reported available. It is not purchased, attached, DNS-verified, or configured as the application's site URL. No purchase was made.
-- Vercel project metadata reports SSO protection enabled for deployments except custom domains.
+## Payment, worker and domain readiness
 
-## Environment-variable inventory (names and scopes only)
+- The webhook worker source exists and is type-checked, but no Commerce Edge Function is deployed, no Commerce cron schedule exists, and the required Vault scheduler secrets are absent.
+- Vercel Preview has the Paystack secret entry; Production does not. The modern Paystack signing map `PAYSTACK_WEBHOOK_SECRETS` is absent from the inspected environment inventory. Flutterwave secrets exist in the inventory, but their masked values and mode have not been verified.
+- No genuine Paystack or Flutterwave sandbox transaction and signed webhook have been completed.
+- `NEXT_PUBLIC_SITE_URL` and `SITE_URL` are absent.
+- The intended brand domain `rexnora.xyz` was reported available but has not been purchased, attached or DNS-verified. The current attached Vercel domain remains `automation-hazel-sigma.vercel.app`.
+- Vercel Git-triggered deployments remain disabled by `vercel.json`; no Production deployment or PR merge was performed.
 
-- The Commerce Supabase URL, publishable key, and project-ref entries are present in both Preview and Production and the non-secret URL/ref match the dedicated Commerce project.
-- `COMMERCE_SUPABASE_SECRET_KEY` entries exist for Preview and Production; values remain masked and have not been validated.
-- `PAYSTACK_SECRET_KEY` exists for Preview only. It is absent from Production.
-- `PAYSTACK_WEBHOOK_SECRETS` is absent from the inspected project environment inventory.
-- `FLUTTERWAVE_SECRET_KEY` and `FLUTTERWAVE_WEBHOOK_SECRET_HASH` entries exist for Preview, Production, and Development. Values are masked, so mode and correctness are unverified.
-- `NEXT_PUBLIC_SITE_URL` and `SITE_URL` are absent from the project environment inventory.
-- No environment values were decrypted or copied into this report.
+## Acceptance gaps
 
-## Payment worker and integration state
+The rollback tests cover account-ID uniqueness/immutability and owner-only reads; supplier listing; reseller import and retail margin; shared supplier stock reservations across resellers; oversell rejection; cancellation/release; simulated verified payment; supplier fulfilment tracking; address-access scoping; and reseller fulfilment guards.
 
-The repository contains `supabase/functions/commerce-payment-webhook-worker/index.ts`. Application CI successfully ran `deno check` on it, and Database CI passed queue/DLQ/replay and worker competition/lease-recovery tests. The runtime is not active because no Edge Function or schedule exists in the dedicated Supabase project.
-
-The worker runbook requires project-only Edge Function secrets:
-- `COMMERCE_WEBHOOK_WORKER_SECRET`
-- `PAYSTACK_SECRET_KEY` (sandbox)
-- `FLUTTERWAVE_SECRET_KEY` (sandbox)
-
-The scheduler additionally requires three Supabase Vault entries:
-- `commerce_project_url`
-- `commerce_worker_api_key`
-- `commerce_worker_header_secret`
-
-Those Vault entries are not present. The function must not be deployed or scheduled until the project-only secrets and Vault values are configured and checked. The Paystack signing map `PAYSTACK_WEBHOOK_SECRETS` is also absent from Vercel Preview, so modern `Paystack-Signature` verification cannot be treated as ready. The application code retains a legacy signature path only where the modern header is absent. Current Paystack documentation requires timestamped raw-body HMAC-SHA512 verification with the `whk_` key ID and `whsec_` signing secret; Flutterwave's current documented webhook contract uses the `verif-hash` header.
-
-No genuine Paystack or Flutterwave sandbox transaction or signed provider webhook has been performed.
-
-## Address privacy and product acceptance
-
-Verified by existing rollback SQL coverage:
-- Workspace owners/admins/managers can read the address snapshot for their workspace.
-- Ordinary staff, non-members, and a different merchant owner cannot read the full address.
-- Anonymous users have no direct table access; public order-status responses omit delivery and contact fields; a guessed/altered tracking token does not resolve another order.
-
-Still open:
-- Dedicated customer-account access to the customer's own order/address (the current tested customer path is guest checkout).
-- Driver/fulfilment assignment and support-access roles, including audited support reveal.
-- Address leakage tests for exports, logs, and notifications.
-- Genuine provider sandbox testing, deployed worker runtime/heartbeat, refunds/chargebacks, official WhatsApp Business API/BSP, durable notification delivery, backup restore, full accessibility/performance and broader role acceptance.
-- Leaked-password protection remains a warning; it was not enabled or used to trigger a paid-plan upgrade.
+Still open: genuine gateway sandbox/webhook tests, Edge Function worker deployment and schedule, notification delivery, refunds/chargebacks, customer self-service address access, driver/support access roles, export/log/notification address-leakage tests, backup/restore acceptance, broader browser and mobile acceptance, and performance/accessibility testing.
 
 ## Release decision
 
-**Production remains NO-GO.** The CI baseline is green, database RLS coverage is enabled, and the extension warning is fixed, but payment processing is not operationally ready: worker secrets/Vault/schedule are absent, Paystack's modern signing-secret map is missing, provider test modes are not verified, and no real sandbox transactions have been completed. The intended domain is available but not registered or attached. Keep PR #1 draft/open and do not merge, register provider webhooks, or deploy to Production until these gates close and the user authorizes the exact release.
+**Production remains NO-GO.** The two requested database migrations are live and validated, but live payments and asynchronous webhook processing are not operationally verified. Do not merge PR #1, register provider webhooks or promote to Production until the remaining operational gates and hosted CI runs are complete and the owner approves the exact release.
