@@ -1035,13 +1035,11 @@ export async function updateDropshipFulfilmentAction(formData: FormData) {
 
   const fulfilmentId = field(formData, 'fulfilment_id');
   const status = field(formData, 'status');
-  const carrier = field(formData, 'carrier');
-  const trackingReference = field(formData, 'tracking_reference');
   const supplierNote = field(formData, 'supplier_note');
 
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(fulfilmentId)
-    || !['accepted', 'packed', 'shipped', 'delivered'].includes(status)
-    || carrier.length > 80 || trackingReference.length > 120 || supplierNote.length > 1000) {
+    || !['accepted', 'packed'].includes(status)
+    || supplierNote.length > 1000) {
     redirect('/dropshipping?error=fulfilment_invalid');
   }
 
@@ -1049,13 +1047,23 @@ export async function updateDropshipFulfilmentAction(formData: FormData) {
     p_supplier_workspace_id: workspace.id,
     p_fulfilment_id: fulfilmentId,
     p_new_status: status,
-    p_carrier: carrier || null,
-    p_tracking_reference: trackingReference || null,
+    p_carrier: null,
+    p_tracking_reference: null,
     p_supplier_note: supplierNote || null
   });
-
   if (error) redirect('/dropshipping?error=fulfilment');
+
+  let fulfilment = 'updated';
+  if (status === 'packed') {
+    const { data, error: bookingError } = await supabase.rpc('request_commerce_dropship_shipment_booking', {
+      p_supplier_workspace_id: workspace.id,
+      p_fulfilment_id: fulfilmentId
+    });
+    if (bookingError) redirect('/dropshipping?error=fulfilment');
+    fulfilment = data === true ? 'booking' : 'waiting';
+  }
+
   revalidatePath('/dropshipping');
   revalidatePath('/orders');
-  redirect('/dropshipping?fulfilment=updated');
+  redirect('/dropshipping?fulfilment=' + fulfilment);
 }
