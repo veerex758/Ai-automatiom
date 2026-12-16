@@ -270,6 +270,11 @@ begin
     and p.status = 'active'
     and pv.id = p_variant_id
     and il.location_id = p_location_id
+    and not exists (
+      select 1 from public.commerce_dropship_imports imported
+      where imported.reseller_workspace_id = p_workspace_id
+        and imported.reseller_variant_id = pv.id
+    )
   for update of il;
 
   if not found or v_available < 1 or v_currency <> 'NGN' then
@@ -545,6 +550,10 @@ declare
   v_hand_delta integer := new.quantity_on_hand - old.quantity_on_hand;
   v_reserved_delta integer := new.quantity_reserved - old.quantity_reserved;
 begin
+  if coalesce(current_setting('commerce.dropship.mirror_sync', true), 'off') = 'on' then
+    return new;
+  end if;
+
   select exists (
     select 1 from public.commerce_dropship_imports d
     where d.reseller_workspace_id = new.workspace_id
@@ -584,6 +593,10 @@ declare
   v_hand_delta integer := new.quantity_on_hand - old.quantity_on_hand;
   v_updated integer;
 begin
+  if coalesce(current_setting('commerce.dropship.mirror_sync', true), 'off') = 'on' then
+    return new;
+  end if;
+
   select d.supplier_workspace_id, d.supplier_variant_id, d.supplier_location_id, d.listing_id
   into v_import
   from public.commerce_dropship_imports d
@@ -1022,3 +1035,51 @@ end;
 $$;
 
 -- Existing public wrapper and grants remain valid because the function signature is unchanged.
+
+
+-- Keep imported reseller stock mirrors aligned with the supplier's *shared*
+-- unreserved quantity. This prevents one reseller's checkout from displaying
+-- stock already reserved by another reseller. The source row remains authoritative.
+create or replace function commerce_private.sync_dropship_reseller_stock_mirrors()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_previous_setting text := current_setting('commerce.dropship.mirror_sync', true);
+begin
+  if coalesce(v_previous_setting, 'off') = 'on' then
+    return new;
+  end if;
+
+  perform set_config('commerce.dropship.mirror_sync', 'on', true);
+
+  update public.commerce_inventory_levels local_stock
+  set quantity_on_hand = greatest(
+        local_stock.quantity_reserved,
+        new.quantity_on_hand - new.quantity_reserved + local_stock.quantity_reserved
+      ),
+      updated_at = now()
+  from public.commerce_dropship_imports imported
+  where imported.supplier_workspace_id = new.workspace_id
+    and imported.supplier_variant_id = new.variant_id
+    and imported.supplier_location_id = new.location_id
+    and local_stock.workspace_id = imported.reseller_workspace_id
+    and local_stock.variant_id = imported.reseller_variant_id
+    and local_stock.location_id = imported.reseller_location_id
+    and local_stock.quantity_on_hand is distinct from greatest(
+      local_stock.quantity_reserved,
+      new.quantity_on_hand - new.quantity_reserved + local_stock.quantity_reserved
+    );
+
+  perform set_config('commerce.dropship.mirror_sync', coalesce(v_previous_setting, 'off'), true);
+  return new;
+end;
+$$;
+revoke all on function commerce_private.sync_dropship_reseller_stock_mirrors() from public, anon, authenticated;
+
+create trigger commerce_sync_dropship_reseller_stock_mirrors
+  after update of quantity_on_hand, quantity_reserved
+  on public.commerce_inventory_levels
+  for each row execute function commerce_private.sync_dropship_reseller_stock_mirrors();
