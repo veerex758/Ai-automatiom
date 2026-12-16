@@ -138,6 +138,21 @@ begin
     raise exception 'Only paid NGN orders with a delivery address can be shipped' using errcode = '23514';
   end if;
 
+  -- Imported reseller inventory is physically held by the supplier. Do not
+  -- allow a reseller-origin booking for any order containing such a variant.
+  if exists (
+    select 1
+    from public.commerce_order_items oi
+    join public.commerce_dropship_imports di
+      on di.reseller_workspace_id = oi.workspace_id
+      and di.reseller_variant_id = oi.variant_id
+    where oi.workspace_id = p_workspace_id
+      and oi.order_id = p_order_id
+  ) then
+    raise exception 'Dropship parcels must be dispatched from the supplier fulfilment workflow'
+      using errcode = '23514';
+  end if;
+
   select s.id, s.status
     into v_shipment_id, v_existing_status
   from public.commerce_shipments s
