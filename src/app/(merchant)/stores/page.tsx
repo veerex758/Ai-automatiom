@@ -13,6 +13,7 @@ export default async function StoresPage({ searchParams }: Props) {
   const params = await searchParams;
   const { supabase, workspace, role } = await getMerchantContext();
   const canEditStores = canManageStores(role);
+  const canManageDeliveryRates = ['owner', 'admin', 'manager'].includes(role);
   const [stores, channels, deliveryRatesResult] = await Promise.all([
     supabase.from('commerce_stores').select('id,name,slug,status,created_at').eq('workspace_id', workspace.id).order('created_at'),
     supabase.from('commerce_sales_channels').select('id,kind,display_name,status').eq('workspace_id', workspace.id).order('created_at'),
@@ -80,7 +81,7 @@ export default async function StoresPage({ searchParams }: Props) {
                 </div>)}
                 {!rates.length ? <p className="fine-print">No delivery zones yet. Add the states where this store can deliver.</p> : null}
               </div>
-              {canEditStores ? <form action={saveStoreDeliveryRateAction} className="stack-form store-delivery-form">
+              {canManageDeliveryRates ? <form action={saveStoreDeliveryRateAction} className="stack-form store-delivery-form">
                 <input type="hidden" name="store_id" value={store.id} />
                 <label>State
                   <select name="state" defaultValue="LAGOS" required>
