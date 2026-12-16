@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import Image from 'next/image';
 import { formatMinorAmount } from '@/lib/money';
+import { NIGERIAN_STATES } from '@/lib/nigeria-states';
 
 type StorefrontVariant = {
   id: string;
@@ -300,7 +301,7 @@ export default function StorefrontClient({ catalog }: Props) {
                 </div>
               ))}
               <div className="storefront-total"><span>Subtotal</span><strong>{formatMinorAmount(totalMinor, catalog.workspace.currency)}</strong></div>
-              <div className="storefront-total"><span>Delivery {selectedDeliveryRate ? 'to ' + selectedDeliveryRate.state : 'fee'}</span><strong>{selectedDeliveryRate ? formatMinorAmount(deliveryFeeMinor, catalog.workspace.currency) : 'Select a state'}</strong></div>
+              <div className="storefront-total"><span>Delivery {selectedDeliveryRate ? 'to ' + (NIGERIAN_STATES.find(([code]) => code === selectedDeliveryRate.state)?.[1] ?? selectedDeliveryRate.state) : 'fee'}</span><strong>{selectedDeliveryRate ? formatMinorAmount(deliveryFeeMinor, catalog.workspace.currency) : 'Select a state'}</strong></div>
               {selectedDeliveryRate ? <p className="storefront-field-hint">Estimated delivery: {selectedDeliveryRate.estimated_days_min}–{selectedDeliveryRate.estimated_days_max} days</p> : null}
               <div className="storefront-total storefront-grand-total"><span>Total</span><strong>{formatMinorAmount(orderTotalMinor, catalog.workspace.currency)}</strong></div>
             </div>
@@ -322,14 +323,14 @@ export default function StorefrontClient({ catalog }: Props) {
               <label>Delivery state
                 <select value={deliveryRegion} onChange={(event) => { setDeliveryRegion(event.target.value); setIdempotencyKey(''); }} required autoComplete="address-level1" disabled={!catalog.delivery_rates.length}>
                   <option value="">Select a covered state</option>
-                  {catalog.delivery_rates.map((rate) => <option value={rate.state} key={rate.state}>{rate.state === 'FCT' ? 'FCT' : rate.state}</option>)}
+                  {catalog.delivery_rates.map((rate) => <option value={rate.state} key={rate.state}>{NIGERIAN_STATES.find(([code]) => code === rate.state)?.[1] ?? rate.state}</option>)}
                 </select>
               </label>
             </div>
             <label>Postal code (optional)<input value={postalCode} onChange={(event) => setPostalCode(event.target.value)} maxLength={16} autoComplete="postal-code" placeholder="Postal code" /></label>
             <label>Country<select value="NG" disabled><option value="NG">Nigeria</option></select></label>
             {catalog.delivery_rates.length === 0 ? <p className="notice-info" role="status">This store has not configured delivery to any Nigerian state yet. Please contact the seller before placing an order.</p> : null}
-            {selectedDeliveryRate ? <p className="storefront-field-hint">Delivery to {selectedDeliveryRate.state} costs {formatMinorAmount(deliveryFeeMinor, catalog.workspace.currency)} and is estimated at {selectedDeliveryRate.estimated_days_min}–{selectedDeliveryRate.estimated_days_max} days.</p> : null}
+            {selectedDeliveryRate ? <p className="storefront-field-hint">Delivery to {NIGERIAN_STATES.find(([code]) => code === selectedDeliveryRate.state)?.[1] ?? selectedDeliveryRate.state} costs {formatMinorAmount(deliveryFeeMinor, catalog.workspace.currency)} and is estimated at {selectedDeliveryRate.estimated_days_min}–{selectedDeliveryRate.estimated_days_max} days.</p> : null}
             <label>Payment method
               <select value={provider} onChange={(event) => setProvider(event.target.value as 'paystack' | 'flutterwave')}>
                 <option value="paystack">Paystack</option>
