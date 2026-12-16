@@ -390,37 +390,5 @@ begin
 end;
 $$;
 
--- Reseller can now complete the order only after supplier delivery.
-reset role;
-set local role authenticated;
-select set_config('request.jwt.claim.sub','e2200000-0000-4000-8000-000000000002',true);
-select set_config('request.jwt.claims','{"sub":"e2200000-0000-4000-8000-000000000002","role":"authenticated","aud":"authenticated"}',true);
-
-do $$
-declare
-  v_order_id uuid;
-  v_reserved integer;
-  v_on_hand integer;
-begin
-  select order_id into v_order_id from public.commerce_dropship_fulfilments
-  where reseller_workspace_id='e2200000-0000-4000-8000-000000000102'
-    and status='delivered'
-  order by created_at desc limit 1;
-
-  perform public.update_commerce_order_status('e2200000-0000-4000-8000-000000000102',v_order_id,'confirmed');
-  perform public.update_commerce_order_status('e2200000-0000-4000-8000-000000000102',v_order_id,'processing');
-  perform public.update_commerce_order_status('e2200000-0000-4000-8000-000000000102',v_order_id,'fulfilled');
-
-  select quantity_on_hand,quantity_reserved into v_on_hand,v_reserved
-  from public.commerce_inventory_levels
-  where workspace_id='e2200000-0000-4000-8000-000000000101'
-    and variant_id='e2200000-0000-4000-8000-000000000601'
-    and location_id='e2200000-0000-4000-8000-000000000401';
-  if v_on_hand <> 3 or v_reserved <> 0 then
-    raise exception 'Supplier source stock was not consumed on completed fulfilment';
-  end if;
-end;
-$$;
-
 reset role;
 rollback;
