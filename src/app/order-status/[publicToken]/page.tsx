@@ -9,6 +9,12 @@ export const metadata = { robots: { index: false, follow: false } };
 
 type Props = { params: Promise<{ publicToken: string }> };
 type PublicOrderStatus = {
+  shipment: {
+    status: string;
+    courier_name: string | null;
+    tracking_reference: string | null;
+    tracking_url: string | null;
+  } | null;
   order_number: string;
   status: string;
   payment_status: string;
@@ -64,6 +70,17 @@ export default async function GuestOrderStatusPage({ params }: Props) {
           <span>Payment status</span><strong>{order.payment_status}</strong>
           <span>Placed</span><strong>{new Date(order.created_at).toLocaleString()}</strong>
         </div>
+        {order.shipment ? (
+          <section className="surface-card">
+            <p className="eyebrow">DELIVERY TRACKING</p>
+            <h2>{order.shipment.courier_name ?? 'Your courier'}</h2>
+            <div className="checkout-meta">
+              <span>Shipment status</span><strong>{order.shipment.status.replace('_', ' ')}</strong>
+              {order.shipment.tracking_reference ? <><span>Tracking reference</span><strong>{order.shipment.tracking_reference}</strong></> : null}
+            </div>
+            {order.shipment.tracking_url ? <a className="primary-button full-width" href={order.shipment.tracking_url} target="_blank" rel="noreferrer">Track your delivery</a> : <p className="muted">The courier has not supplied a tracking link yet.</p>}
+          </section>
+        ) : null}
         {order.payment_status === 'pending' ? (
           <p className="notice-info">Payment confirmation may take a moment. Refresh this page to check for an update. Do not pay again while this payment is pending.</p>
         ) : order.payment_status === 'paid' ? (
