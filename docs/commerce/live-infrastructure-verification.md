@@ -94,3 +94,29 @@ Read-only PostgreSQL catalog queries confirmed:
 6. Verify Vercel framework/build/Preview controls and an authorized Preview test release.
 7. Close remaining product gaps in refunds, merchant verification/KYC and automated invitation delivery, POS register/session/void/refund workflows, official WhatsApp API, notifications, platform admin/support and accessibility/performance.
 8. Keep production NO-GO until the Stage 29 gates pass and the exact Stage 30 release approval is recorded.
+
+
+## Live audit addendum — 16 December 2026 (supersedes earlier status statements above)
+
+### Exact Commerce target and domain
+- Owner-approved Commerce Supabase target: Victor organization, project `commerce-platform`, ref `ooflgfianrnbgtrnispu`, status ACTIVE_HEALTHY. This is the dedicated Commerce database; do not substitute ProofPort or Aivanta resources. The owner has stated Preview and Production should use this same project.
+- Vercel target project: `commerce-platform`, project ID `prj_jAXOeBbEgFZBlULGbLNiqEZTiIIP`, linked to `veerex758/Ai-automatiom`.
+- Latest verified Preview deployment on the reviewed branch: `https://commerce-platform-jdz1akycc-victor-35bc.vercel.app`, READY, commit `cb754bef0b1fae0c405d98a8f192f5d5f3a6a2ae`. This is a Preview deployment URL, not an approved branded Production domain.
+- Vercel's project-domain inventory returned only `automation-hazel-sigma.vercel.app` as an attached verified domain. No branded Commerce primary domain is currently verified in the project. Production domain approval remains pending owner confirmation.
+- Vercel Production metadata contains Commerce environment-variable entries, but the connector does not disclose encrypted values. Exact URL/ref/key matching cannot be certified from metadata alone. No live Production deployment or promotion was performed.
+
+### Payment worker and provider checks
+- Supabase Edge Function inventory is empty; `cron.job` has no scheduled job. The worker source is in the branch but is not deployed or active.
+- Worker deployment was withheld because the Supabase function's required server-only credentials (`COMMERCE_WEBHOOK_WORKER_SECRET`, `PAYSTACK_SECRET_KEY`, `FLUTTERWAVE_SECRET_KEY`) and the Vault scheduler credentials are not verifiably configured through the available secure tool interface. Do not deploy a function that will return 401/503 or schedule it without its invocation secret.
+- Vercel contains metadata entries for Flutterwave server/webhook credentials in Preview and Production, and a Paystack API secret entry in Preview. Secret values are masked; sandbox/live mode is unverified. `PAYSTACK_WEBHOOK_SECRETS` is absent. No genuine Paystack or Flutterwave sandbox transaction was executed in this audit.
+- User reports Paystack's `whk_` identifier is not visible in their dashboard. The application retains legacy `X-Paystack-Signature` verification with the API secret only when the modern `Paystack-Signature` header is absent; it does not downgrade if a modern header is received. A genuine sandbox webhook test is still required.
+
+### Security findings
+- Migration `20261216045135_commerce_move_pg_net_to_extensions` is recorded and applied to the dedicated Commerce project. The migration was first exercised within a rollback transaction, then applied without `CASCADE`. It preflights empty pg_net request/response tables and no cron commands referencing net, drops and recreates the non-relocatable extension in `extensions`, and verifies `net.http_request_queue` and `net._http_response` are available afterwards.
+- Post-migration catalog check confirms `pg_net 0.20.4` is registered in `extensions`; it remains non-relocatable. Supabase Security Advisor no longer reports `extension_in_public`.
+- The only remaining Security Advisor warning is `auth_leaked_password_protection`. The Victor Supabase organization is on the Free plan. Supabase documents leaked-password protection as Pro plan and above; no database migration can enable it. No plan upgrade was purchased or initiated.
+
+### PR and CI
+- PR #1 remains open and draft against `main`; no review had previously been recorded. A focused review comment was submitted on head `98ce1bd506d239637a61ea16df5427d541c8ab17`. It is not an approval or merge authorization.
+- The latest Application CI run `49721660082` and Database CI run `49721660096` are in progress. On the Application CI run, dependency audit, Deno worker type-check, lint, TypeScript, unit tests and build have completed successfully; isolated Supabase and browser tests are pending. Database CI has started migration replay; security, lint and SQL/worker tests are pending.
+- Production remains NO-GO until the worker is securely deployed/scheduled, genuine provider sandbox flows and signed webhooks pass, final domain and environment mapping are confirmed, the remaining HIBP plan gate is consciously accepted or the project plan changes, and the complete CI/release matrix passes.
