@@ -28,8 +28,8 @@ create table public.commerce_store_delivery_rates (
     references public.commerce_stores(id,workspace_id) on delete cascade
 );
 
-create index commerce_store_delivery_rates_workspace_store_idx
-  on public.commerce_store_delivery_rates(workspace_id,store_id,state);
+create index commerce_store_delivery_rates_store_workspace_idx
+  on public.commerce_store_delivery_rates(store_id,workspace_id,state);
 
 alter table public.commerce_store_delivery_rates enable row level security;
 revoke all on public.commerce_store_delivery_rates from public, anon, authenticated;
