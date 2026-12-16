@@ -94,3 +94,29 @@ Still open: genuine gateway sandbox/webhook tests, Edge Function worker deployme
 ## Release decision
 
 **Production remains NO-GO.** The two requested database migrations are live and validated, but live payments and asynchronous webhook processing are not operationally verified. Do not merge PR #1, register provider webhooks or promote to Production until the remaining operational gates and hosted CI runs are complete and the owner approves the exact release.
+
+
+## Shipbubble order fulfilment continuation — branch only (16 December 2026)
+
+The following implementation has been added to `feat/commerce-foundation` after the live verification above. It is source code only and has **not** been applied to the shared Victor Commerce database or deployed to Vercel.
+
+- Added `commerce_shipments` with server-only provider request tokens, private address-validation codes, NGN quote options, package details, booking state and shipment tracking.
+- Added permission-checked RPCs to save a quote, atomically claim one selected courier, complete a confirmed booking, mark an uncertain provider response for manual reconciliation, and return a safe merchant summary.
+- Merchant orders now have a Shipbubble quote form for paid NGN orders. The flow validates the pickup and saved buyer address, requests live NGN quotes, and keeps customer quote and Shipbubble wallet cost separate.
+- Booking is deliberately single-attempt. If the provider call or the confirmation write has an uncertain outcome, the shipment is marked `booking_unknown`; operators must reconcile it in Shipbubble before trying anything else.
+- The opaque buyer order-status page exposes only confirmed courier name, shipment status, tracking reference and HTTPS tracking URL. It does not return provider request tokens, address-validation codes or delivery contact details.
+- Added rollback-only SQL coverage for saved quote binding, one-time booking, ambiguous booking handling, tenant/role checks and public tracking privacy.
+
+### Activation and verification still required
+
+- New migration: `20261216082000_commerce_shipbubble_shipments.sql`.
+- SQL test: `supabase/tests/shipbubble_shipments.sql`.
+- Server actions: `src/app/actions/shipping.ts`.
+- Merchant UI: `src/app/(merchant)/orders/page.tsx`.
+- Buyer tracking UI: `src/app/order-status/[publicToken]/page.tsx`.
+- The inspected environment inventory did not contain a verified `SHIPBUBBLE_API_KEY`. The integration therefore remains inactive until an owner configures the correct sandbox credential in the Commerce-only server environment.
+- No Shipbubble test quote, wallet debit, booking, webhook/status synchronization, or physical delivery has been completed. The provider integration is not yet production-verified.
+- The migration and rollback test have not yet completed hosted Database CI on the latest branch head. The previously observed application CI failure was a duplicate text query in the storefront cart subtotal test; that test was updated to use a stable subtotal selector, but the latest commit has no recorded CI result yet.
+- Do not apply this migration to the shared Preview/Production database, trigger a deployment, or register provider webhooks as part of this branch-only change.
+
+**Current release decision remains NO-GO for Production.**
