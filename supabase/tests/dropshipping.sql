@@ -311,6 +311,33 @@ begin
 end;
 $$;
 
+-- Inspect the handoff under trusted service role first, to separate trigger creation
+-- from the supplier's row-level visibility check.
+reset role;
+set local role service_role;
+
+do $
+declare
+  v_order_id uuid;
+  v_fulfilment_id uuid;
+  v_status text;
+begin
+  select id into v_order_id from public.commerce_orders
+  where workspace_id='e2200000-0000-4000-8000-000000000102'
+    and idempotency_key='dropship-order-a-0002';
+  select id,status into v_fulfilment_id,v_status
+  from public.commerce_dropship_fulfilments
+  where order_id=v_order_id;
+
+  if v_fulfilment_id is null then
+    raise exception 'Order-item trigger failed to create the supplier fulfilment task';
+  end if;
+  if v_status <> 'awaiting_supplier' then
+    raise exception 'Payment did not advance the supplier task; current status: %',v_status;
+  end if;
+end;
+$;
+
 -- Reseller cannot close a paid dropship order before its supplier has delivered.
 reset role;
 set local role authenticated;
