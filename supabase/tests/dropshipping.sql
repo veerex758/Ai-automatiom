@@ -305,6 +305,29 @@ begin
 end;
 $$;
 
+-- Reseller cannot close a paid dropship order before its supplier has delivered.
+reset role;
+set local role authenticated;
+select set_config('request.jwt.claim.sub','e2200000-0000-4000-8000-000000000002',true);
+select set_config('request.jwt.claims','{"sub":"e2200000-0000-4000-8000-000000000002","role":"authenticated","aud":"authenticated"}',true);
+
+do $
+declare v_order_id uuid;
+begin
+  select id into v_order_id from public.commerce_orders
+  where workspace_id='e2200000-0000-4000-8000-000000000102'
+    and idempotency_key='dropship-order-a-0002';
+  perform public.update_commerce_order_status('e2200000-0000-4000-8000-000000000102',v_order_id,'confirmed');
+  perform public.update_commerce_order_status('e2200000-0000-4000-8000-000000000102',v_order_id,'processing');
+  begin
+    perform public.update_commerce_order_status('e2200000-0000-4000-8000-000000000102',v_order_id,'fulfilled');
+    raise exception 'Reseller fulfilled before supplier delivery';
+  exception when check_violation then
+    null;
+  end;
+end;
+$;
+
 -- Supplier sees only its assigned dropship fulfilment and the shipping address needed for it.
 reset role;
 set local role authenticated;
@@ -371,9 +394,7 @@ begin
   select id into v_order_id from public.commerce_orders
   where workspace_id='e2200000-0000-4000-8000-000000000102'
     and idempotency_key='dropship-order-a-0002';
-  perform public.update_commerce_order_status('e2200000-0000-4000-8000-000000000102',v_order_id,'confirmed');
-  perform public.update_commerce_order_status('e2200000-0000-4000-8000-000000000102',v_order_id,'processing');
-  -- The status is already delivered by supplier at this point, so this succeeds.
+  -- Supplier has marked the fulfilment delivered, so reseller closure now succeeds.
   perform public.update_commerce_order_status('e2200000-0000-4000-8000-000000000102',v_order_id,'fulfilled');
 end;
 $$;
