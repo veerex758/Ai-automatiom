@@ -68,7 +68,7 @@ begin
     null;
   end;
 end;
-$;
+$$;
 
 set local role authenticated;
 select set_config('request.jwt.claim.sub','e1100000-0000-4000-8000-000000000001',true);
