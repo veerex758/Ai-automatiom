@@ -6,7 +6,7 @@ type RecentOrder = { id: string; order_number: string; status: string; payment_s
 
 
 export default async function DashboardPage() {
-  const { supabase, workspace } = await getMerchantContext();
+  const { supabase, workspace, accountId, businessId } = await getMerchantContext();
 
   const [orders, products, customers, sales, recent] = await Promise.all([
     supabase.from('commerce_orders').select('id', { count: 'exact', head: true }).eq('workspace_id', workspace.id),
@@ -32,6 +32,13 @@ export default async function DashboardPage() {
       </div>
       <section className="metric-grid">
         {metrics.map((metric) => <article className="metric-card" key={metric.label}><span>{metric.label}</span><strong>{metric.value}</strong><small>{metric.note}</small></article>)}
+      </section>
+      <section className="surface-card">
+        <div className="section-heading"><div><h2>Your Commerce IDs</h2><p className="muted">Permanent references for your account and business.</p></div></div>
+        <div className="quick-links">
+          <div><span>◉</span><div><strong>Account ID</strong><small>{accountId ?? 'Account ID is being assigned'}</small></div></div>
+          <div><span>⌂</span><div><strong>Business ID</strong><small>{businessId ?? 'Business ID is being assigned'}</small></div></div>
+        </div>
       </section>
       <div className="dashboard-grid">
         <section className="surface-card">
