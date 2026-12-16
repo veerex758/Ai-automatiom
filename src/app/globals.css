@@ -933,7 +933,7 @@ td strong { color: #263b2d; }
 .dropship-update-form input {
   width: 100%; min-width: 0; min-height: 41px; padding: 10px 11px;
   border: 1px solid var(--line); border-radius: 9px; color: var(--ink);
-  background: #fff; font: 11px/1.4 inherit;
+  background: #fff; font: inherit; font-size: 11px; line-height: 1.4;
 }
 .dropship-form textarea { resize: vertical; min-height: 80px; }
 .dropship-form input:focus,.dropship-form select:focus,.dropship-form textarea:focus,
@@ -1029,3 +1029,5 @@ td strong { color: #263b2d; }
   .topbar-status { display: flex; max-width: 145px; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font: 700 8px/1.2 ui-monospace,monospace; }
   .topbar-status .status-dot { flex: 0 0 6px; }
 }
+
+.storefront-field-hint { margin: -3px 0 0; color: #849087; font-size: 9px; line-height: 1.5; }
