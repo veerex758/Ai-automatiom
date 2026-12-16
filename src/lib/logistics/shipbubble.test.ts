@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   createShipbubbleClient,
+  mapShipbubbleRateAmounts,
   ShipbubbleApiError,
   type ShipbubbleRateRequest
 } from './shipbubble';
@@ -125,7 +126,6 @@ describe('Shipbubble API client', () => {
   });
 
   it('keeps the customer rate and provider wallet charge separate in NGN kobo', () => {
-    const { mapShipbubbleRateAmounts } = require('./shipbubble') as typeof import('./shipbubble');
     expect(mapShipbubbleRateAmounts({
       rate_card_amount: 1830,
       rate_card_currency: 'NGN',
