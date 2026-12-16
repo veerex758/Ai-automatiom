@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   createShipbubbleClient,
   mapShipbubbleRateAmounts,
+  mapShipbubbleShipmentStatus,
   ShipbubbleApiError,
   type ShipbubbleRateRequest
 } from './shipbubble';
@@ -198,6 +199,16 @@ describe('Shipbubble API client', () => {
       'https://api.shipbubble.com/v1/shipping/labels?Page=2&PerPage=25',
       expect.objectContaining({ method: 'GET', cache: 'no-store' })
     );
+  });
+
+  it('normalizes documented Shipbubble shipment states and ignores unknown values', () => {
+    expect(mapShipbubbleShipmentStatus('pending')).toBe('booked');
+    expect(mapShipbubbleShipmentStatus('confirmed')).toBe('booked');
+    expect(mapShipbubbleShipmentStatus('picked_up')).toBe('picked_up');
+    expect(mapShipbubbleShipmentStatus('in_transit')).toBe('in_transit');
+    expect(mapShipbubbleShipmentStatus('completed')).toBe('delivered');
+    expect(mapShipbubbleShipmentStatus('cancelled')).toBe('cancelled');
+    expect(mapShipbubbleShipmentStatus('unrecognized-provider-state')).toBeNull();
   });
 
   it('rejects invalid shipment list pagination before making a provider request', async () => {
