@@ -107,10 +107,10 @@ begin
     'f1100000-0000-4000-8000-000000000101',v_first_shipment
   );
 
-  select count(*) into v_count
-  from public.commerce_shipments
-  where id = v_first_shipment and status = 'booking_unknown';
-  if v_count <> 1 then
+  v_visible := public.get_commerce_shipments('f1100000-0000-4000-8000-000000000101');
+  if jsonb_array_length(v_visible) <> 1
+    or v_visible->0->>'id' <> v_first_shipment::text
+    or v_visible->0->>'status' <> 'booking_unknown' then
     raise exception 'Ambiguous booking outcome was not marked for manual reconciliation';
   end if;
 
