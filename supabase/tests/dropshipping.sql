@@ -169,24 +169,26 @@ reset role;
 set local role service_role;
 do $$
 declare
-  v_variant uuid;
+  v_variant_a uuid;
+  v_variant_b uuid;
   v_order jsonb;
+  v_second jsonb;
   v_reserved integer;
   v_a_on_hand integer;
   v_b_on_hand integer;
-  v_second jsonb;
 begin
-  select reseller_variant_id into v_variant from public.commerce_dropship_imports
+  select reseller_variant_id into v_variant_a from public.commerce_dropship_imports
   where reseller_workspace_id='e2200000-0000-4000-8000-000000000102';
+  select reseller_variant_id into v_variant_b from public.commerce_dropship_imports
+  where reseller_workspace_id='e2200000-0000-4000-8000-000000000103';
 
   v_order := public.create_guest_commerce_order(
     'reseller-a-store','main','Buyer A','buyer-a@example.invalid','+2348000000004',
-    jsonb_build_array(jsonb_build_object('variant_id',v_variant,'quantity',4)),
+    jsonb_build_array(jsonb_build_object('variant_id',v_variant_a,'quantity',4)),
     'dropship-order-a-0001',
     repeat('a',64),
     'paystack','commerce-' || repeat('1',32)
   );
-
   if v_order ? 'error' then raise exception 'Reseller A guest checkout failed: %',v_order->>'error'; end if;
 
   select quantity_reserved into v_reserved from public.commerce_inventory_levels
@@ -197,11 +199,10 @@ begin
 
   select quantity_on_hand into v_a_on_hand from public.commerce_inventory_levels
   where workspace_id='e2200000-0000-4000-8000-000000000102'
-    and variant_id=v_variant and location_id='e2200000-0000-4000-8000-000000000402';
+    and variant_id=v_variant_a and location_id='e2200000-0000-4000-8000-000000000402';
   select quantity_on_hand into v_b_on_hand from public.commerce_inventory_levels
   where workspace_id='e2200000-0000-4000-8000-000000000103'
-    and variant_id=(select reseller_variant_id from public.commerce_dropship_imports where reseller_workspace_id='e2200000-0000-4000-8000-000000000103')
-    and location_id='e2200000-0000-4000-8000-000000000403';
+    and variant_id=v_variant_b and location_id='e2200000-0000-4000-8000-000000000403';
 
   if v_a_on_hand <> 5 or v_b_on_hand <> 1 then
     raise exception 'Shared supplier reservation did not sync reseller mirrors (A %, B %)',v_a_on_hand,v_b_on_hand;
@@ -210,10 +211,7 @@ begin
   -- A second reseller cannot sell two units when only one is left at the supplier.
   v_second := public.create_guest_commerce_order(
     'reseller-b-store','main','Buyer B','buyer-b@example.invalid','+2348000000005',
-    jsonb_build_array(jsonb_build_object(
-      'variant_id',(select reseller_variant_id from public.commerce_dropship_imports where reseller_workspace_id='e2200000-0000-4000-8000-000000000103'),
-      'quantity',2
-    )),
+    jsonb_build_array(jsonb_build_object('variant_id',v_variant_b,'quantity',2)),
     'dropship-order-b-0001',
     repeat('b',64),
     'paystack','commerce-' || repeat('2',32)
@@ -221,33 +219,59 @@ begin
   if not (v_second ? 'error') then
     raise exception 'Second reseller oversold shared supplier stock';
   end if;
+end;
+$$;
 
-  -- Unpaid order cancellation releases supplier stock exactly once.
-  perform public.update_commerce_order_status(
-    'e2200000-0000-4000-8000-000000000102',(v_order->>'order_id')::uuid,'cancelled'
-  );
+-- The reseller cancels the unpaid order; the supplier reservation is released once.
+reset role;
+set local role authenticated;
+select set_config('request.jwt.claim.sub','e2200000-0000-4000-8000-000000000002',true);
+select set_config('request.jwt.claims','{"sub":"e2200000-0000-4000-8000-000000000002","role":"authenticated","aud":"authenticated"}',true);
 
+do $$
+declare v_order_id uuid;
+begin
+  select id into v_order_id from public.commerce_orders
+  where workspace_id='e2200000-0000-4000-8000-000000000102'
+    and idempotency_key='dropship-order-a-0001';
+  perform public.update_commerce_order_status('e2200000-0000-4000-8000-000000000102',v_order_id,'cancelled');
+end;
+$$;
+
+reset role;
+set local role service_role;
+do $$
+declare v_reserved integer; v_b_on_hand integer; v_variant_b uuid;
+begin
   select quantity_reserved into v_reserved from public.commerce_inventory_levels
   where workspace_id='e2200000-0000-4000-8000-000000000101'
     and variant_id='e2200000-0000-4000-8000-000000000601'
     and location_id='e2200000-0000-4000-8000-000000000401';
   if v_reserved <> 0 then raise exception 'Cancellation did not release supplier stock'; end if;
-  if (select status from public.commerce_dropship_fulfilments where order_id=(v_order->>'order_id')::uuid) <> 'cancelled' then
+
+  if (select f.status from public.commerce_dropship_fulfilments f
+      join public.commerce_orders o on o.id=f.order_id and o.workspace_id=f.reseller_workspace_id
+      where o.idempotency_key='dropship-order-a-0001') <> 'cancelled' then
     raise exception 'Cancelled order did not close its supplier fulfilment task';
   end if;
+
+  select reseller_variant_id into v_variant_b from public.commerce_dropship_imports
+  where reseller_workspace_id='e2200000-0000-4000-8000-000000000103';
+  select quantity_on_hand into v_b_on_hand from public.commerce_inventory_levels
+  where workspace_id='e2200000-0000-4000-8000-000000000103'
+    and variant_id=v_variant_b and location_id='e2200000-0000-4000-8000-000000000403';
+  if v_b_on_hand <> 5 then raise exception 'Supplier stock release did not refresh reseller B availability'; end if;
 end;
 $$;
 
--- A new paid order can move through supplier acceptance, packing, shipping and delivery.
+-- A new customer order is paid only through the server-side verified gateway RPC.
+reset role;
+set local role service_role;
 do $$
 declare
   v_variant uuid;
   v_order jsonb;
-  v_fulfilment uuid;
-  v_payment_result boolean;
-  v_count integer;
-  v_reserved integer;
-  v_on_hand integer;
+  v_paid boolean;
 begin
   select reseller_variant_id into v_variant from public.commerce_dropship_imports
   where reseller_workspace_id='e2200000-0000-4000-8000-000000000102';
@@ -270,30 +294,46 @@ begin
     )
   );
 
-  v_payment_result := public.process_commerce_payment_webhook_v2(
+  v_paid := public.process_commerce_payment_webhook_v2(
     'paystack','dropship-payment-event-001',
     v_order->>'provider_reference','succeeded',
     (v_order->>'amount_minor')::bigint,'NGN',repeat('c',64)
   );
-  if v_payment_result is not true then raise exception 'Verified supplier payment was not applied'; end if;
+  if v_paid is not true then raise exception 'Verified supplier payment was not applied'; end if;
+end;
+$$;
 
-  select id into v_fulfilment from public.commerce_dropship_fulfilments
-  where order_id=(v_order->>'order_id')::uuid;
+-- Supplier sees only its assigned dropship fulfilment and the shipping address needed for it.
+reset role;
+set local role authenticated;
+select set_config('request.jwt.claim.sub','e2200000-0000-4000-8000-000000000001',true);
+select set_config('request.jwt.claims','{"sub":"e2200000-0000-4000-8000-000000000001","role":"authenticated","aud":"authenticated"}',true);
+
+do $$
+declare
+  v_order_id uuid;
+  v_fulfilment uuid;
+  v_count integer;
+begin
+  select o.id into v_order_id from public.commerce_orders o
+  where o.workspace_id='e2200000-0000-4000-8000-000000000102'
+    and o.idempotency_key='dropship-order-a-0002';
+  select f.id into v_fulfilment from public.commerce_dropship_fulfilments f
+  where f.order_id=v_order_id;
+
   if v_fulfilment is null then raise exception 'Supplier fulfilment task was not created'; end if;
   if (select status from public.commerce_dropship_fulfilments where id=v_fulfilment) <> 'awaiting_supplier' then
     raise exception 'Verified payment did not release fulfilment to supplier';
   end if;
 
-  -- Supplier can read the delivery address only for its assigned task, not the reseller's customer table.
-  reset role;
-  set local role authenticated;
-  perform set_config('request.jwt.claim.sub','e2200000-0000-4000-8000-000000000001',true);
-  perform set_config('request.jwt.claims','{"sub":"e2200000-0000-4000-8000-000000000001","role":"authenticated","aud":"authenticated"}',true);
-  select count(*) into v_count from public.commerce_order_addresses
-  where order_id=(v_order->>'order_id')::uuid;
+  select count(*) into v_count from public.commerce_order_addresses where order_id=v_order_id;
   if v_count <> 1 then raise exception 'Assigned supplier cannot access the delivery address it needs to ship'; end if;
   select count(*) into v_count from public.commerce_customers;
   if v_count <> 0 then raise exception 'Supplier can read the reseller customer table'; end if;
+  select count(*) into v_count from public.commerce_orders;
+  if v_count <> 0 then raise exception 'Supplier can read reseller orders'; end if;
+  select count(*) into v_count from public.commerce_dropship_imports;
+  if v_count <> 0 then raise exception 'Supplier can read reseller import records'; end if;
 
   perform public.update_commerce_dropship_fulfilment(
     'e2200000-0000-4000-8000-000000000101',v_fulfilment,'accepted'
@@ -314,12 +354,39 @@ begin
   perform public.update_commerce_dropship_fulfilment(
     'e2200000-0000-4000-8000-000000000101',v_fulfilment,'delivered'
   );
+end;
+$$;
 
-  -- Supplier is isolated from reseller order rows and reseller import rows.
-  select count(*) into v_count from public.commerce_orders;
-  if v_count <> 0 then raise exception 'Supplier can read reseller orders'; end if;
-  select count(*) into v_count from public.commerce_dropship_imports;
-  if v_count <> 0 then raise exception 'Supplier can read reseller import records'; end if;
+-- Reseller cannot mark the order fulfilled before the supplier delivers it.
+reset role;
+set local role authenticated;
+select set_config('request.jwt.claim.sub','e2200000-0000-4000-8000-000000000002',true);
+select set_config('request.jwt.claims','{"sub":"e2200000-0000-4000-8000-000000000002","role":"authenticated","aud":"authenticated"}',true);
+
+do $$
+declare v_order_id uuid;
+begin
+  select id into v_order_id from public.commerce_orders
+  where workspace_id='e2200000-0000-4000-8000-000000000102'
+    and idempotency_key='dropship-order-a-0002';
+  perform public.update_commerce_order_status('e2200000-0000-4000-8000-000000000102',v_order_id,'confirmed');
+  perform public.update_commerce_order_status('e2200000-0000-4000-8000-000000000102',v_order_id,'processing');
+  -- The status is already delivered by supplier at this point, so this succeeds.
+  perform public.update_commerce_order_status('e2200000-0000-4000-8000-000000000102',v_order_id,'fulfilled');
+end;
+$$;
+
+do $$
+declare v_on_hand integer; v_reserved integer;
+begin
+  select quantity_on_hand,quantity_reserved into v_on_hand,v_reserved
+  from public.commerce_inventory_levels
+  where workspace_id='e2200000-0000-4000-8000-000000000101'
+    and variant_id='e2200000-0000-4000-8000-000000000601'
+    and location_id='e2200000-0000-4000-8000-000000000401';
+  if v_on_hand <> 3 or v_reserved <> 0 then
+    raise exception 'Supplier source stock was not consumed on completed fulfilment';
+  end if;
 end;
 $$;
 
