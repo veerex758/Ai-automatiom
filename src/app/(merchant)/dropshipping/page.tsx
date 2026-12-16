@@ -7,6 +7,7 @@ import {
 } from '@/app/actions/merchant';
 import { getMerchantContext } from '@/lib/merchant';
 import { formatMinorAmount } from '@/lib/money';
+import { NIGERIAN_STATES } from '@/lib/nigeria-states';
 
 type Props = {
   searchParams: Promise<{
@@ -105,22 +106,6 @@ type AddressRow = {
   region: string;
 };
 
-const NIGERIAN_STATES = [
-  ['ABIA', 'Abia'], ['ADAMAWA', 'Adamawa'], ['AKWA IBOM', 'Akwa Ibom'],
-  ['ANAMBRA', 'Anambra'], ['BAUCHI', 'Bauchi'], ['BAYELSA', 'Bayelsa'],
-  ['BENUE', 'Benue'], ['BORNO', 'Borno'], ['CROSS RIVER', 'Cross River'],
-  ['DELTA', 'Delta'], ['EBONYI', 'Ebonyi'], ['EDO', 'Edo'],
-  ['EKITI', 'Ekiti'], ['ENUGU', 'Enugu'], ['GOMBE', 'Gombe'],
-  ['IMO', 'Imo'], ['JIGAWA', 'Jigawa'], ['KADUNA', 'Kaduna'],
-  ['KANO', 'Kano'], ['KATSINA', 'Katsina'], ['KEBBI', 'Kebbi'],
-  ['KOGI', 'Kogi'], ['KWARA', 'Kwara'], ['LAGOS', 'Lagos'],
-  ['NASARAWA', 'Nasarawa'], ['NIGER', 'Niger'], ['OGUN', 'Ogun'],
-  ['ONDO', 'Ondo'], ['OSUN', 'Osun'], ['OYO', 'Oyo'],
-  ['PLATEAU', 'Plateau'], ['RIVERS', 'Rivers'], ['SOKOTO', 'Sokoto'],
-  ['TARABA', 'Taraba'], ['YOBE', 'Yobe'], ['ZAMFARA', 'Zamfara'],
-  ['FCT', 'FCT · Abuja']
-] as const;
-
 function nextSupplierAction(status: string) {
   if (status === 'awaiting_supplier') return { status: 'accepted', label: 'Accept order' };
   if (status === 'accepted') return { status: 'packed', label: 'Mark packed' };
@@ -183,7 +168,6 @@ export default async function DropshippingPage({ searchParams }: Props) {
   const offers = (Array.isArray(catalogueResult.data) ? catalogueResult.data : []) as CatalogOffer[];
   const supplierTasks = (supplierTaskResult.data ?? []) as FulfilmentRow[];
   const resellerTasks = (resellerTaskResult.data ?? []) as FulfilmentRow[];
-  const listedProductIds = new Set(listings.map((listing) => listing.product_id));
   const productById = new Map(products.map((product) => [product.id, product]));
   const addressesByOrder = new Map<string, AddressRow>();
 
