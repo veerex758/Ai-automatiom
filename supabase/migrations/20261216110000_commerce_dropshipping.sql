@@ -546,7 +546,7 @@ security definer
 set search_path = ''
 as $$
 declare
-  v_is_imported boolean;
+  v_import record;
   v_hand_delta integer := new.quantity_on_hand - old.quantity_on_hand;
   v_reserved_delta integer := new.quantity_reserved - old.quantity_reserved;
 begin
@@ -554,14 +554,14 @@ begin
     return new;
   end if;
 
-  select exists (
-    select 1 from public.commerce_dropship_imports d
-    where d.reseller_workspace_id = new.workspace_id
-      and d.reseller_variant_id = new.variant_id
-      and d.reseller_location_id = new.location_id
-  ) into v_is_imported;
+  select d.supplier_workspace_id, d.supplier_variant_id, d.supplier_location_id
+    into v_import
+  from public.commerce_dropship_imports d
+  where d.reseller_workspace_id = new.workspace_id
+    and d.reseller_variant_id = new.variant_id
+    and d.reseller_location_id = new.location_id;
 
-  if not v_is_imported then return new; end if;
+  if not found then return new; end if;
 
   if v_hand_delta <> 0 and not (v_hand_delta < 0 and v_hand_delta = v_reserved_delta) then
     raise exception 'Dropship inventory is controlled by the supplier; manual stock edits are disabled' using errcode = '42501';
@@ -570,6 +570,28 @@ begin
   if v_reserved_delta <> 0 and v_hand_delta <> 0 and v_hand_delta <> v_reserved_delta then
     raise exception 'Invalid dropship stock movement' using errcode = '23514';
   end if;
+
+  -- A local mirror represents shared source availability plus this reseller's
+  -- own reservations. Compute the new mirror value before the AFTER trigger
+  -- reserves/releases the source row, avoiding a second update to this tuple.
+  select il.quantity_on_hand, il.quantity_reserved
+    into v_import.source_on_hand, v_import.source_reserved
+  from public.commerce_inventory_levels il
+  where il.workspace_id = v_import.supplier_workspace_id
+    and il.variant_id = v_import.supplier_variant_id
+    and il.location_id = v_import.supplier_location_id
+  for update;
+
+  if not found then
+    raise exception 'The supplier stock location no longer exists' using errcode = '23503';
+  end if;
+
+  new.quantity_on_hand := greatest(
+    new.quantity_reserved,
+    (v_import.source_on_hand + v_hand_delta)
+      - (v_import.source_reserved + v_reserved_delta)
+      + new.quantity_reserved
+  );
 
   return new;
 end;
@@ -592,6 +614,7 @@ declare
   v_reserved_delta integer := new.quantity_reserved - old.quantity_reserved;
   v_hand_delta integer := new.quantity_on_hand - old.quantity_on_hand;
   v_updated integer;
+  v_previous_mirror text := current_setting('commerce.dropship.current_mirror', true);
 begin
   if coalesce(current_setting('commerce.dropship.mirror_sync', true), 'off') = 'on' then
     return new;
@@ -622,6 +645,12 @@ begin
     raise exception 'The supplier has paused this dropship listing' using errcode = '23514';
   end if;
 
+  perform set_config(
+    'commerce.dropship.current_mirror',
+    new.workspace_id::text || ':' || new.variant_id::text || ':' || new.location_id::text,
+    true
+  );
+
   update public.commerce_inventory_levels il
   set quantity_on_hand = il.quantity_on_hand + v_hand_delta,
       quantity_reserved = il.quantity_reserved + v_reserved_delta,
@@ -636,9 +665,11 @@ begin
 
   get diagnostics v_updated = row_count;
   if v_updated <> 1 then
+    perform set_config('commerce.dropship.current_mirror', coalesce(v_previous_mirror, 'off'), true);
     raise exception 'Supplier stock is no longer available for this order' using errcode = '23514';
   end if;
 
+  perform set_config('commerce.dropship.current_mirror', coalesce(v_previous_mirror, 'off'), true);
   return new;
 end;
 $$;
@@ -1068,6 +1099,9 @@ begin
     and local_stock.workspace_id = imported.reseller_workspace_id
     and local_stock.variant_id = imported.reseller_variant_id
     and local_stock.location_id = imported.reseller_location_id
+    and (
+      local_stock.workspace_id::text || ':' || local_stock.variant_id::text || ':' || local_stock.location_id::text
+    ) <> coalesce(current_setting('commerce.dropship.current_mirror', true), '')
     and local_stock.quantity_on_hand is distinct from greatest(
       local_stock.quantity_reserved,
       new.quantity_on_hand - new.quantity_reserved + local_stock.quantity_reserved
