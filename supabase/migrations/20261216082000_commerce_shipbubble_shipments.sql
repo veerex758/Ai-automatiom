@@ -537,6 +537,7 @@ create or replace function public.get_guest_commerce_order_status(p_public_token
 returns jsonb
 language sql
 stable
+security definer
 set search_path = ''
 as $$
   select commerce_private.get_guest_commerce_order_status(p_public_token);
