@@ -139,6 +139,30 @@ export type ShipbubbleCreatedShipment = {
   } | null;
 };
 
+export type ShipbubbleShipmentSummary = {
+  order_id: string;
+  status: string;
+  tracking_url?: string | null;
+  courier?: {
+    name?: string;
+    tracking_code?: string | null;
+    tracking_message?: string | null;
+  } | null;
+  package_status?: Array<{ status: string; datetime: string }>;
+  events?: Array<{ location?: string | null; message?: string | null; captured?: string | null }>;
+};
+
+export type ShipbubbleShipmentPage = {
+  results: ShipbubbleShipmentSummary[];
+  pagination: {
+    current: number;
+    perPage: number;
+    previous?: number;
+    next?: number;
+    total?: number;
+  };
+};
+
 export class ShipbubbleApiError extends Error {
   readonly statusCode: number;
   readonly providerCode: 'http_error' | 'invalid_response' | 'provider_failed';
@@ -318,6 +342,29 @@ export function createShipbubbleClient(options: {
 
       if (!data.request_token || !Array.isArray(data.couriers)) {
         throw new ShipbubbleApiError('Shipbubble returned an incomplete rate response.', 502, 'invalid_response');
+      }
+      return data;
+    },
+
+    async listShipments(options: { page?: number; perPage?: number } = {}): Promise<ShipbubbleShipmentPage> {
+      const page = options.page ?? 1;
+      const perPage = options.perPage ?? 50;
+      if (!Number.isSafeInteger(page) || page < 1) {
+        throw new TypeError('page must be a positive integer.');
+      }
+      if (!Number.isSafeInteger(perPage) || perPage < 1 || perPage > 100) {
+        throw new TypeError('perPage must be an integer between 1 and 100.');
+      }
+
+      const query = new URLSearchParams({
+        Page: String(page),
+        PerPage: String(perPage)
+      });
+      const data = await request<ShipbubbleShipmentPage>(`/shipping/labels?${query.toString()}`, {
+        method: 'GET'
+      });
+      if (!Array.isArray(data.results) || !data.pagination) {
+        throw new ShipbubbleApiError('Shipbubble returned an incomplete shipment list.', 502, 'invalid_response');
       }
       return data;
     },
