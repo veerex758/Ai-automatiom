@@ -226,7 +226,7 @@ export async function bookOrderShipmentAction(formData: FormData) {
     redirect('/orders?shipping=invalid');
   }
 
-  let client;
+  let client: ReturnType<typeof createShipbubbleClient>;
   try {
     client = createShipbubbleClient();
   } catch {
