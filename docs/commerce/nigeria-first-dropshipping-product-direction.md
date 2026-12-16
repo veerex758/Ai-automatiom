@@ -21,7 +21,7 @@ Commerce is a Nigeria-first commerce operating platform, not a dashboard mockup.
 
 ### 3. Dropshipping
 - Supplier merchants can create a supplier profile and publish products with wholesale cost, available stock, dispatch time, origin location and states served.
-- Resellers can browse supplier offers, inspect wholesale cost and dispatch/coverage details, import an item into their own catalogue, and set their retail price.
+- Authenticated reseller merchants can browse supplier offers, inspect wholesale cost and dispatch/coverage details, import an item into their own catalogue, and set their retail price. Anonymous shoppers cannot access wholesale prices.
 - The platform calculates reseller gross margin before import and per order.
 - Customer checkout against an imported product must atomically reserve the supplier's stock, not a copied reseller stock balance.
 - After payment is verified, create a supplier fulfilment task with only the delivery details the supplier needs. Supplier accepts, packs, ships and adds a carrier/tracking reference. Reseller can monitor the status.
