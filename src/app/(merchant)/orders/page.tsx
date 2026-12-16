@@ -85,6 +85,8 @@ const shippingMessages: Record<string, string> = {
   invalid: 'Check the courier form. Phone numbers must include the country code and package measurements must be positive.',
   order_not_ready: 'Courier quotes are available only for paid NGN orders with a saved delivery address.',
   receiver_email: 'Enter a valid customer email address so the carrier can validate the delivery address.',
+  dropship_supplier_pickup: 'This order contains supplier-fulfilled dropship items. Courier pickup must be arranged from the supplier, not the reseller store.',
+  source_check: 'We could not verify the parcel source for this order, so courier booking has been paused for safety.',
   items: 'The order items could not be loaded for the courier declaration.',
   quote_failed: 'Shipbubble could not validate the addresses or return a usable quote. Check the details and try again.',
   no_ngn_quotes: 'The carrier did not return any NGN courier options for this route.',
@@ -118,6 +120,42 @@ export default async function OrdersPage({ searchParams }: Props) {
     .eq('workspace_id', workspace.id)
     .order('created_at', { ascending: false })
     .limit(100);
+
+  const orderIds = (ordersResult.data ?? []).map((order) => order.id);
+  let dropshipOrderIds = new Set<string>();
+  let dropshipSourceCheckAvailable = true;
+
+  if (canUpdateOrders && orderIds.length) {
+    const { data: orderLines, error: orderLinesError } = await supabase
+      .from('commerce_order_items')
+      .select('order_id,variant_id')
+      .eq('workspace_id', workspace.id)
+      .in('order_id', orderIds);
+
+    if (orderLinesError) {
+      dropshipSourceCheckAvailable = false;
+    } else {
+      const variantIds = [...new Set((orderLines ?? []).map((line) => line.variant_id))];
+      if (variantIds.length) {
+        const { data: imports, error: importsError } = await supabase
+          .from('commerce_dropship_imports')
+          .select('reseller_variant_id')
+          .eq('reseller_workspace_id', workspace.id)
+          .in('reseller_variant_id', variantIds);
+
+        if (importsError) {
+          dropshipSourceCheckAvailable = false;
+        } else {
+          const importedVariants = new Set((imports ?? []).map((item) => item.reseller_variant_id));
+          dropshipOrderIds = new Set(
+            (orderLines ?? [])
+              .filter((line) => importedVariants.has(line.variant_id))
+              .map((line) => line.order_id)
+          );
+        }
+      }
+    }
+  }
 
   const { data: shipmentData } = canUpdateOrders
     ? await supabase.rpc('get_commerce_shipments', { p_workspace_id: workspace.id })
@@ -194,6 +232,7 @@ export default async function OrdersPage({ searchParams }: Props) {
                   const delivery = canUpdateOrders ? getDelivery(order) : null;
                   const customer = getCustomer(order);
                   const shipment = shipmentByOrder.get(order.id);
+                  const isDropshipOrder = dropshipOrderIds.has(order.id);
                   const pendingAttempt = [...(order.commerce_payment_attempts ?? [])]
                     .filter((attempt) => attempt.status === 'pending')
                     .sort((a, b) => b.created_at.localeCompare(a.created_at))[0];
@@ -263,7 +302,11 @@ export default async function OrdersPage({ searchParams }: Props) {
                                     ))}
                                   </div>
                                 : delivery && order.payment_status === 'paid' && order.currency === 'NGN' && canUpdateOrders
-                                  ? shipbubbleConfigured
+                                  ? !dropshipSourceCheckAvailable
+                                    ? <small>Supplier-origin check unavailable. Courier booking is paused until this order source can be verified.</small>
+                                    : isDropshipOrder
+                                      ? <small>Supplier-origin dropshipping parcel. Dispatch and tracking are managed by the supplier in Dropshipping; do not book pickup from the reseller address.</small>
+                                      : shipbubbleConfigured
                                     ? <details>
                                         <summary>Get Shipbubble quotes</summary>
                                         <form action={requestOrderShipmentQuoteAction} className="stack-form">
