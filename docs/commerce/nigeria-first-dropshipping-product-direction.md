@@ -25,7 +25,7 @@ Commerce is a Nigeria-first commerce operating platform, not a dashboard mockup.
 - The platform calculates reseller gross margin before import and per order.
 - Customer checkout against an imported product must atomically reserve the supplier's stock, not a copied reseller stock balance.
 - After payment is verified, create a supplier fulfilment task with only the delivery details the supplier needs. Supplier accepts, packs, ships and adds a carrier/tracking reference. Reseller can monitor the status.
-- Failed/abandoned payment and cancellation must release supplier reservations exactly once. A supplier must never be able to read another supplier's orders or a reseller's unrelated customer data.
+- A failed gateway attempt can be retried while the order remains pending. Explicit cancellation releases the supplier reservation exactly once. Automatic abandoned-checkout expiry requires a separate scheduled expiry worker before it is enabled. A supplier must never be able to read another supplier's orders or a reseller's unrelated customer data.
 
 ### 4. Nigerian customer checkout
 - Mobile-first storefront and checkout.
@@ -47,7 +47,7 @@ Commerce is a Nigeria-first commerce operating platform, not a dashboard mockup.
 2. Merchant A cannot read or change Merchant B's catalog, customers, orders, supplier listings or fulfilment tasks.
 3. A supplier can publish a wholesale offer and a reseller can import it with a separate retail price.
 4. A customer can place and pay for an order on the reseller's storefront; the server reserves the supplier's stock atomically.
-5. A failed payment releases the supplier reservation; duplicate webhooks do not duplicate fulfilment tasks.
+5. A failed payment can be retried without a duplicate fulfilment task; explicit cancellation releases supplier stock exactly once.
 6. A paid order appears in both the reseller's order view and supplier fulfilment queue.
 7. The supplier can update dispatch/shipping status and tracking reference; the reseller can see the updates.
 8. The buyer can view a safe order status page from the opaque tracking link.
