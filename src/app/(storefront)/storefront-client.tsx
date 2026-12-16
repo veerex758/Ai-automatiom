@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import Image from 'next/image';
 import { formatMinorAmount } from '@/lib/money';
+import { NIGERIAN_STATES } from '@/lib/nigeria-states';
 
 type StorefrontVariant = {
   id: string;
@@ -294,13 +295,19 @@ export default function StorefrontClient({ catalog }: Props) {
             <h3>Delivery contact</h3>
             <label>Your name<input value={customerName} onChange={(event) => setCustomerName(event.target.value)} required minLength={2} maxLength={120} autoComplete="name" placeholder="Full name" /></label>
             <label>Email address<input value={customerEmail} onChange={(event) => setCustomerEmail(event.target.value)} required type="email" maxLength={254} autoComplete="email" placeholder="you@example.com" /></label>
-            <label>Phone number<input value={customerPhone} onChange={(event) => setCustomerPhone(event.target.value)} required minLength={7} maxLength={40} type="tel" autoComplete="tel" placeholder="+234 ..." /></label>
+            <label>Phone number<input value={customerPhone} onChange={(event) => setCustomerPhone(event.target.value)} required minLength={7} maxLength={40} type="tel" autoComplete="tel" placeholder="0801 234 5678 or +234 801 234 5678" /></label>
+            <p className="storefront-field-hint">Use a Nigerian number your delivery rider can reach.</p>
             <h3>Delivery address</h3>
             <label>Street address<input value={addressLine1} onChange={(event) => setAddressLine1(event.target.value)} required minLength={5} maxLength={180} autoComplete="address-line1" placeholder="House number and street" /></label>
             <label>Apartment, suite or landmark (optional)<input value={addressLine2} onChange={(event) => setAddressLine2(event.target.value)} maxLength={120} autoComplete="address-line2" placeholder="Nearby landmark or unit" /></label>
             <div className="form-row">
               <label>City / town<input value={deliveryCity} onChange={(event) => setDeliveryCity(event.target.value)} required minLength={2} maxLength={80} autoComplete="address-level2" placeholder="City" /></label>
-              <label>State<input value={deliveryRegion} onChange={(event) => setDeliveryRegion(event.target.value)} required minLength={2} maxLength={80} autoComplete="address-level1" placeholder="State" /></label>
+              <label>State / FCT
+                <select value={deliveryRegion} onChange={(event) => setDeliveryRegion(event.target.value)} required autoComplete="address-level1">
+                  <option value="">Select your state</option>
+                  {NIGERIAN_STATES.map(([code, label]) => <option value={label} key={code}>{label}</option>)}
+                </select>
+              </label>
             </div>
             <label>Postal code (optional)<input value={postalCode} onChange={(event) => setPostalCode(event.target.value)} maxLength={16} autoComplete="postal-code" placeholder="Postal code" /></label>
             <label>Country<select value="NG" disabled><option value="NG">Nigeria</option></select></label>
