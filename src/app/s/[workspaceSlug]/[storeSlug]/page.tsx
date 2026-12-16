@@ -21,10 +21,18 @@ type StorefrontProduct = {
   image_url?: string | null;
 };
 
+type StorefrontDeliveryRate = {
+  state: string;
+  delivery_fee_minor: number;
+  estimated_days_min: number;
+  estimated_days_max: number;
+};
+
 type StorefrontCatalog = {
   workspace: { slug: string; name: string; currency: string };
   store: { id: string; name: string; slug: string };
   products: StorefrontProduct[];
+  delivery_rates: StorefrontDeliveryRate[];
 };
 
 type Props = { params: Promise<{ workspaceSlug: string; storeSlug: string }> };
@@ -55,6 +63,14 @@ export default async function PublicStorefrontPage({ params }: Props) {
 
   const catalog = data as StorefrontCatalog;
   if (!catalog.store || !catalog.workspace || !Array.isArray(catalog.products)) notFound();
+
+  const { data: deliveryRateData } = await supabase.rpc('get_commerce_store_delivery_rates', {
+    p_workspace_slug: workspaceSlug,
+    p_store_slug: storeSlug
+  });
+  const deliveryRates = Array.isArray(deliveryRateData)
+    ? deliveryRateData as StorefrontDeliveryRate[]
+    : [];
 
   let productsWithMedia = catalog.products.map((product) => ({ ...product, image_url: null as string | null }));
   if (process.env.COMMERCE_SUPABASE_SECRET_KEY && catalog.products.length > 0) {
@@ -87,5 +103,5 @@ export default async function PublicStorefrontPage({ params }: Props) {
     }
   }
 
-  return <StorefrontClient catalog={{ ...catalog, products: productsWithMedia }} />;
+  return <StorefrontClient catalog={{ ...catalog, products: productsWithMedia, delivery_rates: deliveryRates }} />;
 }
