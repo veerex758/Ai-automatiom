@@ -12,6 +12,8 @@ type PublicOrderStatus = {
   order_number: string;
   status: string;
   payment_status: string;
+  subtotal_minor: number;
+  delivery_fee_minor: number;
   total_minor: number;
   currency: string;
   created_at: string;
@@ -50,6 +52,9 @@ export default async function GuestOrderStatusPage({ params }: Props) {
         <p className="eyebrow">ORDER STATUS</p>
         <h1>{order.order_number}</h1>
         <p className="muted">{statusCopy[order.status] ?? 'Your order status is being updated.'}</p>
+        {order.delivery_fee_minor > 0 ? <div className="checkout-meta">
+          <span>Delivery fee</span><strong>{formatMinorAmount(order.delivery_fee_minor, order.currency)}</strong>
+        </div> : null}
         <div className="checkout-total">
           <span>Order total</span>
           <strong>{formatMinorAmount(order.total_minor, order.currency)}</strong>
