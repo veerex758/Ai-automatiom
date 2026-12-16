@@ -70,6 +70,11 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: 'Choose a supported payment provider.' }, { status: 400 });
   }
 
+  const providerEnvironment = process.env.COMMERCE_PAYMENT_ENVIRONMENT;
+  if (providerEnvironment !== 'sandbox' && providerEnvironment !== 'production') {
+    return NextResponse.json({ error: 'Online payment mode is not configured for this environment.' }, { status: 503 });
+  }
+
   const gatewaySecret = getConfiguredPaymentProviderSecret(provider);
   if (!gatewaySecret) {
     return NextResponse.json(
@@ -139,7 +144,7 @@ export async function POST(request: Request) {
     const supabase = createCommercePaymentService();
     const cartFingerprint = createCartFingerprint(validatedItems);
     const destinationFingerprint = createDeliveryDestinationFingerprint(deliveryAddress);
-    const { data, error } = await supabase.rpc('create_guest_commerce_order_with_shipping_quote', {
+    const { data, error } = await supabase.rpc('create_guest_commerce_order_with_shipping_quote_v2', {
       p_workspace_slug: workspaceSlug,
       p_store_slug: storeSlug,
       p_customer_name: customerName,
@@ -154,7 +159,8 @@ export async function POST(request: Request) {
       p_cart_fingerprint: cartFingerprint,
       p_destination_fingerprint: destinationFingerprint,
       p_selected_courier_id: selectedCourierId,
-      p_selected_service_code: selectedServiceCode
+      p_selected_service_code: selectedServiceCode,
+      p_provider_environment: providerEnvironment
     });
 
     if (error) {
@@ -176,6 +182,12 @@ export async function POST(request: Request) {
     }
     if (order.error === 'rate_limited') {
       return NextResponse.json({ error: 'Too many checkout attempts. Try again in a few minutes.' }, { status: 429 });
+    }
+    if (order.error === 'payment_environment_mismatch') {
+      return NextResponse.json(
+        { error: 'This order was started in another payment environment. Continue from its original checkout link or contact the seller.' },
+        { status: 409 }
+      );
     }
     if (order.error === 'shipping_quote_unavailable' || order.error === 'shipping_quote_already_used'
       || order.error === 'shipping_quote_expired_or_changed' || order.error === 'shipping_courier_invalid'
