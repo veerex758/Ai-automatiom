@@ -812,13 +812,13 @@ export async function publishDropshipListingAction(formData: FormData) {
   const { supabase, workspace, role } = await getMerchantContext();
   if (!['owner', 'admin', 'manager'].includes(role)) redirect('/dropshipping?error=permission');
 
-  const productId = field(formData, 'product_id');
-  const variantId = field(formData, 'variant_id');
+  const productVariant = field(formData, 'product_variant');
+  const [productId, variantId] = productVariant.split('|');
   const locationId = field(formData, 'location_id');
   const wholesalePriceMinor = parseMajorAmount(field(formData, 'wholesale_price'));
   const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-  if (!uuid.test(productId) || !uuid.test(variantId) || !uuid.test(locationId)
+  if (!uuid.test(productId ?? '') || !uuid.test(variantId ?? '') || !uuid.test(locationId)
     || wholesalePriceMinor === null || wholesalePriceMinor <= 0) {
     redirect('/dropshipping?error=listing_invalid');
   }
