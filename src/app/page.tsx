@@ -1,9 +1,10 @@
 import Link from 'next/link';
 
 const capabilities = [
-  { icon: '◇', title: 'Products & inventory', description: 'Manage products, variants, stock levels and locations from one clean catalogue.' },
-  { icon: '↗', title: 'Orders & payments', description: 'Capture orders from your store, social channels, WhatsApp and physical counter.' },
-  { icon: '♙', title: 'Customer relationships', description: 'Keep useful customer details and order history together as you grow.' }
+  { icon: '⌂', title: 'Your online store', description: 'Open a storefront with a shareable link. Customers browse, add to cart and order from their phones.' },
+  { icon: '↗', title: 'Dropshipping marketplace', description: 'Find products from Nigerian suppliers, import them into your store and choose your own retail price.' },
+  { icon: '₦', title: 'Naira orders & payments', description: 'Take customer details and Nigerian delivery addresses, with Paystack and Flutterwave checkout connections.' },
+  { icon: '▤', title: 'Orders & fulfilment', description: 'Track payments, supplier dispatch, delivery references, stock, POS and assisted WhatsApp orders.' }
 ];
 
 export default function HomePage() {
@@ -17,11 +18,11 @@ export default function HomePage() {
 
       <section className="hero-section">
         <div className="hero-copy">
-          <div className="hero-kicker"><span className="kicker-dot" /> THE OPERATING SPACE FOR COMMERCE</div>
-          <h1>Run your business.<br /><em>Not ten different tools.</em></h1>
-          <p className="hero-description">Your products, customers, stock and orders—together in one workspace. Built for the way African businesses sell today, with room to grow anywhere.</p>
+          <div className="hero-kicker"><span className="kicker-dot" /> BUILT FOR NIGERIAN SELLERS AND BUYERS</div>
+          <h1>Open your store.<br /><em>Sell across Nigeria.</em></h1>
+          <p className="hero-description">Launch an online shop, receive customer orders in naira, source products from Nigerian suppliers and run dropshipping, inventory and fulfilment from one place.</p>
           <div className="hero-actions"><Link href="/signup" className="primary-button hero-cta">Start with your business <span>↗</span></Link><Link href="/login" className="secondary-button">I already have an account</Link></div>
-          <div className="hero-proof"><span>✓</span> One workspace · Multiple ways to sell · Built to scale</div>
+          <div className="hero-proof"><span>✓</span> NGN storefronts · Local suppliers · Customer checkout</div>
         </div>
         <div className="hero-visual" aria-label="Preview of a merchant workspace">
           <div className="visual-glow" />
@@ -48,8 +49,8 @@ export default function HomePage() {
       </section>
 
       <section className="channels-section" id="channels">
-        <div><p className="eyebrow">ONE SOURCE OF TRUTH</p><h2>Meet your customers<br />where they already buy.</h2><p className="muted">Whether the order starts on a website, in a WhatsApp chat, on social media or at your counter, bring it into the same workflow.</p></div>
-        <div className="channel-cards"><article><span>⌂</span><div><b>Online store</b><small>Your own storefront and checkout.</small></div></article><article><span>◉</span><div><b>Social & WhatsApp</b><small>Capture conversations as orders.</small></div></article><article><span>▣</span><div><b>Physical store</b><small>Record in-person sales and stock.</small></div></article></div>
+        <div><p className="eyebrow">ONE SOURCE OF TRUTH</p><h2>Meet your customers<br />where they already buy.</h2><p className="muted">Customers can order from your public store link. You can also record assisted orders and track supplier dispatch in the same workspace.</p></div>
+        <div className="channel-cards"><article><span>⌂</span><div><b>Customer storefront</b><small>Product catalogue, cart and Nigerian delivery checkout.</small></div></article><article><span>↗</span><div><b>Supplier marketplace</b><small>Wholesale offers for resellers and dropshippers.</small></div></article><article><span>₦</span><div><b>Local sales channels</b><small>Paystack, Flutterwave, WhatsApp-assisted sales and POS.</small></div></article></div>
       </section>
 
       <section className="security-section" id="security"><div><p className="eyebrow">BUILT WITH TENANT SEPARATION</p><h2>Your business stays<br />your business.</h2><p className="muted">Workspace-level access controls and database policies are designed to keep each merchant’s information separate.</p></div><div className="security-points"><p><span>✓</span> Workspace-scoped data access</p><p><span>✓</span> Secure server-side authentication</p><p><span>✓</span> Payment state verified server-to-server</p></div></section>
