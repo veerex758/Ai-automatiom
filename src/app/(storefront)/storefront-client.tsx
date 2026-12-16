@@ -35,6 +35,18 @@ type StorefrontCatalog = {
   delivery_rates: StorefrontDeliveryRate[];
 };
 
+type ShippingCourierOption = {
+  courier_id: string;
+  courier_name: string;
+  service_code: string;
+  service_type: 'pickup' | 'dropoff';
+  currency: 'NGN';
+  customer_price_minor: number;
+  provider_cost_minor: number;
+  delivery_eta: string | null;
+  pickup_eta: string | null;
+};
+
 type Props = {
   catalog: StorefrontCatalog;
 };
@@ -51,6 +63,10 @@ export default function StorefrontClient({ catalog }: Props) {
   const [deliveryCity, setDeliveryCity] = useState('');
   const [deliveryRegion, setDeliveryRegion] = useState('');
   const [postalCode, setPostalCode] = useState('');
+  const [shippingQuoteId, setShippingQuoteId] = useState('');
+  const [shippingOptions, setShippingOptions] = useState<ShippingCourierOption[]>([]);
+  const [selectedCourierKey, setSelectedCourierKey] = useState('');
+  const [quotingDelivery, setQuotingDelivery] = useState(false);
   const [provider, setProvider] = useState<'paystack' | 'flutterwave'>('paystack');
   const [idempotencyKey, setIdempotencyKey] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -118,9 +134,18 @@ export default function StorefrontClient({ catalog }: Props) {
     (total, line) => total + Number(line.variant.price_minor) * line.quantity,
     0
   );
-  const selectedDeliveryRate = catalog.delivery_rates.find((rate) => rate.state === deliveryRegion);
-  const deliveryFeeMinor = selectedDeliveryRate ? Number(selectedDeliveryRate.delivery_fee_minor) : 0;
+  const selectedShippingOption = shippingOptions.find((option) =>
+    selectedCourierKey === option.courier_id + ':' + option.service_code
+  );
+  const deliveryFeeMinor = selectedShippingOption?.customer_price_minor ?? 0;
   const orderTotalMinor = totalMinor + deliveryFeeMinor;
+
+  function invalidateShippingQuote() {
+    setShippingQuoteId('');
+    setShippingOptions([]);
+    setSelectedCourierKey('');
+    setIdempotencyKey('');
+  }
 
   function changeQuantity(variantId: string, amount: number) {
     setCart((current) => {
@@ -134,14 +159,69 @@ export default function StorefrontClient({ catalog }: Props) {
       }
       return next;
     });
+    invalidateShippingQuote();
     setError('');
+  }
+
+  async function fetchDeliveryQuotes() {
+    if (quotingDelivery || submitting || !cartLines.length) return;
+    if (!customerName.trim() || !customerEmail.trim() || !customerPhone.trim()
+      || !addressLine1.trim() || !deliveryCity.trim() || !deliveryRegion) {
+      setError('Enter your contact details and delivery address before requesting courier rates.');
+      return;
+    }
+
+    setQuotingDelivery(true);
+    setError('');
+    invalidateShippingQuote();
+    try {
+      const response = await fetch('/api/storefront/shipping/quotes', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        cache: 'no-store',
+        body: JSON.stringify({
+          workspace_slug: catalog.workspace.slug,
+          store_slug: catalog.store.slug,
+          customer: { name: customerName, email: customerEmail, phone: customerPhone },
+          delivery_address: {
+            address_line1: addressLine1,
+            address_line2: addressLine2,
+            city: deliveryCity,
+            region: deliveryRegion,
+            postal_code: postalCode,
+            country_code: 'NG'
+          },
+          items: cartLines.map((line) => ({ variant_id: line.variant.id, quantity: line.quantity }))
+        })
+      });
+
+      const result = await response.json().catch(() => ({})) as {
+        quote_id?: string;
+        expires_at?: string;
+        courier_options?: ShippingCourierOption[];
+        error?: string;
+      };
+      if (!response.ok || !result.quote_id || !Array.isArray(result.courier_options) || !result.courier_options.length) {
+        setError(result.error ?? 'Live delivery rates could not be loaded.');
+        return;
+      }
+
+      setShippingQuoteId(result.quote_id);
+      setShippingOptions(result.courier_options);
+      const first = result.courier_options[0];
+      setSelectedCourierKey(first.courier_id + ':' + first.service_code);
+    } catch {
+      setError('We could not reach the courier service. Check the address and try again.');
+    } finally {
+      setQuotingDelivery(false);
+    }
   }
 
   async function submitCheckout(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!cartLines.length || submitting) return;
-    if (!selectedDeliveryRate) {
-      setError('Choose a delivery state that this store serves before continuing.');
+    if (!shippingQuoteId || !selectedShippingOption) {
+      setError('Request live delivery rates and select a courier before continuing.');
       return;
     }
 
@@ -176,6 +256,9 @@ export default function StorefrontClient({ catalog }: Props) {
             quantity: line.quantity
           })),
           provider,
+          shipping_quote_id: shippingQuoteId,
+          selected_courier_id: selectedShippingOption.courier_id,
+          selected_service_code: selectedShippingOption.service_code,
           idempotency_key: key
         })
       });
@@ -301,8 +384,8 @@ export default function StorefrontClient({ catalog }: Props) {
                 </div>
               ))}
               <div className="storefront-total"><span>Subtotal</span><strong data-testid="storefront-subtotal">{formatMinorAmount(totalMinor, catalog.workspace.currency)}</strong></div>
-              <div className="storefront-total"><span>Delivery {selectedDeliveryRate ? 'to ' + (NIGERIAN_STATES.find(([code]) => code === selectedDeliveryRate.state)?.[1] ?? selectedDeliveryRate.state) : 'fee'}</span><strong>{selectedDeliveryRate ? formatMinorAmount(deliveryFeeMinor, catalog.workspace.currency) : 'Select a state'}</strong></div>
-              {selectedDeliveryRate ? <p className="storefront-field-hint">Estimated delivery: {selectedDeliveryRate.estimated_days_min}–{selectedDeliveryRate.estimated_days_max} days</p> : null}
+              <div className="storefront-total"><span>Delivery</span><strong>{selectedShippingOption ? formatMinorAmount(deliveryFeeMinor, 'NGN') : 'Get a live quote below'}</strong></div>
+              {selectedShippingOption?.delivery_eta ? <p className="storefront-field-hint">Estimated delivery: {selectedShippingOption.delivery_eta}</p> : null}
               <div className="storefront-total storefront-grand-total"><span>Total</span><strong>{formatMinorAmount(orderTotalMinor, catalog.workspace.currency)}</strong></div>
             </div>
           ) : (
@@ -311,26 +394,42 @@ export default function StorefrontClient({ catalog }: Props) {
 
           <form className="storefront-form" onSubmit={submitCheckout}>
             <h3>Delivery contact</h3>
-            <label>Your name<input value={customerName} onChange={(event) => setCustomerName(event.target.value)} required minLength={2} maxLength={120} autoComplete="name" placeholder="Full name" /></label>
-            <label>Email address<input value={customerEmail} onChange={(event) => setCustomerEmail(event.target.value)} required type="email" maxLength={254} autoComplete="email" placeholder="you@example.com" /></label>
-            <label>Phone number<input value={customerPhone} onChange={(event) => setCustomerPhone(event.target.value)} required minLength={7} maxLength={40} type="tel" autoComplete="tel" placeholder="0801 234 5678 or +234 801 234 5678" /></label>
-            <p className="storefront-field-hint">Use a Nigerian number your delivery rider can reach.</p>
+            <label>Your name<input value={customerName} onChange={(event) => { setCustomerName(event.target.value); invalidateShippingQuote(); }} required minLength={2} maxLength={120} autoComplete="name" placeholder="Full name" /></label>
+            <label>Email address<input value={customerEmail} onChange={(event) => { setCustomerEmail(event.target.value); invalidateShippingQuote(); }} required type="email" maxLength={254} autoComplete="email" placeholder="you@example.com" /></label>
+            <label>Phone number<input value={customerPhone} onChange={(event) => { setCustomerPhone(event.target.value); invalidateShippingQuote(); }} required minLength={7} maxLength={40} type="tel" autoComplete="tel" placeholder="0801 234 5678 or +234 801 234 5678" /></label>
+            <p className="storefront-field-hint">Use a Nigerian number your delivery courier can reach.</p>
             <h3>Delivery address</h3>
-            <label>Street address<input value={addressLine1} onChange={(event) => setAddressLine1(event.target.value)} required minLength={5} maxLength={180} autoComplete="address-line1" placeholder="House number and street" /></label>
-            <label>Apartment, suite or landmark (optional)<input value={addressLine2} onChange={(event) => setAddressLine2(event.target.value)} maxLength={120} autoComplete="address-line2" placeholder="Nearby landmark or unit" /></label>
+            <label>Street address<input value={addressLine1} onChange={(event) => { setAddressLine1(event.target.value); invalidateShippingQuote(); }} required minLength={5} maxLength={180} autoComplete="address-line1" placeholder="House number and street" /></label>
+            <label>Apartment, suite or landmark (optional)<input value={addressLine2} onChange={(event) => { setAddressLine2(event.target.value); invalidateShippingQuote(); }} maxLength={120} autoComplete="address-line2" placeholder="Nearby landmark or unit" /></label>
             <div className="form-row">
-              <label>City / LGA<input value={deliveryCity} onChange={(event) => setDeliveryCity(event.target.value)} required minLength={2} maxLength={80} autoComplete="address-level2" placeholder="City or local government area" /></label>
+              <label>City / LGA<input value={deliveryCity} onChange={(event) => { setDeliveryCity(event.target.value); invalidateShippingQuote(); }} required minLength={2} maxLength={80} autoComplete="address-level2" placeholder="City or local government area" /></label>
               <label>Delivery state
-                <select value={deliveryRegion} onChange={(event) => { setDeliveryRegion(event.target.value); setIdempotencyKey(''); }} required autoComplete="address-level1" disabled={!catalog.delivery_rates.length}>
-                  <option value="">Select a covered state</option>
-                  {catalog.delivery_rates.map((rate) => <option value={rate.state} key={rate.state}>{NIGERIAN_STATES.find(([code]) => code === rate.state)?.[1] ?? rate.state}</option>)}
+                <select value={deliveryRegion} onChange={(event) => { setDeliveryRegion(event.target.value); invalidateShippingQuote(); }} required autoComplete="address-level1">
+                  <option value="">Select a state</option>
+                  {NIGERIAN_STATES.map(([code, label]) => <option value={code} key={code}>{label}</option>)}
                 </select>
               </label>
             </div>
-            <label>Postal code (optional)<input value={postalCode} onChange={(event) => setPostalCode(event.target.value)} maxLength={16} autoComplete="postal-code" placeholder="Postal code" /></label>
+            <label>Postal code (optional)<input value={postalCode} onChange={(event) => { setPostalCode(event.target.value); invalidateShippingQuote(); }} maxLength={16} autoComplete="postal-code" placeholder="Postal code" /></label>
             <label>Country<select value="NG" disabled><option value="NG">Nigeria</option></select></label>
-            {catalog.delivery_rates.length === 0 ? <p className="notice-info" role="status">This store has not configured delivery to any Nigerian state yet. Please contact the seller before placing an order.</p> : null}
-            {selectedDeliveryRate ? <p className="storefront-field-hint">Delivery to {NIGERIAN_STATES.find(([code]) => code === selectedDeliveryRate.state)?.[1] ?? selectedDeliveryRate.state} costs {formatMinorAmount(deliveryFeeMinor, catalog.workspace.currency)} and is estimated at {selectedDeliveryRate.estimated_days_min}–{selectedDeliveryRate.estimated_days_max} days.</p> : null}
+            <button type="button" className="secondary-button full-width" onClick={fetchDeliveryQuotes} disabled={!cartLines.length || quotingDelivery || submitting || !deliveryRegion}>
+              {quotingDelivery ? 'Checking courier prices…' : shippingOptions.length ? 'Refresh live delivery rates' : 'Get live delivery rates'}
+            </button>
+            <p className="storefront-field-hint">Rates are calculated for this cart, dispatch location and delivery address. They expire after 10 minutes.</p>
+            {shippingOptions.length ? <div className="shipping-options" role="radiogroup" aria-label="Available delivery couriers">
+              {shippingOptions.map((option) => {
+                const optionKey = option.courier_id + ':' + option.service_code;
+                return <label className="shipping-option-card" key={optionKey}>
+                  <input type="radio" name="shipping_courier" checked={selectedCourierKey === optionKey} onChange={() => setSelectedCourierKey(optionKey)} />
+                  <span className="shipping-option-details">
+                    <strong>{option.courier_name}</strong>
+                    <small>{option.service_type === 'pickup' ? 'Courier pickup' : 'Drop-off'}{option.delivery_eta ? ' · Delivery ' + option.delivery_eta : ''}</small>
+                  </span>
+                  <strong>{formatMinorAmount(option.customer_price_minor, 'NGN')}</strong>
+                </label>;
+              })}
+            </div> : null}
+            {selectedShippingOption ? <p className="storefront-field-hint">Selected courier: {selectedShippingOption.courier_name}. Delivery fee is {formatMinorAmount(deliveryFeeMinor, 'NGN')}.</p> : null}
             <label>Payment method
               <select value={provider} onChange={(event) => setProvider(event.target.value as 'paystack' | 'flutterwave')}>
                 <option value="paystack">Paystack</option>
@@ -338,8 +437,8 @@ export default function StorefrontClient({ catalog }: Props) {
               </select>
             </label>
             {error ? <p className="notice-error" role="alert">{error}</p> : null}
-            <button className="primary-button full-width" type="submit" disabled={!cartLines.length || !selectedDeliveryRate || submitting}>
-              {submitting ? 'Preparing secure checkout…' : selectedDeliveryRate ? 'Pay ' + formatMinorAmount(orderTotalMinor, catalog.workspace.currency) : 'Choose delivery state'}
+            <button className="primary-button full-width" type="submit" disabled={!cartLines.length || !shippingQuoteId || !selectedShippingOption || submitting || quotingDelivery}>
+              {submitting ? 'Preparing secure checkout…' : shippingQuoteId && selectedShippingOption ? 'Pay ' + formatMinorAmount(orderTotalMinor, 'NGN') : 'Select a live courier quote first'}
             </button>
             <p className="storefront-privacy">Your payment is handled by the selected payment provider. This store never receives your card details.</p>
           </form>
