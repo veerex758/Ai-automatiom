@@ -1023,3 +1023,9 @@ td strong { color: #263b2d; }
   .dropship-live-pill,.dropship-draft-pill { align-self: flex-start; }
   .dropship-fulfilment-card { padding: 13px; }
 }
+
+@media (max-width: 650px) {
+  .topbar { gap: 10px; }
+  .topbar-status { display: flex; max-width: 145px; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font: 700 8px/1.2 ui-monospace,monospace; }
+  .topbar-status .status-dot { flex: 0 0 6px; }
+}
