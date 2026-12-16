@@ -338,6 +338,36 @@ begin
 end;
 $$;
 
+-- A reseller cannot create a seller-origin Shipbubble booking for supplier-held stock.
+-- The database enforces supplier-origin dispatch even if a client bypasses the UI.
+reset role;
+set local role authenticated;
+select set_config('request.jwt.claim.sub','e2200000-0000-4000-8000-000000000002',true);
+select set_config('request.jwt.claims','{"sub":"e2200000-0000-4000-8000-000000000002","role":"authenticated","aud":"authenticated"}',true);
+
+do $
+declare v_order_id uuid;
+begin
+  select id into v_order_id from public.commerce_orders
+  where workspace_id='e2200000-0000-4000-8000-000000000102'
+    and idempotency_key='dropship-order-a-0002';
+
+  begin
+    perform public.save_commerce_shipment_quote(
+      'e2200000-0000-4000-8000-000000000102',
+      v_order_id,
+      'sb_supplier_origin_test_token',
+      '[{"courier_id":"17","courier_name":"Courier One","service_code":"courier-one","service_type":"pickup","customer_price_minor":183000,"provider_charge_minor":40000,"currency":"NGN"}]'::jsonb,
+      987001,987002,current_date + 1,3,1.25,
+      '{"length":30,"width":20,"height":12}'::jsonb
+    );
+    raise exception 'Reseller must not create pickup from its own address for a supplier-origin dropship parcel';
+  exception when check_violation then
+    null;
+  end;
+end;
+$;
+
 -- Reseller cannot close a paid dropship order before its supplier has delivered.
 reset role;
 set local role authenticated;
