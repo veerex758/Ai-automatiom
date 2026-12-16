@@ -35,10 +35,20 @@ export async function getMerchantContext() {
     throw new Error('Your commerce workspace could not be loaded.');
   }
 
+  // These lookups are deliberately optional during staged rollout. The new
+  // migration backfills every current user and workspace before these IDs
+  // become part of the normal merchant experience.
+  const [accountResult, businessResult] = await Promise.all([
+    supabase.from('commerce_accounts').select('account_id').eq('user_id', user.id).maybeSingle(),
+    supabase.from('commerce_workspaces').select('public_id').eq('id', workspace.id).maybeSingle()
+  ]);
+
   return {
     supabase,
     user,
     workspace,
+    accountId: accountResult.data?.account_id ?? null,
+    businessId: businessResult.data?.public_id ?? null,
     role: membership.role as 'owner' | 'admin' | 'manager' | 'staff'
   };
 }
