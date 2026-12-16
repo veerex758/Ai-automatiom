@@ -120,3 +120,12 @@ The following implementation has been added to `feat/commerce-foundation` after 
 - Do not apply this migration to the shared Preview/Production database, trigger a deployment, or register provider webhooks as part of this branch-only change.
 
 **Current release decision remains NO-GO for Production.**
+
+
+### Final code-review correction
+
+- Reseller-origin Shipbubble pickup is now blocked at three layers: merchant UI, the server action, and the database quote RPC. Imported supplier-held inventory must use the supplier's fulfilment workflow.
+- The regression was added to `supabase/tests/dropshipping.sql`. The SQL test now verifies ambiguous shipment status through the restricted merchant RPC rather than attempting direct reads from the private shipment table.
+- The dropshipping test's anonymous code block delimiters were corrected during review.
+- Latest reviewed feature-branch head at this update: `b5915c53b3c549d7d28b344c955e6c412a16fd56`.
+- Hosted GitHub Actions has no workflow run recorded for this latest head. The old application failure was isolated to the duplicate subtotal assertion and corrected, but the fix and new Shipbubble SQL suites remain unverified by hosted CI. Do not treat static source review as a successful build/test run.
