@@ -105,3 +105,18 @@ PRs #2, #3, #4, #5, #10 and stale PR #22 were closed unmerged when superseded. P
 ## Current release decision
 
 **NO-GO.** Do not enable customer payment acceptance, apply migrations to the shared Victor project, or deploy. Reconsider only after dedicated database ownership, the full role-based address matrix, sandbox transactions, worker/recovery/backup tests, security review and exact release authorization are satisfied.
+
+
+## Live release audit — 16 December 2026
+
+**Current gate: NO-GO for Production.**
+
+- Owner-approved infrastructure identities: Vercel `commerce-platform` project (`prj_jAXOeBbEgFZBlULGbLNiqEZTiIIP`) and Victor Supabase `commerce-platform` project (`ooflgfianrnbgtrnispu`). Preview and Production are intended to share this dedicated Commerce Supabase project. ProofPort/Aivanta resources remain excluded.
+- Latest known Preview deployment: `https://commerce-platform-jdz1akycc-victor-35bc.vercel.app` (READY). The only attached verified project domain returned by Vercel is `automation-hazel-sigma.vercel.app`; a branded primary Commerce domain is not confirmed.
+- Fixed and verified `pg_net` in `public`: applied migration `20261216045135_commerce_move_pg_net_to_extensions`. The migration was rollback-tested, preflighted empty runtime queues/no cron dependency, and recreated non-relocatable pg_net 0.20.4 in the `extensions` schema without CASCADE. The Security Advisor warning is cleared.
+- Remaining Security Advisor warning: leaked-password protection disabled. The Victor Supabase organization is on Free; the setting is documented as Pro+ and has not been enabled or upgraded.
+- Payment worker is not deployed; no Supabase Edge Functions or cron jobs exist. The worker needs project-only secrets and Vault scheduler credentials that cannot be confirmed through the masked Vercel integration. Do not activate an unconfigured worker.
+- Provider credential values are masked; Paystack and Flutterwave sandbox mode is not verified. No genuine sandbox transaction has been run. Paystack `PAYSTACK_WEBHOOK_SECRETS` is absent, and the user has reported that no `whk_` ID appears in their dashboard.
+- PR #1 is still draft/open, with focused review comment submitted on `98ce1bd506d239637a61ea16df5427d541c8ab17`; not approved or merged. Application CI `49721660082` and Database CI `49721660096` are still running.
+
+Production release requires a confirmed customer-facing domain, verified production values matching the owner-approved project, configured and scheduled worker, successful Paystack/Flutterwave sandbox and webhook tests, and passing Application/Database CI plus outstanding release controls.
