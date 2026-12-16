@@ -179,6 +179,44 @@ describe('Shipbubble API client', () => {
     );
   });
 
+  it('loads provider package categories and package dimensions for merchant product setup', async () => {
+    const fetcher = vi.fn()
+      .mockResolvedValueOnce(jsonResponse({
+        status: 'success',
+        data: [
+          { category_id: 90097994, category: 'Accessories' },
+          { category_id: 3035980, category: 'Electronics' }
+        ]
+      }))
+      .mockResolvedValueOnce(jsonResponse({
+        status: 'success',
+        data: [{
+          box_size_id: 27459899,
+          name: 'tiny box',
+          height: 2,
+          width: 5,
+          length: 5,
+          max_weight: 5
+        }]
+      })) as unknown as typeof fetch;
+    const client = createShipbubbleClient({ apiKey, fetcher });
+
+    await expect(client.listPackageCategories()).resolves.toHaveLength(2);
+    await expect(client.listPackageDimensions()).resolves.toMatchObject([
+      { box_size_id: 27459899, max_weight: 5 }
+    ]);
+    expect(fetcher).toHaveBeenNthCalledWith(
+      1,
+      'https://api.shipbubble.com/v1/shipping/labels/categories',
+      expect.objectContaining({ method: 'GET' })
+    );
+    expect(fetcher).toHaveBeenNthCalledWith(
+      2,
+      'https://api.shipbubble.com/v1/shipping/labels/boxes',
+      expect.objectContaining({ method: 'GET' })
+    );
+  });
+
   it('retrieves paginated shipment statuses for server-side reconciliation', async () => {
     const fetcher = vi.fn().mockResolvedValue(jsonResponse({
       status: 'success',
