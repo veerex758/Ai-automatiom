@@ -6,7 +6,7 @@ import { canManageCatalogue } from '@/lib/merchant-permissions';
 import { formatMinorAmount } from '@/lib/money';
 
 type Props = { searchParams: Promise<{ error?: string; created?: string; updated?: string; variant?: string; media?: string; cleanup?: string; query?: string; status?: string; page?: string }> };
-type ProductVariant = { id: string; sku: string | null; title: string; price_minor: number; currency: string };
+type ProductVariant = { id: string; sku: string | null; title: string; price_minor: number; currency: string; shipping_weight_kg: number | null };
 type ProductRow = { id: string; title: string; description: string | null; status: string; created_at: string; media_object_path: string | null; media_url?: string | null; commerce_product_variants?: ProductVariant[] };
 
 export default async function ProductsPage({ searchParams }: Props) {
@@ -22,7 +22,7 @@ export default async function ProductsPage({ searchParams }: Props) {
   const safeSearch = searchTerm.replace(/[\\%_]/g, (character) => '\\' + character);
 
   let productQuery = supabase.from('commerce_products')
-    .select('id,title,description,status,created_at,media_object_path,commerce_product_variants(id,sku,title,price_minor,currency)', { count: 'exact' })
+    .select('id,title,description,status,created_at,media_object_path,commerce_product_variants(id,sku,title,price_minor,currency,shipping_weight_kg)', { count: 'exact' })
     .eq('workspace_id', workspace.id)
     .order('created_at', { ascending: false })
     .order('created_at', { foreignTable: 'commerce_product_variants', ascending: true });
@@ -63,7 +63,7 @@ export default async function ProductsPage({ searchParams }: Props) {
       {params.variant === 'updated' ? <p className="notice-success">Product variant details saved.</p> : null}
       {params.media === 'uploaded' ? <p className="notice-success">Product image uploaded.</p> : params.media === 'removed' ? <p className="notice-success">Product image removed.</p> : null}
       {params.cleanup ? <p className="notice-info">The new image is saved. An old image could not be deleted automatically and may need cleanup.</p> : null}
-      {params.error === 'media_invalid' ? <p className="notice-error">Choose a PNG, JPEG or WebP image up to 4 MB, with dimensions no larger than 4096 × 4096.</p> : params.error === 'media_upload' ? <p className="notice-error">The image could not be uploaded. Check the private media storage configuration.</p> : params.error === 'media_save' ? <p className="notice-error">The image uploaded but could not be attached to the product.</p> : params.error === 'variant_invalid' ? <p className="notice-error">Enter a valid variant name, price, opening stock and stock location.</p> : params.error === 'variant' ? <p className="notice-error">The variant could not be saved. Check SKU uniqueness, product and stock-location access.</p> : params.error === 'permission' ? <p className="notice-error">Your role does not permit catalogue changes.</p> : params.error ? <p className="notice-error">We could not save that product. Check the details and SKU uniqueness.</p> : null}
+      {params.error === 'media_invalid' ? <p className="notice-error">Choose a PNG, JPEG or WebP image up to 4 MB, with dimensions no larger than 4096 × 4096.</p> : params.error === 'media_upload' ? <p className="notice-error">The image could not be uploaded. Check the private media storage configuration.</p> : params.error === 'media_save' ? <p className="notice-error">The image uploaded but could not be attached to the product.</p> : params.error === 'variant_invalid' ? <p className="notice-error">Enter a valid variant name, price, opening stock and stock location.</p> : params.error === 'variant' ? <p className="notice-error">The variant could not be saved. Check SKU uniqueness, product and stock-location access.</p> : params.error === 'shipping_weight' ? <p className="notice-error">The product was saved, but its shipping weight could not be saved. Reopen the variant and try again.</p> : params.error === 'permission' ? <p className="notice-error">Your role does not permit catalogue changes.</p> : params.error ? <p className="notice-error">We could not save that product. Check the details and SKU uniqueness.</p> : null}
       <div className="content-columns">
         <section className="surface-card">
           <div className="section-heading"><div><h2>Your catalogue</h2><p className="muted">{totalCount} products · Page {currentPage} of {totalPages}</p></div></div>
@@ -84,7 +84,7 @@ export default async function ProductsPage({ searchParams }: Props) {
                 <small>{variant?.sku || 'No SKU'} · {variant ? formatMinorAmount(variant.price_minor, variant.currency) : 'No price'}</small>
                 {product.commerce_product_variants?.length ? <div className="variant-summary">{product.commerce_product_variants.map((item: ProductVariant) => (
   <details className="product-edit-details" key={item.id}>
-    <summary>{item.title} · {item.sku || 'No SKU'} · {formatMinorAmount(item.price_minor, item.currency)}</summary>
+    <summary>{item.title} · {item.sku || 'No SKU'} · {formatMinorAmount(item.price_minor, item.currency)} · {item.shipping_weight_kg ? `${item.shipping_weight_kg} kg` : 'Shipping weight needed'}</summary>
     {canEditCatalogue ? <form action={updateProductVariantAction} className="stack-form product-edit-form">
       <input type="hidden" name="product_id" value={product.id} />
       <input type="hidden" name="variant_id" value={item.id} />
@@ -93,6 +93,7 @@ export default async function ProductsPage({ searchParams }: Props) {
         <label>SKU<input name="variant_sku" defaultValue={item.sku ?? ''} maxLength={80} /></label>
         <label>Price ({item.currency})<input name="variant_price" inputMode="decimal" defaultValue={(Number(item.price_minor) / 100).toFixed(2)} required /></label>
       </div>
+      <label>Shipping weight (kg)<input name="shipping_weight_kg" type="number" min="0.001" max="1000" step="0.001" defaultValue={item.shipping_weight_kg ?? ''} placeholder="e.g. 0.75" /><small>Required for live courier rates. Use the packed item weight.</small></label>
       <button className="secondary-button" type="submit">Save variant</button>
     </form> : null}
   </details>
@@ -109,6 +110,7 @@ export default async function ProductsPage({ searchParams }: Props) {
                       <label>SKU<input name="sku" defaultValue={variant.sku ?? ''} maxLength={80} /></label>
                       <label>Price ({workspace.default_currency})<input name="price" inputMode="decimal" defaultValue={(Number(variant.price_minor) / 100).toFixed(2)} required /></label>
                     </div>
+                    <label>Shipping weight (kg)<input name="shipping_weight_kg" type="number" min="0.001" max="1000" step="0.001" defaultValue={variant.shipping_weight_kg ?? ''} placeholder="e.g. 0.75" /><small>Required for live courier rates. Use the packed item weight.</small></label>
                     <label>Catalogue status<select name="status" defaultValue={product.status}><option value="draft">Draft</option><option value="active">Active</option><option value="archived">Archived</option></select></label>
                     <button className="secondary-button" type="submit">Save product</button>
                   </form> : <p className="fine-print">This product has no default variant to edit.</p>}
@@ -122,6 +124,7 @@ export default async function ProductsPage({ searchParams }: Props) {
                       <label>SKU<input name="variant_sku" maxLength={80} placeholder="Optional unique stock code" /></label>
                       <label>Price ({workspace.default_currency})<input name="variant_price" inputMode="decimal" required placeholder="e.g. 12500.00" /></label>
                     </div>
+                    <label>Shipping weight (kg)<input name="shipping_weight_kg" type="number" min="0.001" max="1000" step="0.001" placeholder="e.g. 0.75" /><small>Required for live courier rates. Use the packed item weight.</small></label>
                     <div className="form-row">
                       <label>Opening stock<input name="initial_stock" type="number" min="0" step="1" defaultValue="0" required /></label>
                       <label>Stock location<select name="location_id" required>{(locations.data ?? []).map((location: { id: string; name: string }) => <option key={location.id} value={location.id}>{location.name}</option>)}</select></label>
@@ -157,6 +160,7 @@ export default async function ProductsPage({ searchParams }: Props) {
             <label>Description<textarea name="description" rows={3} placeholder="What should customers know?" /></label>
             <label>SKU <input name="sku" maxLength={80} placeholder="Optional stock code" /></label>
             <div className="form-row"><label>Price ({workspace.default_currency})<input name="price" inputMode="decimal" required placeholder="e.g. 12500.00" /></label><label>Opening stock<input name="initial_stock" type="number" min="0" step="1" defaultValue="0" required /></label></div>
+            <label>Shipping weight (kg)<input name="shipping_weight_kg" type="number" min="0.001" max="1000" step="0.001" placeholder="e.g. 0.75" /><small>Required for live courier rates. Use the packed item weight.</small></label>
             <label>Stock location<select name="location_id" required>{(locations.data ?? []).map((location: { id: string; name: string }) => <option key={location.id} value={location.id}>{location.name}</option>)}</select></label>
             <button className="primary-button" type="submit">Save product</button>
           </form>
