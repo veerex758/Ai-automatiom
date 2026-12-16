@@ -1,0 +1,33 @@
+import { createHash } from 'node:crypto';
+
+export type DeliveryAddressFingerprintInput = {
+  recipient_name: string;
+  phone: string;
+  address_line1: string;
+  address_line2?: string | null;
+  city: string;
+  region: string;
+  postal_code?: string | null;
+  country_code: 'NG';
+};
+
+export function createCartFingerprint(items: Array<{ variant_id: string; quantity: number }>): string {
+  const canonical = [...items]
+    .map((item) => ({ variant_id: item.variant_id.toLowerCase(), quantity: item.quantity }))
+    .sort((a, b) => a.variant_id.localeCompare(b.variant_id));
+  return createHash('sha256').update(JSON.stringify(canonical)).digest('hex');
+}
+
+export function createDeliveryDestinationFingerprint(address: DeliveryAddressFingerprintInput): string {
+  const canonical = {
+    recipient_name: address.recipient_name.trim().toLowerCase(),
+    phone: address.phone.trim(),
+    address_line1: address.address_line1.trim().toLowerCase(),
+    address_line2: (address.address_line2 ?? '').trim().toLowerCase(),
+    city: address.city.trim().toLowerCase(),
+    region: address.region.trim().toUpperCase(),
+    postal_code: (address.postal_code ?? '').trim().toUpperCase(),
+    country_code: address.country_code
+  };
+  return createHash('sha256').update(JSON.stringify(canonical)).digest('hex');
+}
