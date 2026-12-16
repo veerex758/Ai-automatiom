@@ -76,13 +76,15 @@ end;
 $$;
 
 reset role;
-set local role anon;
-do $$
+set local role authenticated;
+select set_config('request.jwt.claim.sub','e2200000-0000-4000-8000-000000000002',true);
+select set_config('request.jwt.claims','{"sub":"e2200000-0000-4000-8000-000000000002","role":"authenticated","aud":"authenticated"}',true);
+do $
 declare v_catalog jsonb;
 begin
   v_catalog := public.get_commerce_dropship_catalog('Wireless','FCT');
   if jsonb_array_length(v_catalog) <> 1 then
-    raise exception 'Public dropship marketplace did not return the enabled supplier offer';
+    raise exception 'Authenticated reseller catalogue did not return the enabled supplier offer';
   end if;
   if v_catalog->0->>'supplier_name' <> 'Abuja Wholesale Hub'
     or v_catalog->0->>'city' <> 'Abuja'
@@ -90,10 +92,14 @@ begin
     raise exception 'Dropship catalogue returned incomplete local supplier information';
   end if;
   if v_catalog::text ilike '%e2200000-0000-4000-8000-000000000001%' then
-    raise exception 'Public supplier catalogue exposed an Auth UUID';
+    raise exception 'Supplier catalogue exposed an Auth UUID';
+  end if;
+
+  if has_function_privilege('anon','public.get_commerce_dropship_catalog(text,text)','execute') then
+    raise exception 'Anonymous shoppers can read supplier wholesale offers';
   end if;
 end;
-$$;
+$;
 
 -- Reseller A imports the supplier offer and chooses a retail price of ₦8,000.
 reset role;
