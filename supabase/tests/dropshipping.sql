@@ -316,7 +316,7 @@ $$;
 reset role;
 set local role service_role;
 
-do $
+do $$
 declare
   v_order_id uuid;
   v_fulfilment_id uuid;
@@ -336,7 +336,7 @@ begin
     raise exception 'Payment did not advance the supplier task; current status: %',v_status;
   end if;
 end;
-$;
+$$;
 
 -- Reseller cannot close a paid dropship order before its supplier has delivered.
 reset role;
