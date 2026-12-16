@@ -12,9 +12,10 @@ begin
     raise exception 'Unsupported Commerce public-code prefix' using errcode = '22023';
   end if;
 
-  -- 64 bits of cryptographic randomness. The unique constraint is the final
-  -- collision guard; the code is never derived from email, phone or auth UUID.
-  return p_prefix || '-' || upper(encode(gen_random_bytes(8), 'hex'));
+  -- Use the first 64 random bits of PostgreSQL's cryptographic UUID generator.
+  -- The unique constraint is the final collision guard; this is not derived
+  -- from email, phone or the user's internal Auth UUID.
+  return p_prefix || '-' || upper(substr(replace(gen_random_uuid()::text, '-', ''), 1, 16));
 end;
 $$;
 
