@@ -3,6 +3,7 @@ import { NextResponse } from 'next/server';
 import { createCommercePaymentService } from '@/lib/payments/service';
 import { getConfiguredPaymentProviderSecret } from '@/lib/payments/config';
 import { createCommerceProviderReference } from '@/lib/payments/references';
+import { createCartFingerprint, createDeliveryDestinationFingerprint } from '@/lib/logistics/fingerprints';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -17,6 +18,8 @@ type GuestOrderResult = {
   provider_reference?: string;
   amount_minor?: number;
   currency?: string;
+  delivery_fee_minor?: number;
+  shipping_quote_id?: string;
 };
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -82,6 +85,9 @@ export async function POST(request: Request) {
   const customerPhone = typeof body.customer.phone === 'string' ? body.customer.phone.trim() : '';
   const items = body.items;
   const idempotencyKey = body.idempotency_key;
+  const shippingQuoteId = body.shipping_quote_id;
+  const selectedCourierId = body.selected_courier_id;
+  const selectedServiceCode = body.selected_service_code;
   const rawAddress = body.delivery_address;
   const deliveryAddress = {
     recipient_name: customerName,
@@ -100,6 +106,9 @@ export async function POST(request: Request) {
     || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(customerEmail)
     || customerPhone.length < 7 || customerPhone.length > 40
     || typeof idempotencyKey !== 'string' || !/^[a-zA-Z0-9_-]{8,128}$/.test(idempotencyKey)
+    || !validUuid(shippingQuoteId)
+    || typeof selectedCourierId !== 'string' || selectedCourierId.length < 1 || selectedCourierId.length > 100
+    || typeof selectedServiceCode !== 'string' || selectedServiceCode.length < 1 || selectedServiceCode.length > 100
     || deliveryAddress.address_line1.length < 5 || deliveryAddress.address_line1.length > 180
     || (deliveryAddress.address_line2 !== null && deliveryAddress.address_line2.length > 120)
     || deliveryAddress.city.length < 2 || deliveryAddress.city.length > 80
@@ -128,7 +137,9 @@ export async function POST(request: Request) {
 
   try {
     const supabase = createCommercePaymentService();
-    const { data, error } = await supabase.rpc('create_guest_commerce_order', {
+    const cartFingerprint = createCartFingerprint(validatedItems);
+    const destinationFingerprint = createDeliveryDestinationFingerprint(deliveryAddress);
+    const { data, error } = await supabase.rpc('create_guest_commerce_order_with_shipping_quote', {
       p_workspace_slug: workspaceSlug,
       p_store_slug: storeSlug,
       p_customer_name: customerName,
@@ -139,7 +150,11 @@ export async function POST(request: Request) {
       p_rate_limit_key: rateLimitKey,
       p_payment_provider: provider,
       p_payment_reference: paymentReference,
-      p_delivery_region: deliveryAddress.region
+      p_shipping_quote_id: shippingQuoteId,
+      p_cart_fingerprint: cartFingerprint,
+      p_destination_fingerprint: destinationFingerprint,
+      p_selected_courier_id: selectedCourierId,
+      p_selected_service_code: selectedServiceCode
     });
 
     if (error) {
@@ -162,10 +177,12 @@ export async function POST(request: Request) {
     if (order.error === 'rate_limited') {
       return NextResponse.json({ error: 'Too many checkout attempts. Try again in a few minutes.' }, { status: 429 });
     }
-    if (order.error === 'delivery_unavailable') {
+    if (order.error === 'shipping_quote_unavailable' || order.error === 'shipping_quote_already_used'
+      || order.error === 'shipping_quote_expired_or_changed' || order.error === 'shipping_courier_invalid'
+      || order.error === 'shipping_quote_mismatch') {
       return NextResponse.json(
-        { error: 'This store has not configured delivery to the selected state yet. Choose another state or contact the seller.' },
-        { status: 422 }
+        { error: 'Your delivery quote expired or changed. Request fresh courier rates and try again.' },
+        { status: 409 }
       );
     }
     if (!order.order_id || !order.public_token || !order.payment_attempt_id) {
