@@ -76,7 +76,7 @@ export async function requestOrderShipmentQuoteAction(formData: FormData) {
   const height = positiveNumber(field(formData, 'height_cm'), 300);
 
   if (!uuidPattern.test(orderId)
-    || !emailPattern.test(receiverEmail) || receiverEmail.length > 254
+    || (receiverEmail && (!emailPattern.test(receiverEmail) || receiverEmail.length > 254))
     || senderName.length < 2 || senderName.length > 120
     || !emailPattern.test(senderEmail) || senderEmail.length > 254
     || !/^\+[1-9]\d{7,14}$/.test(senderPhone)
@@ -109,6 +109,11 @@ export async function requestOrderShipmentQuoteAction(formData: FormData) {
     redirect('/orders?shipping=order_not_ready');
   }
 
+  const recipientEmail = (receiverEmail || customer?.email || '').toLowerCase();
+  if (!emailPattern.test(recipientEmail) || recipientEmail.length > 254) {
+    redirect('/orders?shipping=receiver_email');
+  }
+
   const { data: items, error: itemsError } = await supabase
     .from('commerce_order_items')
     .select('title_snapshot,quantity')
@@ -122,7 +127,7 @@ export async function requestOrderShipmentQuoteAction(formData: FormData) {
     const client = createShipbubbleClient();
     const categories = await client.listPackageCategories();
     if (!categories.some((category) => category.category_id === categoryId)) {
-      redirect('/orders?shipping=category');
+      throw new Error('Selected parcel category is no longer available.');
     }
 
     const senderAddressText = [senderAddress, senderCity, senderState, 'Nigeria'].join(', ');
@@ -144,14 +149,14 @@ export async function requestOrderShipmentQuoteAction(formData: FormData) {
       }),
       client.validateAddress({
         name: address.recipient_name,
-        email: (receiverEmail || customer?.email || '').toLowerCase(),
+        email: recipientEmail,
         phone: address.phone,
         address: receiverAddressText
       })
     ]);
 
     if (sender.country_code !== 'NG' || receiver.country_code !== 'NG') {
-      redirect('/orders?shipping=nigeria_only');
+      throw new Error('Only Nigeria-based courier addresses are supported.');
     }
 
     const itemSummary = items
@@ -161,7 +166,7 @@ export async function requestOrderShipmentQuoteAction(formData: FormData) {
     const declaredValueNaira = Number(order.subtotal_minor) / 100;
     if (!Number.isSafeInteger(Math.round(Number(order.subtotal_minor)))
       || !Number.isFinite(declaredValueNaira) || declaredValueNaira <= 0) {
-      redirect('/orders?shipping=amount');
+      throw new Error('Order declared value is invalid.');
     }
 
     const rates = await client.fetchRates({
@@ -181,7 +186,7 @@ export async function requestOrderShipmentQuoteAction(formData: FormData) {
     });
 
     const options = safeQuoteOptions(rates.couriers);
-    if (!options.length) redirect('/orders?shipping=no_ngn_quotes');
+    if (!options.length) throw new Error('No NGN courier quotes were returned.');
 
     const { data, error } = await supabase.rpc('save_commerce_shipment_quote', {
       p_workspace_id: workspace.id,
@@ -197,7 +202,7 @@ export async function requestOrderShipmentQuoteAction(formData: FormData) {
     });
 
     if (error || typeof data !== 'string') {
-      redirect('/orders?shipping=save_failed');
+      throw new Error('Could not save courier quotes.');
     }
     shipmentId = data;
   } catch {
@@ -219,6 +224,13 @@ export async function bookOrderShipmentAction(formData: FormData) {
   if (!uuidPattern.test(shipmentId) || !serviceCode || serviceCode.length > 120
     || !courierId || courierId.length > 80) {
     redirect('/orders?shipping=invalid');
+  }
+
+  let client;
+  try {
+    client = createShipbubbleClient();
+  } catch {
+    redirect('/orders?shipping=not_configured');
   }
 
   const { data: claim, error: claimError } = await supabase.rpc('begin_commerce_shipment_booking', {
@@ -253,10 +265,13 @@ export async function bookOrderShipmentAction(formData: FormData) {
 
   let bookingFailed = false;
   try {
-    const shipment = await createShipbubbleClient().createShipment({
+    const providerCourierId: string | number = /^\d+$/.test(courierId)
+      ? Number(courierId)
+      : courierId;
+    const shipment = await client.createShipment({
       request_token: claimData.request_token,
       service_code: serviceCode,
-      courier_id: courierId
+      courier_id: providerCourierId
     });
 
     const { error: completeError } = await supabase.rpc('complete_commerce_shipment_booking', {
