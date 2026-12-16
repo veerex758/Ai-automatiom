@@ -294,6 +294,41 @@ export async function createStoreAction(formData: FormData) {
 }
 
 
+export async function saveStoreDeliveryRateAction(formData: FormData) {
+  const { supabase, workspace, role } = await getMerchantContext();
+  if (!['owner', 'admin', 'manager'].includes(role)) redirect('/stores?error=delivery_permission');
+
+  const storeId = field(formData, 'store_id');
+  const state = field(formData, 'state').toUpperCase();
+  const deliveryFeeMinor = parseMajorAmount(field(formData, 'delivery_fee'));
+  const estimatedMin = Number.parseInt(field(formData, 'estimated_days_min') || '1', 10);
+  const estimatedMax = Number.parseInt(field(formData, 'estimated_days_max') || '3', 10);
+  const isActive = field(formData, 'is_active') !== 'false';
+  const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+  if (!uuid.test(storeId) || state.length < 2 || state.length > 32
+    || deliveryFeeMinor === null || deliveryFeeMinor < 0
+    || !Number.isInteger(estimatedMin) || !Number.isInteger(estimatedMax)
+    || estimatedMin < 0 || estimatedMax < estimatedMin || estimatedMax > 90) {
+    redirect('/stores?error=delivery_invalid');
+  }
+
+  const { error } = await supabase.rpc('save_commerce_store_delivery_rate', {
+    p_workspace_id: workspace.id,
+    p_store_id: storeId,
+    p_state: state,
+    p_delivery_fee_minor: deliveryFeeMinor,
+    p_estimated_days_min: estimatedMin,
+    p_estimated_days_max: estimatedMax,
+    p_is_active: isActive
+  });
+
+  if (error) redirect('/stores?error=delivery_save');
+  revalidatePath('/stores');
+  revalidatePath('/s/' + workspace.slug);
+  redirect('/stores?delivery=saved');
+}
+
 export async function updateStorePublicationAction(formData: FormData) {
   const { supabase, workspace, role } = await getMerchantContext();
   const storeId = field(formData, 'store_id');
