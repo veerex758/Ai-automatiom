@@ -87,3 +87,35 @@ comment on column public.commerce_accounts.account_id is
   'Stable human-readable account identifier, for example NGA-0123456789ABCDEF.';
 comment on column public.commerce_workspaces.public_id is
   'Stable human-readable business/workspace identifier.';
+
+
+create or replace function commerce_private.prevent_commerce_public_id_change()
+returns trigger
+language plpgsql
+set search_path = ''
+as $$
+begin
+  if tg_table_name = 'commerce_accounts'
+    and new.account_id is distinct from old.account_id then
+    raise exception 'A Commerce account ID is permanent and cannot be changed'
+      using errcode = '55000';
+  end if;
+
+  if tg_table_name = 'commerce_workspaces'
+    and new.public_id is distinct from old.public_id then
+    raise exception 'A Commerce business ID is permanent and cannot be changed'
+      using errcode = '55000';
+  end if;
+
+  return new;
+end;
+$$;
+revoke all on function commerce_private.prevent_commerce_public_id_change() from public, anon, authenticated;
+
+create trigger commerce_account_id_is_permanent
+  before update of account_id on public.commerce_accounts
+  for each row execute function commerce_private.prevent_commerce_public_id_change();
+
+create trigger commerce_workspace_public_id_is_permanent
+  before update of public_id on public.commerce_workspaces
+  for each row execute function commerce_private.prevent_commerce_public_id_change();
