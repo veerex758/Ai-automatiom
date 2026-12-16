@@ -138,7 +138,8 @@ export async function POST(request: Request) {
       p_idempotency_key: idempotencyKey,
       p_rate_limit_key: rateLimitKey,
       p_payment_provider: provider,
-      p_payment_reference: paymentReference
+      p_payment_reference: paymentReference,
+      p_delivery_region: deliveryAddress.region
     });
 
     if (error) {
@@ -160,6 +161,12 @@ export async function POST(request: Request) {
     }
     if (order.error === 'rate_limited') {
       return NextResponse.json({ error: 'Too many checkout attempts. Try again in a few minutes.' }, { status: 429 });
+    }
+    if (order.error === 'delivery_unavailable') {
+      return NextResponse.json(
+        { error: 'This store has not configured delivery to the selected state yet. Choose another state or contact the seller.' },
+        { status: 422 }
+      );
     }
     if (!order.order_id || !order.public_token || !order.payment_attempt_id) {
       return NextResponse.json({ error: 'We could not confirm the order.' }, { status: 503 });
