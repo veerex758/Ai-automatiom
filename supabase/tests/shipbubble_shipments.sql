@@ -1,6 +1,5 @@
--- Shipbubble shipment acceptance: quote persistence, one-time booking,
--- failure reconciliation, tenant boundaries and privacy of public order tracking.
--- Fixtures and all shipment changes are rolled back.
+-- Tenant isolation, payment gate, shipment event deduplication and privacy checks
+-- for the checkout-owned shipment model. Every fixture is rolled back.
 
 begin;
 
@@ -9,220 +8,186 @@ insert into auth.users(
   raw_app_meta_data,raw_user_meta_data,created_at,updated_at
 )
 values
-  ('f1100000-0000-4000-8000-000000000001','authenticated','authenticated','ship-owner@example.invalid','',now(),'{"provider":"email","providers":["email"]}','{}',now(),now()),
-  ('f1100000-0000-4000-8000-000000000002','authenticated','authenticated','ship-staff@example.invalid','',now(),'{"provider":"email","providers":["email"]}','{}',now(),now()),
-  ('f1100000-0000-4000-8000-000000000003','authenticated','authenticated','other-tenant@example.invalid','',now(),'{"provider":"email","providers":["email"]}','{}',now(),now());
+ ('f2200000-0000-4000-8000-000000000001','authenticated','authenticated','supplier-owner@example.invalid','',now(),'{"provider":"email","providers":["email"]}','{}',now(),now()),
+ ('f2200000-0000-4000-8000-000000000002','authenticated','authenticated','reseller-owner@example.invalid','',now(),'{"provider":"email","providers":["email"]}','{}',now(),now()),
+ ('f2200000-0000-4000-8000-000000000003','authenticated','authenticated','other-owner@example.invalid','',now(),'{"provider":"email","providers":["email"]}','{}',now(),now()),
+ ('f2200000-0000-4000-8000-000000000004','authenticated','authenticated','reseller-staff@example.invalid','',now(),'{"provider":"email","providers":["email"]}','{}',now(),now());
 
 insert into public.commerce_workspaces(id,name,slug,default_currency,created_by)
 values
-  ('f1100000-0000-4000-8000-000000000101','Shipbubble Test Shop','shipbubble-test','NGN','f1100000-0000-4000-8000-000000000001'),
-  ('f1100000-0000-4000-8000-000000000102','Other Tenant','other-tenant','NGN','f1100000-0000-4000-8000-000000000003');
+ ('f2200000-0000-4000-8000-000000000101','Supplier Workspace','supplier-workspace','NGN','f2200000-0000-4000-8000-000000000001'),
+ ('f2200000-0000-4000-8000-000000000102','Reseller Workspace','reseller-workspace','NGN','f2200000-0000-4000-8000-000000000002'),
+ ('f2200000-0000-4000-8000-000000000103','Other Workspace','other-workspace','NGN','f2200000-0000-4000-8000-000000000003');
 
 insert into public.commerce_workspace_members(workspace_id,user_id,role)
 values
-  ('f1100000-0000-4000-8000-000000000101','f1100000-0000-4000-8000-000000000001','owner'),
-  ('f1100000-0000-4000-8000-000000000101','f1100000-0000-4000-8000-000000000002','staff'),
-  ('f1100000-0000-4000-8000-000000000102','f1100000-0000-4000-8000-000000000003','owner');
+ ('f2200000-0000-4000-8000-000000000101','f2200000-0000-4000-8000-000000000001','owner'),
+ ('f2200000-0000-4000-8000-000000000102','f2200000-0000-4000-8000-000000000002','owner'),
+ ('f2200000-0000-4000-8000-000000000102','f2200000-0000-4000-8000-000000000004','staff'),
+ ('f2200000-0000-4000-8000-000000000103','f2200000-0000-4000-8000-000000000003','owner');
+
+insert into public.commerce_stores(id,workspace_id,name,slug,status)
+values ('f2200000-0000-4000-8000-000000000201','f2200000-0000-4000-8000-000000000102','Reseller Store','main','active');
 
 insert into public.commerce_orders(
-  id,workspace_id,order_number,idempotency_key,status,payment_status,
-  currency,subtotal_minor,total_minor,public_token
+ id,workspace_id,order_number,idempotency_key,status,payment_status,currency,subtotal_minor,total_minor,public_token
 )
 values
-  ('f1100000-0000-4000-8000-000000000201','f1100000-0000-4000-8000-000000000101',
-   'NG-TEST-001','shipbubble-order-001','confirmed','paid','NGN',250000,250000,
-   'f1100000000000000000000000000001'),
-  ('f1100000-0000-4000-8000-000000000202','f1100000-0000-4000-8000-000000000101',
-   'NG-TEST-002','shipbubble-order-002','processing','paid','NGN',500000,500000,
-   'f1100000000000000000000000000002');
+ ('f2200000-0000-4000-8000-000000000301','f2200000-0000-4000-8000-000000000102','NG-SHIP-001','ship-test-001','confirmed','pending','NGN',250000,270000,'f2200000000000000000000000000001'),
+ ('f2200000-0000-4000-8000-000000000302','f2200000-0000-4000-8000-000000000102','NG-SHIP-002','ship-test-002','confirmed','paid','NGN',500000,525000,'f2200000000000000000000000000002');
 
 insert into public.commerce_order_addresses(
-  workspace_id,order_id,recipient_name,phone,address_line1,city,region,country_code
+ workspace_id,order_id,recipient_name,phone,address_line1,city,region,country_code
 )
 values
-  ('f1100000-0000-4000-8000-000000000101','f1100000-0000-4000-8000-000000000201',
-   'Buyer One','+2348011111111','10 Example Road','Lagos','Lagos','NG'),
-  ('f1100000-0000-4000-8000-000000000101','f1100000-0000-4000-8000-000000000202',
-   'Buyer Two','+2348022222222','20 Sample Avenue','Abuja','FCT','NG');
+ ('f2200000-0000-4000-8000-000000000102','f2200000-0000-4000-8000-000000000301','Test Buyer One','+2348011111111','10 Example Road','Lagos','LAGOS','NG'),
+ ('f2200000-0000-4000-8000-000000000102','f2200000-0000-4000-8000-000000000302','Test Buyer Two','+2348022222222','20 Sample Avenue','Abuja','FCT','NG');
 
-set local role authenticated;
-select set_config('request.jwt.claim.sub','f1100000-0000-4000-8000-000000000001',true);
-select set_config('request.jwt.claims','{"sub":"f1100000-0000-4000-8000-000000000001","role":"authenticated","aud":"authenticated"}',true);
+insert into public.commerce_shipping_origins(
+ id,workspace_id,store_id,contact_name,phone,email,address_line1,city,region,package_category_id,
+ package_length_cm,package_width_cm,package_height_cm
+)
+values
+ ('f2200000-0000-4000-8000-000000000401','f2200000-0000-4000-8000-000000000101',null,'Supplier Dispatch','+2348033333333','dispatch@supplier.invalid','5 Warehouse Road','Abuja','FCT',3,30,20,12),
+ ('f2200000-0000-4000-8000-000000000402','f2200000-0000-4000-8000-000000000102','f2200000-0000-4000-8000-000000000201','Reseller Dispatch','+2348044444444','dispatch@reseller.invalid','9 Market Road','Lagos','LAGOS',3,25,18,10);
 
+insert into public.commerce_shipping_quotes(
+ id,workspace_id,store_id,origin_workspace_id,origin_id,provider_request_token,sender_address_code,receiver_address_code,
+ courier_options,package_snapshot,cart_fingerprint,destination_fingerprint,expires_at,provider_token_expires_at,
+ status,selected_courier_id,selected_service_code,selected_courier_name,selected_service_type,
+ customer_fee_minor,provider_cost_minor,order_id,consumed_at
+)
+values
+ ('f2200000-0000-4000-8000-000000000501','f2200000-0000-4000-8000-000000000102','f2200000-0000-4000-8000-000000000201',
+  'f2200000-0000-4000-8000-000000000102','f2200000-0000-4000-8000-000000000402','test-quote-reseller-001',987001,987002,
+  '[{"courier_id":"17","courier_name":"Courier One","service_code":"courier-one","service_type":"pickup","currency":"NGN","customer_price_minor":20000,"provider_cost_minor":18000}]',
+  '{"package":{"weight_kg":1}}',repeat('a',64),repeat('b',64),now()+interval '10 minutes',now()+interval '6 days',
+  'consumed','17','courier-one','Courier One','pickup',20000,18000,'f2200000-0000-4000-8000-000000000301',now()),
+ ('f2200000-0000-4000-8000-000000000502','f2200000-0000-4000-8000-000000000102','f2200000-0000-4000-8000-000000000201',
+  'f2200000-0000-4000-8000-000000000101','f2200000-0000-4000-8000-000000000401','test-quote-supplier-002',987003,987004,
+  '[{"courier_id":"22","courier_name":"Supplier Courier","service_code":"supplier-service","service_type":"pickup","currency":"NGN","customer_price_minor":25000,"provider_cost_minor":20000}]',
+  '{"package":{"weight_kg":1.5}}',repeat('c',64),repeat('d',64),now()+interval '10 minutes',now()+interval '6 days',
+  'consumed','22','supplier-service','Supplier Courier','pickup',25000,20000,'f2200000-0000-4000-8000-000000000302',now());
+
+insert into public.commerce_shipments(
+ id,workspace_id,origin_workspace_id,store_id,order_id,shipping_quote_id,idempotency_key,courier_id,courier_name,
+ service_code,service_type,customer_fee_minor,provider_cost_minor,status
+)
+values
+ ('f2200000-0000-4000-8000-000000000601','f2200000-0000-4000-8000-000000000102','f2200000-0000-4000-8000-000000000102',
+  'f2200000-0000-4000-8000-000000000201','f2200000-0000-4000-8000-000000000301','f2200000-0000-4000-8000-000000000501',
+  'ship-test-order-001','17','Courier One','courier-one','pickup',20000,18000,'awaiting_payment'),
+ ('f2200000-0000-4000-8000-000000000602','f2200000-0000-4000-8000-000000000102','f2200000-0000-4000-8000-000000000101',
+  'f2200000-0000-4000-8000-000000000201','f2200000-0000-4000-8000-000000000302','f2200000-0000-4000-8000-000000000502',
+  'ship-test-order-002','22','Supplier Courier','supplier-service','pickup',25000,20000,'awaiting_supplier');
+
+-- Only a verified paid transition releases merchant-origin shipments.
+set local role service_role;
+update public.commerce_orders set payment_status='paid'
+where id='f2200000-0000-4000-8000-000000000301';
 do $$
-declare
-  v_first_shipment uuid;
-  v_second_shipment uuid;
-  v_book jsonb;
-  v_visible jsonb;
-  v_status jsonb;
-  v_count integer;
+declare v_status text;
 begin
-  if has_table_privilege('authenticated','public.commerce_shipments','select')
-    or has_table_privilege('anon','public.commerce_shipments','select') then
-    raise exception 'Shipment rows must not be directly selectable by API roles';
-  end if;
+ select status into v_status from public.commerce_shipments where id='f2200000-0000-4000-8000-000000000601';
+ if v_status <> 'booking_pending' then raise exception 'Verified payment did not queue the merchant-origin shipment'; end if;
+end $$;
 
-  if not exists (
-    select 1 from pg_class c
-    join pg_namespace n on n.oid = c.relnamespace
-    where n.nspname = 'public' and c.relname = 'commerce_shipments' and c.relrowsecurity
-  ) then
-    raise exception 'Shipment records must have RLS enabled';
-  end if;
+-- Supplier-origin booking remains waiting for supplier packing.
+do $$
+declare v_status text;
+begin
+ select status into v_status from public.commerce_shipments where id='f2200000-0000-4000-8000-000000000602';
+ if v_status <> 'awaiting_supplier' then raise exception 'Supplier-origin shipment should wait for supplier packing'; end if;
+end $$;
 
-  v_first_shipment := public.save_commerce_shipment_quote(
-    'f1100000-0000-4000-8000-000000000101',
-    'f1100000-0000-4000-8000-000000000201',
-    'sb_private_request_token_order_one',
-    '[{"courier_id":"17","courier_name":"Courier One","service_code":"courier-one","service_type":"pickup","customer_price_minor":183000,"provider_charge_minor":40000,"currency":"NGN","pickup_eta":"Tomorrow","delivery_eta":"1-2 days"}]'::jsonb,
-    987001,987002,current_date + 1,3,1.25,
-    '{"length":30,"width":20,"height":12}'::jsonb
-  );
+-- Provider events are deduplicated and a delivered shipment cannot move backwards.
+update public.commerce_shipments
+set provider_shipment_id='SB-TEST-EXT-002',status='delivered',tracking_reference='TRACK-002',
+    tracking_url='https://tracking.example.invalid/track/SB-TEST-EXT-002'
+where id='f2200000-0000-4000-8000-000000000602';
 
-  if v_first_shipment is null then
-    raise exception 'First Shipbubble quote was not persisted';
-  end if;
+select public.record_commerce_shipment_event(
+ 'f2200000-0000-4000-8000-000000000602',repeat('e',64),'SB-EVENT-BOOKED','booked','booked',
+ 'Lagos','Older event',now()-interval '1 day','TRACK-002',
+ 'https://tracking.example.invalid/track/SB-TEST-EXT-002','Supplier Courier'
+);
+select public.record_commerce_shipment_event(
+ 'f2200000-0000-4000-8000-000000000602',repeat('e',64),'SB-EVENT-BOOKED','booked','booked',
+ 'Lagos','Duplicate older event',now()-interval '1 day','TRACK-002',
+ 'https://tracking.example.invalid/track/SB-TEST-EXT-002','Supplier Courier'
+);
+do $$
+declare v_count integer; v_status text;
+begin
+ select count(*) into v_count from public.commerce_shipment_events
+ where shipment_id='f2200000-0000-4000-8000-000000000602' and event_fingerprint=repeat('e',64);
+ select status into v_status from public.commerce_shipments where id='f2200000-0000-4000-8000-000000000602';
+ if v_count <> 1 then raise exception 'Duplicate provider shipment event was not deduplicated'; end if;
+ if v_status <> 'delivered' then raise exception 'Out-of-order older carrier event downgraded delivered shipment'; end if;
+end $$;
 
-  v_visible := public.get_commerce_shipments('f1100000-0000-4000-8000-000000000101');
-  if jsonb_array_length(v_visible) <> 1
-    or v_visible->0->>'id' <> v_first_shipment::text
-    or v_visible::text ilike '%sb_private_request_token_order_one%'
-    or v_visible::text ilike '%sender_address_code%'
-    or v_visible::text ilike '%receiver_address_code%' then
-    raise exception 'Merchant shipment summary is missing quote data or exposes private provider fields';
-  end if;
-
-  v_book := public.begin_commerce_shipment_booking(
-    'f1100000-0000-4000-8000-000000000101',
-    v_first_shipment,'courier-one','17'
-  );
-
-  if v_book->>'request_token' <> 'sb_private_request_token_order_one'
-    or v_book->'selected_quote'->>'service_code' <> 'courier-one' then
-    raise exception 'Booking claim did not return the stored provider request and selected quote';
-  end if;
-
-  perform public.mark_commerce_shipment_booking_unknown(
-    'f1100000-0000-4000-8000-000000000101',v_first_shipment
-  );
-
-  v_visible := public.get_commerce_shipments('f1100000-0000-4000-8000-000000000101');
-  if jsonb_array_length(v_visible) <> 1
-    or v_visible->0->>'id' <> v_first_shipment::text
-    or v_visible->0->>'status' <> 'booking_unknown' then
-    raise exception 'Ambiguous booking outcome was not marked for manual reconciliation';
-  end if;
-
-  begin
-    perform public.begin_commerce_shipment_booking(
-      'f1100000-0000-4000-8000-000000000101',
-      v_first_shipment,'courier-one','17'
-    );
-    raise exception 'A booking with an unknown outcome must not be retried automatically';
-  exception when check_violation then
-    null;
-  end;
-
-  v_second_shipment := public.save_commerce_shipment_quote(
-    'f1100000-0000-4000-8000-000000000101',
-    'f1100000-0000-4000-8000-000000000202',
-    'sb_private_request_token_order_two',
-    '[{"courier_id":"22","courier_name":"Courier Two","service_code":"courier-two","service_type":"pickup","customer_price_minor":250000,"provider_charge_minor":80000,"currency":"NGN","pickup_eta":"Tomorrow","delivery_eta":"2 days"}]'::jsonb,
-    987003,987004,current_date + 1,3,2.5,
-    '{"length":40,"width":25,"height":18}'::jsonb
-  );
-
-  v_book := public.begin_commerce_shipment_booking(
-    'f1100000-0000-4000-8000-000000000101',
-    v_second_shipment,'courier-two','22'
-  );
-
-  if v_book->>'request_token' <> 'sb_private_request_token_order_two' then
-    raise exception 'Second booking claim returned the wrong provider request token';
-  end if;
-
-  if public.complete_commerce_shipment_booking(
-    'f1100000-0000-4000-8000-000000000101',
-    v_second_shipment,'SB-EXT-ORDER-002','TRACK-002',
-    'https://tracking.example.invalid/track/SB-EXT-ORDER-002'
-  ) is not true then
-    raise exception 'Confirmed courier booking could not be persisted';
-  end if;
-
-  select public.get_guest_commerce_order_status('f1100000000000000000000000000002')
-    into v_status;
-
-  if v_status->'shipment'->>'status' <> 'booked'
-    or v_status->'shipment'->>'courier_name' <> 'Courier Two'
-    or v_status->'shipment'->>'tracking_reference' <> 'TRACK-002'
-    or v_status->'shipment'->>'tracking_url' <> 'https://tracking.example.invalid/track/SB-EXT-ORDER-002' then
-    raise exception 'Private buyer order status did not expose the confirmed shipment tracking details';
-  end if;
-
-  if v_status::text ilike '%sb_private_request_token_order_two%'
-    or v_status::text ilike '%sender_address_code%'
-    or v_status::text ilike '%receiver_address_code%'
-    or v_status::text ilike '%Buyer Two%'
-    or v_status::text ilike '%+2348022222222%' then
-    raise exception 'Public order status exposed provider credentials or delivery PII';
-  end if;
-
-  select public.get_guest_commerce_order_status('f1100000000000000000000000000001')
-    into v_status;
-  if v_status ? 'shipment' and v_status->'shipment' <> 'null'::jsonb then
-    raise exception 'A shipment with an unknown booking outcome must not be shown as confirmed to the buyer';
-  end if;
-end;
-$$;
-
--- Staff cannot create quotes or read shipment summaries.
+-- Authenticated reseller owner can read its own shipment and quote.
 reset role;
 set local role authenticated;
-select set_config('request.jwt.claim.sub','f1100000-0000-4000-8000-000000000002',true);
-select set_config('request.jwt.claims','{"sub":"f1100000-0000-4000-8000-000000000002","role":"authenticated","aud":"authenticated"}',true);
-
+select set_config('request.jwt.claim.sub','f2200000-0000-4000-8000-000000000002',true);
+select set_config('request.jwt.claims','{"sub":"f2200000-0000-4000-8000-000000000002","role":"authenticated","aud":"authenticated"}',true);
 do $$
+declare v_shipments integer; v_quotes integer;
 begin
-  begin
-    perform public.get_commerce_shipments('f1100000-0000-4000-8000-000000000101');
-    raise exception 'Staff must not read shipment management details';
-  exception when insufficient_privilege then
-    null;
-  end;
+ select count(*) into v_shipments from public.commerce_shipments where workspace_id='f2200000-0000-4000-8000-000000000102';
+ select count(*) into v_quotes from public.commerce_shipping_quotes where workspace_id='f2200000-0000-4000-8000-000000000102';
+ if v_shipments <> 2 or v_quotes <> 2 then raise exception 'Reseller owner cannot read its own shipping records'; end if;
+end $$;
 
-  begin
-    perform public.save_commerce_shipment_quote(
-      'f1100000-0000-4000-8000-000000000101',
-      'f1100000-0000-4000-8000-000000000201',
-      'sb_another_private_request_token',
-      '[{"courier_id":"17","courier_name":"Courier One","service_code":"courier-one","service_type":"pickup","customer_price_minor":183000,"provider_charge_minor":40000,"currency":"NGN"}]'::jsonb,
-      987001,987002,current_date + 1,3,1.25,
-      '{"length":30,"width":20,"height":12}'::jsonb
-    );
-    raise exception 'Staff must not create Shipbubble quotes';
-  exception when insufficient_privilege then
-    null;
-  end;
-end;
-$$;
-
--- An unrelated tenant cannot read another workspace's shipment records.
+-- Supplier owner can see the shipment originating in its workspace, but not reseller quotes.
 reset role;
 set local role authenticated;
-select set_config('request.jwt.claim.sub','f1100000-0000-4000-8000-000000000003',true);
-select set_config('request.jwt.claims','{"sub":"f1100000-0000-4000-8000-000000000003","role":"authenticated","aud":"authenticated"}',true);
-
+select set_config('request.jwt.claim.sub','f2200000-0000-4000-8000-000000000001',true);
+select set_config('request.jwt.claims','{"sub":"f2200000-0000-4000-8000-000000000001","role":"authenticated","aud":"authenticated"}',true);
 do $$
+declare v_shipments integer; v_quotes integer; v_events integer;
 begin
-  begin
-    perform public.get_commerce_shipments('f1100000-0000-4000-8000-000000000101');
-    raise exception 'An unrelated tenant must not read shipment summaries';
-  exception when insufficient_privilege then
-    null;
-  end;
-end;
-$$;
+ select count(*) into v_shipments from public.commerce_shipments where id='f2200000-0000-4000-8000-000000000602';
+ select count(*) into v_quotes from public.commerce_shipping_quotes;
+ select count(*) into v_events from public.commerce_shipment_events where shipment_id='f2200000-0000-4000-8000-000000000602';
+ if v_shipments <> 1 then raise exception 'Supplier owner cannot read its assigned source shipment'; end if;
+ if v_quotes <> 0 then raise exception 'Supplier owner must not read reseller customer courier quotes'; end if;
+ if v_events <> 1 then raise exception 'Supplier owner cannot read source shipment events'; end if;
+end $$;
+
+-- Reseller staff and unrelated workspace cannot read shipment management records.
+reset role;
+set local role authenticated;
+select set_config('request.jwt.claim.sub','f2200000-0000-4000-8000-000000000004',true);
+select set_config('request.jwt.claims','{"sub":"f2200000-0000-4000-8000-000000000004","role":"authenticated","aud":"authenticated"}',true);
+do $$
+declare v_count integer;
+begin
+ select count(*) into v_count from public.commerce_shipments;
+ if v_count <> 0 then raise exception 'Ordinary reseller staff can read courier management records'; end if;
+end $$;
 
 reset role;
+set local role authenticated;
+select set_config('request.jwt.claim.sub','f2200000-0000-4000-8000-000000000003',true);
+select set_config('request.jwt.claims','{"sub":"f2200000-0000-4000-8000-000000000003","role":"authenticated","aud":"authenticated"}',true);
+do $$
+declare v_count integer;
+begin
+ select count(*) into v_count from public.commerce_shipments;
+ if v_count <> 0 then raise exception 'An unrelated tenant can read another tenant shipment'; end if;
+end $$;
+
+-- Anonymous/browser roles cannot access the private tracking RPC or worker secrets directly.
+reset role;
+do $$
+begin
+ if has_function_privilege('anon','public.get_guest_commerce_shipment_tracking(text)','EXECUTE') then
+  raise exception 'Anonymous role must not access the service-only shipment tracking RPC';
+ end if;
+ if has_function_privilege('authenticated','public.commerce_get_worker_secret(text)','EXECUTE') then
+  raise exception 'Authenticated role must not read worker secrets';
+ end if;
+end $$;
+
 rollback;
