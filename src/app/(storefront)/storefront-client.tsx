@@ -300,7 +300,7 @@ export default function StorefrontClient({ catalog }: Props) {
                   </div>
                 </div>
               ))}
-              <div className="storefront-total"><span>Subtotal</span><strong>{formatMinorAmount(totalMinor, catalog.workspace.currency)}</strong></div>
+              <div className="storefront-total"><span>Subtotal</span><strong data-testid="storefront-subtotal">{formatMinorAmount(totalMinor, catalog.workspace.currency)}</strong></div>
               <div className="storefront-total"><span>Delivery {selectedDeliveryRate ? 'to ' + (NIGERIAN_STATES.find(([code]) => code === selectedDeliveryRate.state)?.[1] ?? selectedDeliveryRate.state) : 'fee'}</span><strong>{selectedDeliveryRate ? formatMinorAmount(deliveryFeeMinor, catalog.workspace.currency) : 'Select a state'}</strong></div>
               {selectedDeliveryRate ? <p className="storefront-field-hint">Estimated delivery: {selectedDeliveryRate.estimated_days_min}–{selectedDeliveryRate.estimated_days_max} days</p> : null}
               <div className="storefront-total storefront-grand-total"><span>Total</span><strong>{formatMinorAmount(orderTotalMinor, catalog.workspace.currency)}</strong></div>
