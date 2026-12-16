@@ -878,6 +878,7 @@ export async function importDropshipListingAction(formData: FormData) {
     p_retail_price_minor: retailPriceMinor
   });
 
+  if (error?.code === '23505') redirect('/dropshipping?error=already_imported');
   if (error) redirect('/dropshipping?error=import');
   revalidatePath('/dropshipping');
   revalidatePath('/products');
