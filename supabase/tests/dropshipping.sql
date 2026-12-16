@@ -177,7 +177,6 @@ declare
   v_second jsonb;
   v_reserved integer;
   v_a_on_hand integer;
-  v_b_on_hand integer;
 begin
   select reseller_variant_id into v_variant_a from public.commerce_dropship_imports
   where reseller_workspace_id='e2200000-0000-4000-8000-000000000102';
@@ -202,12 +201,14 @@ begin
   select quantity_on_hand into v_a_on_hand from public.commerce_inventory_levels
   where workspace_id='e2200000-0000-4000-8000-000000000102'
     and variant_id=v_variant_a and location_id='e2200000-0000-4000-8000-000000000402';
-  select quantity_on_hand into v_b_on_hand from public.commerce_inventory_levels
-  where workspace_id='e2200000-0000-4000-8000-000000000103'
-    and variant_id=v_variant_b and location_id='e2200000-0000-4000-8000-000000000403';
+  if v_a_on_hand <> 5 then
+    raise exception 'Reseller stock mirror changed unexpectedly while reserving supplier stock';
+  end if;
 
-  if v_a_on_hand <> 5 or v_b_on_hand <> 1 then
-    raise exception 'Shared supplier reservation did not sync reseller mirrors (A %, B %)',v_a_on_hand,v_b_on_hand;
+  -- The public store catalogue evaluates the live supplier balance rather than
+  -- trusting a reseller's copied stock value.
+  if jsonb_array_length((public.get_commerce_storefront('reseller-b-store','main')->'products'->0)->'variants') <> 1 then
+    raise exception 'The final remaining supplier unit should still be visible in reseller B storefront';
   end if;
 
   -- A second reseller cannot sell two units when only one is left at the supplier.
@@ -244,8 +245,8 @@ $$;
 
 reset role;
 set local role service_role;
-do $$
-declare v_reserved integer; v_b_on_hand integer; v_variant_b uuid;
+do $
+declare v_reserved integer;
 begin
   select quantity_reserved into v_reserved from public.commerce_inventory_levels
   where workspace_id='e2200000-0000-4000-8000-000000000101'
@@ -259,14 +260,11 @@ begin
     raise exception 'Cancelled order did not close its supplier fulfilment task';
   end if;
 
-  select reseller_variant_id into v_variant_b from public.commerce_dropship_imports
-  where reseller_workspace_id='e2200000-0000-4000-8000-000000000103';
-  select quantity_on_hand into v_b_on_hand from public.commerce_inventory_levels
-  where workspace_id='e2200000-0000-4000-8000-000000000103'
-    and variant_id=v_variant_b and location_id='e2200000-0000-4000-8000-000000000403';
-  if v_b_on_hand <> 5 then raise exception 'Supplier stock release did not refresh reseller B availability'; end if;
+  if jsonb_array_length((public.get_commerce_storefront('reseller-b-store','main')->'products'->0)->'variants') <> 1 then
+    raise exception 'Cancelled supplier reservation did not restore public availability';
+  end if;
 end;
-$$;
+$;
 
 -- A new customer order is paid only through the server-side verified gateway RPC.
 reset role;
