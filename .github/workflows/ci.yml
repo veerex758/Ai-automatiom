@@ -35,7 +35,11 @@ jobs:
         run: |
           set -euo pipefail
           DB_PORT="$(python3 -c 'import socket; s=socket.socket(); s.bind(("0.0.0.0", 0)); print(s.getsockname()[1]); s.close()')"
-          printf '\\n[db]\\nport = %s\\n' "$DB_PORT" >> supabase/config.toml
+          {
+            printf '\n'
+            printf '[db]\n'
+            printf 'port = %s\n' "$DB_PORT"
+          } >> supabase/config.toml
           echo "Using isolated local database port ${DB_PORT}"
       - name: Start an isolated local Supabase stack
         run: supabase start
