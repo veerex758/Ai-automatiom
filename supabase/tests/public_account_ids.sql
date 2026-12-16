@@ -49,8 +49,26 @@ begin
   if v_account_a = 'e1100000-0000-4000-8000-000000000001' then
     raise exception 'Public account ID exposed the internal Auth UUID';
   end if;
+
+  begin
+    update public.commerce_accounts
+    set account_id = 'NGA-FFFFFFFFFFFFFFFF'
+    where user_id = 'e1100000-0000-4000-8000-000000000001';
+    raise exception 'Account ID was mutable';
+  exception when object_not_in_prerequisite_state then
+    null;
+  end;
+
+  begin
+    update public.commerce_workspaces
+    set public_id = 'BIZ-FFFFFFFFFFFFFFFF'
+    where id = 'e1100000-0000-4000-8000-000000000101';
+    raise exception 'Business ID was mutable';
+  exception when object_not_in_prerequisite_state then
+    null;
+  end;
 end;
-$$;
+$;
 
 set local role authenticated;
 select set_config('request.jwt.claim.sub','e1100000-0000-4000-8000-000000000001',true);
