@@ -1,0 +1,577 @@
+import { createHash, randomUUID } from 'node:crypto';
+import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+import { expect, test, type Page } from '@playwright/test';
+
+const baseUrl = process.env.PLAYWRIGHT_BASE_URL ?? 'http://127.0.0.1:3000';
+const supabaseUrl = process.env.PLAYWRIGHT_SUPABASE_URL ?? '';
+const serviceRoleKey = process.env.PLAYWRIGHT_SUPABASE_SERVICE_ROLE_KEY ?? '';
+const localHosts = new Set(['localhost', '127.0.0.1', '[::1]']);
+
+function isLoopback(value: string): boolean {
+  try {
+    return localHosts.has(new URL(value).hostname.toLowerCase());
+  } catch {
+    return false;
+  }
+}
+
+// Synthetic account/workspace fixtures are allowed only on loopback services.
+const isolatedEnvironment = isLoopback(baseUrl) && isLoopback(supabaseUrl) && Boolean(serviceRoleKey);
+const password = 'Commerce-E2E-Only-Password-2026!';
+const workspaceSlug = 'e2e-' + randomUUID().replaceAll('-', '').slice(0, 12);
+const workspaceName = 'Commerce E2E Test Shop';
+const productTitle = 'E2E Test Trainers ' + randomUUID().slice(0, 6);
+const baseSku = 'E2E-' + randomUUID().slice(0, 8).toUpperCase();
+const variantTitle = 'Blue / Large';
+const variantSku = 'E2E-' + randomUUID().slice(0, 8).toUpperCase();
+const e2eCustomerEmail = 'commerce-e2e-buyer-' + randomUUID() + '@example.test';
+const e2eCustomerPhone = '+2348012345678';
+const invitedManagerEmail = 'commerce-e2e-manager-' + randomUUID() + '@example.test';
+const ownerEmail = 'commerce-e2e-' + randomUUID() + '@example.test';
+
+type TestTable<Row> = { Row: Row; Insert: Partial<Row>; Update: Partial<Row>; Relationships: [] };
+type TestDatabase = {
+  public: {
+    Tables: {
+      commerce_workspaces: TestTable<{ id: string; slug: string }>;
+      commerce_workspace_members: TestTable<{ workspace_id: string; user_id: string; role: string }>;
+      commerce_customers: TestTable<{ id: string; workspace_id: string; full_name: string | null; email: string | null; phone: string | null }>;
+      commerce_workspace_invitations: TestTable<{ id: string; workspace_id: string; email: string; role: string; token_hash: string; status: string; expires_at: string; accepted_at: string | null; accepted_by: string | null }>;
+      commerce_inventory_locations: TestTable<{ id: string; workspace_id: string; name: string }>;
+      commerce_product_variants: TestTable<{ id: string; workspace_id: string; sku: string | null; price_minor: number; currency: string }>;
+      commerce_inventory_levels: TestTable<{ workspace_id: string; variant_id: string; location_id: string; quantity_on_hand: number; quantity_reserved: number }>;
+      commerce_orders: TestTable<{ id: string; workspace_id: string; order_number: string; payment_status: string; total_minor: number; currency: string; status: string; created_at: string }>;
+      commerce_payment_attempts: TestTable<{ order_id: string; provider: string; status: string; cash_tendered_minor: number | null; cash_change_minor: number | null }>;
+    };
+    Views: Record<never, never>;
+    Functions: Record<never, never>;
+    Enums: Record<never, never>;
+    CompositeTypes: Record<never, never>;
+  };
+};
+
+let admin: SupabaseClient<TestDatabase> | undefined;
+let ownerUserId = '';
+let secondUserId = '';
+let invitedUserId = '';
+let secondWorkspaceId = '';
+let workspaceId = '';
+let baseVariantId = '';
+let locationId = '';
+let receiptId = '';
+let posOrderNumber = '';
+let whatsappOrderNumber = '';
+
+async function signIn(page: Page, email: string, userPassword = password) {
+  await page.goto('/login');
+  await page.getByLabel('Email address').fill(email);
+  await page.getByLabel('Password').fill(userPassword);
+  await page.getByRole('button', { name: 'Sign in' }).click();
+  await expect(page).toHaveURL(/\/(?:dashboard|onboarding)(?:$|[?#])/, { timeout: 20_000 });
+}
+
+async function loadWorkspaceRecords() {
+  if (!admin || !ownerUserId) throw new Error('Isolated Supabase admin client is not ready.');
+
+  const { data: workspace, error: workspaceError } = await admin
+    .from('commerce_workspaces')
+    .select('id')
+    .eq('slug', workspaceSlug)
+    .single();
+  if (workspaceError || !workspace) throw new Error('Synthetic workspace was not persisted.');
+  workspaceId = workspace.id;
+
+  const { data: location, error: locationError } = await admin
+    .from('commerce_inventory_locations')
+    .select('id')
+    .eq('workspace_id', workspaceId)
+    .eq('name', 'Main location')
+    .single();
+  if (locationError || !location) throw new Error('Synthetic main inventory location was not created.');
+  locationId = location.id;
+
+}
+
+async function loadBaseVariantRecord() {
+  if (!admin || !workspaceId) throw new Error('Synthetic workspace must exist before looking up its product variant.');
+  const { data: variant, error: variantError } = await admin
+    .from('commerce_product_variants')
+    .select('id')
+    .eq('workspace_id', workspaceId)
+    .eq('sku', baseSku)
+    .single();
+  if (variantError || !variant) throw new Error('Synthetic base product variant was not created.');
+  baseVariantId = variant.id;
+}
+
+test.describe.serial('Commerce end-to-end merchant and customer acceptance', () => {
+  test.skip(!isolatedEnvironment, 'Requires a loopback app and a disposable local Supabase service-role key.');
+  test.setTimeout(120_000);
+
+  test.beforeAll(async () => {
+    if (!isolatedEnvironment) return;
+
+    admin = createClient(supabaseUrl, serviceRoleKey, {
+      auth: { autoRefreshToken: false, persistSession: false }
+    });
+
+    const { data, error } = await admin.auth.admin.createUser({
+      email: ownerEmail,
+      password,
+      email_confirm: true,
+      user_metadata: { full_name: 'Commerce E2E Owner' }
+    });
+    expect(error).toBeNull();
+    expect(data.user).not.toBeNull();
+    ownerUserId = data.user!.id;
+  });
+
+  test.afterAll(async () => {
+    if (!admin) return;
+
+    // CI recreates this disposable database before each run. Clean up the
+    // synthetic workspaces/users as a convenience for local developers.
+    if (workspaceId) await admin.from('commerce_workspaces').delete().eq('id', workspaceId);
+    if (secondWorkspaceId) await admin.from('commerce_workspaces').delete().eq('id', secondWorkspaceId);
+    if (secondUserId) await admin.auth.admin.deleteUser(secondUserId);
+    if (invitedUserId) await admin.auth.admin.deleteUser(invitedUserId);
+    if (ownerUserId) await admin.auth.admin.deleteUser(ownerUserId);
+  });
+
+  test.beforeEach(async ({ page }) => {
+    await signIn(page, ownerEmail);
+  });
+
+  test('merchant completes first-time onboarding and receives an owner workspace', async ({ page }) => {
+    await page.goto('/onboarding');
+    await expect(page.getByRole('heading', { name: 'Set up your business workspace', exact: true })).toBeVisible();
+
+    await page.getByLabel('Business name').fill(workspaceName);
+    await page.getByLabel('Workspace address').fill(workspaceSlug);
+    await page.getByLabel('Default currency').selectOption('NGN');
+    await page.getByRole('button', { name: 'Create workspace' }).click();
+
+    await expect(page.getByRole('heading', { name: 'Good to see you.', exact: true })).toBeVisible();
+    await expect(page.getByText('No orders yet')).toBeVisible();
+    await loadWorkspaceRecords();
+
+    const { data: membership, error } = await admin!
+      .from('commerce_workspace_members')
+      .select('role')
+      .eq('workspace_id', workspaceId)
+      .eq('user_id', ownerUserId)
+      .single();
+    expect(error).toBeNull();
+    expect(membership?.role).toBe('owner');
+  });
+
+  test('merchant creates a product and variant, activates the item, and rejects a corrupt image', async ({ page }) => {
+    await page.goto('/products');
+    await page.locator('#new-product input[name="title"]').fill(productTitle);
+    await page.locator('#new-product textarea[name="description"]').fill('Synthetic product used to verify the full Commerce journey.');
+    await page.locator('#new-product input[name="sku"]').fill(baseSku);
+    await page.locator('#new-product input[name="price"]').fill('125.00');
+    await page.locator('#new-product input[name="initial_stock"]').fill('10');
+    await page.locator('#new-product select[name="location_id"]').selectOption({ label: 'Main location' });
+    await page.locator('#new-product').getByRole('button', { name: 'Save product' }).click();
+
+    await expect(page.getByText('Product added successfully.')).toBeVisible();
+    let productRow = page.locator('.product-management-row').filter({ hasText: productTitle });
+    await expect(productRow).toBeVisible();
+
+    const editDetails = productRow.locator('details').filter({ hasText: 'Edit product' });
+    await editDetails.locator('summary').click();
+    await editDetails.locator('select[name="status"]').selectOption('active');
+    await editDetails.getByRole('button', { name: 'Save product' }).click();
+    await expect(page.getByText('Product changes saved.')).toBeVisible();
+
+    productRow = page.locator('.product-management-row').filter({ hasText: productTitle });
+    const addVariantDetails = productRow.locator('details').filter({ hasText: 'Add variant' });
+    await addVariantDetails.locator('summary').click();
+    await addVariantDetails.locator('input[name="variant_title"]').fill(variantTitle);
+    await addVariantDetails.locator('input[name="variant_sku"]').fill(variantSku);
+    await addVariantDetails.locator('input[name="variant_price"]').fill('175.00');
+    await addVariantDetails.locator('input[name="initial_stock"]').fill('5');
+    await addVariantDetails.locator('select[name="location_id"]').selectOption({ label: 'Main location' });
+    await addVariantDetails.getByRole('button', { name: 'Add variant' }).click();
+    await expect(page.getByText('Product variant added with its opening stock.')).toBeVisible();
+    const variantDetails = page.locator('.product-management-row').filter({ hasText: productTitle }).locator('details').filter({ hasText: variantTitle });
+    await expect(variantDetails.locator('summary')).toContainText(variantTitle);
+
+    // Invalid bytes declared as PNG must not reach the private storage bucket.
+    productRow = page.locator('.product-management-row').filter({ hasText: productTitle });
+    const mediaForm = productRow.locator('form.product-media-form');
+    await mediaForm.locator('input[name="image"]').setInputFiles({
+      name: 'not-an-image.png',
+      mimeType: 'image/png',
+      buffer: Buffer.from('this is not a valid PNG image payload')
+    });
+    await mediaForm.getByRole('button', { name: 'Upload image' }).click();
+    await expect(page.getByText(/Choose a PNG, JPEG or WebP image up to 4 MB/)).toBeVisible();
+
+    await loadWorkspaceRecords();
+    await loadBaseVariantRecord();
+    const { data: variantRow, error: variantError } = await admin!
+      .from('commerce_product_variants')
+      .select('id,price_minor,currency')
+      .eq('workspace_id', workspaceId)
+      .eq('sku', variantSku)
+      .single();
+    expect(variantError).toBeNull();
+    expect(variantRow?.price_minor).toBe(17_500);
+    expect(variantRow?.currency).toBe('NGN');
+  });
+
+  test('merchant creates a customer profile and sees the persisted contact details', async ({ page }) => {
+    expect(admin).toBeDefined();
+    expect(workspaceId).toBeTruthy();
+    await page.goto('/customers');
+    await expect(page.getByRole('heading', { name: 'Customers', exact: true })).toBeVisible();
+
+    await page.getByLabel('Full name').fill('Browser Test Buyer');
+    await page.getByLabel('Email').fill(e2eCustomerEmail);
+    await page.getByLabel('Phone').fill(e2eCustomerPhone);
+    await page.getByRole('button', { name: 'Save customer' }).click();
+
+    await expect(page.getByText('Customer added.')).toBeVisible();
+    await expect(page.locator('.customer-row').filter({ hasText: e2eCustomerEmail })).toContainText('Browser Test Buyer');
+    await expect(page.locator('.customer-row').filter({ hasText: e2eCustomerEmail })).toContainText(e2eCustomerPhone);
+
+    const { data: customer, error } = await admin!
+      .from('commerce_customers')
+      .select('id,full_name,email,phone')
+      .eq('workspace_id', workspaceId)
+      .eq('email', e2eCustomerEmail)
+      .single();
+    if (error || !customer) throw new Error('Customer profile was not persisted.');
+    expect(customer.full_name).toBe('Browser Test Buyer');
+    expect(customer.phone).toBe(e2eCustomerPhone);
+  });
+
+  test('owner invites a manager, the verified member accepts once, and replay is rejected', async ({ page, browser }) => {
+    expect(admin).toBeDefined();
+    expect(workspaceId).toBeTruthy();
+
+    await page.goto('/team');
+    await expect(page.getByRole('heading', { name: 'Team', exact: true })).toBeVisible();
+    await page.getByLabel('Team member email').fill(invitedManagerEmail);
+    await page.getByLabel('Workspace role').selectOption('manager');
+    await page.getByRole('button', { name: 'Create invitation' }).click();
+    await expect(page.getByText('Invitation link ready')).toBeVisible();
+    await expect(page.getByText(/Email delivery is not connected yet/)).toBeVisible();
+
+    const invitationUrl = await page.getByLabel('Invitation link').inputValue();
+    const invitationToken = new URL(invitationUrl).searchParams.get('token') ?? '';
+    expect(invitationToken).toMatch(/^[a-f0-9]{64}$/);
+    const tokenHash = createHash('sha256').update(invitationToken, 'utf8').digest('hex');
+
+    const { data: invitation, error: invitationError } = await admin!
+      .from('commerce_workspace_invitations')
+      .select('id,email,role,token_hash,status,expires_at,accepted_at,accepted_by')
+      .eq('workspace_id', workspaceId)
+      .eq('email', invitedManagerEmail)
+      .single();
+    if (invitationError || !invitation) throw new Error('Manager invitation was not persisted.');
+    expect(invitation.role).toBe('manager');
+    expect(invitation.status).toBe('pending');
+    expect(invitation.token_hash).toBe(tokenHash);
+
+    const { data: invitedUser, error: invitedUserError } = await admin!.auth.admin.createUser({
+      email: invitedManagerEmail,
+      password,
+      email_confirm: true,
+      user_metadata: { full_name: 'Commerce E2E Manager' }
+    });
+    if (invitedUserError || !invitedUser.user) throw new Error('Verified invited user could not be created.');
+    invitedUserId = invitedUser.user.id;
+
+    const invitedContext = await browser.newContext();
+    try {
+      const invitedPage = await invitedContext.newPage();
+      await signIn(invitedPage, invitedManagerEmail);
+      await invitedPage.goto(invitationUrl);
+      await expect(invitedPage.getByText(invitedManagerEmail)).toBeVisible();
+      await invitedPage.getByRole('button', { name: 'Accept invitation' }).click();
+      await expect(invitedPage).toHaveURL(/\/dashboard\?joined=1$/);
+
+      const { data: membership, error: membershipError } = await admin!
+        .from('commerce_workspace_members')
+        .select('role')
+        .eq('workspace_id', workspaceId)
+        .eq('user_id', invitedUserId)
+        .single();
+      if (membershipError || !membership) throw new Error('Accepted manager membership was not persisted.');
+      expect(membership.role).toBe('manager');
+
+      const { data: acceptedInvitation, error: acceptedError } = await admin!
+        .from('commerce_workspace_invitations')
+        .select('status,accepted_by,accepted_at')
+        .eq('id', invitation.id)
+        .single();
+      if (acceptedError || !acceptedInvitation) throw new Error('Invitation acceptance was not recorded.');
+      expect(acceptedInvitation.status).toBe('accepted');
+      expect(acceptedInvitation.accepted_by).toBe(invitedUserId);
+      expect(acceptedInvitation.accepted_at).toBeTruthy();
+
+      await invitedPage.goto('/team');
+      await expect(invitedPage).toHaveURL(/\/dashboard(?:\?|$)/);
+
+      await invitedPage.goto(invitationUrl);
+      await invitedPage.getByRole('button', { name: 'Accept invitation' }).click();
+      await expect(invitedPage).toHaveURL(/\/invite\/accept\?token=.*&error=accept$/);
+
+      await page.reload();
+      await expect(page.locator('.invitation-row').filter({ hasText: invitedManagerEmail })).toContainText('accepted');
+    } finally {
+      await invitedContext.close();
+    }
+  });
+
+  test('inventory records opening stock, rejects overselling adjustments, and persists valid adjustments', async ({ page }) => {
+    expect(admin).toBeDefined();
+    expect(workspaceId).toBeTruthy();
+    expect(baseVariantId).toBeTruthy();
+    await page.goto('/inventory');
+
+    const { data: initialLevel, error: initialError } = await admin!
+      .from('commerce_inventory_levels')
+      .select('quantity_on_hand,quantity_reserved')
+      .eq('workspace_id', workspaceId)
+      .eq('variant_id', baseVariantId)
+      .eq('location_id', locationId)
+      .single();
+    expect(initialError).toBeNull();
+    expect(initialLevel?.quantity_on_hand).toBe(10);
+    expect(initialLevel?.quantity_reserved).toBe(0);
+
+    await page.getByLabel('Product variant').selectOption(baseVariantId!);
+    await page.locator('select[name="location_id"]').selectOption(locationId!);
+    await page.getByLabel('Quantity change').fill('-99');
+    await page.getByLabel('Reason').fill('E2E oversell prevention check');
+    await page.getByRole('button', { name: 'Save adjustment' }).click();
+    await expect(page.getByText(/Stock could not be adjusted/)).toBeVisible();
+
+    await page.getByLabel('Product variant').selectOption(baseVariantId!);
+    await page.locator('select[name="location_id"]').selectOption(locationId!);
+    await page.getByLabel('Quantity change').fill('2');
+    await page.getByLabel('Reason').fill('E2E synthetic goods receipt');
+    await page.getByRole('button', { name: 'Save adjustment' }).click();
+    await expect(page.getByText('Stock adjustment saved.')).toBeVisible();
+
+    const { data: adjustedLevel, error: adjustedError } = await admin!
+      .from('commerce_inventory_levels')
+      .select('quantity_on_hand,quantity_reserved')
+      .eq('workspace_id', workspaceId)
+      .eq('variant_id', baseVariantId)
+      .eq('location_id', locationId)
+      .single();
+    expect(adjustedError).toBeNull();
+    expect(adjustedLevel?.quantity_on_hand).toBe(12);
+    expect(adjustedLevel?.quantity_reserved).toBe(0);
+  });
+
+  test('store publication, storefront search, cart persistence, and unconfigured checkout fail safely', async ({ page }) => {
+    await page.goto('/stores');
+    await page.getByRole('button', { name: 'Publish' }).click();
+    await expect(page.getByText('Your storefront is live.')).toBeVisible();
+
+    await page.goto('/s/' + workspaceSlug + '/main');
+    await expect(page.getByRole('heading', { name: 'Available products', exact: true })).toBeVisible();
+    let productCard = page.locator('.storefront-product-card').filter({ hasText: productTitle });
+    await expect(productCard).toBeVisible();
+
+    const search = page.getByRole('searchbox', { name: 'Search products' });
+    await search.fill(variantTitle);
+    await expect(productCard.getByRole('heading', { name: productTitle, exact: true })).toBeVisible();
+    await search.fill('no-such-commerce-product');
+    await expect(page.getByText('No matching products')).toBeVisible();
+    await search.fill(productTitle);
+
+    productCard = page.locator('.storefront-product-card').filter({ hasText: productTitle });
+    await productCard.locator('.storefront-variant').filter({ hasText: variantTitle }).getByRole('button', { name: 'Add +' }).click();
+    await expect(page.getByText('Your cart · 1')).toBeVisible();
+    await page.getByRole('button', { name: 'Add one ' + productTitle }).click();
+    await expect(page.getByText('Your cart · 2')).toBeVisible();
+
+    await page.reload();
+    await expect(page.getByText('Your cart · 2')).toBeVisible();
+    const storedCart = await page.evaluate((key) => window.localStorage.getItem(key), 'commerce-cart:' + workspaceSlug + ':main');
+    expect(storedCart).toBeTruthy();
+    expect(Object.keys(JSON.parse(storedCart!))).toHaveLength(1);
+
+    await page.getByLabel('Your name').fill('Synthetic E2E Customer');
+    await page.getByLabel('Email address').fill('customer@example.test');
+    await page.getByLabel('Phone number').fill('+2348012345678');
+    await page.getByLabel('Street address').fill('12 Test Street');
+    await page.getByLabel('City / town').fill('Abuja');
+    await page.getByLabel('State').fill('FCT');
+    await page.getByRole('button', { name: 'Continue to payment' }).click();
+    await expect(page.locator('.storefront-checkout [role="alert"]')).toContainText(/Paystack checkout is not configured yet/i);
+
+    // Missing provider credentials must fail before order creation or stock reservation.
+    const { data: orders, error } = await admin!
+      .from('commerce_orders')
+      .select('id')
+      .eq('workspace_id', workspaceId);
+    expect(error).toBeNull();
+    expect(orders).toHaveLength(0);
+  });
+
+  test('POS creates a paid cash order, stores tender and change, and renders a private-data-safe receipt', async ({ page }) => {
+    expect(baseVariantId).toBeTruthy();
+    await page.goto('/pos');
+    await expect(page.getByRole('heading', { name: 'Point of sale', exact: true, level: 1 })).toBeVisible();
+
+    await page.getByLabel(/^Item 1/).selectOption(baseVariantId!);
+    await page.getByLabel('Cash received (NGN)').fill('140.00');
+    await expect(page.getByText(/Change due/)).toBeVisible();
+    await expect(page.getByText(/₦15\.00/)).toBeVisible();
+    await page.getByRole('button', { name: 'Create order' }).click();
+
+    await expect(page).toHaveURL(/\/pos\/receipt\/[0-9a-f-]+$/);
+    const savedReceiptId = page.url().split('/').pop();
+    if (!savedReceiptId) throw new Error('POS receipt URL did not contain an order id.');
+    receiptId = savedReceiptId;
+    await expect(page.getByText('PAID', { exact: true })).toBeVisible();
+    await expect(page.getByText(productTitle)).toBeVisible();
+    await expect(page.getByText('Cash received')).toBeVisible();
+    await expect(page.getByText('Change', { exact: true })).toBeVisible();
+    const receiptText = await page.locator('body').innerText();
+    expect(receiptText).not.toMatch(/delivery address|street address|customer phone/i);
+
+    const { data: order, error: orderError } = await admin!
+      .from('commerce_orders')
+      .select('id,order_number,payment_status,total_minor,currency')
+      .eq('id', receiptId)
+      .eq('workspace_id', workspaceId)
+      .single();
+    if (orderError || !order) throw new Error('POS order was not persisted.');
+    expect(order.payment_status).toBe('paid');
+    expect(order.total_minor).toBe(12_500);
+    posOrderNumber = order.order_number;
+
+    const { data: payment, error: paymentError } = await admin!
+      .from('commerce_payment_attempts')
+      .select('provider,status,cash_tendered_minor,cash_change_minor')
+      .eq('order_id', receiptId)
+      .single();
+    expect(paymentError).toBeNull();
+    expect(payment?.provider).toBe('cash');
+    expect(payment?.status).toBe('succeeded');
+    expect(payment?.cash_tendered_minor).toBe(14_000);
+    expect(payment?.cash_change_minor).toBe(1_500);
+  });
+
+  test('WhatsApp-assisted capture creates a pending bank-transfer order and a manual handoff link', async ({ page }) => {
+    await page.goto('/whatsapp');
+    await expect(page.getByRole('heading', { name: 'WhatsApp orders', exact: true })).toBeVisible();
+    await page.getByLabel('Customer name').fill('Synthetic WhatsApp Buyer');
+    await page.getByLabel('WhatsApp number').fill('+2348012345678');
+    await page.getByLabel('Email (optional)').fill('whatsapp-buyer@example.test');
+    await page.getByLabel('Product').selectOption(baseVariantId!);
+    await page.getByLabel('Stock location').selectOption(locationId!);
+    await page.getByLabel('Quantity').fill('1');
+    await page.getByLabel('Payment method').selectOption('bank_transfer');
+    await page.getByRole('button', { name: 'Save WhatsApp order' }).click();
+
+    await expect(page.getByRole('heading', { name: 'Order captured', exact: true })).toBeVisible();
+    await expect(page.getByText(/The message is not sent automatically/)).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Open WhatsApp chat' })).toHaveAttribute(
+      'href',
+      /^https:\/\/wa\.me\/2348012345678\?text=/
+    );
+
+    const { data: order, error } = await admin!
+      .from('commerce_orders')
+      .select('id,order_number,payment_status,status')
+      .eq('workspace_id', workspaceId)
+      .order('created_at', { ascending: false })
+      .limit(1)
+      .single();
+    if (error || !order) throw new Error('WhatsApp order was not persisted.');
+    expect(order.payment_status).toBe('pending');
+    expect(order.status).toBe('pending');
+    whatsappOrderNumber = order.order_number;
+  });
+
+  test('merchant order list shows persisted POS and WhatsApp orders without fabricating payment status', async ({ page }) => {
+    await page.goto('/orders');
+    await expect(page.getByRole('heading', { name: 'Orders', exact: true })).toBeVisible();
+    await expect(page.getByText(posOrderNumber!)).toBeVisible();
+    await expect(page.getByText(whatsappOrderNumber!)).toBeVisible();
+
+    const { data: orders, error } = await admin!
+      .from('commerce_orders')
+      .select('order_number,payment_status')
+      .eq('workspace_id', workspaceId);
+    expect(error).toBeNull();
+    expect(orders?.find((order) => order.order_number === posOrderNumber)?.payment_status).toBe('paid');
+    expect(orders?.find((order) => order.order_number === whatsappOrderNumber)?.payment_status).toBe('pending');
+  });
+
+  test('a second merchant cannot see the first merchant catalogue or read its POS receipt', async ({ browser }) => {
+    expect(admin).toBeDefined();
+    expect(receiptId).toBeTruthy();
+
+    const secondEmail = 'commerce-e2e-secondary-' + randomUUID() + '@example.test';
+    const { data: userData, error: createError } = await admin!.auth.admin.createUser({
+      email: secondEmail,
+      password,
+      email_confirm: true,
+      user_metadata: { full_name: 'Commerce E2E Other Merchant' }
+    });
+    expect(createError).toBeNull();
+    secondUserId = userData.user!.id;
+
+    const isolatedContext = await browser.newContext();
+    try {
+      const secondPage = await isolatedContext.newPage();
+      await signIn(secondPage, secondEmail);
+      await secondPage.goto('/onboarding');
+      const otherSlug = 'other-' + randomUUID().replaceAll('-', '').slice(0, 10);
+      await secondPage.getByLabel('Business name').fill('Other Synthetic Merchant');
+      await secondPage.getByLabel('Workspace address').fill(otherSlug);
+      await secondPage.getByLabel('Default currency').selectOption('NGN');
+      await secondPage.getByRole('button', { name: 'Create workspace' }).click();
+      await expect(secondPage.getByRole('heading', { name: 'Good to see you.', exact: true })).toBeVisible();
+      const { data: secondWorkspace, error: secondWorkspaceError } = await admin!
+        .from('commerce_workspaces')
+        .select('id')
+        .eq('slug', otherSlug)
+        .single();
+      if (secondWorkspaceError || !secondWorkspace) throw new Error('Second synthetic workspace was not created.');
+      secondWorkspaceId = secondWorkspace.id;
+
+      await secondPage.goto('/products');
+      await expect(secondPage.getByText('Your catalogue is waiting')).toBeVisible();
+      await expect(secondPage.getByText(productTitle)).toHaveCount(0);
+
+      await secondPage.goto('/customers');
+      await expect(secondPage.getByText('No customers added')).toBeVisible();
+      await expect(secondPage.getByText('Browser Test Buyer')).toHaveCount(0);
+
+      await secondPage.goto('/team');
+      await expect(secondPage.getByText('No invitations yet')).toBeVisible();
+      await expect(secondPage.getByText(invitedManagerEmail)).toHaveCount(0);
+
+      const foreignReceipt = await secondPage.goto(new URL('/pos/receipt/' + receiptId, baseUrl).toString());
+      expect(foreignReceipt?.status()).toBe(404);
+      await expect(secondPage.getByRole('heading', { name: '404', exact: true })).toBeVisible();
+    } finally {
+      await isolatedContext.close();
+    }
+  });
+
+  test('unauthenticated visitors cannot open merchant-only routes', async ({ browser }) => {
+    const anonymousContext = await browser.newContext();
+    try {
+      const anonymousPage = await anonymousContext.newPage();
+      for (const path of ['/dashboard', '/products', '/inventory', '/customers', '/orders', '/pos', '/whatsapp', '/stores', '/team']) {
+        await anonymousPage.goto(new URL(path, baseUrl).toString());
+        await expect(anonymousPage).toHaveURL(/\/login(?:\?|$)/);
+      }
+    } finally {
+      await anonymousContext.close();
+    }
+  });
+});

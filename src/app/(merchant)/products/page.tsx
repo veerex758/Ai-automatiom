@@ -1,0 +1,167 @@
+import { createProductAction, createProductVariantAction, updateProductAction, updateProductVariantAction, uploadProductMediaAction, removeProductMediaAction } from '@/app/actions/merchant';
+import Image from 'next/image';
+import { PRODUCT_MEDIA_BUCKET } from '@/lib/product-media';
+import { getMerchantContext } from '@/lib/merchant';
+import { canManageCatalogue } from '@/lib/merchant-permissions';
+import { formatMinorAmount } from '@/lib/money';
+
+type Props = { searchParams: Promise<{ error?: string; created?: string; updated?: string; variant?: string; media?: string; cleanup?: string; query?: string; status?: string; page?: string }> };
+type ProductVariant = { id: string; sku: string | null; title: string; price_minor: number; currency: string };
+type ProductRow = { id: string; title: string; description: string | null; status: string; created_at: string; media_object_path: string | null; media_url?: string | null; commerce_product_variants?: ProductVariant[] };
+
+export default async function ProductsPage({ searchParams }: Props) {
+  const params = await searchParams;
+  const { supabase, workspace, role } = await getMerchantContext();
+  const canEditCatalogue = canManageCatalogue(role);
+  const searchTerm = typeof params.query === 'string' ? params.query.trim().slice(0, 80) : '';
+  const requestedStatus = typeof params.status === 'string' ? params.status : 'all';
+  const statusFilter = ['all', 'draft', 'active', 'archived'].includes(requestedStatus) ? requestedStatus : 'all';
+  const parsedPage = Number.parseInt(params.page ?? '1', 10);
+  const pageSize = 20;
+  const requestedPage = Number.isSafeInteger(parsedPage) && parsedPage > 0 ? Math.min(parsedPage, 10000) : 1;
+  const safeSearch = searchTerm.replace(/[\\%_]/g, (character) => '\\' + character);
+
+  let productQuery = supabase.from('commerce_products')
+    .select('id,title,description,status,created_at,media_object_path,commerce_product_variants(id,sku,title,price_minor,currency)', { count: 'exact' })
+    .eq('workspace_id', workspace.id)
+    .order('created_at', { ascending: false })
+    .order('created_at', { foreignTable: 'commerce_product_variants', ascending: true });
+
+  if (searchTerm) productQuery = productQuery.ilike('title', `%${safeSearch}%`);
+  if (statusFilter !== 'all') productQuery = productQuery.eq('status', statusFilter);
+
+  const [products, locations] = await Promise.all([
+    productQuery.range((requestedPage - 1) * pageSize, requestedPage * pageSize - 1),
+    supabase.from('commerce_inventory_locations').select('id,name').eq('workspace_id', workspace.id).order('created_at')
+  ]);
+
+  const totalCount = products.count ?? 0;
+  const totalPages = Math.max(1, Math.ceil(totalCount / pageSize));
+  const currentPage = Math.min(requestedPage, totalPages);
+  const pageParams = new URLSearchParams();
+  if (searchTerm) pageParams.set('query', searchTerm);
+  if (statusFilter !== 'all') pageParams.set('status', statusFilter);
+  const pageHref = (page: number) => {
+    const next = new URLSearchParams(pageParams);
+    next.set('page', String(page));
+    return '/products?' + next.toString();
+  };
+
+  const productRows = await Promise.all((products.data ?? []).map(async (product: ProductRow) => {
+    if (!product.media_object_path) return { ...product, media_url: null };
+    const { data } = await supabase.storage.from(PRODUCT_MEDIA_BUCKET)
+      .createSignedUrl(product.media_object_path, 300);
+    return { ...product, media_url: data?.signedUrl ?? null };
+  }));
+
+  return (
+    <>
+      <div className="page-heading"><div><p className="eyebrow">CATALOGUE</p><h1>Products</h1><p className="muted">Manage what you sell, how much it costs and how it is stocked.</p></div>{canEditCatalogue ? <a className="secondary-button" href="#new-product">＋ New product</a> : null}</div>
+      {params.created ? <p className="notice-success">Product added successfully.</p> : null}
+      {params.updated ? <p className="notice-success">Product changes saved.</p> : null}
+      {params.variant === 'created' ? <p className="notice-success">Product variant added with its opening stock.</p> : null}
+      {params.variant === 'updated' ? <p className="notice-success">Product variant details saved.</p> : null}
+      {params.media === 'uploaded' ? <p className="notice-success">Product image uploaded.</p> : params.media === 'removed' ? <p className="notice-success">Product image removed.</p> : null}
+      {params.cleanup ? <p className="notice-info">The new image is saved. An old image could not be deleted automatically and may need cleanup.</p> : null}
+      {params.error === 'media_invalid' ? <p className="notice-error">Choose a PNG, JPEG or WebP image up to 4 MB, with dimensions no larger than 4096 × 4096.</p> : params.error === 'media_upload' ? <p className="notice-error">The image could not be uploaded. Check the private media storage configuration.</p> : params.error === 'media_save' ? <p className="notice-error">The image uploaded but could not be attached to the product.</p> : params.error === 'variant_invalid' ? <p className="notice-error">Enter a valid variant name, price, opening stock and stock location.</p> : params.error === 'variant' ? <p className="notice-error">The variant could not be saved. Check SKU uniqueness, product and stock-location access.</p> : params.error === 'permission' ? <p className="notice-error">Your role does not permit catalogue changes.</p> : params.error ? <p className="notice-error">We could not save that product. Check the details and SKU uniqueness.</p> : null}
+      <div className="content-columns">
+        <section className="surface-card">
+          <div className="section-heading"><div><h2>Your catalogue</h2><p className="muted">{totalCount} products · Page {currentPage} of {totalPages}</p></div></div>
+          <form method="get" action="/products" className="catalogue-filter-form">
+            <label>Search products<input type="search" name="query" defaultValue={searchTerm} maxLength={80} placeholder="Search by product name" /></label>
+            <label>Status<select name="status" defaultValue={statusFilter}>
+              <option value="all">All statuses</option><option value="draft">Draft</option><option value="active">Active</option><option value="archived">Archived</option>
+            </select></label>
+            <button className="secondary-button" type="submit">Apply filters</button>
+            {searchTerm || statusFilter !== 'all' ? <a className="table-action" href="/products">Clear</a> : null}
+          </form>
+          {productRows.length ? <div className="product-list">{productRows.map((product: ProductRow) => {
+            const variant = product.commerce_product_variants?.[0];
+            return <article className="product-row product-management-row" key={product.id}>
+              {product.media_url ? <Image src={product.media_url} alt={product.title + " product image"} width={56} height={56} unoptimized className="product-media-thumbnail" /> : <div className="product-placeholder">◇</div>}
+              <div className="product-details">
+                <strong>{product.title}</strong>
+                <small>{variant?.sku || 'No SKU'} · {variant ? formatMinorAmount(variant.price_minor, variant.currency) : 'No price'}</small>
+                {product.commerce_product_variants?.length ? <div className="variant-summary">{product.commerce_product_variants.map((item: ProductVariant) => (
+  <details className="product-edit-details" key={item.id}>
+    <summary>{item.title} · {item.sku || 'No SKU'} · {formatMinorAmount(item.price_minor, item.currency)}</summary>
+    {canEditCatalogue ? <form action={updateProductVariantAction} className="stack-form product-edit-form">
+      <input type="hidden" name="product_id" value={product.id} />
+      <input type="hidden" name="variant_id" value={item.id} />
+      <label>Variant name<input name="variant_title" defaultValue={item.title} required maxLength={120} /></label>
+      <div className="form-row">
+        <label>SKU<input name="variant_sku" defaultValue={item.sku ?? ''} maxLength={80} /></label>
+        <label>Price ({item.currency})<input name="variant_price" inputMode="decimal" defaultValue={(Number(item.price_minor) / 100).toFixed(2)} required /></label>
+      </div>
+      <button className="secondary-button" type="submit">Save variant</button>
+    </form> : null}
+  </details>
+))}</div> : null}
+                <p>{product.description || 'No description added.'}</p>
+                {canEditCatalogue ? <details className="product-edit-details">
+                  <summary>Edit product</summary>
+                  {variant ? <form action={updateProductAction} className="stack-form product-edit-form">
+                    <input type="hidden" name="product_id" value={product.id} />
+                    <input type="hidden" name="variant_id" value={variant.id} />
+                    <label>Product name<input name="title" defaultValue={product.title} required maxLength={200} /></label>
+                    <label>Description<textarea name="description" defaultValue={product.description ?? ''} rows={2} maxLength={5000} /></label>
+                    <div className="form-row">
+                      <label>SKU<input name="sku" defaultValue={variant.sku ?? ''} maxLength={80} /></label>
+                      <label>Price ({workspace.default_currency})<input name="price" inputMode="decimal" defaultValue={(Number(variant.price_minor) / 100).toFixed(2)} required /></label>
+                    </div>
+                    <label>Catalogue status<select name="status" defaultValue={product.status}><option value="draft">Draft</option><option value="active">Active</option><option value="archived">Archived</option></select></label>
+                    <button className="secondary-button" type="submit">Save product</button>
+                  </form> : <p className="fine-print">This product has no default variant to edit.</p>}
+                </details> : null}
+                {canEditCatalogue ? <details className="product-edit-details">
+                  <summary>Add variant</summary>
+                  <form action={createProductVariantAction} className="stack-form product-edit-form">
+                    <input type="hidden" name="product_id" value={product.id} />
+                    <label>Variant name<input name="variant_title" required maxLength={120} placeholder="e.g. Blue / Large" /></label>
+                    <div className="form-row">
+                      <label>SKU<input name="variant_sku" maxLength={80} placeholder="Optional unique stock code" /></label>
+                      <label>Price ({workspace.default_currency})<input name="variant_price" inputMode="decimal" required placeholder="e.g. 12500.00" /></label>
+                    </div>
+                    <div className="form-row">
+                      <label>Opening stock<input name="initial_stock" type="number" min="0" step="1" defaultValue="0" required /></label>
+                      <label>Stock location<select name="location_id" required>{(locations.data ?? []).map((location: { id: string; name: string }) => <option key={location.id} value={location.id}>{location.name}</option>)}</select></label>
+                    </div>
+                    <button className="secondary-button" type="submit">Add variant</button>
+                  </form>
+                </details> : null}
+                {canEditCatalogue ? <div className="product-media-actions">
+                  <form action={uploadProductMediaAction} className="product-media-form">
+                    <input type="hidden" name="product_id" value={product.id} />
+                    <label>Product image<input name="image" type="file" accept="image/png,image/jpeg,image/webp" required /></label>
+                    <button className="secondary-button" type="submit">{product.media_object_path ? 'Replace image' : 'Upload image'}</button>
+                  </form>
+                  {product.media_object_path ? <form action={removeProductMediaAction}>
+                    <input type="hidden" name="product_id" value={product.id} />
+                    <button className="table-action" type="submit">Remove image</button>
+                  </form> : null}
+                </div> : null}
+              </div>
+              <span className={`status-pill status-${product.status}`}>{product.status}</span>
+            </article>;
+          })}</div> : <div className="empty-state"><span className="empty-icon">◇</span><strong>{searchTerm || statusFilter !== 'all' ? 'No matching products' : 'Your catalogue is waiting'}</strong><p>{searchTerm || statusFilter !== 'all' ? 'Try another search or clear the filters.' : 'Add a product to start tracking its price and stock.'}</p></div>}
+          {totalPages > 1 ? <nav className="catalogue-pagination" aria-label="Product pages">
+            {currentPage > 1 ? <a className="secondary-button" href={pageHref(currentPage - 1)}>Previous</a> : <span />}
+            <span>Page {currentPage} of {totalPages}</span>
+            {currentPage < totalPages ? <a className="secondary-button" href={pageHref(currentPage + 1)}>Next</a> : <span />}
+          </nav> : null}
+        </section>
+        {canEditCatalogue ? <section className="surface-card form-card" id="new-product">
+          <div className="section-heading"><div><h2>Add a product</h2><p className="muted">A product starts with one default variant.</p></div></div>
+          <form action={createProductAction} className="stack-form">
+            <label>Product name<input name="title" required maxLength={200} placeholder="e.g. Everyday trainers" /></label>
+            <label>Description<textarea name="description" rows={3} placeholder="What should customers know?" /></label>
+            <label>SKU <input name="sku" maxLength={80} placeholder="Optional stock code" /></label>
+            <div className="form-row"><label>Price ({workspace.default_currency})<input name="price" inputMode="decimal" required placeholder="e.g. 12500.00" /></label><label>Opening stock<input name="initial_stock" type="number" min="0" step="1" defaultValue="0" required /></label></div>
+            <label>Stock location<select name="location_id" required>{(locations.data ?? []).map((location: { id: string; name: string }) => <option key={location.id} value={location.id}>{location.name}</option>)}</select></label>
+            <button className="primary-button" type="submit">Save product</button>
+          </form>
+        </section> : <p className="notice-info">Your role has read-only catalogue access. Owners, admins and managers can create or edit products.</p>}
+      </div>
+    </>
+  );
+}

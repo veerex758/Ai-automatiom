@@ -1,0 +1,64 @@
+'use client';
+
+import Link from 'next/link';
+import { usePathname } from 'next/navigation';
+import { canManageTeam, type MerchantRole } from '@/lib/merchant-permissions';
+
+type Props = { role: MerchantRole };
+
+export default function MerchantNav({ role }: Props) {
+  const pathname = usePathname();
+  const showTeam = canManageTeam(role);
+  const sections = [
+    {
+      label: 'WORKSPACE',
+      items: [
+        { href: '/dashboard', label: 'Overview', icon: '◫' },
+        ...(showTeam ? [{ href: '/team', label: 'Team', icon: '♧' }] : [])
+      ]
+    },
+    {
+      label: 'MANAGE',
+      items: [
+        { href: '/orders', label: 'Orders', icon: '▤' },
+        { href: '/products', label: 'Products', icon: '◇' },
+        { href: '/inventory', label: 'Inventory', icon: '▦' },
+        { href: '/customers', label: 'Customers', icon: '♙' }
+      ]
+    },
+    {
+      label: 'SELL',
+      items: [
+        { href: '/pos', label: 'Point of sale', icon: '▣' },
+        { href: '/whatsapp', label: 'WhatsApp orders', icon: '◉' },
+        { href: '/stores', label: 'Stores & channels', icon: '⌂' },
+        { href: '/dropshipping', label: 'Dropshipping', icon: '↗' }
+      ]
+    }
+  ];
+
+  return (
+    <nav className="side-nav" aria-label="Main navigation">
+      {sections.map((section) => (
+        <div className="nav-section" key={section.label}>
+          <p className="navLabel">{section.label}</p>
+          {section.items.map((item) => {
+            const active = pathname === item.href || (item.href !== '/dashboard' && pathname.startsWith(item.href + '/'));
+            return (
+              <Link
+                className={active ? 'navItem navItemActive' : 'navItem'}
+                href={item.href}
+                key={item.href}
+                aria-current={active ? 'page' : undefined}
+              >
+                <span className="navIcon" aria-hidden="true">{item.icon}</span>
+                <span>{item.label}</span>
+                {active ? <span className="nav-active-indicator" aria-hidden="true" /> : null}
+              </Link>
+            );
+          })}
+        </div>
+      ))}
+    </nav>
+  );
+}

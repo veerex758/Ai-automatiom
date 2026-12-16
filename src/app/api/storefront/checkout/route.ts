@@ -1,0 +1,307 @@
+import { createHmac } from 'node:crypto';
+import { NextResponse } from 'next/server';
+import { createCommercePaymentService } from '@/lib/payments/service';
+import { getConfiguredPaymentProviderSecret } from '@/lib/payments/config';
+import { createCommerceProviderReference } from '@/lib/payments/references';
+
+export const runtime = 'nodejs';
+export const dynamic = 'force-dynamic';
+
+type GuestOrderResult = {
+  existing: boolean;
+  error?: string;
+  order_id?: string;
+  order_number?: string;
+  public_token?: string;
+  payment_attempt_id?: string;
+  provider_reference?: string;
+  amount_minor?: number;
+  currency?: string;
+};
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function validSlug(value: unknown): value is string {
+  return typeof value === 'string'
+    && value.length <= 80
+    && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(value);
+}
+
+function validUuid(value: unknown): value is string {
+  return typeof value === 'string'
+    && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
+}
+
+function statusUrl(origin: string, token: string) {
+  return new URL('/order-status/' + encodeURIComponent(token), origin).toString();
+}
+
+export async function POST(request: Request) {
+  const serviceSecret = process.env.COMMERCE_SUPABASE_SECRET_KEY;
+  const publicUrl = process.env.NEXT_PUBLIC_COMMERCE_SUPABASE_URL;
+  const publishableKey = process.env.NEXT_PUBLIC_COMMERCE_SUPABASE_PUBLISHABLE_KEY;
+
+  // Fail before creating any order or reserving stock if checkout cannot be verified.
+  if (!serviceSecret || !publicUrl || !publishableKey) {
+    return NextResponse.json(
+      { error: 'Online checkout is not configured yet.' },
+      { status: 503 }
+    );
+  }
+
+  let body: unknown;
+  try {
+    body = await request.json();
+  } catch {
+    return NextResponse.json({ error: 'Invalid checkout request.' }, { status: 400 });
+  }
+
+  if (!isRecord(body) || !isRecord(body.customer) || !isRecord(body.delivery_address)) {
+    return NextResponse.json({ error: 'Invalid checkout request.' }, { status: 400 });
+  }
+
+  const provider = body.provider === 'flutterwave' ? 'flutterwave' : body.provider === 'paystack' ? 'paystack' : null;
+  if (!provider) {
+    return NextResponse.json({ error: 'Choose a supported payment provider.' }, { status: 400 });
+  }
+
+  const gatewaySecret = getConfiguredPaymentProviderSecret(provider);
+  if (!gatewaySecret) {
+    return NextResponse.json(
+      { error: provider === 'paystack' ? 'Paystack checkout is not configured yet.' : 'Flutterwave checkout is not configured yet.' },
+      { status: 503 }
+    );
+  }
+
+  const workspaceSlug = body.workspace_slug;
+  const storeSlug = body.store_slug;
+  const customerName = typeof body.customer.name === 'string' ? body.customer.name.trim() : '';
+  const customerEmail = typeof body.customer.email === 'string' ? body.customer.email.trim().toLowerCase() : '';
+  const customerPhone = typeof body.customer.phone === 'string' ? body.customer.phone.trim() : '';
+  const items = body.items;
+  const idempotencyKey = body.idempotency_key;
+  const rawAddress = body.delivery_address;
+  const deliveryAddress = {
+    recipient_name: customerName,
+    phone: customerPhone,
+    address_line1: typeof rawAddress.address_line1 === 'string' ? rawAddress.address_line1.trim() : '',
+    address_line2: typeof rawAddress.address_line2 === 'string' ? rawAddress.address_line2.trim() : null,
+    city: typeof rawAddress.city === 'string' ? rawAddress.city.trim() : '',
+    region: typeof rawAddress.region === 'string' ? rawAddress.region.trim() : '',
+    postal_code: typeof rawAddress.postal_code === 'string' ? rawAddress.postal_code.trim() : null,
+    country_code: typeof rawAddress.country_code === 'string' ? rawAddress.country_code.trim().toUpperCase() : ''
+  };
+
+  if (!validSlug(workspaceSlug) || !validSlug(storeSlug)
+    || customerName.length < 2 || customerName.length > 120
+    || customerEmail.length < 5 || customerEmail.length > 254
+    || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(customerEmail)
+    || customerPhone.length < 7 || customerPhone.length > 40
+    || typeof idempotencyKey !== 'string' || !/^[a-zA-Z0-9_-]{8,128}$/.test(idempotencyKey)
+    || deliveryAddress.address_line1.length < 5 || deliveryAddress.address_line1.length > 180
+    || (deliveryAddress.address_line2 !== null && deliveryAddress.address_line2.length > 120)
+    || deliveryAddress.city.length < 2 || deliveryAddress.city.length > 80
+    || deliveryAddress.region.length < 2 || deliveryAddress.region.length > 80
+    || (deliveryAddress.postal_code !== null && deliveryAddress.postal_code.length > 16)
+    || deliveryAddress.country_code !== 'NG'
+    || !Array.isArray(items) || items.length < 1 || items.length > 20) {
+    return NextResponse.json({ error: 'Check your contact details, delivery address and cart items.' }, { status: 400 });
+  }
+
+  const validatedItems: Array<{ variant_id: string; quantity: number }> = [];
+  for (const item of items) {
+    if (!isRecord(item) || !validUuid(item.variant_id)
+      || !Number.isInteger(item.quantity) || Number(item.quantity) < 1 || Number(item.quantity) > 100) {
+      return NextResponse.json({ error: 'One or more cart items are invalid.' }, { status: 400 });
+    }
+    validatedItems.push({ variant_id: item.variant_id, quantity: Number(item.quantity) });
+  }
+
+  const forwardedIp = request.headers.get('x-real-ip')
+    ?? request.headers.get('x-forwarded-for')?.split(',')[0]?.trim()
+    ?? 'unknown';
+  const rateLimitKey = createHmac('sha256', serviceSecret).update(forwardedIp).digest('hex');
+  const paymentReference = createCommerceProviderReference();
+  const origin = new URL(request.url).origin;
+
+  try {
+    const supabase = createCommercePaymentService();
+    const { data, error } = await supabase.rpc('create_guest_commerce_order', {
+      p_workspace_slug: workspaceSlug,
+      p_store_slug: storeSlug,
+      p_customer_name: customerName,
+      p_customer_email: customerEmail,
+      p_customer_phone: customerPhone,
+      p_items: validatedItems,
+      p_idempotency_key: idempotencyKey,
+      p_rate_limit_key: rateLimitKey,
+      p_payment_provider: provider,
+      p_payment_reference: paymentReference,
+      p_delivery_region: deliveryAddress.region
+    });
+
+    if (error) {
+      if (error.code === '23514') {
+        return NextResponse.json({ error: 'Some items are no longer available. Update your cart and try again.' }, { status: 409 });
+      }
+      if (error.code === 'P0002') {
+        return NextResponse.json({ error: 'This storefront is not accepting orders right now.' }, { status: 404 });
+      }
+      if (error.code === '22023') {
+        return NextResponse.json({ error: 'Check your cart and customer details.' }, { status: 400 });
+      }
+      return NextResponse.json({ error: 'We could not create this order. Please try again.' }, { status: 503 });
+    }
+
+    const order = data as GuestOrderResult | null;
+    if (!order) {
+      return NextResponse.json({ error: 'We could not confirm the order.' }, { status: 503 });
+    }
+    if (order.error === 'rate_limited') {
+      return NextResponse.json({ error: 'Too many checkout attempts. Try again in a few minutes.' }, { status: 429 });
+    }
+    if (order.error === 'delivery_unavailable') {
+      return NextResponse.json(
+        { error: 'This store has not configured delivery to the selected state yet. Choose another state or contact the seller.' },
+        { status: 422 }
+      );
+    }
+    if (!order.order_id || !order.public_token || !order.payment_attempt_id) {
+      return NextResponse.json({ error: 'We could not confirm the order.' }, { status: 503 });
+    }
+
+    const orderStatusUrl = statusUrl(origin, order.public_token);
+
+    // Attach the immutable delivery snapshot before initializing a gateway charge.
+    // On idempotent replays the RPC reuses the existing address instead of rewriting it.
+    const { data: addressSaved, error: addressError } = await supabase.rpc('attach_guest_commerce_delivery_address', {
+      p_order_id: order.order_id,
+      p_public_token: order.public_token,
+      p_address: deliveryAddress
+    });
+
+    if (addressError || addressSaved !== true) {
+      return NextResponse.json(
+        { pending: true, order_number: order.order_number, status_url: orderStatusUrl },
+        { status: 202 }
+      );
+    }
+
+    // Replays return the existing capability URL, never initialize another charge.
+    if (order.existing) {
+      return NextResponse.json(
+        { pending: true, order_number: order.order_number, status_url: orderStatusUrl },
+        { status: 409 }
+      );
+    }
+
+    if (!order.provider_reference || !Number.isSafeInteger(Number(order.amount_minor)) || !order.currency) {
+      return NextResponse.json({ error: 'The payment details could not be prepared.' }, { status: 503 });
+    }
+
+    const callback = new URL('/payments/guest-return', origin);
+    callback.searchParams.set('token', order.public_token);
+
+    let checkoutUrl = '';
+
+    try {
+      if (provider === 'paystack') {
+        const response = await fetch('https://api.paystack.co/transaction/initialize', {
+          method: 'POST',
+          headers: {
+            Authorization: 'Bearer ' + gatewaySecret,
+            'Content-Type': 'application/json'
+          },
+          cache: 'no-store',
+          signal: AbortSignal.timeout(15000),
+          body: JSON.stringify({
+            email: customerEmail,
+            amount: Number(order.amount_minor),
+            currency: order.currency,
+            reference: order.provider_reference,
+            callback_url: callback.toString(),
+            metadata: {
+              order_id: order.order_id,
+              payment_attempt_id: order.payment_attempt_id,
+              store_slug: storeSlug
+            }
+          })
+        });
+
+        const result = await response.json().catch(() => null);
+        if (!response.ok || result?.status !== true) {
+          await supabase.rpc('fail_guest_commerce_payment_initialization', {
+            p_payment_attempt_id: order.payment_attempt_id
+          });
+          return NextResponse.json(
+            { error: 'The payment provider declined the checkout. Your order can be retried.', status_url: orderStatusUrl },
+            { status: 502 }
+          );
+        }
+        if (result.data?.reference !== order.provider_reference || !result.data?.authorization_url) {
+          return NextResponse.json(
+            { pending: true, order_number: order.order_number, status_url: orderStatusUrl },
+            { status: 202 }
+          );
+        }
+        checkoutUrl = result.data.authorization_url;
+      } else {
+        const response = await fetch('https://api.flutterwave.com/v3/payments', {
+          method: 'POST',
+          headers: {
+            Authorization: 'Bearer ' + gatewaySecret,
+            'Content-Type': 'application/json'
+          },
+          cache: 'no-store',
+          signal: AbortSignal.timeout(15000),
+          body: JSON.stringify({
+            tx_ref: order.provider_reference,
+            amount: Number(order.amount_minor) / 100,
+            currency: order.currency,
+            redirect_url: callback.toString(),
+            customer: { email: customerEmail, name: customerName, phonenumber: customerPhone },
+            meta: {
+              order_id: order.order_id,
+              payment_attempt_id: order.payment_attempt_id,
+              store_slug: storeSlug
+            }
+          })
+        });
+
+        const result = await response.json().catch(() => null);
+        if (!response.ok || result?.status !== 'success') {
+          await supabase.rpc('fail_guest_commerce_payment_initialization', {
+            p_payment_attempt_id: order.payment_attempt_id
+          });
+          return NextResponse.json(
+            { error: 'The payment provider declined the checkout. Your order can be retried.', status_url: orderStatusUrl },
+            { status: 502 }
+          );
+        }
+        if (!result.data?.link || (result.data?.tx_ref && result.data.tx_ref !== order.provider_reference)) {
+          return NextResponse.json(
+            { pending: true, order_number: order.order_number, status_url: orderStatusUrl },
+            { status: 202 }
+          );
+        }
+        checkoutUrl = result.data.link;
+      }
+    } catch {
+      // Network timeouts are ambiguous: keep the attempt pending and reconcile by reference.
+      return NextResponse.json(
+        { pending: true, order_number: order.order_number, status_url: orderStatusUrl },
+        { status: 202 }
+      );
+    }
+
+    return NextResponse.json({
+      checkout_url: checkoutUrl,
+      order_number: order.order_number,
+      status_url: orderStatusUrl
+    });
+  } catch {
+    return NextResponse.json({ error: 'Online checkout is temporarily unavailable.' }, { status: 503 });
+  }
+}
