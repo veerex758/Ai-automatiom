@@ -80,6 +80,42 @@ export type ShipbubbleRates = {
   cheapest_courier?: ShipbubbleCourierRate | null;
 };
 
+export type ShipbubbleRateAmounts = {
+  /** Amount to quote to the customer, converted from NGN to kobo. */
+  customerPriceMinor: number;
+  /** Amount charged to the provider's shipping wallet, converted from NGN to kobo. */
+  providerChargeMinor: number;
+};
+
+/**
+ * Shipbubble distinguishes the customer-facing rate_card_amount from total,
+ * which is the amount charged to its shipping wallet. Keep both amounts so
+ * Commerce can calculate the customer quote and delivery margin correctly.
+ */
+export function mapShipbubbleRateAmounts(
+  rate: Pick<ShipbubbleCourierRate, 'rate_card_amount' | 'rate_card_currency' | 'total' | 'currency'>
+): ShipbubbleRateAmounts {
+  if (rate.rate_card_currency !== 'NGN' || rate.currency !== 'NGN') {
+    throw new TypeError('Only NGN Shipbubble rates are supported by Nigerian Commerce.');
+  }
+
+  const toKobo = (amount: number, field: string) => {
+    if (!Number.isFinite(amount) || amount < 0) {
+      throw new TypeError(`${field} must be a non-negative NGN amount.`);
+    }
+    const minor = Math.round(amount * 100);
+    if (!Number.isSafeInteger(minor)) {
+      throw new TypeError(`${field} is outside the supported NGN amount range.`);
+    }
+    return minor;
+  };
+
+  return {
+    customerPriceMinor: toKobo(rate.rate_card_amount, 'rate_card_amount'),
+    providerChargeMinor: toKobo(rate.total, 'total')
+  };
+}
+
 export type ShipbubbleCreateShipmentInput = {
   request_token: string;
   service_code: string;
