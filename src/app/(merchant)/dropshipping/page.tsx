@@ -84,6 +84,7 @@ type CatalogOffer = {
 
 type FulfilmentRow = {
   id: string;
+  shipment_id: string | null;
   order_id: string;
   order_number: string;
   product_title: string;
@@ -110,8 +111,6 @@ type AddressRow = {
 function nextSupplierAction(status: string) {
   if (status === 'awaiting_supplier') return { status: 'accepted', label: 'Accept order' };
   if (status === 'accepted') return { status: 'packed', label: 'Mark packed' };
-  if (status === 'packed') return { status: 'shipped', label: 'Mark dispatched' };
-  if (status === 'shipped') return { status: 'delivered', label: 'Confirm delivery' };
   return null;
 }
 
@@ -136,7 +135,7 @@ export default async function DropshippingPage({ searchParams }: Props) {
     supabase.from('commerce_inventory_locations').select('id,name').eq('workspace_id', workspace.id).order('created_at'),
     supabase.from('commerce_dropship_imports').select('id,listing_id,reseller_product_id,reseller_variant_id,wholesale_unit_price_minor,currency,imported_at').eq('reseller_workspace_id', workspace.id).order('imported_at', { ascending: false }),
     supabase.rpc('get_commerce_dropship_catalog', { p_search: null, p_state: null }),
-    supabase.from('commerce_dropship_fulfilments').select('id,order_id,order_number,product_title,quantity,wholesale_unit_price_minor,currency,status,carrier,tracking_reference,supplier_note,created_at').eq('supplier_workspace_id', workspace.id).order('created_at', { ascending: false }).limit(50),
+    supabase.from('commerce_dropship_fulfilments').select('id,shipment_id,order_id,order_number,product_title,quantity,wholesale_unit_price_minor,currency,status,carrier,tracking_reference,supplier_note,created_at').eq('supplier_workspace_id', workspace.id).order('created_at', { ascending: false }).limit(50),
     supabase.from('commerce_dropship_fulfilments').select('id,order_id,order_number,product_title,quantity,wholesale_unit_price_minor,currency,status,carrier,tracking_reference,supplier_note,created_at').eq('reseller_workspace_id', workspace.id).order('created_at', { ascending: false }).limit(50)
   ]);
 
@@ -169,6 +168,13 @@ export default async function DropshippingPage({ searchParams }: Props) {
   const offers = (Array.isArray(catalogueResult.data) ? catalogueResult.data : []) as CatalogOffer[];
   const supplierTasks = (supplierTaskResult.data ?? []) as FulfilmentRow[];
   const resellerTasks = (resellerTaskResult.data ?? []) as FulfilmentRow[];
+  const shipmentIds = [...new Set(supplierTasks.map((task) => task.shipment_id).filter((id): id is string => Boolean(id)))];
+  const supplierShipmentsResult = shipmentIds.length
+    ? await supabase.from('commerce_shipments')
+        .select('id,status,courier_name,tracking_reference,tracking_url')
+        .in('id', shipmentIds)
+    : { data: [] };
+  const supplierShipments = new Map((supplierShipmentsResult.data ?? []).map((shipment) => [shipment.id, shipment]));
   const productById = new Map(products.map((product) => [product.id, product]));
   const addressesByOrder = new Map<string, AddressRow>();
 
@@ -207,12 +213,14 @@ export default async function DropshippingPage({ searchParams }: Props) {
       {params.error === 'listing_invalid' || params.error === 'listing' ? <p className="notice-error">The supplier listing could not be saved. Confirm the product has available NGN stock and a valid wholesale price.</p> : null}
       {params.error === 'import_invalid' || params.error === 'import' ? <p className="notice-error">That supplier offer could not be imported. It may be out of stock or the retail price may be too low.</p> : null}
       {params.error === 'already_imported' ? <p className="notice-info">You already have this supplier offer in your catalogue.</p> : null}
-      {params.error === 'fulfilment_invalid' || params.error === 'fulfilment' ? <p className="notice-error">The shipment update could not be saved. Dispatch requires a carrier and tracking reference.</p> : null}
+      {params.error === 'fulfilment_invalid' || params.error === 'fulfilment' ? <p className="notice-error">The supplier fulfilment update could not be saved. Check the order and task state.</p> : null}
       {params.profile === 'saved' ? <p className="notice-success">Supplier profile saved.</p> : null}
       {params.listing === 'published' ? <p className="notice-success">Your product is now in the supplier catalogue.</p> : null}
       {params.listing === 'updated' ? <p className="notice-success">Supplier listing status updated.</p> : null}
       {params.imported ? <p className="notice-success">Product imported into your catalogue. Set the retail price on the product page at any time.</p> : null}
       {params.fulfilment === 'updated' ? <p className="notice-success">Supplier fulfilment status updated.</p> : null}
+      {params.fulfilment === 'waiting' ? <p className="notice-success">Marked packed. Courier booking will start when the order payment is verified and every item from this supplier is packed.</p> : null}
+      {params.fulfilment === 'booking' ? <p className="notice-success">All supplier items are packed and payment is verified. Courier booking has been queued.</p> : null}
 
       <section className="dropship-intro-grid">
         <article className="dropship-intro-card dropship-intro-primary">
@@ -464,7 +472,7 @@ export default async function DropshippingPage({ searchParams }: Props) {
           <div>
             <p className="eyebrow">SUPPLIER FULFILMENT</p>
             <h2>Orders to dispatch</h2>
-            <p className="muted">Accept paid orders, pack them, add a carrier reference, and confirm delivery.</p>
+            <p className="muted">Accept paid orders and mark parcels packed. Commerce books the courier from your supplier dispatch address and syncs tracking automatically.</p>
           </div>
         </div>
         {supplierTasks.length ? (
@@ -491,18 +499,29 @@ export default async function DropshippingPage({ searchParams }: Props) {
                   ) : (
                     <p className="notice-info">{task.status === 'awaiting_payment' ? 'Buyer delivery details become visible after payment is confirmed.' : 'Delivery address is not available yet. Check the order with the reseller.'}</p>
                   )}
-                  {task.carrier || task.tracking_reference ? <p className="dropship-tracking">{task.carrier ?? 'Carrier'} · {task.tracking_reference ?? 'Tracking pending'}</p> : null}
+                  {(() => {
+                    const shipment = task.shipment_id ? supplierShipments.get(task.shipment_id) : null;
+                    if (shipment) {
+                      return <div className="dropship-tracking">
+                        <strong>{shipment.courier_name ?? 'Courier booking'}</strong>
+                        <span className={'status-pill status-' + shipment.status}>{shipment.status.replaceAll('_', ' ')}</span>
+                        {shipment.tracking_reference ? <small>Tracking: {shipment.tracking_reference}</small> : null}
+                        {shipment.tracking_url ? <a href={shipment.tracking_url} target="_blank" rel="noreferrer">Track parcel</a> : null}
+                      </div>;
+                    }
+                    if (task.carrier || task.tracking_reference) {
+                      return <p className="fine-print">Legacy manual tracking: {task.carrier ?? 'Carrier'} · {task.tracking_reference ?? 'Reference pending'}</p>;
+                    }
+                    return null;
+                  })()}
+                  {task.status === 'packed' && !task.shipment_id
+                    ? <p className="notice-info">Packed. Courier booking will start automatically once payment is verified and all supplier line items are ready.</p>
+                    : null}
                   {action && canManage ? (
                     <form action={updateDropshipFulfilmentAction} className="dropship-update-form">
                       <input type="hidden" name="fulfilment_id" value={task.id} />
                       <input type="hidden" name="status" value={action.status} />
-                      {action.status === 'shipped' ? (
-                        <>
-                          <label>Delivery company / carrier<input name="carrier" maxLength={80} required placeholder="e.g. GIG Logistics" /></label>
-                          <label>Tracking or waybill reference<input name="tracking_reference" maxLength={120} required placeholder="Enter tracking reference" /></label>
-                        </>
-                      ) : null}
-                      <label>Note to reseller (optional)<input name="supplier_note" maxLength={1000} defaultValue={task.supplier_note ?? ''} placeholder="Add a dispatch update" /></label>
+                      <label>Note to reseller (optional)<input name="supplier_note" maxLength={1000} defaultValue={task.supplier_note ?? ''} placeholder="Add a fulfilment update" /></label>
                       <button className="primary-button" type="submit">{action.label}</button>
                     </form>
                   ) : null}
