@@ -371,7 +371,7 @@ as $$
       or dp.public_name ilike '%' || left(btrim(p_search),80) || '%');
 $$;
 revoke all on function commerce_private.get_dropship_catalog_internal(text,text) from public, anon, authenticated;
-grant execute on function commerce_private.get_dropship_catalog_internal(text,text) to anon, authenticated;
+grant execute on function commerce_private.get_dropship_catalog_internal(text,text) to authenticated;
 
 create or replace function public.get_commerce_dropship_catalog(
   p_search text default null,
@@ -381,8 +381,8 @@ returns jsonb language sql stable set search_path = ''
 as $$
   select commerce_private.get_dropship_catalog_internal(p_search,p_state);
 $$;
-revoke all on function public.get_commerce_dropship_catalog(text,text) from public;
-grant execute on function public.get_commerce_dropship_catalog(text,text) to anon, authenticated;
+revoke all on function public.get_commerce_dropship_catalog(text,text) from public, anon;
+grant execute on function public.get_commerce_dropship_catalog(text,text) to authenticated;
 
 create or replace function commerce_private.import_dropship_listing_internal(
   p_reseller_workspace_id uuid,
