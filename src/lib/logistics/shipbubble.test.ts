@@ -242,6 +242,17 @@ describe('Shipbubble API client', () => {
     };
 
     await expect(client.fetchRates(invalid)).rejects.toThrow(/pickup_date/);
+    await expect(client.fetchRates({
+      ...invalid,
+      pickup_date: '2026-02-31',
+      package_items: [{
+        name: 'Item',
+        description: 'Description',
+        unit_weight_kg: 0.5,
+        unit_amount_naira: 1000,
+        quantity: 1
+      }]
+    })).rejects.toThrow(/real calendar date/);
     expect(fetcher).not.toHaveBeenCalled();
   });
 
