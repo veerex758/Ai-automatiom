@@ -770,3 +770,150 @@ export async function createInventoryLocationAction(formData: FormData) {
   revalidatePath('/inventory');
   redirect('/inventory?location=created');
 }
+
+
+export async function saveDropshipProfileAction(formData: FormData) {
+  const { supabase, workspace, role } = await getMerchantContext();
+  if (!['owner', 'admin', 'manager'].includes(role)) redirect('/dropshipping?error=permission');
+
+  const publicName = field(formData, 'public_name');
+  const state = field(formData, 'state').toUpperCase();
+  const city = field(formData, 'city');
+  const dispatchMin = Number.parseInt(field(formData, 'dispatch_days_min') || '1', 10);
+  const dispatchMax = Number.parseInt(field(formData, 'dispatch_days_max') || '3', 10);
+  const publicNotes = field(formData, 'public_notes');
+  const enabled = field(formData, 'enabled') === 'on';
+
+  if (publicName.length < 2 || publicName.length > 120
+    || city.length < 2 || city.length > 80
+    || !Number.isInteger(dispatchMin) || !Number.isInteger(dispatchMax)
+    || dispatchMin < 0 || dispatchMax < dispatchMin
+    || dispatchMax > 90 || publicNotes.length > 1000) {
+    redirect('/dropshipping?error=profile_invalid');
+  }
+
+  const { error } = await supabase.rpc('save_commerce_dropship_profile', {
+    p_workspace_id: workspace.id,
+    p_public_name: publicName,
+    p_state: state,
+    p_city: city,
+    p_dispatch_days_min: dispatchMin,
+    p_dispatch_days_max: dispatchMax,
+    p_public_notes: publicNotes || null,
+    p_enabled: enabled
+  });
+
+  if (error) redirect('/dropshipping?error=profile');
+  revalidatePath('/dropshipping');
+  redirect('/dropshipping?profile=saved');
+}
+
+export async function publishDropshipListingAction(formData: FormData) {
+  const { supabase, workspace, role } = await getMerchantContext();
+  if (!['owner', 'admin', 'manager'].includes(role)) redirect('/dropshipping?error=permission');
+
+  const productId = field(formData, 'product_id');
+  const variantId = field(formData, 'variant_id');
+  const locationId = field(formData, 'location_id');
+  const wholesalePriceMinor = parseMajorAmount(field(formData, 'wholesale_price'));
+  const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+  if (!uuid.test(productId) || !uuid.test(variantId) || !uuid.test(locationId)
+    || wholesalePriceMinor === null || wholesalePriceMinor <= 0) {
+    redirect('/dropshipping?error=listing_invalid');
+  }
+
+  const { error } = await supabase.rpc('publish_commerce_dropship_listing', {
+    p_workspace_id: workspace.id,
+    p_product_id: productId,
+    p_variant_id: variantId,
+    p_location_id: locationId,
+    p_wholesale_price_minor: wholesalePriceMinor
+  });
+
+  if (error) redirect('/dropshipping?error=listing');
+  revalidatePath('/dropshipping');
+  redirect('/dropshipping?listing=published');
+}
+
+export async function setDropshipListingStatusAction(formData: FormData) {
+  const { supabase, workspace, role } = await getMerchantContext();
+  if (!['owner', 'admin', 'manager'].includes(role)) redirect('/dropshipping?error=permission');
+
+  const listingId = field(formData, 'listing_id');
+  const status = field(formData, 'status');
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(listingId)
+    || !['active', 'paused'].includes(status)) {
+    redirect('/dropshipping?error=listing_invalid');
+  }
+
+  const { error } = await supabase.rpc('set_commerce_dropship_listing_status', {
+    p_workspace_id: workspace.id,
+    p_listing_id: listingId,
+    p_status: status
+  });
+  if (error) redirect('/dropshipping?error=listing');
+  revalidatePath('/dropshipping');
+  redirect('/dropshipping?listing=updated');
+}
+
+export async function importDropshipListingAction(formData: FormData) {
+  const { supabase, workspace, role } = await getMerchantContext();
+  if (!['owner', 'admin', 'manager'].includes(role)) redirect('/dropshipping?error=permission');
+
+  const listingId = field(formData, 'listing_id');
+  const locationId = field(formData, 'location_id');
+  const retailPriceMinor = parseMajorAmount(field(formData, 'retail_price'));
+  const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+  if (!uuid.test(listingId) || !uuid.test(locationId)
+    || retailPriceMinor === null || retailPriceMinor <= 0) {
+    redirect('/dropshipping?error=import_invalid');
+  }
+
+  const { error } = await supabase.rpc('import_commerce_dropship_listing', {
+    p_reseller_workspace_id: workspace.id,
+    p_listing_id: listingId,
+    p_reseller_location_id: locationId,
+    p_retail_price_minor: retailPriceMinor
+  });
+
+  if (error) redirect('/dropshipping?error=import');
+  revalidatePath('/dropshipping');
+  revalidatePath('/products');
+  revalidatePath('/inventory');
+  revalidatePath('/stores');
+  revalidatePath('/dashboard');
+  redirect('/dropshipping?imported=1');
+}
+
+export async function updateDropshipFulfilmentAction(formData: FormData) {
+  const { supabase, workspace, role } = await getMerchantContext();
+  if (!['owner', 'admin', 'manager'].includes(role)) redirect('/dropshipping?error=permission');
+
+  const fulfilmentId = field(formData, 'fulfilment_id');
+  const status = field(formData, 'status');
+  const carrier = field(formData, 'carrier');
+  const trackingReference = field(formData, 'tracking_reference');
+  const supplierNote = field(formData, 'supplier_note');
+
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(fulfilmentId)
+    || !['accepted', 'packed', 'shipped', 'delivered'].includes(status)
+    || carrier.length > 80 || trackingReference.length > 120 || supplierNote.length > 1000) {
+    redirect('/dropshipping?error=fulfilment_invalid');
+  }
+
+  const { error } = await supabase.rpc('update_commerce_dropship_fulfilment', {
+    p_supplier_workspace_id: workspace.id,
+    p_fulfilment_id: fulfilmentId,
+    p_new_status: status,
+    p_carrier: carrier || null,
+    p_tracking_reference: trackingReference || null,
+    p_supplier_note: supplierNote || null
+  });
+
+  if (error) redirect('/dropshipping?error=fulfilment');
+  revalidatePath('/dropshipping');
+  revalidatePath('/orders');
+  redirect('/dropshipping?fulfilment=updated');
+}
