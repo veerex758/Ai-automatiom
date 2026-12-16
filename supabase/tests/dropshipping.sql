@@ -99,7 +99,7 @@ begin
     raise exception 'Anonymous shoppers can read supplier wholesale offers';
   end if;
 end;
-$;
+$$;
 
 -- Reseller A imports the supplier offer and chooses a retail price of ₦8,000.
 reset role;
@@ -270,7 +270,7 @@ begin
     raise exception 'Cancelled supplier reservation did not restore public availability';
   end if;
 end;
-$;
+$$;
 
 -- A new customer order is paid only through the server-side verified gateway RPC.
 reset role;
@@ -332,7 +332,7 @@ begin
     null;
   end;
 end;
-$;
+$$;
 
 -- Supplier sees only its assigned dropship fulfilment and the shipping address needed for it.
 reset role;
