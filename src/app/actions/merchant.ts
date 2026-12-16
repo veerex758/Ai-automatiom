@@ -369,6 +369,64 @@ export async function saveStoreDeliveryRateAction(formData: FormData) {
   redirect('/stores?delivery=saved');
 }
 
+export async function saveShippingOriginAction(formData: FormData) {
+  const { supabase, workspace, role } = await getMerchantContext();
+  if (!['owner', 'admin', 'manager'].includes(role)) redirect('/stores?error=shipping_permission');
+
+  const storeId = field(formData, 'store_id');
+  const contactName = field(formData, 'contact_name');
+  const phone = field(formData, 'phone');
+  const email = field(formData, 'email').toLowerCase();
+  const addressLine1 = field(formData, 'address_line1');
+  const addressLine2 = field(formData, 'address_line2') || null;
+  const city = field(formData, 'city');
+  const region = field(formData, 'region').toUpperCase();
+  const postalCode = field(formData, 'postal_code') || null;
+  const categoryId = Number.parseInt(field(formData, 'package_category_id'), 10);
+  const length = Number(field(formData, 'package_length_cm'));
+  const width = Number(field(formData, 'package_width_cm'));
+  const height = Number(field(formData, 'package_height_cm'));
+  const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+  if ((storeId && !uuid.test(storeId))
+    || contactName.length < 2 || contactName.length > 120
+    || phone.length < 7 || phone.length > 40
+    || email.length < 5 || email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)
+    || addressLine1.length < 5 || addressLine1.length > 180
+    || (addressLine2 !== null && addressLine2.length > 120)
+    || city.length < 2 || city.length > 80
+    || region.length < 2 || region.length > 32
+    || (postalCode !== null && postalCode.length > 16)
+    || !Number.isSafeInteger(categoryId) || categoryId <= 0
+    || !Number.isFinite(length) || length < 1 || length > 300
+    || !Number.isFinite(width) || width < 1 || width > 300
+    || !Number.isFinite(height) || height < 1 || height > 300) {
+    redirect('/stores?error=shipping_invalid');
+  }
+
+  const { error } = await supabase.rpc('save_commerce_shipping_origin', {
+    p_workspace_id: workspace.id,
+    p_store_id: storeId || null,
+    p_contact_name: contactName,
+    p_phone: phone,
+    p_email: email,
+    p_address_line1: addressLine1,
+    p_address_line2: addressLine2,
+    p_city: city,
+    p_region: region,
+    p_postal_code: postalCode,
+    p_package_category_id: categoryId,
+    p_package_length_cm: length,
+    p_package_width_cm: width,
+    p_package_height_cm: height
+  });
+
+  if (error) redirect('/stores?error=shipping_save');
+  revalidatePath('/stores');
+  revalidatePath('/dropshipping');
+  redirect('/stores?shipping=saved');
+}
+
 export async function updateStorePublicationAction(formData: FormData) {
   const { supabase, workspace, role } = await getMerchantContext();
   const storeId = field(formData, 'store_id');
