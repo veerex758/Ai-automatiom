@@ -435,7 +435,7 @@ export default async function DropshippingPage({ searchParams }: Props) {
             <div>
               <p className="eyebrow">SELLER VIEW</p>
               <h2>Orders using suppliers</h2>
-              <p className="muted">Track the supplier's progress on orders placed in your store.</p>
+              <p className="muted">Track the supplier&apos;s progress on orders placed in your store.</p>
             </div>
           </div>
           {resellerTasks.length ? (
