@@ -163,6 +163,32 @@ export type ShipbubbleShipmentPage = {
   };
 };
 
+export type CommerceShipmentStatus =
+  | 'booked'
+  | 'picked_up'
+  | 'in_transit'
+  | 'delivered'
+  | 'cancelled';
+
+/** Normalize only documented Shipbubble states; unknown states fail closed. */
+export function mapShipbubbleShipmentStatus(status: string): CommerceShipmentStatus | null {
+  switch (status.trim().toLowerCase()) {
+    case 'pending':
+    case 'confirmed':
+      return 'booked';
+    case 'picked_up':
+      return 'picked_up';
+    case 'in_transit':
+      return 'in_transit';
+    case 'completed':
+      return 'delivered';
+    case 'cancelled':
+      return 'cancelled';
+    default:
+      return null;
+  }
+}
+
 export class ShipbubbleApiError extends Error {
   readonly statusCode: number;
   readonly providerCode: 'http_error' | 'invalid_response' | 'provider_failed';
