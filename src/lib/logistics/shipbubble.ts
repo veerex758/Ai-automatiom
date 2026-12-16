@@ -230,6 +230,10 @@ function validateRateRequest(input: ShipbubbleRateRequest): void {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(input.pickup_date)) {
     throw new TypeError('pickup_date must use YYYY-MM-DD format.');
   }
+  const pickupDate = new Date(`${input.pickup_date}T00:00:00.000Z`);
+  if (Number.isNaN(pickupDate.getTime()) || pickupDate.toISOString().slice(0, 10) !== input.pickup_date) {
+    throw new TypeError('pickup_date must be a real calendar date.');
+  }
   if (!Number.isSafeInteger(input.category_id) || input.category_id <= 0) {
     throw new TypeError('category_id must be a positive integer.');
   }
