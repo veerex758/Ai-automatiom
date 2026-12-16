@@ -120,3 +120,15 @@ PRs #2, #3, #4, #5, #10 and stale PR #22 were closed unmerged when superseded. P
 - PR #1 is still draft/open, with focused review comment submitted on `98ce1bd506d239637a61ea16df5427d541c8ab17`; not approved or merged. Application CI `49721660082` and Database CI `49721660096` are still running.
 
 Production release requires a confirmed customer-facing domain, verified production values matching the owner-approved project, configured and scheduled worker, successful Paystack/Flutterwave sandbox and webhook tests, and passing Application/Database CI plus outstanding release controls.
+
+
+## Production environment cross-check correction — 16 December 2026
+
+A second read of the Vercel plain environment entries resolved the Supabase target mapping more precisely:
+- `NEXT_PUBLIC_COMMERCE_SUPABASE_URL` is identical in Preview and Production and resolves to `https://ooflgfianrnbgtrnispu.supabase.co`.
+- `COMMERCE_SUPABASE_PROJECT_REF` is identical in Preview and Production and equals `ooflgfianrnbgtrnispu`.
+- `NEXT_PUBLIC_COMMERCE_SUPABASE_PUBLISHABLE_KEY` is present in both environments and the values are identical.
+- This confirms the public Supabase connection for both environments points at the dedicated Victor Commerce project selected by the owner.
+- Production has a `COMMERCE_SUPABASE_SECRET_KEY` entry, but the Vercel connector masks its value. Its project binding/validity is therefore not independently verified.
+- Production has Flutterwave server-key and webhook-hash entries, but values/mode remain masked. Production has no `PAYSTACK_SECRET_KEY` entry and no `PAYSTACK_WEBHOOK_SECRETS` entry. Neither `NEXT_PUBLIC_SITE_URL` nor `SITE_URL` is present in the project variable inventory.
+- Project identity/DB connection can therefore be approved; Production payments and customer-facing domain cannot. No webhook URL or live release should be registered against an unconfirmed domain.
