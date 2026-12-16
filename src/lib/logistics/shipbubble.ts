@@ -163,6 +163,21 @@ export type ShipbubbleShipmentPage = {
   };
 };
 
+export type ShipbubblePackageCategory = {
+  category_id: number;
+  category: string;
+};
+
+export type ShipbubblePackageBox = {
+  box_size_id: number;
+  name: string;
+  description_image_url?: string;
+  height: number;
+  width: number;
+  length: number;
+  max_weight: number;
+};
+
 export type CommerceShipmentStatus =
   | 'booked'
   | 'picked_up'
@@ -380,6 +395,35 @@ export function createShipbubbleClient(options: {
         throw new ShipbubbleApiError('Shipbubble returned an incomplete rate response.', 502, 'invalid_response');
       }
       return data;
+    },
+
+    async listPackageCategories(): Promise<ShipbubblePackageCategory[]> {
+      const categories = await request<ShipbubblePackageCategory[]>('/shipping/labels/categories', {
+        method: 'GET'
+      });
+      if (!Array.isArray(categories) || categories.some((item) =>
+        !Number.isSafeInteger(item.category_id) || item.category_id <= 0 || !item.category
+      )) {
+        throw new ShipbubbleApiError('Shipbubble returned invalid package categories.', 502, 'invalid_response');
+      }
+      return categories;
+    },
+
+    async listPackageDimensions(): Promise<ShipbubblePackageBox[]> {
+      const boxes = await request<ShipbubblePackageBox[]>('/shipping/labels/boxes', {
+        method: 'GET'
+      });
+      if (!Array.isArray(boxes) || boxes.some((box) =>
+        !Number.isSafeInteger(box.box_size_id) || box.box_size_id <= 0
+        || !box.name
+        || !Number.isFinite(box.height) || box.height <= 0
+        || !Number.isFinite(box.width) || box.width <= 0
+        || !Number.isFinite(box.length) || box.length <= 0
+        || !Number.isFinite(box.max_weight) || box.max_weight <= 0
+      )) {
+        throw new ShipbubbleApiError('Shipbubble returned invalid package dimensions.', 502, 'invalid_response');
+      }
+      return boxes;
     },
 
     async listShipments(options: { page?: number; perPage?: number } = {}): Promise<ShipbubbleShipmentPage> {
