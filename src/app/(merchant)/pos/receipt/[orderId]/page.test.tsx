@@ -35,6 +35,7 @@ type OrderRecord = {
   payment_status: string;
   currency: string;
   subtotal_minor: number;
+  delivery_fee_minor: number;
   total_minor: number;
   created_at: string;
   commerce_order_items: Array<{
@@ -61,6 +62,7 @@ function makeOrder(overrides: Partial<OrderRecord> = {}): OrderRecord {
     payment_status: 'paid',
     currency: 'NGN',
     subtotal_minor: 500000,
+    delivery_fee_minor: 0,
     total_minor: 500000,
     created_at: '2026-12-13T10:00:00.000Z',
     commerce_order_items: [{
@@ -136,6 +138,23 @@ describe('POS receipt access and rendering', () => {
 
     const selectedColumns = query.select.mock.calls[0]?.[0] as string;
     expect(selectedColumns).not.toMatch(/address_line|recipient_name|phone|delivery_address/i);
+  });
+
+  it('shows a Nigerian delivery charge separately from the subtotal', async () => {
+    configureMerchantContext({ order: makeOrder({
+      subtotal_minor: 500000,
+      delivery_fee_minor: 125000,
+      total_minor: 625000
+    }) });
+
+    const element = await PosReceiptPage({
+      params: Promise.resolve({ orderId: 'order-1' })
+    });
+    const html = renderToStaticMarkup(element);
+
+    expect(html).toContain('Delivery');
+    expect(html).toContain(formatMinorAmount(125000, 'NGN'));
+    expect(html).toContain(formatMinorAmount(625000, 'NGN'));
   });
 
   it('shows pending bank transfers as pending rather than paid', async () => {
