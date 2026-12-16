@@ -74,6 +74,8 @@ create table public.commerce_dropship_fulfilments (
   listing_id uuid not null,
   order_id uuid not null,
   order_item_id uuid not null,
+  order_number text not null,
+  product_title text not null,
   quantity integer not null check (quantity between 1 and 100),
   wholesale_unit_price_minor bigint not null check (wholesale_unit_price_minor > 0),
   currency char(3) not null default 'NGN' check (currency = 'NGN'),
@@ -691,6 +693,7 @@ as $$
 declare
   v_import record;
   v_payment_status text;
+  v_order_number text;
 begin
   select d.id, d.supplier_workspace_id, d.listing_id, d.wholesale_unit_price_minor, d.currency
   into v_import
@@ -700,17 +703,20 @@ begin
 
   if not found then return new; end if;
 
-  select o.payment_status into v_payment_status
+  select o.payment_status, o.order_number
+    into v_payment_status, v_order_number
   from public.commerce_orders o
   where o.id = new.order_id and o.workspace_id = new.workspace_id;
 
   insert into public.commerce_dropship_fulfilments(
     supplier_workspace_id,reseller_workspace_id,import_id,listing_id,
-    order_id,order_item_id,quantity,wholesale_unit_price_minor,currency,status
+    order_id,order_item_id,order_number,product_title,quantity,
+    wholesale_unit_price_minor,currency,status
   )
   values (
     v_import.supplier_workspace_id,new.workspace_id,v_import.id,v_import.listing_id,
-    new.order_id,new.id,new.quantity,v_import.wholesale_unit_price_minor,v_import.currency,
+    new.order_id,new.id,v_order_number,new.title_snapshot,new.quantity,
+    v_import.wholesale_unit_price_minor,v_import.currency,
     case when v_payment_status = 'paid' then 'awaiting_supplier' else 'awaiting_payment' end
   )
   on conflict (order_item_id) do nothing;
@@ -1119,3 +1125,69 @@ create trigger commerce_sync_dropship_reseller_stock_mirrors
   after update of quantity_on_hand, quantity_reserved
   on public.commerce_inventory_levels
   for each row execute function commerce_private.sync_dropship_reseller_stock_mirrors();
+
+
+create or replace function commerce_private.set_dropship_listing_status_internal(
+  p_workspace_id uuid,
+  p_listing_id uuid,
+  p_status text
+)
+returns boolean
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_listing public.commerce_dropship_listings%rowtype;
+begin
+  if (select auth.uid()) is null
+    or not commerce_private.has_workspace_role(p_workspace_id, array['owner','admin','manager']::text[]) then
+    raise exception 'Only supplier operators can change listing status' using errcode = '42501';
+  end if;
+  if p_status not in ('active','paused') then
+    raise exception 'Invalid supplier listing status' using errcode = '22023';
+  end if;
+
+  select * into v_listing
+  from public.commerce_dropship_listings
+  where id=p_listing_id and supplier_workspace_id=p_workspace_id
+  for update;
+
+  if not found then raise exception 'Supplier listing was not found' using errcode = 'P0002'; end if;
+  if p_status = 'active' and not exists (
+    select 1
+    from public.commerce_dropship_profiles dp
+    join public.commerce_inventory_levels il
+      on il.workspace_id=dp.workspace_id
+    where dp.workspace_id=p_workspace_id and dp.enabled
+      and il.variant_id=v_listing.variant_id and il.location_id=v_listing.location_id
+      and il.quantity_on_hand > il.quantity_reserved
+  ) then
+    raise exception 'Enable your supplier profile and add available stock before activating this listing' using errcode = '23514';
+  end if;
+
+  update public.commerce_dropship_listings
+  set status=p_status,updated_at=now()
+  where id=p_listing_id and supplier_workspace_id=p_workspace_id;
+
+  insert into public.commerce_audit_logs(workspace_id,actor_user_id,action,entity_type,entity_id,metadata)
+  values (p_workspace_id,(select auth.uid()),'dropship.listing_' || p_status,'dropship_listing',p_listing_id,
+    jsonb_build_object('status',p_status));
+
+  return true;
+end;
+$$;
+revoke all on function commerce_private.set_dropship_listing_status_internal(uuid,uuid,text) from public, anon;
+grant execute on function commerce_private.set_dropship_listing_status_internal(uuid,uuid,text) to authenticated;
+
+create or replace function public.set_commerce_dropship_listing_status(
+  p_workspace_id uuid,
+  p_listing_id uuid,
+  p_status text
+)
+returns boolean language sql set search_path = ''
+as $$
+  select commerce_private.set_dropship_listing_status_internal(p_workspace_id,p_listing_id,p_status);
+$$;
+revoke all on function public.set_commerce_dropship_listing_status(uuid,uuid,text) from public, anon;
+grant execute on function public.set_commerce_dropship_listing_status(uuid,uuid,text) to authenticated;
