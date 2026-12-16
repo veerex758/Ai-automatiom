@@ -108,8 +108,9 @@ declare
   v_variant uuid;
   v_count integer;
 begin
-  select id into v_listing from public.commerce_dropship_listings
-  where supplier_workspace_id='e2200000-0000-4000-8000-000000000101';
+  select (offer->>'listing_id')::uuid into v_listing
+  from jsonb_array_elements(public.get_commerce_dropship_catalog('Wireless','FCT')) offer
+  limit 1;
   if v_listing is null then raise exception 'Supplier listing was not available to fixture'; end if;
 
   v_product := public.import_commerce_dropship_listing(
@@ -141,8 +142,9 @@ select set_config('request.jwt.claims','{"sub":"e2200000-0000-4000-8000-00000000
 do $$
 declare v_listing uuid; v_product uuid;
 begin
-  select id into v_listing from public.commerce_dropship_listings
-  where supplier_workspace_id='e2200000-0000-4000-8000-000000000101';
+  select (offer->>'listing_id')::uuid into v_listing
+  from jsonb_array_elements(public.get_commerce_dropship_catalog('Wireless','FCT')) offer
+  limit 1;
   v_product := public.import_commerce_dropship_listing(
     'e2200000-0000-4000-8000-000000000103',v_listing,
     'e2200000-0000-4000-8000-000000000403',850000
