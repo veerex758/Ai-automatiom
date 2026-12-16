@@ -124,6 +124,25 @@ describe('Shipbubble API client', () => {
     );
   });
 
+  it('keeps the customer rate and provider wallet charge separate in NGN kobo', () => {
+    const { mapShipbubbleRateAmounts } = require('./shipbubble') as typeof import('./shipbubble');
+    expect(mapShipbubbleRateAmounts({
+      rate_card_amount: 1830,
+      rate_card_currency: 'NGN',
+      total: 400,
+      currency: 'NGN'
+    })).toEqual({
+      customerPriceMinor: 183000,
+      providerChargeMinor: 40000
+    });
+    expect(() => mapShipbubbleRateAmounts({
+      rate_card_amount: 100,
+      rate_card_currency: 'USD',
+      total: 100,
+      currency: 'USD'
+    })).toThrow(/Only NGN/);
+  });
+
   it('creates a shipment only after receiving the selected rate data from its caller', async () => {
     const fetcher = vi.fn().mockResolvedValue(jsonResponse({
       status: 'success',
