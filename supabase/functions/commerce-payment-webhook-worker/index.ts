@@ -10,12 +10,30 @@ type WebhookEvent = {
   processed_at: string | null;
 };
 
-type ExpectedPayment = { id: string; amount_minor: number | string; currency: string };
+type ExpectedPayment = { id: string; amount_minor: number | string; currency: string; provider_environment: 'sandbox' | 'production' | 'unknown' };
 type QueueMessage = { message_id: number; read_count: number; message: { event_row_id?: string } };
 
 const supabaseUrl = (Deno.env.get("SUPABASE_URL") ?? "").replace(/\/+$/, "");
 const supabaseKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
-const workerSecret = Deno.env.get("COMMERCE_WEBHOOK_WORKER_SECRET") ?? "";
+const vaultSecretCache = new Map<string, string | null>();
+
+async function getVaultSecret(name: string): Promise<string | null> {
+  if (vaultSecretCache.has(name)) return vaultSecretCache.get(name) ?? null;
+  const value = await rpc<string | null>("commerce_get_worker_secret", { p_name: name });
+  const secret = typeof value === "string" && value.length > 0 ? value : null;
+  vaultSecretCache.set(name, secret);
+  return secret;
+}
+
+function paymentSecretName(provider: "paystack" | "flutterwave", environment: string) {
+  if (environment !== "sandbox" && environment !== "production") {
+    throw new Error("Payment attempt has no verified provider environment; reconciliation is paused.");
+  }
+  const suffix = environment === "sandbox" ? "preview" : "production";
+  return provider === "paystack"
+    ? `commerce_paystack_${suffix}_secret`
+    : `commerce_flutterwave_${suffix}_secret`;
+}
 
 function constantTimeEqual(a: string, b: string) {
   const left = new TextEncoder().encode(a);
@@ -61,7 +79,7 @@ async function getExpectedPayment(event: WebhookEvent): Promise<ExpectedPayment 
     provider: `eq.${event.provider}`,
     provider_reference: `eq.${event.reference}`,
     status: "in.(pending,failed)",
-    select: "id,amount_minor,currency",
+    select: "id,amount_minor,currency,provider_environment",
     limit: "1"
   });
   const rows = await api(`commerce_payment_attempts?${query.toString()}`) as ExpectedPayment[];
@@ -84,10 +102,8 @@ async function verifyTransaction(event: WebhookEvent, expected: ExpectedPayment)
     throw new Error("Stored payment expectation is invalid.");
   }
 
-  const secret = event.provider === "paystack"
-    ? Deno.env.get("PAYSTACK_SECRET_KEY")
-    : Deno.env.get("FLUTTERWAVE_SECRET_KEY");
-  if (!secret) throw new Error(`${event.provider} verification secret is not configured.`);
+  const secret = await getVaultSecret(paymentSecretName(event.provider, expected.provider_environment));
+  if (!secret) throw new Error(`${event.provider} verification secret for ${expected.provider_environment} is not configured in Commerce Vault.`);
 
   const url = event.provider === "paystack"
     ? `https://api.paystack.co/transaction/verify/${encodeURIComponent(event.reference)}`
@@ -204,6 +220,7 @@ type ReconciliationJob = {
   amount_minor: number | string;
   currency: string;
   reconciliation_attempts: number;
+  provider_environment: "sandbox" | "production" | "unknown";
 };
 
 type VerifiedTransaction = {
@@ -221,10 +238,8 @@ async function sha256Hex(value: string) {
 }
 
 async function verifyByReference(job: ReconciliationJob): Promise<VerifiedTransaction> {
-  const secret = job.provider === "paystack"
-    ? Deno.env.get("PAYSTACK_SECRET_KEY")
-    : Deno.env.get("FLUTTERWAVE_SECRET_KEY");
-  if (!secret) throw new Error(`${job.provider} reconciliation secret is not configured.`);
+  const secret = await getVaultSecret(paymentSecretName(job.provider, job.provider_environment));
+  if (!secret) throw new Error(`${job.provider} verification secret for ${job.provider_environment} is not configured in Commerce Vault.`);
 
   const url = job.provider === "paystack"
     ? `https://api.paystack.co/transaction/verify/${encodeURIComponent(job.provider_reference)}`
@@ -268,6 +283,297 @@ async function verifyByReference(job: ReconciliationJob): Promise<VerifiedTransa
     amountMinor,
     currency: String(data.currency ?? "").toUpperCase()
   };
+}
+
+
+type ClaimedShipment = {
+  id: string;
+  workspace_id: string;
+  origin_workspace_id: string;
+  order_id: string;
+  shipping_quote_id: string;
+  provider: string;
+  courier_id: string;
+  courier_name: string;
+  service_code: string;
+  service_type: string;
+  booking_attempts: number;
+};
+
+type ShipbubbleShipment = {
+  order_id?: string;
+  status?: string;
+  tracking_url?: string | null;
+  courier?: {
+    name?: string;
+    tracking_code?: string | null;
+    tracking_message?: string | null;
+  } | null;
+  events?: Array<{ location?: string | null; message?: string | null; captured?: string | null; status?: string }>;
+  package_status?: Array<{ status?: string; datetime?: string }>;
+};
+
+class ShipmentBookingError extends Error {
+  readonly disposition: "ambiguous" | "permanent" | "retryable";
+  constructor(message: string, disposition: ShipmentBookingError["disposition"]) {
+    super(message);
+    this.disposition = disposition;
+  }
+}
+
+function normalizeShipbubbleStatus(value: unknown): string | null {
+  const status = String(value ?? "").trim().toLowerCase();
+  switch (status) {
+    case "pending":
+    case "confirmed":
+      return "booked";
+    case "picked_up":
+    case "picked up":
+      return "picked_up";
+    case "in_transit":
+    case "in transit":
+      return "in_transit";
+    case "out_for_delivery":
+    case "out for delivery":
+      return "out_for_delivery";
+    case "completed":
+    case "delivered":
+      return "delivered";
+    case "delivery_failed":
+    case "failed_delivery":
+      return "delivery_failed";
+    case "cancelled":
+    case "canceled":
+      return "cancelled";
+    case "exception":
+    case "delivery_exception":
+      return "exception";
+    default:
+      return null;
+  }
+}
+
+async function bookClaimedShipment(shipment: ClaimedShipment, apiKey: string): Promise<string> {
+  if (shipment.provider !== "shipbubble") {
+    throw new ShipmentBookingError("permanent: Unsupported shipment provider.", "permanent");
+  }
+
+  const quoteQuery = new URLSearchParams({
+    id: `eq.${shipment.shipping_quote_id}`,
+    workspace_id: `eq.${shipment.workspace_id}`,
+    select: "provider_request_token",
+    limit: "1"
+  });
+  const quoteRows = await api(`commerce_shipping_quotes?${quoteQuery.toString()}`) as Array<{ provider_request_token: string }>;
+  const requestToken = quoteRows[0]?.provider_request_token;
+  if (!requestToken) {
+    throw new ShipmentBookingError("permanent: The consumed delivery quote could not be found.", "permanent");
+  }
+
+  let response: Response;
+  try {
+    response = await fetch("https://api.shipbubble.com/v1/shipping/labels", {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${apiKey}`,
+        "Content-Type": "application/json",
+        Accept: "application/json"
+      },
+      body: JSON.stringify({
+        request_token: requestToken,
+        service_code: shipment.service_code,
+        courier_id: shipment.courier_id
+      }),
+      cache: "no-store",
+      signal: AbortSignal.timeout(15000)
+    });
+  } catch {
+    throw new ShipmentBookingError(
+      "ambiguous: Courier request timed out; verify the carrier dashboard before retrying.",
+      "ambiguous"
+    );
+  }
+
+  if (!response.ok) {
+    if (response.status === 408 || response.status === 429 || response.status >= 500) {
+      throw new ShipmentBookingError(
+        `ambiguous: Courier returned HTTP ${response.status}; verify booking state before retrying.`,
+        "ambiguous"
+      );
+    }
+    throw new ShipmentBookingError(
+      `permanent: Courier rejected shipment booking (HTTP ${response.status}).`,
+      "permanent"
+    );
+  }
+
+  let payload: { status?: string; data?: ShipbubbleShipment } | null = null;
+  try {
+    payload = await response.json() as { status?: string; data?: ShipbubbleShipment };
+  } catch {
+    throw new ShipmentBookingError(
+      "ambiguous: Courier response could not be read; verify booking state before retrying.",
+      "ambiguous"
+    );
+  }
+
+  if (payload?.status !== "success") {
+    throw new ShipmentBookingError("permanent: Courier did not accept the shipment booking.", "permanent");
+  }
+
+  const data = payload.data;
+  if (!data?.order_id || !data.status) {
+    throw new ShipmentBookingError(
+      "ambiguous: Courier response omitted its shipment ID; verify booking state before retrying.",
+      "ambiguous"
+    );
+  }
+
+  const trackingUrl = typeof data.tracking_url === "string" && data.tracking_url.startsWith("https://")
+    ? data.tracking_url
+    : null;
+  const confirmed = await rpc<boolean>("complete_commerce_shipment_booking", {
+    p_shipment_id: shipment.id,
+    p_provider_shipment_id: String(data.order_id),
+    p_tracking_reference: data.courier?.tracking_code ?? null,
+    p_tracking_url: trackingUrl,
+    p_courier_name: data.courier?.name ?? shipment.courier_name,
+    p_provider_status: data.status
+  });
+
+  if (confirmed !== true) {
+    throw new ShipmentBookingError(
+      "ambiguous: Courier confirmed a shipment but Commerce could not commit the confirmation; verify the carrier dashboard.",
+      "ambiguous"
+    );
+  }
+  return "booked";
+}
+
+async function bookPendingShipments() {
+  const apiKey = await getVaultSecret("commerce_shipbubble_api_key");
+  if (!apiKey) return { claimed: 0, outcomes: { skipped_missing_shipbubble_secret: 1 } };
+
+  const shipments = await rpc<ClaimedShipment[]>("claim_commerce_shipments_for_booking", { p_batch_size: 5 });
+  const outcomes: Record<string, number> = {};
+  for (const shipment of shipments ?? []) {
+    try {
+      const result = await bookClaimedShipment(shipment, apiKey);
+      outcomes[result] = (outcomes[result] ?? 0) + 1;
+    } catch (error) {
+      const disposition = error instanceof ShipmentBookingError ? error.disposition : "ambiguous";
+      const detail = error instanceof Error ? error.message : "ambiguous: Unknown courier booking outcome.";
+      const prefixed = detail.startsWith("ambiguous:") || detail.startsWith("permanent:")
+        ? detail
+        : `${disposition}: ${detail}`;
+      await rpc("fail_commerce_shipment_booking", {
+        p_shipment_id: shipment.id,
+        p_error: prefixed
+      });
+      outcomes[disposition] = (outcomes[disposition] ?? 0) + 1;
+    }
+  }
+  return { claimed: shipments?.length ?? 0, outcomes };
+}
+
+async function syncShipmentTracking() {
+  const apiKey = await getVaultSecret("commerce_shipbubble_api_key");
+  if (!apiKey) return { checked: 0, outcomes: { skipped_missing_shipbubble_secret: 1 } };
+
+  const activeQuery = new URLSearchParams({
+    provider: "eq.shipbubble",
+    provider_shipment_id: "not.is.null",
+    status: "in.(booked,picked_up,in_transit,out_for_delivery)",
+    select: "id,provider_shipment_id,tracking_reference,tracking_url,courier_name",
+    limit: "100"
+  });
+  const active = await api(`commerce_shipments?${activeQuery.toString()}`) as Array<{
+    id: string;
+    provider_shipment_id: string;
+    tracking_reference: string | null;
+    tracking_url: string | null;
+    courier_name: string | null;
+  }>;
+  if (!active.length) return { checked: 0, outcomes: {} };
+
+  const providerRows: ShipbubbleShipment[] = [];
+  for (let page = 1; page <= 5; page++) {
+    const url = new URL("https://api.shipbubble.com/v1/shipping/labels");
+    url.searchParams.set("Page", String(page));
+    url.searchParams.set("PerPage", "100");
+    const response = await fetch(url, {
+      method: "GET",
+      headers: { Authorization: `Bearer ${apiKey}`, Accept: "application/json" },
+      cache: "no-store",
+      signal: AbortSignal.timeout(12000)
+    });
+    if (!response.ok) throw new Error(`Shipbubble tracking API returned HTTP ${response.status}.`);
+    const payload = await response.json() as { status?: string; data?: { results?: ShipbubbleShipment[]; pagination?: { next?: number } } };
+    if (payload.status !== "success" || !Array.isArray(payload.data?.results)) {
+      throw new Error("Shipbubble tracking response was incomplete.");
+    }
+    providerRows.push(...payload.data.results);
+    if (!payload.data.pagination?.next) break;
+  }
+
+  const providerById = new Map(providerRows.filter((row) => row.order_id).map((row) => [String(row.order_id), row]));
+  const outcomes: Record<string, number> = {};
+  for (const shipment of active) {
+    const row = providerById.get(shipment.provider_shipment_id);
+    if (!row) continue;
+
+    const trackingUrl = typeof row.tracking_url === "string" && row.tracking_url.startsWith("https://")
+      ? row.tracking_url
+      : shipment.tracking_url;
+    const courierName = row.courier?.name ?? shipment.courier_name;
+    const trackingReference = row.courier?.tracking_code ?? shipment.tracking_reference;
+    const candidates: Array<{ status: unknown; message?: string | null; location?: string | null; happened?: string | null }> = [];
+
+    for (const event of row.events ?? []) {
+      candidates.push({
+        status: event.status,
+        message: event.message,
+        location: event.location,
+        happened: event.captured
+      });
+    }
+    for (const event of row.package_status ?? []) {
+      candidates.push({ status: event.status, happened: event.datetime });
+    }
+    if (!candidates.length && row.status) {
+      candidates.push({ status: row.status, message: row.courier?.tracking_message ?? null });
+    }
+
+    for (const event of candidates) {
+      const normalized = normalizeShipbubbleStatus(event.status);
+      if (!normalized) continue;
+      const happenedDate = event.happened ? new Date(event.happened) : null;
+      const happenedAt = happenedDate && Number.isFinite(happenedDate.getTime()) ? happenedDate.toISOString() : null;
+      const fingerprint = await sha256Hex(JSON.stringify({
+        provider: "shipbubble",
+        shipment_id: shipment.provider_shipment_id,
+        status: String(event.status ?? ""),
+        message: event.message ?? "",
+        location: event.location ?? "",
+        happened_at: happenedAt
+      }));
+      await rpc("record_commerce_shipment_event", {
+        p_shipment_id: shipment.id,
+        p_event_fingerprint: fingerprint,
+        p_provider_event_id: null,
+        p_provider_status: String(event.status ?? ""),
+        p_normalized_status: normalized,
+        p_location: event.location ?? null,
+        p_message: event.message ?? null,
+        p_happened_at: happenedAt,
+        p_tracking_reference: trackingReference,
+        p_tracking_url: trackingUrl,
+        p_courier_name: courierName
+      });
+      outcomes[normalized] = (outcomes[normalized] ?? 0) + 1;
+    }
+  }
+  return { checked: active.length, outcomes };
 }
 
 async function reconcilePendingPayments() {
@@ -335,10 +641,18 @@ async function reconcilePendingPayments() {
 
 Deno.serve(async (request: Request) => {
   if (request.method !== "POST") return new Response("Method not allowed", { status: 405 });
-  if (!workerSecret || !constantTimeEqual(request.headers.get("x-worker-secret") ?? "", workerSecret)) {
+  if (!supabaseUrl || !supabaseKey) return Response.json({ error: "Worker is not configured." }, { status: 503 });
+
+  let workerSecret: string | null = null;
+  try {
+    workerSecret = await getVaultSecret("commerce_worker_header_secret");
+  } catch {
+    return Response.json({ error: "Worker Vault secret is unavailable." }, { status: 503 });
+  }
+  if (!workerSecret) return Response.json({ error: "Worker Vault secret is not configured." }, { status: 503 });
+  if (!constantTimeEqual(request.headers.get("x-worker-secret") ?? "", workerSecret)) {
     return new Response("Unauthorized", { status: 401 });
   }
-  if (!supabaseUrl || !supabaseKey) return Response.json({ error: "Worker is not configured." }, { status: 503 });
 
   try {
     const messages = await rpc<QueueMessage[]>("read_commerce_payment_webhook_jobs", {
@@ -351,9 +665,23 @@ Deno.serve(async (request: Request) => {
       counts[result] = (counts[result] ?? 0) + 1;
     }
     const reconciliation = await reconcilePendingPayments();
-    return Response.json({ received: true, queued_count: messages?.length ?? 0, queue_outcomes: counts, reconciliation });
+    const shipmentBooking = await bookPendingShipments();
+    let shipmentTracking: { checked: number; outcomes: Record<string, number> } = { checked: 0, outcomes: {} };
+    try {
+      shipmentTracking = await syncShipmentTracking();
+    } catch {
+      shipmentTracking = { checked: 0, outcomes: { tracking_sync_retry: 1 } };
+    }
+    return Response.json({
+      received: true,
+      queued_count: messages?.length ?? 0,
+      queue_outcomes: counts,
+      reconciliation,
+      shipment_booking: shipmentBooking,
+      shipment_tracking: shipmentTracking
+    });
   } catch {
     // No queue rows are acknowledged on a batch-level failure; visibility timeout recovers them.
-    return Response.json({ error: "Payment worker could not read its queue." }, { status: 503 });
+    return Response.json({ error: "Commerce worker could not read its queues." }, { status: 503 });
   }
 });
