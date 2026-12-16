@@ -1,3 +1,37 @@
+## Fresh verification correction — 16 December 2026
+
+This section supersedes the earlier migration/table counts and worker/provider statements below where they differ. The older entries are retained as historical evidence, not the latest live state.
+
+### Latest code and Preview build
+
+- Latest verified branch head at the time of this check: `50c7310e08a108035515816bc1fabd94b9b07fa7` on `feat/commerce-foundation`; PR #1 remains open/draft; `main` is unchanged.
+- Vercel Preview deployment: `https://commerce-platform-mb4n0o9ty-victor-35bc.vercel.app`, state READY, built from the exact branch SHA above.
+- Vercel build completed: dependency install, npm audit (0 reported vulnerabilities), Next.js compilation, lint/type validation, static page generation and serverless function tracing completed.
+- This is a build verification only. The deployment has not had a full browser-based customer/merchant acceptance run, and no real payment or logistics transaction was performed.
+
+### Current dedicated Commerce database
+
+- Project: Victor `commerce-platform`, ref `ooflgfianrnbgtrnispu`.
+- Migration ledger: 32 applied migrations; latest migration is `20261216065129_commerce_nigerian_delivery_rates`.
+- Public schema: 23 tables; 23/23 have Row Level Security enabled; 40 policies are present.
+- The database contains test/operational footprint rows (including workspace/store/catalogue/inventory records); it is not an empty database. No production customer checkout, live payment or carrier-booking test was performed.
+- The latest tables include permanent public account IDs, dropshipping supplier listings/imports/fulfilments, and merchant-configured Nigerian state delivery rates.
+- Preview and Production Vercel environments point to this same Commerce Supabase project. Do not use Preview for destructive tests or synthetic write-heavy acceptance against this shared database.
+
+### Payment worker and provider credentials
+
+- No Supabase Edge Functions are currently deployed to the dedicated Commerce project; no scheduled pg_cron worker jobs were found.
+- The durable payment webhook queue and worker source/runbook exist in the repository, but runtime deployment, scheduling, heartbeat/alerts and DLQ operational acceptance remain outstanding.
+- Vercel environment inventory (queried without decrypting values) contains no `SHIPBUBBLE_API_KEY` and no Sendbox token. Paystack secret is present only in Preview; `PAYSTACK_WEBHOOK_SECRETS` is absent. Flutterwave key/hash entries exist but their values/mode were not verified.
+- The Shipbubble server-only API client now exists at `src/lib/logistics/shipbubble.ts`, with 11 focused unit tests written. It supports provider address validation, rate quotation, shipment creation, paginated shipment listing and status normalization. Those unit tests have not yet been executed, and the client is not yet wired into checkout, persisted quote/shipment records, the merchant order UI, supplier-origin fulfilment or buyer tracking. No Shipbubble sandbox request has been made.
+- Merchant-entered state delivery rates are still a flat-fee fallback. They are not live courier quotes or proof of shipment booking.
+
+### Current release decision
+
+**Production remains NO-GO.** Do not merge PR #1, promote the Preview build, switch on customer payments, register provider webhooks or deploy the worker until provider credentials, shipment persistence and booking workflows, genuine sandbox payments and carrier tests, isolated database/browser acceptance, restore proof and owner release approval are complete.
+
+---
+
 # Commerce live verification — 16 December 2026
 
 This report records the current Commerce implementation and live checks. Secret values were not decrypted or copied into this report. Only the dedicated Victor Commerce Supabase project was changed. ProofPort/Bistre and Aivanta were not touched.
