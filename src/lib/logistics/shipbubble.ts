@@ -218,6 +218,9 @@ function requirePositiveNumber(value: number, field: string): void {
 }
 
 function validateRateRequest(input: ShipbubbleRateRequest): void {
+  if (!input || typeof input !== 'object') {
+    throw new TypeError('A shipping rate request is required.');
+  }
   if (!Number.isSafeInteger(input.sender_address_code) || input.sender_address_code <= 0) {
     throw new TypeError('sender_address_code must be a positive integer.');
   }
@@ -230,8 +233,11 @@ function validateRateRequest(input: ShipbubbleRateRequest): void {
   if (!Number.isSafeInteger(input.category_id) || input.category_id <= 0) {
     throw new TypeError('category_id must be a positive integer.');
   }
-  if (input.package_items.length === 0 || input.package_items.length > 50) {
+  if (!Array.isArray(input.package_items) || input.package_items.length === 0 || input.package_items.length > 50) {
     throw new TypeError('package_items must contain between 1 and 50 items.');
+  }
+  if (!input.package_dimension_cm || typeof input.package_dimension_cm !== 'object') {
+    throw new TypeError('package_dimension_cm is required.');
   }
   for (const [index, item] of input.package_items.entries()) {
     requireText(item.name, `package_items[${index}].name`);
