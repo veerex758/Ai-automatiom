@@ -116,11 +116,21 @@ export async function requestOrderShipmentQuoteAction(formData: FormData) {
 
   const { data: items, error: itemsError } = await supabase
     .from('commerce_order_items')
-    .select('title_snapshot,quantity')
+    .select('variant_id,title_snapshot,quantity')
     .eq('workspace_id', workspace.id)
     .eq('order_id', orderId);
 
   if (itemsError || !items?.length) redirect('/orders?shipping=items');
+
+  const variantIds = [...new Set(items.map((item) => item.variant_id))];
+  const { data: dropshipImports, error: dropshipError } = await supabase
+    .from('commerce_dropship_imports')
+    .select('reseller_variant_id')
+    .eq('reseller_workspace_id', workspace.id)
+    .in('reseller_variant_id', variantIds);
+
+  if (dropshipError) redirect('/orders?shipping=source_check');
+  if (dropshipImports?.length) redirect('/orders?shipping=dropship_supplier_pickup');
 
   let shipmentId: string | null = null;
   try {
