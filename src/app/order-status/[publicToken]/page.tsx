@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
+import { createCommercePaymentService } from '@/lib/payments/service';
 import { formatMinorAmount } from '@/lib/money';
 import GuestPaymentRetry from './guest-payment-retry';
 
@@ -8,13 +9,21 @@ export const dynamic = 'force-dynamic';
 export const metadata = { robots: { index: false, follow: false } };
 
 type Props = { params: Promise<{ publicToken: string }> };
+type PublicShipmentEvent = {
+  status: string;
+  message: string | null;
+  location: string | null;
+  happened_at: string | null;
+};
+type PublicShipment = {
+  status: string;
+  courier_name: string | null;
+  tracking_reference: string | null;
+  tracking_url: string | null;
+  created_at: string;
+  events: PublicShipmentEvent[];
+};
 type PublicOrderStatus = {
-  shipment: {
-    status: string;
-    courier_name: string | null;
-    tracking_reference: string | null;
-    tracking_url: string | null;
-  } | null;
   order_number: string;
   status: string;
   payment_status: string;
@@ -50,6 +59,13 @@ export default async function GuestOrderStatusPage({ params }: Props) {
   if (error || !data) notFound();
 
   const order = data as PublicOrderStatus;
+  const shipmentService = createCommercePaymentService();
+  const trackingResult = order.payment_status === 'paid'
+    ? await shipmentService.rpc('get_guest_commerce_shipment_tracking', { p_public_token: publicToken })
+    : { data: null, error: null };
+  const shipments = Array.isArray(trackingResult.data)
+    ? trackingResult.data as PublicShipment[]
+    : [];
 
   return (
     <main className="auth-page">
@@ -70,16 +86,37 @@ export default async function GuestOrderStatusPage({ params }: Props) {
           <span>Payment status</span><strong>{order.payment_status}</strong>
           <span>Placed</span><strong>{new Date(order.created_at).toLocaleString()}</strong>
         </div>
-        {order.shipment ? (
+        {shipments.length ? (
           <section className="surface-card">
             <p className="eyebrow">DELIVERY TRACKING</p>
-            <h2>{order.shipment.courier_name ?? 'Your courier'}</h2>
-            <div className="checkout-meta">
-              <span>Shipment status</span><strong>{order.shipment.status.replace('_', ' ')}</strong>
-              {order.shipment.tracking_reference ? <><span>Tracking reference</span><strong>{order.shipment.tracking_reference}</strong></> : null}
-            </div>
-            {order.shipment.tracking_url ? <a className="primary-button full-width" href={order.shipment.tracking_url} target="_blank" rel="noreferrer">Track your delivery</a> : <p className="muted">The courier has not supplied a tracking link yet.</p>}
+            <h2>Your shipment{shipments.length > 1 ? 's' : ''}</h2>
+            {shipments.map((shipment, shipmentIndex) => (
+              <article className="shipment-tracking-card" key={shipmentIndex}>
+                <div className="checkout-meta">
+                  <span>Courier</span><strong>{shipment.courier_name ?? 'Courier service'}</strong>
+                  <span>Shipment status</span><strong>{shipment.status.replaceAll('_', ' ')}</strong>
+                  {shipment.tracking_reference ? <><span>Tracking reference</span><strong>{shipment.tracking_reference}</strong></> : null}
+                </div>
+                {shipment.tracking_url
+                  ? <a className="primary-button full-width" href={shipment.tracking_url} target="_blank" rel="noreferrer">Track your delivery</a>
+                  : <p className="muted">The courier has not supplied a public tracking link yet.</p>}
+                {shipment.events?.length ? (
+                  <ol className="shipment-timeline">
+                    {shipment.events.map((event, eventIndex) => (
+                      <li key={shipmentIndex + ':' + eventIndex}>
+                        <strong>{event.status.replaceAll('_', ' ')}</strong>
+                        {event.message ? <small>{event.message}</small> : null}
+                        {event.location ? <small>{event.location}</small> : null}
+                        {event.happened_at ? <small>{new Date(event.happened_at).toLocaleString()}</small> : null}
+                      </li>
+                    ))}
+                  </ol>
+                ) : <p className="fine-print">Courier updates will appear here as the parcel moves.</p>}
+              </article>
+            ))}
           </section>
+        ) : order.payment_status === 'paid' ? (
+          <p className="notice-info">Payment is confirmed. Shipment details will appear when your seller or supplier dispatches the parcel.</p>
         ) : null}
         {order.payment_status === 'pending' ? (
           <p className="notice-info">Payment confirmation may take a moment. Refresh this page to check for an update. Do not pay again while this payment is pending.</p>
