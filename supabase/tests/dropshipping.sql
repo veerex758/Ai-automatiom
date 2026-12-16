@@ -373,11 +373,16 @@ declare
   v_fulfilment uuid;
   v_count integer;
 begin
-  select o.id into v_order_id from public.commerce_orders o
-  where o.workspace_id='e2200000-0000-4000-8000-000000000102'
-    and o.idempotency_key='dropship-order-a-0002';
-  select f.id into v_fulfilment from public.commerce_dropship_fulfilments f
-  where f.order_id=v_order_id;
+  -- Supplier RLS intentionally hides reseller commerce_orders. Resolve the task
+  -- through the supplier-visible fulfilment row, then use its order_id to check
+  -- the specifically assigned delivery-address policy.
+  select f.order_id, f.id into v_order_id, v_fulfilment
+  from public.commerce_dropship_fulfilments f
+  where f.supplier_workspace_id='e2200000-0000-4000-8000-000000000101'
+    and f.reseller_workspace_id='e2200000-0000-4000-8000-000000000102'
+    and f.status='awaiting_supplier'
+  order by f.created_at desc
+  limit 1;
 
   if v_fulfilment is null then raise exception 'Supplier fulfilment task was not created'; end if;
   if (select status from public.commerce_dropship_fulfilments where id=v_fulfilment) <> 'awaiting_supplier' then
