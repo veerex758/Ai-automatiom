@@ -3,7 +3,7 @@ import Link from 'next/link';
 const capabilities = [
   { icon: '⌂', title: 'Your online store', description: 'Open a storefront with a shareable link. Customers browse, add to cart and order from their phones.' },
   { icon: '↗', title: 'Dropshipping marketplace', description: 'Find products from Nigerian suppliers, import them into your store and choose your own retail price.' },
-  { icon: '₦', title: 'Naira orders & payments', description: 'Take customer details and Nigerian delivery addresses, with Paystack and Flutterwave checkout connections.' },
+  { icon: '₦', title: 'Naira orders & payments', description: 'Collect Nigerian delivery details, quote a fee by state, and take payment through Paystack or Flutterwave.' },
   { icon: '▤', title: 'Orders & fulfilment', description: 'Track payments, supplier dispatch, delivery references, stock, POS and assisted WhatsApp orders.' }
 ];
 
@@ -20,7 +20,7 @@ export default function HomePage() {
         <div className="hero-copy">
           <div className="hero-kicker"><span className="kicker-dot" /> BUILT FOR NIGERIAN SELLERS AND BUYERS</div>
           <h1>Open your store.<br /><em>Sell across Nigeria.</em></h1>
-          <p className="hero-description">Launch an online shop, receive customer orders in naira, source products from Nigerian suppliers and run dropshipping, inventory and fulfilment from one place.</p>
+          <p className="hero-description">Launch an online shop, receive orders in naira, set delivery prices for the states you serve, source from Nigerian suppliers and run dropshipping, inventory and fulfilment in one workspace.</p>
           <div className="hero-actions"><Link href="/signup" className="primary-button hero-cta">Start with your business <span>↗</span></Link><Link href="/login" className="secondary-button">I already have an account</Link></div>
           <div className="hero-proof"><span>✓</span> NGN storefronts · Local suppliers · Customer checkout</div>
         </div>
@@ -50,7 +50,7 @@ export default function HomePage() {
 
       <section className="channels-section" id="channels">
         <div><p className="eyebrow">ONE SOURCE OF TRUTH</p><h2>Meet your customers<br />where they already buy.</h2><p className="muted">Customers can order from your public store link. You can also record assisted orders and track supplier dispatch in the same workspace.</p></div>
-        <div className="channel-cards"><article><span>⌂</span><div><b>Customer storefront</b><small>Product catalogue, cart and Nigerian delivery checkout.</small></div></article><article><span>↗</span><div><b>Supplier marketplace</b><small>Wholesale offers for resellers and dropshippers.</small></div></article><article><span>₦</span><div><b>Local sales channels</b><small>Paystack, Flutterwave, WhatsApp-assisted sales and POS.</small></div></article></div>
+        <div className="channel-cards"><article><span>⌂</span><div><b>Customer storefront</b><small>Product catalogue, cart, state-based delivery pricing and Nigerian checkout.</small></div></article><article><span>↗</span><div><b>Supplier marketplace</b><small>Wholesale offers for resellers and dropshippers.</small></div></article><article><span>₦</span><div><b>Local sales channels</b><small>Paystack, Flutterwave, WhatsApp-assisted sales and POS.</small></div></article></div>
       </section>
 
       <section className="security-section" id="security"><div><p className="eyebrow">BUILT WITH TENANT SEPARATION</p><h2>Your business stays<br />your business.</h2><p className="muted">Workspace-level access controls and database policies are designed to keep each merchant’s information separate.</p></div><div className="security-points"><p><span>✓</span> Workspace-scoped data access</p><p><span>✓</span> Secure server-side authentication</p><p><span>✓</span> Payment state verified server-to-server</p></div></section>
