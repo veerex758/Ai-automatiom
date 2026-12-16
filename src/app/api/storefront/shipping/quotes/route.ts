@@ -234,13 +234,13 @@ export async function POST(request: Request) {
     }
     const productById = new Map(sourceProducts.map((product) => [product.id, product]));
 
-    const { data: origin, error: originError } = await supabase
+    let originQuery = supabase
       .from('commerce_shipping_origins')
       .select('id,workspace_id,store_id,contact_name,phone,email,address_line1,address_line2,city,region,provider_address_code,package_category_id,package_length_cm,package_width_cm,package_height_cm')
       .eq('workspace_id', originWorkspaceId)
-      .eq('is_active', true)
-      .eq('store_id', dropshipOrder ? null : store.id)
-      .maybeSingle();
+      .eq('is_active', true);
+    originQuery = dropshipOrder ? originQuery.is('store_id', null) : originQuery.eq('store_id', store.id);
+    const { data: origin, error: originError } = await originQuery.maybeSingle();
     let selectedOrigin = origin;
     if (!selectedOrigin && !dropshipOrder) {
       const fallback = await supabase.from('commerce_shipping_origins')
