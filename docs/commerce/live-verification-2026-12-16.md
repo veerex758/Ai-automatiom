@@ -4,8 +4,8 @@ This section supersedes the earlier migration/table counts and worker/provider s
 
 ### Latest code and Preview build
 
-- Latest verified branch head at the time of this check: `50c7310e08a108035515816bc1fabd94b9b07fa7` on `feat/commerce-foundation`; PR #1 remains open/draft; `main` is unchanged.
-- Vercel Preview deployment: `https://commerce-platform-mb4n0o9ty-victor-35bc.vercel.app`, state READY, built from the exact branch SHA above.
+- Latest verified branch head at the time of this check: `9497b3cb03788942484b902587cb6430f6c021eb` on `feat/commerce-foundation`; PR #1 remains open/draft; `main` is unchanged.
+- Vercel Preview deployment: `https://commerce-platform-8b9ij9ylo-victor-35bc.vercel.app`, state READY, built from the exact branch SHA above.
 - Vercel build completed: dependency install, npm audit (0 reported vulnerabilities), Next.js compilation, lint/type validation, static page generation and serverless function tracing completed.
 - This is a build verification only. The deployment has not had a full browser-based customer/merchant acceptance run, and no real payment or logistics transaction was performed.
 
@@ -23,7 +23,7 @@ This section supersedes the earlier migration/table counts and worker/provider s
 - No Supabase Edge Functions are currently deployed to the dedicated Commerce project; no scheduled pg_cron worker jobs were found.
 - The durable payment webhook queue and worker source/runbook exist in the repository, but runtime deployment, scheduling, heartbeat/alerts and DLQ operational acceptance remain outstanding.
 - Vercel environment inventory (queried without decrypting values) contains no `SHIPBUBBLE_API_KEY` and no Sendbox token. Paystack secret is present only in Preview; `PAYSTACK_WEBHOOK_SECRETS` is absent. Flutterwave key/hash entries exist but their values/mode were not verified.
-- The Shipbubble server-only API client now exists at `src/lib/logistics/shipbubble.ts`, with 11 focused unit tests written. It supports provider address validation, rate quotation, shipment creation, paginated shipment listing and status normalization. Those unit tests have not yet been executed, and the client is not yet wired into checkout, persisted quote/shipment records, the merchant order UI, supplier-origin fulfilment or buyer tracking. No Shipbubble sandbox request has been made.
+- The Shipbubble server-only API client now exists at `src/lib/logistics/shipbubble.ts`, with 12 focused unit tests written. It supports provider address validation, rate quotation, shipment creation, paginated shipment listing, package-category and package-dimension reference data, NGN rate mapping and status normalization. Those unit tests have not yet been executed, and the client is not yet wired into checkout, persisted quote/shipment records, the merchant order UI, supplier-origin fulfilment or buyer tracking. No Shipbubble sandbox request has been made.
 - Merchant-entered state delivery rates are still a flat-fee fallback. They are not live courier quotes or proof of shipment booking.
 
 ### Current release decision
