@@ -456,6 +456,14 @@ begin
     raise exception 'The supplier is out of stock' using errcode = '23514';
   end if;
 
+  if exists (
+    select 1 from public.commerce_dropship_imports d
+    where d.reseller_workspace_id = p_reseller_workspace_id
+      and d.listing_id = p_listing_id
+  ) then
+    raise exception 'This supplier offer is already in your catalogue' using errcode = '23505';
+  end if;
+
   if not exists (
     select 1 from public.commerce_inventory_locations loc
     where loc.id = p_reseller_location_id and loc.workspace_id = p_reseller_workspace_id
