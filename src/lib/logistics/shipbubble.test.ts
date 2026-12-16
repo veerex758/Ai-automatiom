@@ -175,6 +175,40 @@ describe('Shipbubble API client', () => {
     );
   });
 
+  it('retrieves paginated shipment statuses for server-side reconciliation', async () => {
+    const fetcher = vi.fn().mockResolvedValue(jsonResponse({
+      status: 'success',
+      data: {
+        results: [{
+          order_id: 'SB-ORDER-123',
+          status: 'in_transit',
+          tracking_url: 'https://tracking.example.test/SB-ORDER-123',
+          courier: { name: 'Courier One', tracking_code: 'TRACK-123' },
+          package_status: [{ status: 'In transit', datetime: '2026-12-16 08:00:00' }]
+        }],
+        pagination: { current: 2, perPage: 25, previous: 1, next: 3, total: 60 }
+      }
+    })) as unknown as typeof fetch;
+    const client = createShipbubbleClient({ apiKey, fetcher });
+
+    const page = await client.listShipments({ page: 2, perPage: 25 });
+
+    expect(page.results[0]?.status).toBe('in_transit');
+    expect(fetcher).toHaveBeenCalledWith(
+      'https://api.shipbubble.com/v1/shipping/labels?Page=2&PerPage=25',
+      expect.objectContaining({ method: 'GET', cache: 'no-store' })
+    );
+  });
+
+  it('rejects invalid shipment list pagination before making a provider request', async () => {
+    const fetcher = vi.fn() as unknown as typeof fetch;
+    const client = createShipbubbleClient({ apiKey, fetcher });
+
+    await expect(client.listShipments({ page: 0 })).rejects.toThrow(/page must be/);
+    await expect(client.listShipments({ perPage: 101 })).rejects.toThrow(/perPage must be/);
+    expect(fetcher).not.toHaveBeenCalled();
+  });
+
   it('rejects invalid package data before making a provider request', async () => {
     const fetcher = vi.fn() as unknown as typeof fetch;
     const client = createShipbubbleClient({ apiKey, fetcher });
