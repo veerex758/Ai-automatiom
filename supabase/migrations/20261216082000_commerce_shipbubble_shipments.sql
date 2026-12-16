@@ -49,6 +49,10 @@ create index commerce_shipments_order_idx
 
 alter table public.commerce_shipments enable row level security;
 revoke all on public.commerce_shipments from public, anon, authenticated, service_role;
+create policy "workspace operators may read shipment records"
+  on public.commerce_shipments
+  for select to authenticated
+  using ((select commerce_private.has_workspace_role(workspace_id, array['owner','admin','manager']::text[])));
 grant usage on schema commerce_private to authenticated;
 
 create or replace function commerce_private.save_commerce_shipment_quote_internal(
