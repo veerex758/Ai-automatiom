@@ -187,7 +187,7 @@ begin
     jsonb_build_array(jsonb_build_object('variant_id',v_variant_a,'quantity',4)),
     'dropship-order-a-0001',
     repeat('a',64),
-    'paystack','commerce-' || repeat('1',32)
+    'paystack','commerce_' || repeat('1',32)
   );
   if v_order ? 'error' then raise exception 'Reseller A guest checkout failed: %',v_order->>'error'; end if;
 
@@ -209,16 +209,18 @@ begin
   end if;
 
   -- A second reseller cannot sell two units when only one is left at the supplier.
-  v_second := public.create_guest_commerce_order(
-    'reseller-b-store','main','Buyer B','buyer-b@example.invalid','+2348000000005',
-    jsonb_build_array(jsonb_build_object('variant_id',v_variant_b,'quantity',2)),
-    'dropship-order-b-0001',
-    repeat('b',64),
-    'paystack','commerce-' || repeat('2',32)
-  );
-  if not (v_second ? 'error') then
+  begin
+    v_second := public.create_guest_commerce_order(
+      'reseller-b-store','main','Buyer B','buyer-b@example.invalid','+2348000000005',
+      jsonb_build_array(jsonb_build_object('variant_id',v_variant_b,'quantity',2)),
+      'dropship-order-b-0001',
+      repeat('b',64),
+      'paystack','commerce_' || repeat('2',32)
+    );
     raise exception 'Second reseller oversold shared supplier stock';
-  end if;
+  exception when check_violation then
+    null;
+  end;
 end;
 $$;
 
@@ -281,7 +283,7 @@ begin
     jsonb_build_array(jsonb_build_object('variant_id',v_variant,'quantity',2)),
     'dropship-order-a-0002',
     repeat('c',64),
-    'paystack','commerce-' || repeat('3',32)
+    'paystack','commerce_' || repeat('3',32)
   );
   if v_order ? 'error' then raise exception 'Paid dropship test order failed'; end if;
 
