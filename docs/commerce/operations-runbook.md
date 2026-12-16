@@ -260,3 +260,15 @@ Do not declare a provider healthy only because its secret is configured. Health 
 - Vercel secret values are masked in the connected interface. Current metadata shows Flutterwave server/webhook entries for Preview and Production, Paystack API secret entry for Preview only, and no `PAYSTACK_WEBHOOK_SECRETS` map. Test/live mode is not independently verified; no genuine sandbox transactions have been executed.
 - Paystack's modern `Paystack-Signature` flow requires the `whk_` key ID and matching `whsec_` secret map. Since the user reports the key ID is not visible in the Paystack dashboard, retain the legacy `X-Paystack-Signature` path only while the provider continues to send that header. Never invent a key ID or signing secret.
 - PR #1 remains draft. A focused comment review was recorded on head `98ce1bd506d239637a61ea16df5427d541c8ab17`; this was not an approval or merge. Application CI `49721660082` and Database CI `49721660096` are in progress. Do not merge or release until both finish successfully and all payment/domain gates close.
+
+
+## Production environment cross-check correction — 16 December 2026
+
+A second read of the Vercel plain environment entries resolved the Supabase target mapping more precisely:
+- `NEXT_PUBLIC_COMMERCE_SUPABASE_URL` is identical in Preview and Production and resolves to `https://ooflgfianrnbgtrnispu.supabase.co`.
+- `COMMERCE_SUPABASE_PROJECT_REF` is identical in Preview and Production and equals `ooflgfianrnbgtrnispu`.
+- `NEXT_PUBLIC_COMMERCE_SUPABASE_PUBLISHABLE_KEY` is present in both environments and the values are identical.
+- This confirms the public Supabase connection for both environments points at the dedicated Victor Commerce project selected by the owner.
+- Production has a `COMMERCE_SUPABASE_SECRET_KEY` entry, but the Vercel connector masks its value. Its project binding/validity is therefore not independently verified.
+- Production has Flutterwave server-key and webhook-hash entries, but values/mode remain masked. Production has no `PAYSTACK_SECRET_KEY` entry and no `PAYSTACK_WEBHOOK_SECRETS` entry. Neither `NEXT_PUBLIC_SITE_URL` nor `SITE_URL` is present in the project variable inventory.
+- Project identity/DB connection can therefore be approved; Production payments and customer-facing domain cannot. No webhook URL or live release should be registered against an unconfirmed domain.
