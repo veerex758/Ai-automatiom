@@ -36,8 +36,8 @@ export default async function DashboardPage() {
       <section className="surface-card">
         <div className="section-heading"><div><h2>Your Commerce IDs</h2><p className="muted">Permanent references for your account and business.</p></div></div>
         <div className="quick-links">
-          <div><span>◉</span><div><strong>Account ID</strong><small>{accountId ?? 'Account ID is being assigned'}</small></div></div>
-          <div><span>⌂</span><div><strong>Business ID</strong><small>{businessId ?? 'Business ID is being assigned'}</small></div></div>
+          <div className="quick-link-static"><span>◉</span><div><strong>Account ID</strong><small>{accountId ?? 'Account ID is being assigned'}</small></div></div>
+          <div className="quick-link-static"><span>⌂</span><div><strong>Business ID</strong><small>{businessId ?? 'Business ID is being assigned'}</small></div></div>
         </div>
       </section>
       <div className="dashboard-grid">
