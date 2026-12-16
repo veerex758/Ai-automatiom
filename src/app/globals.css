@@ -1031,3 +1031,16 @@ td strong { color: #263b2d; }
 }
 
 .storefront-field-hint { margin: -3px 0 0; color: #849087; font-size: 9px; line-height: 1.5; }
+
+/* Nigerian store delivery zones */
+.store-delivery-settings{margin-top:16px}
+.store-delivery-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,330px),1fr));gap:14px}
+.store-delivery-card{min-width:0;border:1px solid var(--line);border-radius:10px;padding:16px;background:#fcfdfc}
+.store-delivery-card h3{font:700 13px Manrope,sans-serif;margin:0}
+.store-delivery-card .section-heading{margin-bottom:9px}
+.store-delivery-form{border-top:1px solid var(--line);margin-top:12px;padding-top:14px}
+.store-delivery-form .form-row{grid-template-columns:repeat(2,minmax(0,1fr))}
+.store-delivery-form label{font-size:10px}
+.storefront-grand-total{border-top:1px solid var(--line);margin-top:8px;padding-top:14px;font-weight:700}
+.storefront-grand-total strong{font-size:17px}
+@media(max-width:580px){.store-delivery-card{padding:13px}.store-delivery-form .form-row{grid-template-columns:1fr}}
