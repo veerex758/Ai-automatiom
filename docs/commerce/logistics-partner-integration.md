@@ -28,6 +28,8 @@ Shipbubble documents a REST API at https://api.shipbubble.com/v1. Its documentat
 
 The official documentation also states that its API currently supports shipping from the account's country of origin. Confirm Nigeria account eligibility, required onboarding, carrier coverage, pricing and service terms with Shipbubble before enabling it for merchants.
 
+Two rate fields must remain separate: the documented rate_card_amount is the amount displayed to the customer, while total is the amount charged from the Shipbubble shipping wallet. They can differ when a courier account is connected. Commerce must convert both NGN major-unit values into kobo and retain the difference for delivery margin reconciliation; never substitute total for the shopper's quote. Shipbubble also documents a seven-day rate-token lifetime and says requests after 6 PM (GMT+1) are scheduled for the following day, so quote expiry and pickup scheduling must be handled explicitly.
+
 ### Sendbox — second adapter candidate
 
 Sendbox documents a staging API at https://sandbox.staging.sendbox.co/shipping and production at https://live.sendbox.co/shipping/. Its developer documentation requires an application and access token, and recommends completing testing on staging before production. Add it after the shared adapter contract and first provider acceptance tests exist.
