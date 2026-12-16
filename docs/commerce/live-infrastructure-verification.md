@@ -120,3 +120,15 @@ Read-only PostgreSQL catalog queries confirmed:
 - PR #1 remains open and draft against `main`; no review had previously been recorded. A focused review comment was submitted on head `98ce1bd506d239637a61ea16df5427d541c8ab17`. It is not an approval or merge authorization.
 - The latest Application CI run `49721660082` and Database CI run `49721660096` are in progress. On the Application CI run, dependency audit, Deno worker type-check, lint, TypeScript, unit tests and build have completed successfully; isolated Supabase and browser tests are pending. Database CI has started migration replay; security, lint and SQL/worker tests are pending.
 - Production remains NO-GO until the worker is securely deployed/scheduled, genuine provider sandbox flows and signed webhooks pass, final domain and environment mapping are confirmed, the remaining HIBP plan gate is consciously accepted or the project plan changes, and the complete CI/release matrix passes.
+
+
+## Production environment cross-check correction — 16 December 2026
+
+A second read of the Vercel plain environment entries resolved the Supabase target mapping more precisely:
+- `NEXT_PUBLIC_COMMERCE_SUPABASE_URL` is identical in Preview and Production and resolves to `https://ooflgfianrnbgtrnispu.supabase.co`.
+- `COMMERCE_SUPABASE_PROJECT_REF` is identical in Preview and Production and equals `ooflgfianrnbgtrnispu`.
+- `NEXT_PUBLIC_COMMERCE_SUPABASE_PUBLISHABLE_KEY` is present in both environments and the values are identical.
+- This confirms the public Supabase connection for both environments points at the dedicated Victor Commerce project selected by the owner.
+- Production has a `COMMERCE_SUPABASE_SECRET_KEY` entry, but the Vercel connector masks its value. Its project binding/validity is therefore not independently verified.
+- Production has Flutterwave server-key and webhook-hash entries, but values/mode remain masked. Production has no `PAYSTACK_SECRET_KEY` entry and no `PAYSTACK_WEBHOOK_SECRETS` entry. Neither `NEXT_PUBLIC_SITE_URL` nor `SITE_URL` is present in the project variable inventory.
+- Project identity/DB connection can therefore be approved; Production payments and customer-facing domain cannot. No webhook URL or live release should be registered against an unconfirmed domain.
