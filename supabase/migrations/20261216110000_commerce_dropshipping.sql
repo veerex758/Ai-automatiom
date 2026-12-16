@@ -1083,8 +1083,8 @@ $$;
 
 -- The public storefront wrapper is invoker-rights; keep the safe catalogue
 -- function callable by anonymous buyers and authenticated merchants.
-grant usage on schema commerce_private to anon, authenticated;
+grant usage on schema commerce_private to anon, authenticated, service_role;
 revoke all on function commerce_private.get_public_storefront(text,text) from public;
-grant execute on function commerce_private.get_public_storefront(text,text) to anon, authenticated;
+grant execute on function commerce_private.get_public_storefront(text,text) to anon, authenticated, service_role;
 
 -- Existing public wrapper and grants remain valid because the function signature is unchanged.
