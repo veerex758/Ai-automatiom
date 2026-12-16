@@ -345,7 +345,7 @@ set local role authenticated;
 select set_config('request.jwt.claim.sub','e2200000-0000-4000-8000-000000000002',true);
 select set_config('request.jwt.claims','{"sub":"e2200000-0000-4000-8000-000000000002","role":"authenticated","aud":"authenticated"}',true);
 
-do $
+do $$
 declare v_order_id uuid;
 begin
   select id into v_order_id from public.commerce_orders
@@ -366,7 +366,7 @@ begin
     null;
   end;
 end;
-$;
+$$;
 
 -- Reseller cannot close a paid dropship order before its supplier has delivered.
 reset role;
