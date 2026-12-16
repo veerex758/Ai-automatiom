@@ -79,7 +79,7 @@ reset role;
 set local role authenticated;
 select set_config('request.jwt.claim.sub','e2200000-0000-4000-8000-000000000002',true);
 select set_config('request.jwt.claims','{"sub":"e2200000-0000-4000-8000-000000000002","role":"authenticated","aud":"authenticated"}',true);
-do $
+do $$
 declare v_catalog jsonb;
 begin
   v_catalog := public.get_commerce_dropship_catalog('Wireless','FCT');
@@ -251,7 +251,7 @@ $$;
 
 reset role;
 set local role service_role;
-do $
+do $$
 declare v_reserved integer;
 begin
   select quantity_reserved into v_reserved from public.commerce_inventory_levels
@@ -317,7 +317,7 @@ set local role authenticated;
 select set_config('request.jwt.claim.sub','e2200000-0000-4000-8000-000000000002',true);
 select set_config('request.jwt.claims','{"sub":"e2200000-0000-4000-8000-000000000002","role":"authenticated","aud":"authenticated"}',true);
 
-do $
+do $$
 declare v_order_id uuid;
 begin
   select id into v_order_id from public.commerce_orders
