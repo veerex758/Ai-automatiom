@@ -18,7 +18,7 @@ The dedicated Commerce Supabase project currently has:
 - commerce_dropship_fulfilments with supplier workflow status, carrier text and tracking reference.
 - 32 applied migrations, including public account IDs, dropshipping and Nigerian delivery rates.
 
-The current implementation does not yet have a provider adapter, normalized shipment/quote tables, an external booking API route, or a deployed webhook/worker. Supplier fulfilment can carry a manually entered carrier and tracking reference, but that is not a logistics API integration.
+A server-only Shipbubble client has now been added under src/lib/logistics/shipbubble.ts. It supports address validation, rate requests, shipment creation, paginated shipment listing, normalized documented statuses, and separate NGN kobo mapping for the customer rate versus provider wallet charge; focused unit tests have been added. This is provider API plumbing only: it is not yet wired into checkout, order actions, or the supplier fulfilment UI. The project still has no normalized shipment/quote tables, no external booking route, and no deployed logistics webhook/reconciliation worker. Supplier fulfilment can still carry a manually entered carrier and tracking reference, but that is not a complete logistics integration. Vercel currently has no Shipbubble or Sendbox credential configured, and no provider sandbox request has been verified.
 
 ## Provider shortlist
 
