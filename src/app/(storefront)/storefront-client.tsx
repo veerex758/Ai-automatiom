@@ -3,7 +3,6 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import Image from 'next/image';
 import { formatMinorAmount } from '@/lib/money';
-import { NIGERIAN_STATES } from '@/lib/nigeria-states';
 
 type StorefrontVariant = {
   id: string;
@@ -21,10 +20,18 @@ type StorefrontProduct = {
   image_url?: string | null;
 };
 
+type StorefrontDeliveryRate = {
+  state: string;
+  delivery_fee_minor: number;
+  estimated_days_min: number;
+  estimated_days_max: number;
+};
+
 type StorefrontCatalog = {
   workspace: { slug: string; name: string; currency: string };
   store: { id: string; name: string; slug: string };
   products: StorefrontProduct[];
+  delivery_rates: StorefrontDeliveryRate[];
 };
 
 type Props = {
@@ -110,6 +117,9 @@ export default function StorefrontClient({ catalog }: Props) {
     (total, line) => total + Number(line.variant.price_minor) * line.quantity,
     0
   );
+  const selectedDeliveryRate = catalog.delivery_rates.find((rate) => rate.state === deliveryRegion);
+  const deliveryFeeMinor = selectedDeliveryRate ? Number(selectedDeliveryRate.delivery_fee_minor) : 0;
+  const orderTotalMinor = totalMinor + deliveryFeeMinor;
 
   function changeQuantity(variantId: string, amount: number) {
     setCart((current) => {
@@ -129,6 +139,10 @@ export default function StorefrontClient({ catalog }: Props) {
   async function submitCheckout(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!cartLines.length || submitting) return;
+    if (!selectedDeliveryRate) {
+      setError('Choose a delivery state that this store serves before continuing.');
+      return;
+    }
 
     const key = idempotencyKey || crypto.randomUUID();
     setIdempotencyKey(key);
@@ -286,6 +300,9 @@ export default function StorefrontClient({ catalog }: Props) {
                 </div>
               ))}
               <div className="storefront-total"><span>Subtotal</span><strong>{formatMinorAmount(totalMinor, catalog.workspace.currency)}</strong></div>
+              <div className="storefront-total"><span>Delivery {selectedDeliveryRate ? 'to ' + selectedDeliveryRate.state : 'fee'}</span><strong>{selectedDeliveryRate ? formatMinorAmount(deliveryFeeMinor, catalog.workspace.currency) : 'Select a state'}</strong></div>
+              {selectedDeliveryRate ? <p className="storefront-field-hint">Estimated delivery: {selectedDeliveryRate.estimated_days_min}–{selectedDeliveryRate.estimated_days_max} days</p> : null}
+              <div className="storefront-total storefront-grand-total"><span>Total</span><strong>{formatMinorAmount(orderTotalMinor, catalog.workspace.currency)}</strong></div>
             </div>
           ) : (
             <div className="storefront-cart-empty"><span>＋</span><p>Your cart is empty.</p><small>Add a product to begin checkout.</small></div>
@@ -301,16 +318,18 @@ export default function StorefrontClient({ catalog }: Props) {
             <label>Street address<input value={addressLine1} onChange={(event) => setAddressLine1(event.target.value)} required minLength={5} maxLength={180} autoComplete="address-line1" placeholder="House number and street" /></label>
             <label>Apartment, suite or landmark (optional)<input value={addressLine2} onChange={(event) => setAddressLine2(event.target.value)} maxLength={120} autoComplete="address-line2" placeholder="Nearby landmark or unit" /></label>
             <div className="form-row">
-              <label>City / town<input value={deliveryCity} onChange={(event) => setDeliveryCity(event.target.value)} required minLength={2} maxLength={80} autoComplete="address-level2" placeholder="City" /></label>
-              <label>State / FCT
-                <select value={deliveryRegion} onChange={(event) => setDeliveryRegion(event.target.value)} required autoComplete="address-level1">
-                  <option value="">Select your state</option>
-                  {NIGERIAN_STATES.map(([code, label]) => <option value={label} key={code}>{label}</option>)}
+              <label>City / LGA<input value={deliveryCity} onChange={(event) => setDeliveryCity(event.target.value)} required minLength={2} maxLength={80} autoComplete="address-level2" placeholder="City or local government area" /></label>
+              <label>Delivery state
+                <select value={deliveryRegion} onChange={(event) => { setDeliveryRegion(event.target.value); setIdempotencyKey(''); }} required autoComplete="address-level1" disabled={!catalog.delivery_rates.length}>
+                  <option value="">Select a covered state</option>
+                  {catalog.delivery_rates.map((rate) => <option value={rate.state} key={rate.state}>{rate.state === 'FCT' ? 'FCT' : rate.state}</option>)}
                 </select>
               </label>
             </div>
             <label>Postal code (optional)<input value={postalCode} onChange={(event) => setPostalCode(event.target.value)} maxLength={16} autoComplete="postal-code" placeholder="Postal code" /></label>
             <label>Country<select value="NG" disabled><option value="NG">Nigeria</option></select></label>
+            {catalog.delivery_rates.length === 0 ? <p className="notice-info" role="status">This store has not configured delivery to any Nigerian state yet. Please contact the seller before placing an order.</p> : null}
+            {selectedDeliveryRate ? <p className="storefront-field-hint">Delivery to {selectedDeliveryRate.state} costs {formatMinorAmount(deliveryFeeMinor, catalog.workspace.currency)} and is estimated at {selectedDeliveryRate.estimated_days_min}–{selectedDeliveryRate.estimated_days_max} days.</p> : null}
             <label>Payment method
               <select value={provider} onChange={(event) => setProvider(event.target.value as 'paystack' | 'flutterwave')}>
                 <option value="paystack">Paystack</option>
@@ -318,8 +337,8 @@ export default function StorefrontClient({ catalog }: Props) {
               </select>
             </label>
             {error ? <p className="notice-error" role="alert">{error}</p> : null}
-            <button className="primary-button full-width" type="submit" disabled={!cartLines.length || submitting}>
-              {submitting ? 'Preparing secure checkout…' : 'Continue to payment'}
+            <button className="primary-button full-width" type="submit" disabled={!cartLines.length || !selectedDeliveryRate || submitting}>
+              {submitting ? 'Preparing secure checkout…' : selectedDeliveryRate ? 'Pay ' + formatMinorAmount(orderTotalMinor, catalog.workspace.currency) : 'Choose delivery state'}
             </button>
             <p className="storefront-privacy">Your payment is handled by the selected payment provider. This store never receives your card details.</p>
           </form>
