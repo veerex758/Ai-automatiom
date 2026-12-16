@@ -547,6 +547,8 @@ set search_path = ''
 as $$
 declare
   v_import record;
+  v_source_on_hand integer;
+  v_source_reserved integer;
   v_hand_delta integer := new.quantity_on_hand - old.quantity_on_hand;
   v_reserved_delta integer := new.quantity_reserved - old.quantity_reserved;
 begin
@@ -575,7 +577,7 @@ begin
   -- own reservations. Compute the new mirror value before the AFTER trigger
   -- reserves/releases the source row, avoiding a second update to this tuple.
   select il.quantity_on_hand, il.quantity_reserved
-    into v_import.source_on_hand, v_import.source_reserved
+    into v_source_on_hand, v_source_reserved
   from public.commerce_inventory_levels il
   where il.workspace_id = v_import.supplier_workspace_id
     and il.variant_id = v_import.supplier_variant_id
@@ -588,8 +590,8 @@ begin
 
   new.quantity_on_hand := greatest(
     new.quantity_reserved,
-    (v_import.source_on_hand + v_hand_delta)
-      - (v_import.source_reserved + v_reserved_delta)
+    (v_source_on_hand + v_hand_delta)
+      - (v_source_reserved + v_reserved_delta)
       + new.quantity_reserved
   );
 
