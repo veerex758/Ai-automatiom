@@ -11,6 +11,9 @@ afterEach(() => cleanup());
 const catalog = {
   workspace: { slug: 'northstar', name: 'Northstar Retail', currency: 'NGN' },
   store: { id: 'store-1', name: 'Northstar Store', slug: 'main' },
+  delivery_rates: [
+    { state: 'LAGOS', delivery_fee_minor: 125000, estimated_days_min: 1, estimated_days_max: 3 }
+  ],
   products: [
     {
       id: 'product-1',
@@ -47,6 +50,16 @@ describe('customer storefront cart', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Remove one Everyday Trainers' }));
     expect(screen.getByText('Your cart · 1')).toBeTruthy();
     expect(screen.getAllByText(formatMinorAmount(250000, 'NGN')).length).toBeGreaterThan(1);
+  });
+
+  it('shows the configured state delivery fee and recalculates the order total', () => {
+    render(<StorefrontClient catalog={catalog} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Add +' }));
+    fireEvent.change(screen.getByLabelText('Delivery state'), { target: { value: 'LAGOS' } });
+
+    expect(screen.getByText(formatMinorAmount(125000, 'NGN'))).toBeTruthy();
+    expect(screen.getByText(formatMinorAmount(375000, 'NGN'))).toBeTruthy();
+    expect(screen.getByRole('button', { name: /Pay/ }).hasAttribute('disabled')).toBe(false);
   });
 
   it('removes a cart line when quantity reaches zero', () => {
