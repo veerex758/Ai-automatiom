@@ -57,6 +57,7 @@ type ListingRow = {
 
 type ImportRow = {
   id: string;
+  listing_id: string;
   reseller_product_id: string;
   reseller_variant_id: string;
   wholesale_unit_price_minor: number;
@@ -133,7 +134,7 @@ export default async function DropshippingPage({ searchParams }: Props) {
     supabase.from('commerce_dropship_listings').select('id,product_id,variant_id,location_id,wholesale_price_minor,status').eq('supplier_workspace_id', workspace.id).order('created_at', { ascending: false }),
     supabase.from('commerce_products').select('id,title,status,commerce_product_variants(id,title,sku,price_minor,currency)').eq('workspace_id', workspace.id).eq('status', 'active').order('created_at', { ascending: false }).limit(100),
     supabase.from('commerce_inventory_locations').select('id,name').eq('workspace_id', workspace.id).order('created_at'),
-    supabase.from('commerce_dropship_imports').select('id,reseller_product_id,reseller_variant_id,wholesale_unit_price_minor,currency,imported_at').eq('reseller_workspace_id', workspace.id).order('imported_at', { ascending: false }),
+    supabase.from('commerce_dropship_imports').select('id,listing_id,reseller_product_id,reseller_variant_id,wholesale_unit_price_minor,currency,imported_at').eq('reseller_workspace_id', workspace.id).order('imported_at', { ascending: false }),
     supabase.rpc('get_commerce_dropship_catalog', { p_search: null, p_state: null }),
     supabase.from('commerce_dropship_fulfilments').select('id,order_id,order_number,product_title,quantity,wholesale_unit_price_minor,currency,status,carrier,tracking_reference,supplier_note,created_at').eq('supplier_workspace_id', workspace.id).order('created_at', { ascending: false }).limit(50),
     supabase.from('commerce_dropship_fulfilments').select('id,order_id,order_number,product_title,quantity,wholesale_unit_price_minor,currency,status,carrier,tracking_reference,supplier_note,created_at').eq('reseller_workspace_id', workspace.id).order('created_at', { ascending: false }).limit(50)
@@ -182,8 +183,10 @@ export default async function DropshippingPage({ searchParams }: Props) {
     }
   }
 
+  const importedListingIds = new Set(imports.map((item) => item.listing_id));
   const externalOffers = offers.filter((offer) =>
-    !businessId || offer.supplier_business_id !== businessId
+    (!businessId || offer.supplier_business_id !== businessId)
+    && !importedListingIds.has(offer.listing_id)
   );
 
   return (
@@ -202,7 +205,8 @@ export default async function DropshippingPage({ searchParams }: Props) {
       {params.error === 'permission' ? <p className="notice-error">Your role cannot change supplier settings or dropship products.</p> : null}
       {params.error === 'profile_invalid' || params.error === 'profile' ? <p className="notice-error">The supplier profile could not be saved. Check the business name, Nigerian state, city and dispatch range.</p> : null}
       {params.error === 'listing_invalid' || params.error === 'listing' ? <p className="notice-error">The supplier listing could not be saved. Confirm the product has available NGN stock and a valid wholesale price.</p> : null}
-      {params.error === 'import_invalid' || params.error === 'import' ? <p className="notice-error">That supplier offer could not be imported. It may be out of stock, already imported, or the retail price may be too low.</p> : null}
+      {params.error === 'import_invalid' || params.error === 'import' ? <p className="notice-error">That supplier offer could not be imported. It may be out of stock or the retail price may be too low.</p> : null}
+      {params.error === 'already_imported' ? <p className="notice-info">You already have this supplier offer in your catalogue.</p> : null}
       {params.error === 'fulfilment_invalid' || params.error === 'fulfilment' ? <p className="notice-error">The shipment update could not be saved. Dispatch requires a carrier and tracking reference.</p> : null}
       {params.profile === 'saved' ? <p className="notice-success">Supplier profile saved.</p> : null}
       {params.listing === 'published' ? <p className="notice-success">Your product is now in the supplier catalogue.</p> : null}
