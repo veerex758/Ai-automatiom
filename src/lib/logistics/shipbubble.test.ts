@@ -1,4 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+// The adapter is server-only in production; mock the Next.js marker in Node unit tests.
+vi.mock('server-only', () => ({}));
 import {
   createShipbubbleClient,
   mapShipbubbleRateAmounts,
