@@ -1,19 +1,24 @@
-import { createStoreAction, updateStorePublicationAction } from '@/app/actions/merchant';
+import { createStoreAction, saveStoreDeliveryRateAction, updateStorePublicationAction } from '@/app/actions/merchant';
+import { formatMinorAmount } from '@/lib/money';
+import { NIGERIAN_STATES } from '@/lib/nigeria-states';
 import { getMerchantContext } from '@/lib/merchant';
 import { canManageStores } from '@/lib/merchant-permissions';
 
-type Props = { searchParams: Promise<{ error?: string; created?: string; published?: string }> };
+type Props = { searchParams: Promise<{ error?: string; created?: string; published?: string; delivery?: string }> };
 type StoreRow = { id: string; name: string; slug: string; status: string; created_at: string };
 type ChannelRow = { id: string; kind: string; display_name: string; status: string };
+type DeliveryRateRow = { id: string; store_id: string; state: string; delivery_fee_minor: number; estimated_days_min: number; estimated_days_max: number; is_active: boolean };
 
 export default async function StoresPage({ searchParams }: Props) {
   const params = await searchParams;
   const { supabase, workspace, role } = await getMerchantContext();
   const canEditStores = canManageStores(role);
-  const [stores, channels] = await Promise.all([
+  const [stores, channels, deliveryRatesResult] = await Promise.all([
     supabase.from('commerce_stores').select('id,name,slug,status,created_at').eq('workspace_id', workspace.id).order('created_at'),
-    supabase.from('commerce_sales_channels').select('id,kind,display_name,status').eq('workspace_id', workspace.id).order('created_at')
+    supabase.from('commerce_sales_channels').select('id,kind,display_name,status').eq('workspace_id', workspace.id).order('created_at'),
+    supabase.from('commerce_store_delivery_rates').select('id,store_id,state,delivery_fee_minor,estimated_days_min,estimated_days_max,is_active').eq('workspace_id', workspace.id).order('state')
   ]);
+  const deliveryRates = (deliveryRatesResult.data ?? []) as DeliveryRateRow[];
 
   return (
     <>
@@ -25,6 +30,9 @@ export default async function StoresPage({ searchParams }: Props) {
       {params.error === 'save' || params.error === 'invalid' ? <p className="notice-error">That store name or address could not be saved.</p> : null}
       {params.published === '1' ? <p className="notice-success">Your storefront is live.</p> : null}
       {params.published === '0' ? <p className="notice-success">Your storefront is unpublished.</p> : null}
+      {params.delivery === 'saved' ? <p className="notice-success">Delivery zone saved. Customer checkout will now calculate this fee automatically.</p> : null}
+      {params.error === 'delivery_permission' ? <p className="notice-error">Only workspace owners, admins and managers can configure delivery.</p> : null}
+      {params.error === 'delivery_invalid' || params.error === 'delivery_save' ? <p className="notice-error">The delivery rate could not be saved. Check the state, fee and estimated delivery window.</p> : null}
       <div className="content-columns">
         <section className="surface-card"><div className="section-heading"><div><h2>Your stores</h2><p className="muted">A workspace can run more than one store.</p></div></div>
           {stores.data?.length ? <div className="product-list">{stores.data.map((store: StoreRow) => <article className="product-row store-row" key={store.id}>
@@ -49,6 +57,50 @@ export default async function StoresPage({ searchParams }: Props) {
           <p className="fine-print">Publish a store after adding an active product with stock. Public addresses follow /s/workspace-address/store-address. WhatsApp and social orders remain available for manual capture while API integrations are being connected.</p>
         </section> : <p className="notice-info">Only owners and admins can create stores or change publication status.</p>}
       </div>
+
+      <section className="surface-card form-card store-delivery-settings">
+        <div className="section-heading">
+          <div><h2>Nigerian delivery zones</h2><p className="muted">Set the delivery charge and estimated arrival window for each state you serve. Checkout adds the selected fee to the order total.</p></div>
+        </div>
+        {stores.data?.length ? <div className="store-delivery-grid">
+          {stores.data.map((store: StoreRow) => {
+            const rates = deliveryRates.filter((rate) => rate.store_id === store.id);
+            return <article className="store-delivery-card" key={store.id}>
+              <div className="section-heading">
+                <div><h3>{store.name}</h3><p className="muted">/{store.slug}</p></div>
+                <span className="status-text">{rates.filter((rate) => rate.is_active).length} active zones</span>
+              </div>
+              <div className="quick-links">
+                {rates.map((rate) => <div className="quick-link-static" key={rate.id}>
+                  <span>⌖</span>
+                  <div><strong>{NIGERIAN_STATES.find(([code]) => code === rate.state)?.[1] ?? rate.state}</strong>
+                    <small>{formatMinorAmount(rate.delivery_fee_minor, workspace.default_currency)} · {rate.estimated_days_min}–{rate.estimated_days_max} days</small>
+                  </div>
+                  <b className={rate.is_active ? 'status-text' : 'fine-print'}>{rate.is_active ? 'Live' : 'Paused'}</b>
+                </div>)}
+                {!rates.length ? <p className="fine-print">No delivery zones yet. Add the states where this store can deliver.</p> : null}
+              </div>
+              {canEditStores ? <form action={saveStoreDeliveryRateAction} className="stack-form store-delivery-form">
+                <input type="hidden" name="store_id" value={store.id} />
+                <label>State
+                  <select name="state" defaultValue="LAGOS" required>
+                    {NIGERIAN_STATES.map(([code,label]) => <option value={code} key={code}>{label}</option>)}
+                  </select>
+                </label>
+                <div className="form-row">
+                  <label>Delivery fee (₦)<input name="delivery_fee" inputMode="decimal" defaultValue="0.00" required placeholder="e.g. 2500" /></label>
+                  <label>Availability<select name="is_active" defaultValue="true"><option value="true">Available</option><option value="false">Pause this state</option></select></label>
+                </div>
+                <div className="form-row">
+                  <label>Minimum days<input name="estimated_days_min" type="number" min="0" max="90" defaultValue="1" required /></label>
+                  <label>Maximum days<input name="estimated_days_max" type="number" min="0" max="90" defaultValue="3" required /></label>
+                </div>
+                <button className="secondary-button" type="submit">Save delivery zone</button>
+              </form> : null}
+            </article>;
+          })}
+        </div> : <div className="empty-state"><strong>Create a store first</strong><p>Delivery rates are configured per storefront.</p></div>}
+      </section>
     </>
   );
 }
