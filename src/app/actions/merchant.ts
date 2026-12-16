@@ -15,6 +15,13 @@ function field(formData: FormData, name: string) {
   return String(formData.get(name) ?? '').trim();
 }
 
+function parseShippingWeight(value: string): number | null | undefined {
+  if (!value) return null;
+  if (!/^(?:\d+)(?:\.\d{1,3})?$/.test(value)) return undefined;
+  const weight = Number(value);
+  return Number.isFinite(weight) && weight > 0 && weight <= 1000 ? weight : undefined;
+}
+
 export async function createProductAction(formData: FormData) {
   const { supabase, workspace, role } = await getMerchantContext();
   if (!['owner', 'admin', 'manager'].includes(role)) redirect('/products?error=permission');
@@ -24,12 +31,14 @@ export async function createProductAction(formData: FormData) {
   const priceMinor = parseMajorAmount(field(formData, 'price'));
   const initialStock = Number.parseInt(field(formData, 'initial_stock') || '0', 10);
   const locationId = field(formData, 'location_id');
+  const shippingWeight = parseShippingWeight(field(formData, 'shipping_weight_kg'));
 
-  if (!title || priceMinor === null || !Number.isInteger(initialStock) || initialStock < 0 || !locationId) {
+  if (!title || priceMinor === null || shippingWeight === undefined
+    || !Number.isInteger(initialStock) || initialStock < 0 || !locationId) {
     redirect('/products?error=invalid');
   }
 
-  const { error } = await supabase.rpc('create_commerce_product', {
+  const { data: productId, error } = await supabase.rpc('create_commerce_product', {
     p_workspace_id: workspace.id,
     p_title: title,
     p_description: description || null,
@@ -39,7 +48,22 @@ export async function createProductAction(formData: FormData) {
     p_location_id: locationId
   });
 
-  if (error) redirect('/products?error=save');
+  if (error || !productId) redirect('/products?error=save');
+  const { data: defaultVariant, error: variantLookupError } = await supabase
+    .from('commerce_product_variants')
+    .select('id')
+    .eq('workspace_id', workspace.id)
+    .eq('product_id', productId)
+    .order('created_at', { ascending: true })
+    .limit(1)
+    .maybeSingle();
+  if (variantLookupError || !defaultVariant) redirect('/products?error=save');
+  const { error: weightError } = await supabase
+    .from('commerce_product_variants')
+    .update({ shipping_weight_kg: shippingWeight })
+    .eq('workspace_id', workspace.id)
+    .eq('id', defaultVariant.id);
+  if (weightError) redirect('/products?error=shipping_weight');
   revalidatePath('/products');
   revalidatePath('/inventory');
   revalidatePath('/dashboard');
@@ -58,15 +82,17 @@ export async function createProductVariantAction(formData: FormData) {
   const locationId = field(formData, 'location_id');
   const priceMinor = parseMajorAmount(field(formData, 'variant_price'));
   const initialStock = Number(field(formData, 'initial_stock') || '0');
+  const shippingWeight = parseShippingWeight(field(formData, 'shipping_weight_kg'));
   const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
   if (!uuid.test(productId) || !uuid.test(locationId)
     || title.length < 1 || title.length > 120 || sku.length > 80
-    || priceMinor === null || !Number.isInteger(initialStock) || initialStock < 0 || initialStock > 2147483647) {
+    || priceMinor === null || shippingWeight === undefined
+    || !Number.isInteger(initialStock) || initialStock < 0 || initialStock > 2147483647) {
     redirect('/products?error=variant_invalid');
   }
 
-  const { error } = await supabase.rpc('create_commerce_product_variant', {
+  const { data: variantId, error } = await supabase.rpc('create_commerce_product_variant', {
     p_workspace_id: workspace.id,
     p_product_id: productId,
     p_title: title,
@@ -76,7 +102,13 @@ export async function createProductVariantAction(formData: FormData) {
     p_initial_stock: initialStock
   });
 
-  if (error) redirect('/products?error=variant');
+  if (error || !variantId) redirect('/products?error=variant');
+  const { error: weightError } = await supabase
+    .from('commerce_product_variants')
+    .update({ shipping_weight_kg: shippingWeight })
+    .eq('workspace_id', workspace.id)
+    .eq('id', variantId);
+  if (weightError) redirect('/products?error=shipping_weight');
   revalidatePath('/products');
   revalidatePath('/inventory');
   revalidatePath('/dashboard');
@@ -93,10 +125,11 @@ export async function updateProductVariantAction(formData: FormData) {
   const title = field(formData, 'variant_title');
   const sku = field(formData, 'variant_sku');
   const priceMinor = parseMajorAmount(field(formData, 'variant_price'));
+  const shippingWeight = parseShippingWeight(field(formData, 'shipping_weight_kg'));
   const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
   if (!uuid.test(productId) || !uuid.test(variantId)
-    || title.length < 1 || title.length > 120 || sku.length > 80 || priceMinor === null) {
+    || title.length < 1 || title.length > 120 || sku.length > 80 || priceMinor === null || shippingWeight === undefined) {
     redirect('/products?error=variant_invalid');
   }
 
@@ -110,6 +143,13 @@ export async function updateProductVariantAction(formData: FormData) {
   });
 
   if (error) redirect('/products?error=variant');
+  const { error: weightError } = await supabase
+    .from('commerce_product_variants')
+    .update({ shipping_weight_kg: shippingWeight })
+    .eq('workspace_id', workspace.id)
+    .eq('product_id', productId)
+    .eq('id', variantId);
+  if (weightError) redirect('/products?error=shipping_weight');
   revalidatePath('/products');
   revalidatePath('/inventory');
   revalidatePath('/stores');
@@ -763,10 +803,11 @@ export async function updateProductAction(formData: FormData) {
   const sku = field(formData, 'sku');
   const status = field(formData, 'status');
   const priceMinor = parseMajorAmount(field(formData, 'price'));
+  const shippingWeight = parseShippingWeight(field(formData, 'shipping_weight_kg'));
 
   if (!productId || !variantId || title.length < 1 || title.length > 200
     || description.length > 5000 || sku.length > 80
-    || !['draft', 'active', 'archived'].includes(status) || priceMinor === null) {
+    || !['draft', 'active', 'archived'].includes(status) || priceMinor === null || shippingWeight === undefined) {
     redirect('/products?error=invalid');
   }
 
@@ -782,6 +823,13 @@ export async function updateProductAction(formData: FormData) {
   });
 
   if (error) redirect('/products?error=save');
+  const { error: weightError } = await supabase
+    .from('commerce_product_variants')
+    .update({ shipping_weight_kg: shippingWeight })
+    .eq('workspace_id', workspace.id)
+    .eq('product_id', productId)
+    .eq('id', variantId);
+  if (weightError) redirect('/products?error=shipping_weight');
   revalidatePath('/products');
   revalidatePath('/inventory');
   revalidatePath('/dashboard');
