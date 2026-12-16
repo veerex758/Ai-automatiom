@@ -11,7 +11,7 @@ export const metadata: Metadata = {
 };
 
 export default async function MerchantLayout({ children }: { children: React.ReactNode }) {
-  const { user, workspace, role } = await getMerchantContext();
+  const { user, workspace, role, accountId, businessId } = await getMerchantContext();
 
   return (
     <main className="app-shell">
@@ -19,18 +19,18 @@ export default async function MerchantLayout({ children }: { children: React.Rea
         <Link className="brand" href="/dashboard"><span className="brandMark">C</span><span>Commerce<span className="brandDot">.</span></span></Link>
         <div className="workspace-chip">
           <span className="workspace-avatar">{workspace.name.slice(0, 1).toUpperCase()}</span>
-          <span><strong>{workspace.name}</strong><small>{role} workspace</small></span>
+          <span><strong>{workspace.name}</strong><small>{role} · {businessId ?? 'Business ID pending'}</small></span>
         </div>
         <MerchantNav role={role} />
         <div className="sidebar-bottom">
-          <div className="user-mini"><span className="user-avatar">{(user.email ?? 'M').slice(0, 1).toUpperCase()}</span><span><strong>{user.email}</strong><small>Signed in</small></span></div>
+          <div className="user-mini"><span className="user-avatar">{(user.email ?? 'M').slice(0, 1).toUpperCase()}</span><span><strong>{accountId ?? user.email}</strong><small>{accountId ? 'Your permanent account ID' : 'Signed in'}</small></span></div>
           <form action={signOutAction}><button className="signout-button" type="submit">Sign out</button></form>
         </div>
       </aside>
       <section className="main-area">
         <header className="topbar">
           <span className="topbar-context">Merchant workspace <span>/</span> {workspace.name}</span>
-          <span className="topbar-status"><span className="status-dot" /> All changes saved</span>
+          <span className="topbar-status"><span className="status-dot" /> {accountId ? 'Account identified' : 'Workspace active'}</span>
         </header>
         <div className="page-content">{children}</div>
       </section>
