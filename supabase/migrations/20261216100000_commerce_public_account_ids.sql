@@ -96,13 +96,13 @@ set search_path = ''
 as $$
 begin
   if tg_table_name = 'commerce_accounts'
-    and new.account_id is distinct from old.account_id then
+    and (to_jsonb(new)->>'account_id') is distinct from (to_jsonb(old)->>'account_id') then
     raise exception 'A Commerce account ID is permanent and cannot be changed'
       using errcode = '55000';
   end if;
 
   if tg_table_name = 'commerce_workspaces'
-    and new.public_id is distinct from old.public_id then
+    and (to_jsonb(new)->>'public_id') is distinct from (to_jsonb(old)->>'public_id') then
     raise exception 'A Commerce business ID is permanent and cannot be changed'
       using errcode = '55000';
   end if;
