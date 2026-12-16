@@ -110,8 +110,7 @@ begin
     select 1
     from jsonb_array_elements(p_quote_options) as item
     where jsonb_typeof(item) <> 'object'
-      or coalesce(item->>'courier_id','') not between '0' and repeat('9',80)
-      or char_length(coalesce(item->>'courier_id','')) > 80
+      or char_length(coalesce(item->>'courier_id','')) not between 1 and 80
       or char_length(coalesce(item->>'courier_name','')) not between 2 and 120
       or char_length(coalesce(item->>'service_code','')) not between 1 and 120
       or coalesce(item->>'customer_price_minor','') !~ '^[0-9]{1,15}$'
