@@ -27,7 +27,7 @@ export default async function DashboardPage() {
   return (
     <>
       <div className="page-heading">
-        <div><p className="eyebrow">BUSINESS OVERVIEW</p><h1>Good to see you.</h1><p className="muted">Here’s the pulse of {workspace.name}.</p></div>
+        <div><p className="eyebrow">YOUR STORE AT A GLANCE</p><h1>Good to see you.</h1><p className="muted">Your products, Nigerian orders, and sales in one place for {workspace.name}.</p></div>
         <Link className="primary-button link-button" href="/products">＋ Add product</Link>
       </div>
       <section className="metric-grid">
@@ -41,12 +41,12 @@ export default async function DashboardPage() {
           </tbody></table></div> : <div className="empty-state"><span className="empty-icon">↗</span><strong>No orders yet</strong><p>Your next sale will appear here.</p><Link href="/pos">Create your first order</Link></div>}
         </section>
         <section className="surface-card">
-          <div className="section-heading"><div><h2>Ready when you are</h2><p className="muted">Your day-to-day tools.</p></div></div>
+          <div className="section-heading"><div><h2>Grow your store</h2><p className="muted">Take the next step in your business.</p></div></div>
           <div className="quick-links">
-            <Link href="/products"><span>◇</span><div><strong>Build your catalogue</strong><small>Add products, prices and stock.</small></div><b>↗</b></Link>
-            <Link href="/customers"><span>♙</span><div><strong>Know your customers</strong><small>Keep buyer details in one place.</small></div><b>↗</b></Link>
-            <Link href="/pos"><span>▣</span><div><strong>Record a sale</strong><small>Take an in-person or social order.</small></div><b>↗</b></Link>
-            <Link href="/stores"><span>⌂</span><div><strong>Set up your channels</strong><small>Organise online, social and POS sales.</small></div><b>↗</b></Link>
+            <Link href="/dropshipping"><span>↗</span><div><strong>Find products to dropship</strong><small>Source from Nigerian suppliers and set your selling price.</small></div><b>↗</b></Link>
+            <Link href="/stores"><span>⌂</span><div><strong>Launch your online store</strong><small>Publish a link customers can order from.</small></div><b>↗</b></Link>
+            <Link href="/products"><span>◇</span><div><strong>Manage your catalogue</strong><small>Add products, prices and available stock.</small></div><b>↗</b></Link>
+            <Link href="/pos"><span>▣</span><div><strong>Record a local sale</strong><small>Take an in-person or assisted order.</small></div><b>↗</b></Link>
           </div>
         </section>
       </div>
