@@ -325,3 +325,29 @@ comment on table public.commerce_store_delivery_rates is
   'Merchant-controlled delivery fees and delivery windows by Nigerian state for a specific storefront.';
 comment on column public.commerce_orders.delivery_fee_minor is
   'Delivery charge in minor currency units, included in the verified payment amount.';
+
+
+-- Return only the safe delivery charge breakdown on the opaque buyer status page.
+create or replace function commerce_private.get_guest_commerce_order_status(p_public_token text)
+returns jsonb
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select jsonb_build_object(
+    'order_number', o.order_number,
+    'status', o.status,
+    'payment_status', o.payment_status,
+    'subtotal_minor', o.subtotal_minor,
+    'delivery_fee_minor', o.delivery_fee_minor,
+    'total_minor', o.total_minor,
+    'currency', o.currency,
+    'created_at', o.created_at
+  )
+  from public.commerce_orders o
+  where o.public_token = p_public_token
+  limit 1;
+$$;
+revoke all on function commerce_private.get_guest_commerce_order_status(text) from public, anon, authenticated;
+grant execute on function commerce_private.get_guest_commerce_order_status(text) to anon, authenticated;
