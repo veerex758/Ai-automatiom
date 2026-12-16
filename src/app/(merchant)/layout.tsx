@@ -30,7 +30,7 @@ export default async function MerchantLayout({ children }: { children: React.Rea
       <section className="main-area">
         <header className="topbar">
           <span className="topbar-context">Merchant workspace <span>/</span> {workspace.name}</span>
-          <span className="topbar-status"><span className="status-dot" /> {accountId ? 'Account identified' : 'Workspace active'}</span>
+          <span className="topbar-status"><span className="status-dot" /> {accountId ?? 'Account ID pending'}</span>
         </header>
         <div className="page-content">{children}</div>
       </section>
