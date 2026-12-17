@@ -3,7 +3,7 @@ name: Database CI
 on:
   workflow_dispatch:
   push:
-    branches: [main, fix/restrict-order-address-read-roles]
+    branches: [main, fix/restrict-order-address-read-roles, feat/commerce-foundation]
   pull_request:
 
 permissions:
