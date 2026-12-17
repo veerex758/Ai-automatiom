@@ -1346,3 +1346,17 @@ td strong { color: #263b2d; }
  .storefront-page-nav{order:3;width:100%;overflow-x:auto;flex-wrap:nowrap;padding:5px 0}
  .storefront-content-article{width:calc(100% - 24px);padding:22px 16px;margin:20px auto 35px}
 }
+
+
+.store-builder-preview{font-family:var(--storefront-body-font,Inter,sans-serif)}
+.store-builder-preview h2,.store-builder-preview h3{font-family:var(--storefront-heading-font,Manrope,sans-serif)}
+.store-builder-preview .store-builder-preview-cta{border-radius:6px}
+.store-builder-preview.storefront-buttons-outline .store-builder-preview-cta{background:transparent;border:1px solid var(--storefront-accent);color:var(--storefront-accent)}
+.store-builder-preview.storefront-buttons-pill .store-builder-preview-cta{border-radius:999px}
+.store-builder-preview.storefront-width-narrow{max-width:760px;margin-left:auto;margin-right:auto}
+.store-builder-preview.storefront-width-standard{max-width:1040px;margin-left:auto;margin-right:auto}
+.store-builder-preview.storefront-width-wide{max-width:1320px;margin-left:auto;margin-right:auto}
+.store-builder-preview.storefront-background-paper{background:#f7f8f4}
+.store-builder-preview.storefront-background-warm{background:#fff8f0}
+.store-builder-preview.storefront-background-cool{background:#f2f5f7}
+.store-builder-preview.storefront-background-white{background:#fff}
