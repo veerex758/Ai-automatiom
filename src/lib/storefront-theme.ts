@@ -311,7 +311,7 @@ export function parseStorefrontTheme(value: unknown): StorefrontTheme | null {
 }
 
 export function parseStorefrontThemeJson(value: string): StorefrontTheme | null {
-  if (value.length > 48000) return null;
+  if (value.length > 200000) return null;
   try {
     return parseStorefrontTheme(JSON.parse(value));
   } catch {
