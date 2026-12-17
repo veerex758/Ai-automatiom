@@ -17,10 +17,10 @@ begin
   if v_public is distinct from false then
     raise exception 'Commerce storefront media bucket must remain private';
   end if;
-  if v_limit <> 4194304 then
+  if v_limit is distinct from 4194304 then
     raise exception 'Commerce storefront media bucket must enforce a 4 MB limit';
   end if;
-  if not (v_types @> array['image/jpeg','image/png','image/webp']::text[]) then
+  if not coalesce(v_types @> array['image/jpeg','image/png','image/webp']::text[], false) then
     raise exception 'Commerce storefront media bucket has an unsafe MIME allowlist';
   end if;
 end;
