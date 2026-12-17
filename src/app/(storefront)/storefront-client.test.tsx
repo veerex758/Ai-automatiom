@@ -124,11 +124,15 @@ describe('customer storefront cart', () => {
     render(<StorefrontClient catalog={{
       ...catalog,
       theme: {
+        ...DEFAULT_STOREFRONT_THEME,
         preset: 'market',
         accent: 'clay',
         heroTitle: 'Made for everyday living',
         heroSubtitle: 'Discover useful products from a local Nigerian business.',
-        showCategories: false
+        showCategories: false,
+        sections: DEFAULT_STOREFRONT_THEME.sections.map((section) => section.type === 'hero'
+          ? { ...section, title: 'Made for everyday living', body: 'Discover useful products from a local Nigerian business.' }
+          : section)
       }
     }} />);
 
