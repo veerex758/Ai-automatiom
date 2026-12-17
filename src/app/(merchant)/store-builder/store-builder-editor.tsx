@@ -241,24 +241,36 @@ export default function StoreBuilderEditor({
   function applyAiDraft() {
     if (!aiDraft) return;
     setTheme((current) => {
-      let nextSections = current.sections.map((section) => {
-        const suggestion = aiDraft.sections.find((item) => item.type === section.type);
-        if (!suggestion) return section;
+      let nextSections = [...current.sections];
+
+      for (const suggestion of aiDraft.sections) {
+        const existingIndex = nextSections.findIndex((section) => section.type === suggestion.type);
+        const section = existingIndex >= 0
+          ? nextSections[existingIndex]
+          : createStorefrontSection(suggestion.type, newId('ai-section'));
         const blocks = suggestion.blocks?.length
           ? suggestion.blocks.slice(0, 8).map((content, index) => ({
               id: section.blocks[index]?.id ?? newId('ai-block'),
-              type: section.type === 'benefits' ? 'badge' as const : 'text' as const,
+              type: suggestion.type === 'benefits' ? 'badge' as const : 'text' as const,
               content
             }))
           : section.blocks;
-        return {
+        const updated: StorefrontSection = {
           ...section,
+          enabled: true,
           title: suggestion.title || section.title,
           body: suggestion.body || section.body,
           buttonLabel: suggestion.buttonLabel ?? section.buttonLabel,
           blocks
         };
-      });
+
+        if (existingIndex >= 0) {
+          nextSections[existingIndex] = updated;
+        } else if (nextSections.length < 12) {
+          nextSections.push(updated);
+        }
+      }
+
       return {
         ...current,
         heroTitle: aiDraft.heroTitle,
@@ -475,7 +487,9 @@ export default function StoreBuilderEditor({
             <div className={'store-builder-preview storefront-theme-' + theme.preset} style={previewStyle}>
               <header className="store-builder-preview-nav"><span className="store-builder-preview-mark">{storeName.slice(0, 1).toUpperCase()}</span><strong>{storeName}</strong><span>Menu　 Cart</span></header>
               {sections.filter((section) => section.enabled).map(renderPreviewSection)}
-              <footer className="store-builder-preview-footer">{storeName} · Powered by Commerce</footer>
+              {!sections.some((section) => section.enabled && section.type === 'footer')
+                ? <footer className="store-builder-preview-footer">{storeName} · Powered by Commerce</footer>
+                : null}
             </div>
           </div>
           <p className="store-builder-preview-note">The preview shows your section order and copy. Live checkout, inventory and Nigerian delivery stay connected to the same Commerce workspace.</p>
