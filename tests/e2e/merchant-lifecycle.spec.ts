@@ -442,7 +442,17 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
 
     await page.getByLabel('Store background').selectOption('warm');
     await expect(page.getByRole('button', { name: 'Publish design' })).toBeDisabled();
+    // The URL already contains saved=1 from the first save. Wait for the actual
+    // second server action, otherwise the database assertion can race the write.
+    const secondSaveRequestPromise = page.waitForRequest((request) =>
+      request.method() === 'POST' && request.headers()['next-action'] !== undefined
+    );
     await page.getByRole('button', { name: 'Save design draft' }).click();
+    const secondSaveRequest = await secondSaveRequestPromise;
+    const secondSaveResponse = await secondSaveRequest.response();
+    expect(secondSaveResponse?.status()).toBeLessThan(400);
+    await page.reload();
+    await expect(page.getByLabel('Store background')).toHaveValue('warm');
     await expect(page.locator('.store-builder-page-editor').last().getByRole('checkbox')).toBeChecked();
     await expectStoryPageInDraft();
     await expect(page.locator('.store-builder-version-history')).toContainText('Before save');
