@@ -5,9 +5,9 @@ import { getMerchantContext } from '@/lib/merchant';
 import { canManageCatalogue } from '@/lib/merchant-permissions';
 import { formatMinorAmount } from '@/lib/money';
 
-type Props = { searchParams: Promise<{ error?: string; created?: string; updated?: string; variant?: string; media?: string; cleanup?: string; query?: string; status?: string; page?: string }> };
+type Props = { searchParams: Promise<{ error?: string; created?: string; updated?: string; variant?: string; media?: string; cleanup?: string; query?: string; status?: string; category?: string; page?: string }> };
 type ProductVariant = { id: string; sku: string | null; title: string; price_minor: number; currency: string; shipping_weight_kg: number | null };
-type ProductRow = { id: string; title: string; description: string | null; status: string; created_at: string; media_object_path: string | null; media_url?: string | null; commerce_product_variants?: ProductVariant[] };
+type ProductRow = { id: string; title: string; description: string | null; status: string; category: string | null; tags: string[]; created_at: string; media_object_path: string | null; media_url?: string | null; commerce_product_variants?: ProductVariant[] };
 
 export default async function ProductsPage({ searchParams }: Props) {
   const params = await searchParams;
@@ -16,19 +16,21 @@ export default async function ProductsPage({ searchParams }: Props) {
   const searchTerm = typeof params.query === 'string' ? params.query.trim().slice(0, 80) : '';
   const requestedStatus = typeof params.status === 'string' ? params.status : 'all';
   const statusFilter = ['all', 'draft', 'active', 'archived'].includes(requestedStatus) ? requestedStatus : 'all';
+  const categoryFilter = typeof params.category === 'string' ? params.category.trim().slice(0, 80) : '';
   const parsedPage = Number.parseInt(params.page ?? '1', 10);
   const pageSize = 20;
   const requestedPage = Number.isSafeInteger(parsedPage) && parsedPage > 0 ? Math.min(parsedPage, 10000) : 1;
   const safeSearch = searchTerm.replace(/[\\%_]/g, (character) => '\\' + character);
 
   let productQuery = supabase.from('commerce_products')
-    .select('id,title,description,status,created_at,media_object_path,commerce_product_variants(id,sku,title,price_minor,currency,shipping_weight_kg)', { count: 'exact' })
+    .select('id,title,description,status,category,tags,created_at,media_object_path,commerce_product_variants(id,sku,title,price_minor,currency,shipping_weight_kg)', { count: 'exact' })
     .eq('workspace_id', workspace.id)
     .order('created_at', { ascending: false })
     .order('created_at', { foreignTable: 'commerce_product_variants', ascending: true });
 
   if (searchTerm) productQuery = productQuery.ilike('title', `%${safeSearch}%`);
   if (statusFilter !== 'all') productQuery = productQuery.eq('status', statusFilter);
+  if (categoryFilter) productQuery = productQuery.eq('category', categoryFilter);
 
   const [products, locations] = await Promise.all([
     productQuery.range((requestedPage - 1) * pageSize, requestedPage * pageSize - 1),
@@ -41,6 +43,7 @@ export default async function ProductsPage({ searchParams }: Props) {
   const pageParams = new URLSearchParams();
   if (searchTerm) pageParams.set('query', searchTerm);
   if (statusFilter !== 'all') pageParams.set('status', statusFilter);
+  if (categoryFilter) pageParams.set('category', categoryFilter);
   const pageHref = (page: number) => {
     const next = new URLSearchParams(pageParams);
     next.set('page', String(page));
@@ -63,17 +66,19 @@ export default async function ProductsPage({ searchParams }: Props) {
       {params.variant === 'updated' ? <p className="notice-success">Product variant details saved.</p> : null}
       {params.media === 'uploaded' ? <p className="notice-success">Product image uploaded.</p> : params.media === 'removed' ? <p className="notice-success">Product image removed.</p> : null}
       {params.cleanup ? <p className="notice-info">The new image is saved. An old image could not be deleted automatically and may need cleanup.</p> : null}
+      {params.error === 'taxonomy_invalid' ? <p className="notice-error">Use a category up to 80 characters and up to 20 comma-separated tags, each up to 40 characters. Avoid symbols such as angle brackets.</p> : params.error === 'taxonomy_save' ? <p className="notice-error">The product was saved, but its category and tags could not be saved. Confirm the product-taxonomy migration has been applied before retrying.</p> : null}
       {params.error === 'media_invalid' ? <p className="notice-error">Choose a PNG, JPEG or WebP image up to 4 MB, with dimensions no larger than 4096 × 4096.</p> : params.error === 'media_upload' ? <p className="notice-error">The image could not be uploaded. Check the private media storage configuration.</p> : params.error === 'media_save' ? <p className="notice-error">The image uploaded but could not be attached to the product.</p> : params.error === 'variant_invalid' ? <p className="notice-error">Enter a valid variant name, price, opening stock and stock location.</p> : params.error === 'variant' ? <p className="notice-error">The variant could not be saved. Check SKU uniqueness, product and stock-location access.</p> : params.error === 'shipping_weight' ? <p className="notice-error">The product was saved, but its shipping weight could not be saved. Reopen the variant and try again.</p> : params.error === 'permission' ? <p className="notice-error">Your role does not permit catalogue changes.</p> : params.error ? <p className="notice-error">We could not save that product. Check the details and SKU uniqueness.</p> : null}
       <div className="content-columns">
         <section className="surface-card">
           <div className="section-heading"><div><h2>Your catalogue</h2><p className="muted">{totalCount} products · Page {currentPage} of {totalPages}</p></div></div>
           <form method="get" action="/products" className="catalogue-filter-form">
             <label>Search products<input type="search" name="query" defaultValue={searchTerm} maxLength={80} placeholder="Search by product name" /></label>
+            <label>Category<input type="search" name="category" maxLength={80} defaultValue={categoryFilter} placeholder="Exact category" /></label>
             <label>Status<select name="status" defaultValue={statusFilter}>
               <option value="all">All statuses</option><option value="draft">Draft</option><option value="active">Active</option><option value="archived">Archived</option>
             </select></label>
             <button className="secondary-button" type="submit">Apply filters</button>
-            {searchTerm || statusFilter !== 'all' ? <a className="table-action" href="/products">Clear</a> : null}
+            {searchTerm || statusFilter !== 'all' || categoryFilter ? <a className="table-action" href="/products">Clear</a> : null}
           </form>
           {productRows.length ? <div className="product-list">{productRows.map((product: ProductRow) => {
             const variant = product.commerce_product_variants?.[0];
@@ -99,6 +104,10 @@ export default async function ProductsPage({ searchParams }: Props) {
   </details>
 ))}</div> : null}
                 <p>{product.description || 'No description added.'}</p>
+                <div className="variant-summary">
+                  {product.category ? <span className="status-pill">{product.category}</span> : <small>Uncategorised</small>}
+                  {(product.tags ?? []).map((tag) => <span className="status-pill" key={tag}>{tag}</span>)}
+                </div>
                 {canEditCatalogue ? <details className="product-edit-details">
                   <summary>Edit product</summary>
                   {variant ? <form action={updateProductAction} className="stack-form product-edit-form">
@@ -106,6 +115,8 @@ export default async function ProductsPage({ searchParams }: Props) {
                     <input type="hidden" name="variant_id" value={variant.id} />
                     <label>Product name<input name="title" defaultValue={product.title} required maxLength={200} /></label>
                     <label>Description<textarea name="description" defaultValue={product.description ?? ''} rows={2} maxLength={5000} /></label>
+                    <label>Category<input name="category" defaultValue={product.category ?? ''} maxLength={80} placeholder="e.g. Home & Living" /></label>
+                    <label>Tags (comma-separated)<input name="tags" defaultValue={(product.tags ?? []).join(', ')} maxLength={1000} placeholder="e.g. new arrival, sale, handmade" /></label>
                     <div className="form-row">
                       <label>SKU<input name="sku" defaultValue={variant.sku ?? ''} maxLength={80} /></label>
                       <label>Price ({workspace.default_currency})<input name="price" inputMode="decimal" defaultValue={(Number(variant.price_minor) / 100).toFixed(2)} required /></label>
@@ -158,6 +169,8 @@ export default async function ProductsPage({ searchParams }: Props) {
           <form action={createProductAction} className="stack-form">
             <label>Product name<input name="title" required maxLength={200} placeholder="e.g. Everyday trainers" /></label>
             <label>Description<textarea name="description" rows={3} placeholder="What should customers know?" /></label>
+            <label>Category<input name="category" maxLength={80} placeholder="e.g. Home & Living" /></label>
+            <label>Tags (comma-separated)<input name="tags" maxLength={1000} placeholder="e.g. new arrival, sale, handmade" /></label>
             <label>SKU <input name="sku" maxLength={80} placeholder="Optional stock code" /></label>
             <div className="form-row"><label>Price ({workspace.default_currency})<input name="price" inputMode="decimal" required placeholder="e.g. 12500.00" /></label><label>Opening stock<input name="initial_stock" type="number" min="0" step="1" defaultValue="0" required /></label></div>
             <label>Shipping weight (kg)<input name="shipping_weight_kg" type="number" min="0.001" max="1000" step="0.001" placeholder="e.g. 0.75" /><small>Required for live courier rates. Use the packed item weight.</small></label>
