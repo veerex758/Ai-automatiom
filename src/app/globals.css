@@ -1360,3 +1360,6 @@ td strong { color: #263b2d; }
 .store-builder-preview.storefront-background-warm{background:#fff8f0}
 .store-builder-preview.storefront-background-cool{background:#f2f5f7}
 .store-builder-preview.storefront-background-white{background:#fff}
+
+
+.store-builder-product-image{display:block;width:100%;height:112px;object-fit:cover;border-radius:7px;background:#f0f3f0}
