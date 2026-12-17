@@ -381,6 +381,13 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
 
     await page.goto('/store-builder');
     await expect(page.getByRole('heading', { name: 'Store Builder', exact: true })).toBeVisible();
+    await page.getByRole('button', { name: 'Mobile', exact: true }).click();
+    await expect(page.locator('.store-builder-preview-frame')).toHaveClass(/is-mobile/);
+    await page.getByRole('button', { name: 'Desktop', exact: true }).click();
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(page.locator('.store-builder-preview-frame')).toBeVisible();
+    await page.setViewportSize({ width: 1280, height: 800 });
+
     const headingFont = page.getByLabel('Heading font');
     await headingFont.selectOption('serif');
     await page.getByRole('button', { name: '↶ Undo' }).click();
