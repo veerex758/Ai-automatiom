@@ -120,7 +120,7 @@ function isRecord(value: unknown): value is JsonRecord {
 
 export function normalizeStorefrontHref(value: string): string | null {
   const href = value.trim();
-  if (!href || href.length > 500 || /[\\s"'<>]/.test(href)) return null;
+  if (!href || href.length > 500 || /[\s"'<>]/.test(href)) return null;
   if (/^#[A-Za-z0-9_-]{1,80}$/.test(href)) return href;
   if (href.startsWith('/') && !href.startsWith('//') && !href.includes('\\')) return href;
   try {
