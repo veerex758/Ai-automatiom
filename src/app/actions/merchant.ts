@@ -11,7 +11,7 @@ import { getCommerceSiteUrl } from '@/lib/site-url';
 import { randomUUID } from 'node:crypto';
 import { inspectProductImage, sanitizeProductImage, MAX_PRODUCT_IMAGE_BYTES, PRODUCT_MEDIA_BUCKET } from '@/lib/product-media';
 import { normalizeProductCategory, parseProductTags } from '@/lib/catalogue-taxonomy';
-import { parseStorefrontThemeJson, updateStorefrontThemeSettings } from '@/lib/storefront-theme';
+import { parseStorefrontThemeJson, publishStorefrontThemeSettings, updateStorefrontThemeSettings } from '@/lib/storefront-theme';
 
 function field(formData: FormData, name: string) {
   return String(formData.get(name) ?? '').trim();
@@ -360,6 +360,50 @@ export async function saveStorefrontThemeAction(formData: FormData) {
   revalidatePath('/store-builder');
   revalidatePath('/s/' + workspace.slug + '/' + store.slug);
   redirect('/store-builder?store=' + encodeURIComponent(store.slug) + '&saved=1');
+}
+
+export async function publishStorefrontThemeAction(formData: FormData) {
+  const { supabase, workspace, role } = await getMerchantContext();
+  if (!canManageStores(role)) redirect('/store-builder?error=permission');
+
+  const storeId = field(formData, 'store_id');
+  const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  if (!uuid.test(storeId)) redirect('/store-builder?error=invalid');
+
+  const { data: store, error: storeError } = await supabase
+    .from('commerce_stores')
+    .select('id,slug,status')
+    .eq('id', storeId)
+    .eq('workspace_id', workspace.id)
+    .maybeSingle();
+
+  if (storeError || !store) redirect('/store-builder?error=invalid');
+  if (store.status !== 'active') {
+    redirect('/store-builder?store=' + encodeURIComponent(store.slug) + '&error=store_draft');
+  }
+
+  const { data: channel, error: channelError } = await supabase
+    .from('commerce_sales_channels')
+    .select('id,settings')
+    .eq('workspace_id', workspace.id)
+    .eq('kind', 'online_store')
+    .maybeSingle();
+
+  if (channelError || !channel) redirect('/store-builder?store=' + encodeURIComponent(store.slug) + '&error=publish');
+  const settings = publishStorefrontThemeSettings(channel.settings, store.id);
+  if (!settings) redirect('/store-builder?store=' + encodeURIComponent(store.slug) + '&error=no_draft');
+
+  const { error: publishError } = await supabase
+    .from('commerce_sales_channels')
+    .update({ settings })
+    .eq('id', channel.id)
+    .eq('workspace_id', workspace.id);
+
+  if (publishError) redirect('/store-builder?store=' + encodeURIComponent(store.slug) + '&error=publish');
+
+  revalidatePath('/store-builder');
+  revalidatePath('/s/' + workspace.slug + '/' + store.slug);
+  redirect('/store-builder?store=' + encodeURIComponent(store.slug) + '&published=1');
 }
 
 export async function createStoreAction(formData: FormData) {
