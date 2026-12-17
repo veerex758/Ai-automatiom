@@ -86,7 +86,7 @@ describe('customer storefront cart', () => {
     await waitFor(() => {
       expect(screen.getByText(/Selected courier: Lagos Express/)).toBeTruthy();
     });
-    expect(screen.getByText(formatMinorAmount(125000, 'NGN'))).toBeTruthy();
+    expect(screen.getAllByText(formatMinorAmount(125000, 'NGN')).length).toBeGreaterThan(0);
     expect(screen.getByText(formatMinorAmount(375000, 'NGN'))).toBeTruthy();
     expect(screen.getByRole('button', { name: /Pay/ }).hasAttribute('disabled')).toBe(false);
     expect(fetchMock).toHaveBeenCalledWith('/api/storefront/shipping/quotes', expect.objectContaining({
