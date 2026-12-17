@@ -373,7 +373,7 @@ export function saveStorefrontThemeSettings(
   let settings: JsonRecord = isRecord(currentSettings) ? { ...currentSettings } : {};
   const drafts = isRecord(settings.storefrontDrafts) ? settings.storefrontDrafts : {};
   const storefronts = isRecord(settings.storefronts) ? settings.storefronts : {};
-  const previous = parseStorefrontTheme(drafts[storeId]) ?? parseStorefrontTheme(storefronts[storeId]);
+  const previous = parseStorefrontTheme(drafts[storeId]) ?? parseStorefrontTheme(storefronts[storeId]) ?? DEFAULT_STOREFRONT_THEME;
   settings = appendStorefrontRevision(settings, storeId, previous, revisionId, createdAt, 'Before save');
   const nextDrafts: JsonRecord = isRecord(settings.storefrontDrafts) ? { ...settings.storefrontDrafts } : {};
   return { ...settings, storefrontDrafts: { ...nextDrafts, [storeId]: theme } };
@@ -387,7 +387,7 @@ export function restoreStorefrontThemeRevisionSettings(
   if (!selected) return null;
   let settings: JsonRecord = isRecord(currentSettings) ? { ...currentSettings } : {};
   const drafts = isRecord(settings.storefrontDrafts) ? settings.storefrontDrafts : {};
-  const currentDraft = parseStorefrontTheme(drafts[storeId]);
+  const currentDraft = parseStorefrontTheme(drafts[storeId]) ?? (isRecord(settings.storefronts) ? parseStorefrontTheme(settings.storefronts[storeId]) : null);
   settings = appendStorefrontRevision(settings, storeId, currentDraft, newRevisionId, createdAt, 'Before restore');
   const nextDrafts: JsonRecord = isRecord(settings.storefrontDrafts) ? { ...settings.storefrontDrafts } : {};
   return { ...settings, storefrontDrafts: { ...nextDrafts, [storeId]: selected.theme } };
@@ -412,7 +412,7 @@ export function publishStorefrontThemeSettings(
 
   let settings: JsonRecord = isRecord(currentSettings) ? { ...currentSettings } : {};
   const storefronts: JsonRecord = isRecord(settings.storefronts) ? { ...settings.storefronts } : {};
-  settings = appendStorefrontRevision(settings, storeId, parseStorefrontTheme(storefronts[storeId]), revisionId, createdAt, 'Before publish');
+  settings = appendStorefrontRevision(settings, storeId, parseStorefrontTheme(storefronts[storeId]) ?? DEFAULT_STOREFRONT_THEME, revisionId, createdAt, 'Before publish');
   const nextStorefronts: JsonRecord = isRecord(settings.storefronts) ? { ...settings.storefronts } : {};
   const drafts: JsonRecord = isRecord(settings.storefrontDrafts) ? { ...settings.storefrontDrafts } : {};
   delete drafts[storeId];
