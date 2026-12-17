@@ -19,6 +19,8 @@ const catalog = {
       id: 'product-1',
       title: 'Everyday Trainers',
       description: 'Lightweight everyday footwear.',
+      category: 'Footwear',
+      tags: ['New Arrival', 'Sale'],
       variants: [
         {
           id: 'variant-1',
@@ -90,6 +92,31 @@ describe('customer storefront cart', () => {
     fireEvent.change(search, { target: { value: 'not found' } });
     expect(screen.getByText('No matching products')).toBeTruthy();
     expect(screen.getByText('Your cart · 1')).toBeTruthy();
+  });
+
+
+  it('filters the public catalogue by category and searches product tags', () => {
+    const secondProduct = {
+      id: 'product-2',
+      title: 'Travel Bottle',
+      description: 'Reusable water bottle.',
+      category: 'Accessories',
+      tags: ['Gift', 'Travel'],
+      variants: [{ id: 'variant-2', title: 'Steel', price_minor: 850000, currency: 'NGN', in_stock: true }]
+    };
+    render(<StorefrontClient catalog={{ ...catalog, products: [...catalog.products, secondProduct] }} />);
+
+    expect(screen.getByRole('heading', { name: 'Everyday Trainers' })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Travel Bottle' })).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Footwear' }));
+    expect(screen.getByRole('heading', { name: 'Everyday Trainers' })).toBeTruthy();
+    expect(screen.queryByRole('heading', { name: 'Travel Bottle' })).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'All categories' }));
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Search products' }), { target: { value: 'gift' } });
+    expect(screen.getByRole('heading', { name: 'Travel Bottle' })).toBeTruthy();
+    expect(screen.queryByRole('heading', { name: 'Everyday Trainers' })).toBeNull();
   });
 
   it('persists only available variant quantities in a store-scoped browser cart', async () => {
