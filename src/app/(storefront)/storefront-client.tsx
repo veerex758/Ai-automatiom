@@ -317,7 +317,7 @@ export default function StorefrontClient({ catalog }: Props) {
     const blocks = section.blocks.filter((block) => block.content.trim());
     if (section.type === 'hero') {
       return <section className="storefront-hero" key={section.id}>
-        {section.imageAssetId ? <img className="storefront-section-image storefront-hero-image" src={storefrontAssetUrl(section.imageAssetId)} alt={section.imageAlt || section.title} /> : null}
+        {section.imageAssetId ? <Image className="storefront-section-image storefront-hero-image" src={storefrontAssetUrl(section.imageAssetId)} alt={section.imageAlt || section.title} width={1400} height={650} unoptimized /> : null}
         <p className="eyebrow">THE OFFICIAL STORE</p>
         <h1>{section.title}</h1>
         <p>{section.body}</p>
@@ -332,7 +332,7 @@ export default function StorefrontClient({ catalog }: Props) {
 
     if (section.type === 'featured_products') {
       return <section className="storefront-catalogue storefront-page-section" key={section.id}>
-        {section.imageAssetId ? <img className="storefront-section-image" src={storefrontAssetUrl(section.imageAssetId)} alt={section.imageAlt || section.title} /> : null}
+        {section.imageAssetId ? <Image className="storefront-section-image" src={storefrontAssetUrl(section.imageAssetId)} alt={section.imageAlt || section.title} width={1200} height={500} unoptimized /> : null}
         <div className="storefront-section-heading">
           <div><p className="eyebrow">THE COLLECTION</p><h2>{section.title}</h2><p className="storefront-section-description">{section.body}</p></div>
           <span>{visibleProducts.length} of {catalog.products.length} products</span>
@@ -439,7 +439,7 @@ export default function StorefrontClient({ catalog }: Props) {
       <header className="storefront-nav">
         <a className="brand" href={'/s/' + catalog.workspace.slug + '/' + catalog.store.slug}>
           {theme.brand.logoAssetId
-            ? <img className="storefront-brand-logo" src={storefrontAssetUrl(theme.brand.logoAssetId)} alt={catalog.store.name + ' logo'} />
+            ? <Image className="storefront-brand-logo" src={storefrontAssetUrl(theme.brand.logoAssetId)} alt={catalog.store.name + ' logo'} width={34} height={34} unoptimized />
             : <span className="brandMark">{catalog.store.name.slice(0, 1).toUpperCase()}</span>}
           <span>{catalog.store.name}<span className="brandDot">.</span></span>
         </a>
