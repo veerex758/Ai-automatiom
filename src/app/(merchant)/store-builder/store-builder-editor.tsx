@@ -1,10 +1,25 @@
 'use client';
 
-import { useState, type CSSProperties } from 'react';
+import { useState, type CSSProperties, type DragEvent } from 'react';
 import { saveStorefrontThemeAction } from '@/app/actions/merchant';
-import { STOREFRONT_ACCENTS, type StorefrontTheme, type StorefrontThemePreset, type StorefrontAccent } from '@/lib/storefront-theme';
+import {
+  createStorefrontSection,
+  STOREFRONT_ACCENTS,
+  type StorefrontTheme,
+  type StorefrontThemePreset,
+  type StorefrontAccent,
+  type StorefrontSection,
+  type StorefrontSectionType,
+  type StorefrontBlock,
+  type StorefrontBlockType
+} from '@/lib/storefront-theme';
 
 type ProductPreview = { title: string; price: string };
+type AiStorefrontDraft = {
+  heroTitle: string;
+  heroSubtitle: string;
+  sections: Array<{ type: StorefrontSectionType; title: string; body: string; buttonLabel?: string; blocks?: string[] }>;
+};
 
 type Props = {
   storeId: string;
@@ -31,6 +46,58 @@ const ACCENTS: { id: StorefrontAccent; name: string }[] = [
   { id: 'ink', name: 'Ink' }
 ];
 
+const SECTION_OPTIONS: { id: StorefrontSectionType; name: string }[] = [
+  { id: 'hero', name: 'Hero banner' },
+  { id: 'featured_products', name: 'Product collection' },
+  { id: 'category_list', name: 'Categories' },
+  { id: 'promo_banner', name: 'Promotion banner' },
+  { id: 'benefits', name: 'Benefits / trust strip' },
+  { id: 'faq', name: 'Frequently asked questions' },
+  { id: 'footer', name: 'Footer' }
+];
+
+const BLOCK_OPTIONS: { id: StorefrontBlockType; name: string }[] = [
+  { id: 'text', name: 'Text' },
+  { id: 'button', name: 'Button link' },
+  { id: 'badge', name: 'Badge' }
+];
+
+function newId(prefix: string) {
+  return prefix + '-' + crypto.randomUUID().replaceAll('-', '').slice(0, 16);
+}
+
+function SectionBlocks({
+  section,
+  onChange
+}: {
+  section: StorefrontSection;
+  onChange: (blocks: StorefrontBlock[]) => void;
+}) {
+  function updateBlock(id: string, changes: Partial<StorefrontBlock>) {
+    onChange(section.blocks.map((block) => block.id === id ? { ...block, ...changes } : block));
+  }
+
+  return (
+    <div className="store-builder-blocks">
+      <div className="store-builder-subheading"><strong>Content blocks</strong><small>{section.blocks.length}/8 blocks</small></div>
+      {section.blocks.map((block, index) => (
+        <div className="store-builder-block" key={block.id}>
+          <div className="store-builder-block-heading"><span>Block {index + 1}</span><button type="button" className="table-action" onClick={() => onChange(section.blocks.filter((item) => item.id !== block.id))}>Remove</button></div>
+          <label className="store-builder-label">Block type
+            <select value={block.type} onChange={(event) => updateBlock(block.id, { type: event.target.value as StorefrontBlockType })}>
+              {BLOCK_OPTIONS.map((option) => <option value={option.id} key={option.id}>{option.name}</option>)}
+            </select>
+          </label>
+          <label className="store-builder-label">Content
+            <input value={block.content} maxLength={250} onChange={(event) => updateBlock(block.id, { content: event.target.value })} required />
+          </label>
+        </div>
+      ))}
+      <button type="button" className="secondary-button store-builder-add-block" disabled={section.blocks.length >= 8} onClick={() => onChange([...section.blocks, { id: newId('block'), type: 'text', content: 'Add your content here.' }])}>＋ Add content block</button>
+    </div>
+  );
+}
+
 export default function StoreBuilderEditor({
   storeId,
   storeName,
@@ -43,9 +110,179 @@ export default function StoreBuilderEditor({
 }: Props) {
   const [theme, setTheme] = useState<StorefrontTheme>(initialTheme);
   const [viewport, setViewport] = useState<'desktop' | 'mobile'>('desktop');
+  const [draggedIndex, setDraggedIndex] = useState<number | null>(null);
+  const [newSectionType, setNewSectionType] = useState<StorefrontSectionType>('promo_banner');
+  const [aiBrief, setAiBrief] = useState('');
+  const [aiDraft, setAiDraft] = useState<AiStorefrontDraft | null>(null);
+  const [aiBusy, setAiBusy] = useState(false);
+  const [aiError, setAiError] = useState('');
+  const [aiNotice, setAiNotice] = useState('');
+
   const accent = STOREFRONT_ACCENTS[theme.accent];
   const previewStyle = { '--storefront-accent': accent } as CSSProperties;
   const storefrontUrl = '/s/' + workspaceSlug + '/' + storeSlug;
+  const sections = theme.sections;
+
+  function updateSection(sectionId: string, changes: Partial<StorefrontSection>) {
+    setTheme((current) => {
+      const nextSections = current.sections.map((section) => section.id === sectionId ? { ...section, ...changes } : section);
+      const edited = nextSections.find((section) => section.id === sectionId);
+      return {
+        ...current,
+        sections: nextSections,
+        heroTitle: edited?.type === 'hero' && typeof changes.title === 'string' ? changes.title : current.heroTitle,
+        heroSubtitle: edited?.type === 'hero' && typeof changes.body === 'string' ? changes.body : current.heroSubtitle
+      };
+    });
+  }
+
+  function moveSection(from: number, to: number) {
+    if (from < 0 || to < 0 || from >= sections.length || to >= sections.length || from === to) return;
+    setTheme((current) => {
+      const next = [...current.sections];
+      const [moved] = next.splice(from, 1);
+      next.splice(to, 0, moved);
+      return { ...current, sections: next };
+    });
+  }
+
+  function addSection() {
+    if (sections.length >= 12) return;
+    const id = newId('section');
+    setTheme((current) => ({
+      ...current,
+      sections: [...current.sections, createStorefrontSection(newSectionType, id)]
+    }));
+  }
+
+  function removeSection(section: StorefrontSection) {
+    if (section.type === 'featured_products') return;
+    setTheme((current) => ({
+      ...current,
+      sections: current.sections.filter((item) => item.id !== section.id)
+    }));
+  }
+
+  function handleDragStart(event: DragEvent<HTMLButtonElement>, index: number) {
+    event.dataTransfer.effectAllowed = 'move';
+    event.dataTransfer.setData('text/plain', String(index));
+    setDraggedIndex(index);
+  }
+
+  function handleDrop(event: DragEvent<HTMLElement>, targetIndex: number) {
+    event.preventDefault();
+    const source = Number(event.dataTransfer.getData('text/plain'));
+    if (Number.isInteger(source)) moveSection(source, targetIndex);
+    setDraggedIndex(null);
+  }
+
+  async function generateStorefrontDraft() {
+    if (aiBrief.trim().length < 10 || aiBusy) return;
+    setAiBusy(true);
+    setAiError('');
+    setAiNotice('');
+    setAiDraft(null);
+    try {
+      const response = await fetch('/api/merchant/ai-assist', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        cache: 'no-store',
+        body: JSON.stringify({ operation: 'storefront', brief: aiBrief.trim(), store_name: storeName })
+      });
+      const result = await response.json().catch(() => ({})) as { draft?: AiStorefrontDraft; error?: string };
+      if (!response.ok || !result.draft) {
+        setAiError(result.error ?? 'The AI draft could not be generated.');
+        return;
+      }
+      setAiDraft(result.draft);
+    } catch {
+      setAiError('The AI service could not be reached. Your current design has not changed.');
+    } finally {
+      setAiBusy(false);
+    }
+  }
+
+  function applyAiDraft() {
+    if (!aiDraft) return;
+    setTheme((current) => {
+      let nextSections = current.sections.map((section) => {
+        const suggestion = aiDraft.sections.find((item) => item.type === section.type);
+        if (!suggestion) return section;
+        const blocks = suggestion.blocks?.length
+          ? suggestion.blocks.slice(0, 8).map((content, index) => ({
+              id: section.blocks[index]?.id ?? newId('ai-block'),
+              type: section.type === 'benefits' ? 'badge' as const : 'text' as const,
+              content
+            }))
+          : section.blocks;
+        return {
+          ...section,
+          title: suggestion.title || section.title,
+          body: suggestion.body || section.body,
+          buttonLabel: suggestion.buttonLabel ?? section.buttonLabel,
+          blocks
+        };
+      });
+      return {
+        ...current,
+        heroTitle: aiDraft.heroTitle,
+        heroSubtitle: aiDraft.heroSubtitle,
+        sections: nextSections.map((section) => section.type === 'hero'
+          ? { ...section, title: aiDraft.heroTitle, body: aiDraft.heroSubtitle }
+          : section)
+      };
+    });
+    setAiDraft(null);
+    setAiNotice('AI suggestions are now in your editor. Review every section and save when ready.');
+  }
+
+  function renderPreviewSection(section: StorefrontSection) {
+    const blockContent = section.blocks.filter((block) => block.content.trim());
+    if (section.type === 'hero') {
+      return <section className="store-builder-preview-hero" key={section.id}>
+        <small>THE OFFICIAL STORE</small>
+        <h2>{section.title}</h2>
+        <p>{section.body}</p>
+        <span className="store-builder-preview-cta">{section.buttonLabel || 'Explore products'} ↓</span>
+        {blockContent.map((block) => <p className="store-builder-preview-block" key={block.id}>{block.content}</p>)}
+      </section>;
+    }
+    if (section.type === 'featured_products') {
+      return <section className="store-builder-preview-products" key={section.id}>
+        <div><small>THE COLLECTION</small><h3>{section.title}</h3><p>{section.body}</p></div>
+        <div className="store-builder-preview-grid">
+          {(products.length ? products.slice(0, 3) : [{ title: 'Your product', price: 'Price will appear here' }, { title: 'Another product', price: 'Connected to your catalogue' }]).map((product, index) => (
+            <article key={product.title + index}><div className="store-builder-product-image">{product.title.slice(0, 1).toUpperCase()}</div><strong>{product.title}</strong><small>{product.price}</small></article>
+          ))}
+        </div>
+      </section>;
+    }
+    if (section.type === 'category_list') {
+      return <section className="store-builder-preview-info" key={section.id}>
+        <h3>{section.title}</h3><p>{section.body}</p>
+        <div className="store-builder-preview-chips"><span>All categories</span><span>New arrivals</span><span>Popular</span></div>
+      </section>;
+    }
+    if (section.type === 'promo_banner') {
+      return <section className="store-builder-preview-promo" key={section.id}>
+        <div><h3>{section.title}</h3><p>{section.body}</p></div><span>{section.buttonLabel || 'Explore'} ↗</span>
+        {blockContent.map((block) => <p key={block.id}>{block.content}</p>)}
+      </section>;
+    }
+    if (section.type === 'benefits') {
+      return <section className="store-builder-preview-benefits" key={section.id}>
+        <h3>{section.title}</h3><p>{section.body}</p>
+        <div>{blockContent.map((block) => <span key={block.id}>{block.content}</span>)}</div>
+      </section>;
+    }
+    if (section.type === 'faq') {
+      return <section className="store-builder-preview-info" key={section.id}>
+        <h3>{section.title}</h3><p>{section.body}</p>
+        {blockContent.map((block) => <p className="store-builder-preview-faq" key={block.id}>{block.content}</p>)}
+      </section>;
+    }
+    return <footer className="store-builder-preview-footer" key={section.id}><strong>{section.title}</strong><span>{section.body}</span></footer>;
+  }
 
   return (
     <div className="store-builder-page">
@@ -53,7 +290,7 @@ export default function StoreBuilderEditor({
         <div>
           <p className="eyebrow">ONLINE STORE</p>
           <h1>Store Builder</h1>
-          <p className="muted">Shape your storefront visually. Your live catalogue and checkout stay connected.</p>
+          <p className="muted">Arrange sections and content blocks. Your live catalogue, inventory and checkout remain connected.</p>
         </div>
         {storeStatus === 'active'
           ? <a className="secondary-button" href={storefrontUrl} target="_blank" rel="noreferrer">Open published store ↗</a>
@@ -62,31 +299,39 @@ export default function StoreBuilderEditor({
 
       {saved ? <p className="notice-success">Your storefront design has been saved.</p> : null}
 
+      <section className="surface-card store-builder-ai">
+        <div className="section-heading"><div><h2>Generate a first draft with AI</h2><p className="muted">Describe your business and ideal customers. AI only prepares a draft; it never publishes your store.</p></div></div>
+        <label className="store-builder-label">Tell us about your products, brand and customers
+          <textarea value={aiBrief} onChange={(event) => setAiBrief(event.target.value)} maxLength={1200} rows={3} placeholder="Example: A Nigerian fashion brand selling everyday modest clothing to young professionals. Premium but welcoming, with simple product browsing." />
+        </label>
+        <div className="store-builder-ai-actions">
+          <button type="button" className="secondary-button" onClick={generateStorefrontDraft} disabled={aiBusy || aiBrief.trim().length < 10}>{aiBusy ? 'Creating your draft…' : '✦ Generate store content'}</button>
+          {aiError ? <p className="notice-error" role="alert">{aiError}</p> : null}
+          {aiNotice ? <p className="notice-success" role="status">{aiNotice}</p> : null}
+        </div>
+        {aiDraft ? <div className="store-builder-ai-draft">
+          <div><strong>Review your AI-generated draft</strong><small>These suggestions are not saved yet.</small></div>
+          <h3>{aiDraft.heroTitle}</h3><p>{aiDraft.heroSubtitle}</p>
+          {aiDraft.sections.map((section) => <article key={section.type}><strong>{SECTION_OPTIONS.find((option) => option.id === section.type)?.name ?? section.type}</strong><b>{section.title}</b><p>{section.body}</p></article>)}
+          <div className="store-builder-ai-actions"><button className="primary-button" type="button" onClick={applyAiDraft}>Apply draft to editor</button><button className="table-action" type="button" onClick={() => setAiDraft(null)}>Discard</button></div>
+        </div> : null}
+      </section>
+
       <div className="store-builder-layout">
         <section className="surface-card store-builder-controls">
-          <div className="section-heading">
-            <div><h2>Design settings</h2><p className="muted">Editing {storeName}</p></div>
-          </div>
-
+          <div className="section-heading"><div><h2>Design settings</h2><p className="muted">Editing {storeName}</p></div></div>
           <form action={saveStorefrontThemeAction} className="store-builder-form">
             <input type="hidden" name="store_id" value={storeId} />
             <input type="hidden" name="theme_json" value={JSON.stringify(theme)} />
 
             <fieldset className="store-builder-fieldset">
-              <legend>Choose a starting design</legend>
+              <legend>Starting design</legend>
               <div className="store-builder-presets">
                 {PRESETS.map((preset) => (
                   <label className={theme.preset === preset.id ? 'store-builder-preset is-selected' : 'store-builder-preset'} key={preset.id}>
-                    <input
-                      type="radio"
-                      name="design-preview"
-                      value={preset.id}
-                      checked={theme.preset === preset.id}
-                      onChange={() => setTheme((current) => ({ ...current, preset: preset.id }))}
-                    />
+                    <input type="radio" name="design-preview" value={preset.id} checked={theme.preset === preset.id} onChange={() => setTheme((current) => ({ ...current, preset: preset.id }))} />
                     <span className={'store-builder-preset-art preset-art-' + preset.id}><i /><b /><em /></span>
-                    <strong>{preset.name}</strong>
-                    <small>{preset.description}</small>
+                    <strong>{preset.name}</strong><small>{preset.description}</small>
                   </label>
                 ))}
               </div>
@@ -97,55 +342,66 @@ export default function StoreBuilderEditor({
               <div className="store-builder-colours">
                 {ACCENTS.map((item) => (
                   <label className={theme.accent === item.id ? 'store-builder-colour is-selected' : 'store-builder-colour'} key={item.id}>
-                    <input
-                      type="radio"
-                      name="accent-preview"
-                      value={item.id}
-                      checked={theme.accent === item.id}
-                      onChange={() => setTheme((current) => ({ ...current, accent: item.id }))}
-                    />
-                    <span style={{ backgroundColor: STOREFRONT_ACCENTS[item.id] }} />
-                    {item.name}
+                    <input type="radio" name="accent-preview" value={item.id} checked={theme.accent === item.id} onChange={() => setTheme((current) => ({ ...current, accent: item.id }))} />
+                    <span style={{ backgroundColor: STOREFRONT_ACCENTS[item.id] }} />{item.name}
                   </label>
                 ))}
               </div>
             </fieldset>
 
             <fieldset className="store-builder-fieldset">
-              <legend>Homepage content</legend>
-              <label className="store-builder-label">
-                Main headline
-                <input
-                  value={theme.heroTitle}
-                  minLength={4}
-                  maxLength={90}
-                  onChange={(event) => setTheme((current) => ({ ...current, heroTitle: event.target.value }))}
-                  required
-                />
-              </label>
-              <label className="store-builder-label">
-                Supporting text
-                <textarea
-                  value={theme.heroSubtitle}
-                  minLength={10}
-                  maxLength={220}
-                  rows={3}
-                  onChange={(event) => setTheme((current) => ({ ...current, heroSubtitle: event.target.value }))}
-                  required
-                />
-              </label>
-              <label className="store-builder-toggle">
-                <input
-                  type="checkbox"
-                  checked={theme.showCategories}
-                  onChange={(event) => setTheme((current) => ({ ...current, showCategories: event.target.checked }))}
-                />
-                <span><strong>Show category filters</strong><small>Let shoppers browse products by category.</small></span>
-              </label>
+              <legend>Show product category filters</legend>
+              <label className="store-builder-toggle"><input type="checkbox" checked={theme.showCategories} onChange={(event) => setTheme((current) => ({ ...current, showCategories: event.target.checked }))} /><span><strong>Enable category filters</strong><small>Customers can narrow down the live catalogue.</small></span></label>
+            </fieldset>
+
+            <fieldset className="store-builder-fieldset">
+              <legend>Page sections</legend>
+              <p className="store-builder-help">Drag sections to reorder them. Use the arrows for keyboard and touch-friendly movement. Changes appear in the preview immediately.</p>
+              <div className="store-builder-section-list">
+                {sections.map((section, index) => (
+                  <article
+                    className={draggedIndex === index ? 'store-builder-section is-dragging' : 'store-builder-section'}
+                    key={section.id}
+                    onDragOver={(event) => event.preventDefault()}
+                    onDrop={(event) => handleDrop(event, index)}
+                  >
+                    <div className="store-builder-section-header">
+                      <button type="button" className="store-builder-drag-handle" draggable onDragStart={(event) => handleDragStart(event, index)} onDragEnd={() => setDraggedIndex(null)} aria-label={'Drag to reorder ' + section.title}>⠿</button>
+                      <div><strong>{SECTION_OPTIONS.find((option) => option.id === section.type)?.name ?? section.type}</strong><small>Section {index + 1} of {sections.length}</small></div>
+                      <div className="store-builder-section-actions">
+                        <button type="button" className="table-action" onClick={() => moveSection(index, index - 1)} disabled={index === 0} aria-label="Move section up">↑</button>
+                        <button type="button" className="table-action" onClick={() => moveSection(index, index + 1)} disabled={index === sections.length - 1} aria-label="Move section down">↓</button>
+                        <button type="button" className="table-action" onClick={() => updateSection(section.id, { enabled: !section.enabled })}>{section.enabled ? 'Hide' : 'Show'}</button>
+                        <button type="button" className="table-action" onClick={() => removeSection(section)} disabled={section.type === 'featured_products'} aria-label="Remove section">×</button>
+                      </div>
+                    </div>
+                    <label className="store-builder-label">Section heading
+                      <input value={section.title} maxLength={90} onChange={(event) => updateSection(section.id, { title: event.target.value })} required />
+                    </label>
+                    <label className="store-builder-label">Supporting text
+                      <textarea value={section.body} maxLength={300} rows={2} onChange={(event) => updateSection(section.id, { body: event.target.value })} />
+                    </label>
+                    {(section.type === 'hero' || section.type === 'promo_banner') ? <label className="store-builder-label">Button label
+                      <input value={section.buttonLabel} maxLength={40} onChange={(event) => updateSection(section.id, { buttonLabel: event.target.value })} />
+                    </label> : null}
+                    <SectionBlocks section={section} onChange={(blocks) => updateSection(section.id, { blocks })} />
+                  </article>
+                ))}
+              </div>
+
+              <div className="store-builder-add-section">
+                <label className="store-builder-label">Add a section
+                  <select value={newSectionType} onChange={(event) => setNewSectionType(event.target.value as StorefrontSectionType)}>
+                    {SECTION_OPTIONS.map((option) => <option value={option.id} key={option.id}>{option.name}</option>)}
+                  </select>
+                </label>
+                <button type="button" className="secondary-button" onClick={addSection} disabled={sections.length >= 12}>＋ Add section</button>
+                <small>{sections.length}/12 sections. The product collection is kept available in the page structure.</small>
+              </div>
             </fieldset>
 
             <div className="store-builder-save-row">
-              <span className="fine-print">Changes update the preview immediately. Save to apply them to your storefront.</span>
+              <span className="fine-print">Save stores the draft design. Publishing remains a separate action in Stores & channels.</span>
               <button className="primary-button" type="submit">Save design</button>
             </div>
           </form>
@@ -153,41 +409,20 @@ export default function StoreBuilderEditor({
 
         <section className="store-builder-preview-column">
           <div className="store-builder-preview-toolbar">
-            <div><strong>Live preview</strong><small>Using {storeName}'s catalogue</small></div>
+            <div><strong>Live preview</strong><small>Draft layout · {storeName}</small></div>
             <div className="store-builder-viewport" role="group" aria-label="Preview size">
               <button type="button" className={viewport === 'desktop' ? 'is-active' : ''} aria-pressed={viewport === 'desktop'} onClick={() => setViewport('desktop')}>Desktop</button>
               <button type="button" className={viewport === 'mobile' ? 'is-active' : ''} aria-pressed={viewport === 'mobile'} onClick={() => setViewport('mobile')}>Mobile</button>
             </div>
           </div>
-
           <div className={viewport === 'mobile' ? 'store-builder-preview-frame is-mobile' : 'store-builder-preview-frame'}>
             <div className={'store-builder-preview storefront-theme-' + theme.preset} style={previewStyle}>
               <header className="store-builder-preview-nav"><span className="store-builder-preview-mark">{storeName.slice(0, 1).toUpperCase()}</span><strong>{storeName}</strong><span>Menu　 Cart</span></header>
-              <section className="store-builder-preview-hero">
-                <small>THE OFFICIAL STORE</small>
-                <h2>{theme.heroTitle}</h2>
-                <p>{theme.heroSubtitle}</p>
-                <span className="store-builder-preview-cta">Explore collection ↓</span>
-              </section>
-              <section className="store-builder-preview-products">
-                <div><small>THE COLLECTION</small><h3>Featured products</h3></div>
-                {theme.showCategories ? <div className="store-builder-preview-chips"><span>All</span><span>New arrivals</span><span>Popular</span></div> : null}
-                <div className="store-builder-preview-grid">
-                  {(products.length ? products.slice(0, 3) : [
-                    { title: 'Your product', price: 'Price appears here' },
-                    { title: 'Another product', price: 'Connected to your catalogue' }
-                  ]).map((product, index) => (
-                    <article key={product.title + index}>
-                      <div className="store-builder-product-image">{product.title.slice(0, 1).toUpperCase()}</div>
-                      <strong>{product.title}</strong><small>{product.price}</small>
-                    </article>
-                  ))}
-                </div>
-              </section>
+              {sections.filter((section) => section.enabled).map(renderPreviewSection)}
               <footer className="store-builder-preview-footer">{storeName} · Powered by Commerce</footer>
             </div>
           </div>
-          <p className="store-builder-preview-note">This preview reflects your design settings and connected product names. The published storefront continues to use live stock, delivery quotes and secure checkout.</p>
+          <p className="store-builder-preview-note">The preview shows your section order and copy. Live checkout, inventory and Nigerian delivery stay connected to the same Commerce workspace.</p>
         </section>
       </div>
     </div>
