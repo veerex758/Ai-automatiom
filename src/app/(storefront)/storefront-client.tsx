@@ -435,7 +435,7 @@ export default function StorefrontClient({ catalog }: Props) {
   }
 
   return (
-    <main className={`storefront-shell storefront-theme-${theme.preset}`} style={storefrontStyle}>
+    <main className={storefrontClass} style={storefrontStyle}>
       <header className="storefront-nav">
         <a className="brand" href={'/s/' + catalog.workspace.slug + '/' + catalog.store.slug}>
           {theme.brand.logoAssetId
