@@ -172,6 +172,51 @@ describe('storefront theme settings', () => {
     expect(getStorefrontTheme(restored, 'store-a').heroTitle).toBe(original.heroTitle);
   });
 
+  it('restores the newest saved revision with custom page visibility intact', () => {
+    const storyPage = {
+      id: 'page-story',
+      slug: 'our-story',
+      title: 'Our story',
+      body: 'About this business.',
+      template: 'story' as const,
+      enabled: true,
+      blocks: []
+    };
+    const firstDraft = {
+      ...DEFAULT_STOREFRONT_THEME,
+      pages: [...DEFAULT_STOREFRONT_THEME.pages, storyPage]
+    };
+    const firstSave = saveStorefrontThemeSettings(
+      { storefronts: { 'store-a': DEFAULT_STOREFRONT_THEME } },
+      'store-a',
+      firstDraft,
+      'revision-story-1',
+      '2026-12-17T10:00:00.000Z'
+    );
+    const secondDraft = {
+      ...firstDraft,
+      brand: { ...firstDraft.brand, background: 'warm' as const }
+    };
+    const secondSave = saveStorefrontThemeSettings(
+      firstSave,
+      'store-a',
+      secondDraft,
+      'revision-story-2',
+      '2026-12-17T11:00:00.000Z'
+    );
+    const newestRevision = getStorefrontThemeRevisions(secondSave, 'store-a')[0];
+    expect(newestRevision.theme.pages.find((page) => page.slug === 'our-story')?.enabled).toBe(true);
+
+    const restored = restoreStorefrontThemeRevisionSettings(
+      secondSave,
+      'store-a',
+      newestRevision.id,
+      'revision-story-3',
+      '2026-12-17T12:00:00.000Z'
+    );
+    expect(getStorefrontDraftTheme(restored, 'store-a').pages.find((page) => page.slug === 'our-story')?.enabled).toBe(true);
+  });
+
   it('caps each store history at twenty versions and keeps other stores isolated', () => {
     let settings: unknown = { storefronts: { 'store-a': DEFAULT_STOREFRONT_THEME, 'store-b': DEFAULT_STOREFRONT_THEME } };
     for (let index = 1; index <= 24; index += 1) {
