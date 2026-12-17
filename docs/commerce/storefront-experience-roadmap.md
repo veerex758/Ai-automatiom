@@ -28,7 +28,7 @@ The website, WhatsApp-assisted order capture, inventory, customers, orders and p
 - Reorderable storefront sections using drag-and-drop, with up/down controls as an accessible alternative.
 - Add, edit, hide, show and remove sections; keep the product-collection section in the saved page structure.
 - Section library: hero, product collection, categories, promotion banner, benefits/trust strip, FAQ and footer.
-- Reorderable content blocks with text, button and badge types; add, edit and remove blocks.
+- Reorderable content blocks with text, button and badge types; add, edit and remove blocks. Button destinations are restricted to safe relative paths, in-page anchors or HTTPS URLs.
 - Desktop/mobile preview control, with catalogue samples drawn from the merchant's existing active products.
 - Existing product, variant, category, stock, cart, payment and Nigerian checkout flows remain connected to the storefront. The public storefront renders the saved section order and supported blocks.
 - Per-store design settings are keyed by store ID in the existing `commerce_sales_channels.settings` JSON. No design-specific database migration is required.
@@ -65,7 +65,7 @@ The AI workflow requires Commerce-specific server environment variables:
 
 Do not reuse Aivanta or ProofPort credentials: those projects remain isolated. No AI provider key has been added or verified for Commerce in this work.
 
-The rate limiter requires migration `20261217143000_commerce_ai_assist_rate_limit.sql`. It reuses the existing private rate-limit ledger and has a rollback-based SQL test at `supabase/tests/commerce_ai_assist_rate_limit.sql`. This migration has been added to the feature branch but **has not been applied** to the shared Commerce Supabase project. Until an approved release applies it and Commerce AI secrets are configured, the endpoint returns a safe “not configured/unavailable” response.
+The rate limiter requires migration `20261217143000_commerce_ai_assist_rate_limit.sql`. It reuses the existing private rate-limit ledger, allows the namespaced key format used by the existing shipping-quote limiter, and has a rollback-based SQL test at `supabase/tests/commerce_ai_assist_rate_limit.sql`. This migration has been added to the feature branch but **has not been applied** to the shared Commerce Supabase project. Until an approved release applies it and Commerce AI secrets are configured, the endpoint returns a safe “not configured/unavailable” response.
 
 ## Still to build
 
