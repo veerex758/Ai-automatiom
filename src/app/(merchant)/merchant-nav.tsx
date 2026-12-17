@@ -32,6 +32,7 @@ export default function MerchantNav({ role }: Props) {
         { href: '/pos', label: 'Point of sale', icon: '▣' },
         { href: '/whatsapp', label: 'WhatsApp orders', icon: '◉' },
         { href: '/stores', label: 'Stores & channels', icon: '⌂' },
+        { href: '/store-builder', label: 'Store Builder', icon: '✦' },
         { href: '/dropshipping', label: 'Dropshipping', icon: '↗' }
       ]
     }
