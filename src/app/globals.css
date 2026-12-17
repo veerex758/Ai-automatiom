@@ -1388,3 +1388,12 @@ td strong { color: #263b2d; }
 .store-builder-preview-page-select{font-size:10px}
 .store-builder-preview-page-select select{font-size:11px;min-height:36px}
 .store-builder-preset:focus-within,.store-builder-colour:focus-within{outline:2px solid var(--forest);outline-offset:2px}
+
+
+/* Developer integration tools */
+.developer-tools-layout{display:grid;grid-template-columns:minmax(0,1fr);gap:18px}
+.developer-tools-layout>.surface-card{min-width:0}
+.developer-tools-layout .store-builder-fieldset{margin:0;padding:16px;border:1px solid var(--line);border-radius:10px}
+.developer-tools-layout .store-builder-toggle{padding:8px 0}
+.developer-key-secret{display:block;max-width:100%;margin:12px 0;padding:14px;border:1px solid var(--line);border-radius:8px;background:var(--surface-muted,#f4f6f4);overflow-wrap:anywhere;user-select:all;font-size:12px;line-height:1.6}
+@media(min-width:1000px){.developer-tools-layout{grid-template-columns:minmax(300px,.85fr) minmax(0,1.4fr)}.developer-tools-layout>section:last-child{grid-column:1/-1}}

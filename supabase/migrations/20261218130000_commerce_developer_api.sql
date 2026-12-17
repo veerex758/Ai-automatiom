@@ -60,7 +60,7 @@ begin
   insert into public.commerce_api_rate_limits(api_key_id, window_started_at, request_count)
   values (p_api_key_id, v_window, 1)
   on conflict (api_key_id, window_started_at)
-  do update set request_count = public.commerce_api_rate_limits.request_count + 1
+  do update set request_count = commerce_api_rate_limits.request_count + 1
   returning request_count into v_count;
 
   -- Keep only a small rolling window per key; this table is operational state, not an audit log.
