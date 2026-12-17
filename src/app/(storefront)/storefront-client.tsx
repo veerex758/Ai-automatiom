@@ -320,7 +320,7 @@ export default function StorefrontClient({ catalog }: Props) {
     }
 
     if (section.type === 'featured_products') {
-      return <section className="storefront-catalogue storefront-page-section" id="catalogue" key={section.id}>
+      return <section className="storefront-catalogue storefront-page-section" key={section.id}>
         <div className="storefront-section-heading">
           <div><p className="eyebrow">THE COLLECTION</p><h2>{section.title}</h2><p className="storefront-section-description">{section.body}</p></div>
           <span>{visibleProducts.length} of {catalog.products.length} products</span>
@@ -410,7 +410,7 @@ export default function StorefrontClient({ catalog }: Props) {
       </header>
 
       <section className="storefront-body">
-        <div className="storefront-page-sections">
+        <div className="storefront-page-sections" id="catalogue">
           {theme.sections.filter((section) => section.enabled).map(renderPublicSection)}
         </div>
 
