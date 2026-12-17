@@ -372,8 +372,12 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
 
   test('store builder edits branding, uploads a logo, manages pages, restores versions and publishes', async ({ page, browser }) => {
     await page.goto('/stores');
-    await page.getByRole('button', { name: 'Publish' }).click();
-    await expect(page.getByText('Your storefront is live.')).toBeVisible();
+    if (await page.getByRole('button', { name: 'Publish', exact: true }).count()) {
+      await page.getByRole('button', { name: 'Publish', exact: true }).click();
+      await expect(page.getByText('Your storefront is live.')).toBeVisible();
+    } else {
+      await expect(page.getByRole('button', { name: 'Unpublish', exact: true })).toBeVisible();
+    }
 
     await page.goto('/store-builder');
     await expect(page.getByRole('heading', { name: 'Store Builder', exact: true })).toBeVisible();
@@ -433,8 +437,12 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
 
   test('store publication, storefront search, cart persistence, and unconfigured checkout fail safely', async ({ page }) => {
     await page.goto('/stores');
-    await page.getByRole('button', { name: 'Publish' }).click();
-    await expect(page.getByText('Your storefront is live.')).toBeVisible();
+    if (await page.getByRole('button', { name: 'Publish', exact: true }).count()) {
+      await page.getByRole('button', { name: 'Publish', exact: true }).click();
+      await expect(page.getByText('Your storefront is live.')).toBeVisible();
+    } else {
+      await expect(page.getByRole('button', { name: 'Unpublish', exact: true })).toBeVisible();
+    }
 
     await page.goto('/s/' + workspaceSlug + '/main');
     await expect(page.getByRole('heading', { name: 'Available products', exact: true })).toBeVisible();
