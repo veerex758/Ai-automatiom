@@ -172,6 +172,31 @@ describe('storefront theme settings', () => {
     expect(getStorefrontTheme(restored, 'store-a').heroTitle).toBe(original.heroTitle);
   });
 
+  it('caps each store history at twenty versions and keeps other stores isolated', () => {
+    let settings: unknown = { storefronts: { 'store-a': DEFAULT_STOREFRONT_THEME, 'store-b': DEFAULT_STOREFRONT_THEME } };
+    for (let index = 1; index <= 24; index += 1) {
+      settings = saveStorefrontThemeSettings(
+        settings,
+        'store-a',
+        { ...DEFAULT_STOREFRONT_THEME, heroTitle: 'Draft version number ' + index },
+        'history-' + index,
+        '2026-12-17T10:00:' + String(index).padStart(2, '0') + '.000Z'
+      );
+    }
+    expect(getStorefrontThemeRevisions(settings, 'store-a')).toHaveLength(20);
+    expect(getStorefrontThemeRevisions(settings, 'store-a')[0].id).toBe('history-24');
+    expect(getStorefrontThemeRevisions(settings, 'store-b')).toHaveLength(0);
+  });
+
+  it('rejects missing revision IDs without modifying the published storefront', () => {
+    const published = { ...DEFAULT_STOREFRONT_THEME, heroTitle: 'Customer-facing version' };
+    const settings = { storefronts: { 'store-a': published }, storefrontDrafts: {} };
+    expect(restoreStorefrontThemeRevisionSettings(
+      settings, 'store-a', 'not-found', 'new-revision', '2026-12-17T12:00:00.000Z'
+    )).toBeNull();
+    expect(getStorefrontTheme(settings, 'store-a').heroTitle).toBe('Customer-facing version');
+  });
+
   it('rejects malformed or unsafe theme values', () => {
     expect(parseStorefrontThemeJson('{"preset":"unknown"}')).toBeNull();
     expect(parseStorefrontThemeJson('not-json')).toBeNull();
