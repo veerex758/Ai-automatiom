@@ -1,135 +1,180 @@
-{­r‡^Ò‹­¦ëZ[\ÜÈÜ™X]RXXÈHœ›ÛH	Û›ÙN˜Üž\ÉÎÂš[\ÜÈ\ØÜšX™K^XÝ]Hœ›ÛH	Ýš]\Ý	ÎÂš[\ÜÈ\Ô^\ÝXÚÕÙXšÛÚÔÚYÛš[™ÔÙXÜ™]Ë™\šYžQ›]\Ø]™TÚYÛ˜]\™K™\šYžT^\ÝXÚÔÚYÛ˜]\™HHœ›ÛH	Ë‹ÜÚYÛ˜]\™\ÉÎÂ‚™\ØÜšX™J	Ô^\ÝXÚÈÙXšÛÚÈ™\šYšXØ][Û‰Ë
+import { createHmac } from 'node:crypto';
+import { describe, expect, it } from 'vitest';
+import { hasPaystackWebhookSigningSecrets, verifyFlutterwaveSignature, verifyPaystackSignature } from './signatures';
 
-HOˆÂˆÛÛœÝ^\ÝXÚÔÙXÜ™]Ù^HH	ÜÚ×Ý\ÝØ\WÜÙXÜ™]	ÎÂˆÛÛœÝÝ\œ™[ÙXšÛÚÔÙXÜ™]H	ÝÚÙX×ØÝ\œ™[Ý\ÝÜÙXÜ™]	ÎÂˆÛÛœÝ™]š[Ý\ÕÙXšÛÚÔÙXÜ™]H	ÝÚÙX×Ü™]š[Ý\×Ý\ÝÜÙXÜ™]	ÎÂˆÛÛœÝÝ\œ™[Ù^RYH	ÝÚ×ØÝ\œ™[ÚÙ^IÎÂˆÛÛœÝ™]š[Ý\ÒÙ^RYH	ÝÚ×Ü™]š[Ý\×ÚÙ^IÎÂˆÛÛœÝ›ÙHH	ÞÈ™]™[Žˆ˜Ú\™ÙKœÝXØÙ\ÜÈ‹™]HŽžÈœ™Y™\™[˜ÙHŽˆœ™Y‹LH‹˜[[Ý[ŽŒL_IÎÂˆÛÛœÝ[Y\Ý[\HWÎÌÌÂ‚ˆ[˜Ý[Ûˆ[Ù\›”ÚYÛ˜]\™Jˆ˜]Ð›ÙNˆÝš[™Ëˆ[YHH[Y\Ý[\ˆÙXÜ™]HÝ\œ™[ÙXšÛÚÔÙXÜ™]ˆÙ^RYHÝ\œ™[Ù^RYˆ
-HÂˆÛÛœÝYÙ\ÝHÜ™X]RXXÊ	ÜÚMLL‰ËÙXÜ™]
-Bˆ\]JÝš[™Ê[YJH
-È	Ë‰È
-È˜]Ð›ÙJBˆ™YÙ\Ý
-	Ú^	ÊNÂˆ™]\›ˆIÝ[Y_KŒOIÚÙ^RYN‰ÙYÙ\ÝXÂˆB‚ˆ]
-	Ý™\šYšY\ÈH[Y\Ý[\YÚYÛ˜]\™H\Ú[™ÈHÚÙX×ÈÙXÜ™]Ú]Ý]HÛÛ™šYÝ\™YÙ^HQ	Ë
+describe('Paystack webhook verification', () => {
+  const paystackSecretKey = 'sk_test_api_secret';
+  const currentWebhookSecret = 'whsec_current_test_secret';
+  const previousWebhookSecret = 'whsec_previous_test_secret';
+  const currentKeyId = 'whk_current_key';
+  const previousKeyId = 'whk_previous_key';
+  const body = '{"event":"charge.success","data":{"reference":"ref-1","amount":2500}}';
+  const timestamp = 1_800_000_000;
 
-HOˆÂˆÛÛœÝXY\œÈH™]ÈXY\œÊÈ	Ô^\ÝXÚËTÚYÛ˜]\™IÎˆ[Ù\›”ÚYÛ˜]\™J›ÙJHJNÂˆ^XÝ
-™\šYžT^\ÝXÚÔÚYÛ˜]\™J›ÙKXY\œË^\ÝXÚÔÙXÜ™]Ù^KÝ\œ™[ÙXšÛÚÔÙXÜ™][Y\Ý[\
-JKÐ™JYJNÂˆJNÂ‚ˆ]
-	ØXØÙ\ÈZ]\ˆ˜[YÚYÛ˜]\™H\š[™ÈHÛË\ÙXÜ™]›Ý][ÛˆÝ™\›\	Ë
+  function modernSignature(
+    rawBody: string,
+    time = timestamp,
+    secret = currentWebhookSecret,
+    keyId = currentKeyId
+  ) {
+    const digest = createHmac('sha512', secret)
+      .update(String(time) + '.' + rawBody)
+      .digest('hex');
+    return `t=${time},v1=${keyId}:${digest}`;
+  }
 
-HOˆÂˆÛÛœÝÝ\œ™[H[Ù\›”ÚYÛ˜]\™J›ÙJNÂˆÛÛœÝ™]š[Ý\ÈH[Ù\›”ÚYÛ˜]\™J›ÙK[Y\Ý[\™]š[Ý\ÕÙXšÛÚÔÙXÜ™]™]š[Ý\ÒÙ^RY
-NÂˆÛÛœÝXY\œÈH™]ÈXY\œÊÂˆ	Ô^\ÝXÚËTÚYÛ˜]\™IÎˆIÝ[Y\Ý[\K	ØÝ\œ™[œÛXÙJÝ\œ™[š[™^ÙŠ	Ë	ÊH
-ÈJ_K	Ü™]š[Ý\ËœÛXÙJ™]š[Ý\Ëš[™^ÙŠ	Ë	ÊH
-ÈJ_XˆJNÂˆÛÛœÝ›ÝÙXÜ™]ÈH”ÓÓ‹œÝš[™ÚYžJØÝ\œ™[ÙXšÛÚÔÙXÜ™]™]š[Ý\ÕÙXšÛÚÔÙXÜ™]JNÂ‚ˆ^XÝ
-™\šYžT^\ÝXÚÔÚYÛ˜]\™J›ÙKXY\œË^\ÝXÚÔÙXÜ™]Ù^K›ÝÙXÜ™]Ë[Y\Ý[\
-JKÐ™JYJNÂˆ^XÝ
-™\šYžT^\ÝXÚÔÚYÛ˜]\™J›ÙKXY\œË^\ÝXÚÔÙXÜ™]Ù^KÝ\œ™[ÙXšÛÚÔÙXÜ™][Y\Ý[\
-JKÐ™JYJNÂˆ^XÝ
-™\šYžT^\ÝXÚÔÚYÛ˜]\™J›ÙKXY\œË^\ÝXÚÔÙXÜ™]Ù^K”ÓÓ‹œÝš[™ÚYžJÜ™]š[Ý\ÕÙXšÛÚÔÙXÜ™]JK[Y\Ý[\
-JKÐ™JYJNÂˆJNÂ‚ˆ]
-	Ü™Z™XÝÈ[ˆ[˜[YÚYÛš[™ÈÙ^HQ›Ü›X]	Ë
+  it('verifies the timestamped signature using a whsec_ secret without a configured key ID', () => {
+    const headers = new Headers({ 'Paystack-Signature': modernSignature(body) });
+    expect(verifyPaystackSignature(body, headers, paystackSecretKey, currentWebhookSecret, timestamp)).toBe(true);
+  });
 
-HOˆÂˆÛÛœÝÚYÛ˜]\™HH[Ù\›”ÚYÛ˜]\™J›ÙK[Y\Ý[\Ý\œ™[ÙXšÛÚÔÙXÜ™]	Û›ÝXK]ÚËZY	ÊNÂˆÛÛœÝXY\œÈH™]ÈXY\œÊÈ	Ô^\ÝXÚËTÚYÛ˜]\™IÎˆÚYÛ˜]\™HJNÂˆ^XÝ
-™\šYžT^\ÝXÚÔÚYÛ˜]\™J›ÙKXY\œË^\ÝXÚÔÙXÜ™]Ù^KÝ\œ™[ÙXšÛÚÔÙXÜ™][Y\Ý[\
-JKÐ™J˜[ÙJNÂˆJNÂ‚ˆ]
-	ÚYÛ›Ü™\È[šÛ›ÝÛˆXY\ˆšY[ÈÚ[H™\šYžZ[™È]™\žH˜[YŒH[žIË
+  it('accepts either valid signature during a two-secret rotation overlap', () => {
+    const current = modernSignature(body);
+    const previous = modernSignature(body, timestamp, previousWebhookSecret, previousKeyId);
+    const headers = new Headers({
+      'Paystack-Signature': `t=${timestamp},${current.slice(current.indexOf(',') + 1)},${previous.slice(previous.indexOf(',') + 1)}`
+    });
+    const bothSecrets = JSON.stringify([currentWebhookSecret, previousWebhookSecret]);
 
-HOˆÂˆÛÛœÝÚYÛ˜]\™HH[Ù\›”ÚYÛ˜]\™J›ÙJNÂˆÛÛœÝXY\œÈH™]ÈXY\œÊÂˆ	Ô^\ÝXÚËTÚYÛ˜]\™IÎˆ]\™OZYÛ›Ü™YIÝ[Y\Ý[\KŒOIØÝ\œ™[Ù^RYN‰ÜÚYÛ˜]\™KœÜ]
-	Î‰ÊVÌW_K^˜OZYÛ›Ü™YˆJNÂˆ^XÝ
-™\šYžT^\ÝXÚÔÚYÛ˜]\™J›ÙKXY\œË^\ÝXÚÔÙXÜ™]Ù^KÝ\œ™[ÙXšÛÚÔÙXÜ™][Y\Ý[\
-JKÐ™JYJNÂˆJNÂ‚ˆ]
-	Ü™Z™XÝÈ\XØ]H[Y\Ý[\È[™›Û‹[ÝÙ\˜Ø\ÙHÜˆX[›Ü›YYÚYÛ˜]\™H^	Ë
+    expect(verifyPaystackSignature(body, headers, paystackSecretKey, bothSecrets, timestamp)).toBe(true);
+    expect(verifyPaystackSignature(body, headers, paystackSecretKey, currentWebhookSecret, timestamp)).toBe(true);
+    expect(verifyPaystackSignature(body, headers, paystackSecretKey, JSON.stringify([previousWebhookSecret]), timestamp)).toBe(true);
+  });
 
-HOˆÂˆÛÛœÝYÙ\ÝH[Ù\›”ÚYÛ˜]\™J›ÙJKœÜ]
-	Î‰ÊVÌWNÂˆÛÛœÝ\XØ]U[Y\Ý[\H™]ÈXY\œÊÂˆ	Ô^\ÝXÚËTÚYÛ˜]\™IÎˆIÝ[Y\Ý[\KIÝ[Y\Ý[\KŒOIØÝ\œ™[Ù^RYN‰ÙYÙ\ÝXˆJNÂˆÛÛœÝ\\˜Ø\ÙQYÙ\ÝH™]ÈXY\œÊÂˆ	Ô^\ÝXÚËTÚYÛ˜]\™IÎˆIÝ[Y\Ý[\KŒOIØÝ\œ™[Ù^RYN‰ÙYÙ\ÝÕ\\Ø\ÙJ
-_XˆJNÂˆÛÛœÝX[›Ü›YYYÙ\ÝH™]ÈXY\œÊÂˆ	Ô^\ÝXÚËTÚYÛ˜]\™IÎˆIÝ[Y\Ý[\KŒOIØÝ\œ™[Ù^RYN››ÝXKYYÙ\ÝˆJNÂˆ^XÝ
-™\šYžT^\ÝXÚÔÚYÛ˜]\™J›ÙK\XØ]U[Y\Ý[\^\ÝXÚÔÙXÜ™]Ù^KÝ\œ™[ÙXšÛÚÔÙXÜ™][Y\Ý[\
-JKÐ™J˜[ÙJNÂˆ^XÝ
-™\šYžT^\ÝXÚÔÚYÛ˜]\™J›ÙK\\˜Ø\ÙQYÙ\Ý^\ÝXÚÔÙXÜ™]Ù^KÝ\œ™[ÙXšÛÚÔÙXÜ™][Y\Ý[\
-JKÐ™J˜[ÙJNÂˆ^XÝ
-™\šYžT^\ÝXÚÔÚYÛ˜]\™J›ÙKX[›Ü›YYYÙ\Ý^\ÝXÚÔÙXÜ™]Ù^KÝ\œ™[ÙXšÛÚÔÙXÜ™][Y\Ý[\
-JKÐ™J˜[ÙJNÂˆJNÂ‚ˆ]
-	Ü™Z™XÝÈ[Y\Ý[\ÈÝ]ÚYHHš]™K[Z[]HÛ\˜[˜ÙIË
+  it('rejects an invalid signing key ID format', () => {
+    const signature = modernSignature(body, timestamp, currentWebhookSecret, 'not-a-whk-id');
+    const headers = new Headers({ 'Paystack-Signature': signature });
+    expect(verifyPaystackSignature(body, headers, paystackSecretKey, currentWebhookSecret, timestamp)).toBe(false);
+  });
 
-HOˆÂˆÛÛœÝÝ[HH™]ÈXY\œÊÈ	Ô^\ÝXÚËTÚYÛ˜]\™IÎˆ[Ù\›”ÚYÛ˜]\™J›ÙK[Y\Ý[\HÌJHJNÂˆÛÛœÝ]\™HH™]ÈXY\œÊÈ	Ô^\ÝXÚËTÚYÛ˜]\™IÎˆ[Ù\›”ÚYÛ˜]\™J›ÙK[Y\Ý[\
-ÈÌJHJNÂˆ^XÝ
-™\šYžT^\ÝXÚÔÚYÛ˜]\™J›ÙKÝ[K^\ÝXÚÔÙXÜ™]Ù^KÝ\œ™[ÙXšÛÚÔÙXÜ™][Y\Ý[\
-JKÐ™J˜[ÙJNÂˆ^XÝ
-™\šYžT^\ÝXÚÔÚYÛ˜]\™J›ÙK]\™K^\ÝXÚÔÙXÜ™]Ù^KÝ\œ™[ÙXšÛÚÔÙXÜ™][Y\Ý[\
-JKÐ™J˜[ÙJNÂˆJNÂ‚ˆ]
-	Ü™Z™XÝÈZ\ÜÚ[™ËX[›Ü›YY[™[\\™Y[Y\Ý[\YÚYÛ˜]\™\ÉË
+  it('ignores unknown header fields while verifying every valid v1 entry', () => {
+    const signature = modernSignature(body);
+    const headers = new Headers({
+      'Paystack-Signature': `future=ignored,t=${timestamp},v1=${currentKeyId}:${signature.split(':')[1]},extra=ignored`
+    });
+    expect(verifyPaystackSignature(body, headers, paystackSecretKey, currentWebhookSecret, timestamp)).toBe(true);
+  });
 
-HOˆÂˆ^XÝ
-™\šYžT^\ÝXÚÔÚYÛ˜]\™Jˆ›ÙKˆ™]ÈXY\œÊÈ	Ô^\ÝXÚËTÚYÛ˜]\™IÎˆ[Ù\›”ÚYÛ˜]\™J›ÙJHJKˆ^\ÝXÚÔÙXÜ™]Ù^Kˆ[™Yš[™Yˆ[Y\Ý[\ˆ
-JKÐ™J˜[ÙJNÂˆ^XÝ
-™\šYžT^\ÝXÚÔÚYÛ˜]\™Jˆ›ÙKˆ™]ÈXY\œÊÈ	Ô^\ÝXÚËTÚYÛ˜]\™IÎˆZ[˜[YŒOIØÝ\œ™[Ù^RYN‰ÉØIËœ™\X]
-LŽ
-_XJKˆ^\ÝXÚÔÙXÜ™]Ù^KˆÝ\œ™[ÙXšÛÚÔÙXÜ™]ˆ[Y\Ý[\ˆ
-JKÐ™J˜[ÙJNÂˆ^XÝ
-™\šYžT^\ÝXÚÔÚYÛ˜]\™Jˆ›ÙH
-È	È	Ëˆ™]ÈXY\œÊÈ	Ô^\ÝXÚËTÚYÛ˜]\™IÎˆ[Ù\›”ÚYÛ˜]\™J›ÙJHJKˆ^\ÝXÚÔÙXÜ™]Ù^KˆÝ\œ™[ÙXšÛÚÔÙXÜ™]ˆ[Y\Ý[\ˆ
-JKÐ™J˜[ÙJNÂˆJNÂ‚ˆ]
-	ÙÙ\È›ÝÝÛ™Ü˜YHÈH˜[YYØXÞHÚYÛ˜]\™HÚ[ˆH[Ù\›ˆXY\ˆ\È™\Ù[][˜[Y	Ë
+  it('rejects duplicate timestamps and non-lowercase or malformed signature hex', () => {
+    const digest = modernSignature(body).split(':')[1];
+    const duplicateTimestamp = new Headers({
+      'Paystack-Signature': `t=${timestamp},t=${timestamp},v1=${currentKeyId}:${digest}`
+    });
+    const uppercaseDigest = new Headers({
+      'Paystack-Signature': `t=${timestamp},v1=${currentKeyId}:${digest.toUpperCase()}`
+    });
+    const malformedDigest = new Headers({
+      'Paystack-Signature': `t=${timestamp},v1=${currentKeyId}:not-a-digest`
+    });
+    expect(verifyPaystackSignature(body, duplicateTimestamp, paystackSecretKey, currentWebhookSecret, timestamp)).toBe(false);
+    expect(verifyPaystackSignature(body, uppercaseDigest, paystackSecretKey, currentWebhookSecret, timestamp)).toBe(false);
+    expect(verifyPaystackSignature(body, malformedDigest, paystackSecretKey, currentWebhookSecret, timestamp)).toBe(false);
+  });
 
-HOˆÂˆÛÛœÝYØXÞQYÙ\ÝHÜ™X]RXXÊ	ÜÚMLL‰Ë^\ÝXÚÔÙXÜ™]Ù^JK\]J›ÙJK™YÙ\Ý
-	Ú^	ÊNÂˆÛÛœÝXY\œÈH™]ÈXY\œÊÂˆ	Ô^\ÝXÚËTÚYÛ˜]\™IÎˆIÝ[Y\Ý[\KŒOIØÝ\œ™[Ù^RYN‰ÉÌ	Ëœ™\X]
-LŽ
-_Xˆ	Þ\^\ÝXÚË\ÚYÛ˜]\™IÎˆYØXÞQYÙ\ÝˆJNÂˆ^XÝ
-™\šYžT^\ÝXÚÔÚYÛ˜]\™J›ÙKXY\œË^\ÝXÚÔÙXÜ™]Ù^KÝ\œ™[ÙXšÛÚÔÙXÜ™][Y\Ý[\
-JKÐ™J˜[ÙJNÂˆJNÂ‚ˆ]
-	ÜÝ\ÜÈHYØXÞH\^\ÝXÚË\ÚYÛ˜]\™HÛ›HÚ[ˆH[Ù\›ˆXY\ˆ\ÈXœÙ[	Ë
+  it('rejects timestamps outside the five-minute tolerance', () => {
+    const stale = new Headers({ 'Paystack-Signature': modernSignature(body, timestamp - 301) });
+    const future = new Headers({ 'Paystack-Signature': modernSignature(body, timestamp + 301) });
+    expect(verifyPaystackSignature(body, stale, paystackSecretKey, currentWebhookSecret, timestamp)).toBe(false);
+    expect(verifyPaystackSignature(body, future, paystackSecretKey, currentWebhookSecret, timestamp)).toBe(false);
+  });
 
-HOˆÂˆÛÛœÝYÙ\ÝHÜ™X]RXXÊ	ÜÚMLL‰Ë^\ÝXÚÔÙXÜ™]Ù^JK\]J›ÙJK™YÙ\Ý
-	Ú^	ÊNÂˆÛÛœÝXY\œÈH™]ÈXY\œÊÈ	Þ\^\ÝXÚË\ÚYÛ˜]\™IÎˆYÙ\ÝJNÂˆ^XÝ
-™\šYžT^\ÝXÚÔÚYÛ˜]\™J›ÙKXY\œË^\ÝXÚÔÙXÜ™]Ù^JJKÐ™JYJNÂˆJNÂ‚ˆ]
-	Ý™\šYšY\ÈH^XÝ˜]È™\]Y\Ýž]\ÉË
+  it('rejects missing, malformed and tampered timestamped signatures', () => {
+    expect(verifyPaystackSignature(
+      body,
+      new Headers({ 'Paystack-Signature': modernSignature(body) }),
+      paystackSecretKey,
+      undefined,
+      timestamp
+    )).toBe(false);
+    expect(verifyPaystackSignature(
+      body,
+      new Headers({ 'Paystack-Signature': `t=invalid,v1=${currentKeyId}:${'a'.repeat(128)}` }),
+      paystackSecretKey,
+      currentWebhookSecret,
+      timestamp
+    )).toBe(false);
+    expect(verifyPaystackSignature(
+      body + ' ',
+      new Headers({ 'Paystack-Signature': modernSignature(body) }),
+      paystackSecretKey,
+      currentWebhookSecret,
+      timestamp
+    )).toBe(false);
+  });
 
-HOˆÂˆÛÛœÝ˜]Ð›ÙHHY™™\‹™œ›ÛJ›ÙK	Ý]Ž	ÊNÂˆÛÛœÝXY\œÈH™]ÈXY\œÊÈ	Ô^\ÝXÚËTÚYÛ˜]\™IÎˆ[Ù\›”ÚYÛ˜]\™J›ÙJHJNÂˆ^XÝ
-™\šYžT^\ÝXÚÔÚYÛ˜]\™J˜]Ð›ÙKXY\œË^\ÝXÚÔÙXÜ™]Ù^KÝ\œ™[ÙXšÛÚÔÙXÜ™][Y\Ý[\
-JKÐ™JYJNÂˆ^XÝ
-™\šYžT^\ÝXÚÔÚYÛ˜]\™JˆY™™\‹™œ›ÛJ›ÙH
-È	È	Ë	Ý]Ž	ÊKˆXY\œËˆ^\ÝXÚÔÙXÜ™]Ù^KˆÝ\œ™[ÙXšÛÚÔÙXÜ™]ˆ[Y\Ý[\ˆ
-JKÐ™J˜[ÙJNÂˆJNÂ‚ˆ]
-	Ù˜Z[ÈÛÜÙYÚ[ˆHÚYÛš[™Ë\ÙXÜ™]ÛÛ™šYÝ\˜][Ûˆ\ÈZ\ÜÚ[™ÈÜˆX[›Ü›YY	Ë
+  it('does not downgrade to a valid legacy signature when a modern header is present but invalid', () => {
+    const legacyDigest = createHmac('sha512', paystackSecretKey).update(body).digest('hex');
+    const headers = new Headers({
+      'Paystack-Signature': `t=${timestamp},v1=${currentKeyId}:${'0'.repeat(128)}`,
+      'x-paystack-signature': legacyDigest
+    });
+    expect(verifyPaystackSignature(body, headers, paystackSecretKey, currentWebhookSecret, timestamp)).toBe(false);
+  });
 
-HOˆÂˆÛÛœÝXY\œÈH™]ÈXY\œÊÈ	Ô^\ÝXÚËTÚYÛ˜]\™IÎˆ[Ù\›”ÚYÛ˜]\™J›ÙJHJNÂˆ^XÝ
-™\šYžT^\ÝXÚÔÚYÛ˜]\™J›ÙKXY\œË^\ÝXÚÔÙXÜ™]Ù^JJKÐ™J˜[ÙJNÂˆ^XÝ
-™\šYžT^\ÝXÚÔÚYÛ˜]\™J›ÙKXY\œË^\ÝXÚÔÙXÜ™]Ù^K	Û›ÝZœÛÛ‰Ë[Y\Ý[\
-JKÐ™J˜[ÙJNÂˆ^XÝ
-™\šYžT^\ÝXÚÔÚYÛ˜]\™J›ÙKXY\œË^\ÝXÚÔÙXÜ™]Ù^K	Ö×IË[Y\Ý[\
-JKÐ™J˜[ÙJNÂˆJNÂ‚ˆ]
-	ØÛÛ[Y\ÈÈXØÙ\H™]š[Ý\È”ÓÓˆÙ^KRQX\›Ü›X]\š[™ÈZYÜ˜][Û‰Ë
+  it('supports the legacy x-paystack-signature only when the modern header is absent', () => {
+    const digest = createHmac('sha512', paystackSecretKey).update(body).digest('hex');
+    const headers = new Headers({ 'x-paystack-signature': digest });
+    expect(verifyPaystackSignature(body, headers, paystackSecretKey)).toBe(true);
+  });
 
-HOˆÂˆÛÛœÝYØXÞSX\H”ÓÓ‹œÝš[™ÚYžJÈØÝ\œ™[Ù^RYNˆÝ\œ™[ÙXšÛÚÔÙXÜ™]JNÂˆÛÛœÝXY\œÈH™]ÈXY\œÊÈ	Ô^\ÝXÚËTÚYÛ˜]\™IÎˆ[Ù\›”ÚYÛ˜]\™J›ÙJHJNÂˆ^XÝ
-™\šYžT^\ÝXÚÔÚYÛ˜]\™J›ÙKXY\œË^\ÝXÚÔÙXÜ™]Ù^KYØXÞSX\[Y\Ý[\
-JKÐ™JYJNÂˆJNÂŸJNÂ‚™\ØÜšX™J	Ñ›]\Ø]™HÙXšÛÚÈ™\šYšXØ][Û‰Ë
+  it('verifies the exact raw request bytes', () => {
+    const rawBody = Buffer.from(body, 'utf8');
+    const headers = new Headers({ 'Paystack-Signature': modernSignature(body) });
+    expect(verifyPaystackSignature(rawBody, headers, paystackSecretKey, currentWebhookSecret, timestamp)).toBe(true);
+    expect(verifyPaystackSignature(
+      Buffer.from(body + ' ', 'utf8'),
+      headers,
+      paystackSecretKey,
+      currentWebhookSecret,
+      timestamp
+    )).toBe(false);
+  });
 
-HOˆÂˆÛÛœÝÙXÜ™]H	ØÛÛ™šYÝ\™Y]\ÝZ\Ú	ÎÂ‚ˆ]
-	Ý™\šYšY\ÈHØÝ[Y[Y™\šY‹Z\ÚXY\‰Ë
+  it('fails closed when the signing-secret configuration is missing or malformed', () => {
+    const headers = new Headers({ 'Paystack-Signature': modernSignature(body) });
+    expect(verifyPaystackSignature(body, headers, paystackSecretKey)).toBe(false);
+    expect(verifyPaystackSignature(body, headers, paystackSecretKey, 'not-json', timestamp)).toBe(false);
+    expect(verifyPaystackSignature(body, headers, paystackSecretKey, '[]', timestamp)).toBe(false);
+  });
 
-HOˆÂˆÛÛœÝXY\œÈH™]ÈXY\œÊÈ	Ý™\šY‹Z\Ú	ÎˆÙXÜ™]JNÂˆ^XÝ
-™\šYžQ›]\Ø]™TÚYÛ˜]\™JXY\œËÙXÜ™]
-JKÐ™JYJNÂˆJNÂ‚ˆ]
-	Ü™Z™XÝÈZ\ÜÚ[™È[™[˜ÛÜœ™XÝÙXÜ™]\Ú\ÉË
+  it('continues to accept the previous JSON key-ID map format during migration', () => {
+    const legacyMap = JSON.stringify({ [currentKeyId]: currentWebhookSecret });
+    const headers = new Headers({ 'Paystack-Signature': modernSignature(body) });
+    expect(verifyPaystackSignature(body, headers, paystackSecretKey, legacyMap, timestamp)).toBe(true);
+  });
+});
 
-HOˆÂˆ^XÝ
-™\šYžQ›]\Ø]™TÚYÛ˜]\™J™]ÈXY\œÊ
-KÙXÜ™]
-JKÐ™J˜[ÙJNÂˆ^XÝ
-™\šYžQ›]\Ø]™TÚYÛ˜]\™J™]ÈXY\œÊÈ	Ý™\šY‹Z\Ú	Îˆ	ÝÜ›Û™ÉÈJKÙXÜ™]
-JKÐ™J˜[ÙJNÂˆJNÂŸJNÂ‚™\ØÜšX™J	Ô^\ÝXÚÈÚYÛš[™Ë\ÙXÜ™]ÛÛ™šYÝ\˜][Û‰Ë
+describe('Flutterwave webhook verification', () => {
+  const secret = 'configured-test-hash';
 
-HOˆÂˆ]
-	ØXØÙ\ÈHÚ[™ÛHÚÙX×ÈÙXÜ™]Ú]Ý]HÙ^HQ	Ë
+  it('verifies the documented verif-hash header', () => {
+    const headers = new Headers({ 'verif-hash': secret });
+    expect(verifyFlutterwaveSignature(headers, secret)).toBe(true);
+  });
 
-HOˆÂˆ^XÝ
-\Ô^\ÝXÚÕÙXšÛÚÔÚYÛš[™ÔÙXÜ™]Ê	ÝÚÙX×ØÝ\œ™[ÜÙXÜ™]	ÊJKÐ™JYJNÂˆJNÂ‚ˆ]
-	ØXØÙ\È[ˆ\œ˜^HÙˆÙXÜ™]È›Üˆ›Ý][ÛˆÝ™\›\	Ë
+  it('rejects missing and incorrect secret hashes', () => {
+    expect(verifyFlutterwaveSignature(new Headers(), secret)).toBe(false);
+    expect(verifyFlutterwaveSignature(new Headers({ 'verif-hash': 'wrong' }), secret)).toBe(false);
+  });
+});
 
-HOˆÂˆ^XÝ
-\Ô^\ÝXÚÕÙXšÛÚÔÚYÛš[™ÔÙXÜ™]Ê”ÓÓ‹œÝš[™ÚYžJÂˆ	ÝÚÙX×ØÝ\œ™[ÜÙXÜ™]	Ëˆ	ÝÚÙX×Ü™]š[Ý\×ÜÙXÜ™]	ÂˆJJJKÐ™JYJNÂˆJNÂ‚ˆ]
-	Ü™Z™XÝÈ[\KX[›Ü›YY[™[˜ÛÜœ™XÝHÚ\YÛÛ™šYÝ\˜][ÛœÉË
+describe('Paystack signing-secret configuration', () => {
+  it('accepts a single whsec_ secret without a key ID', () => {
+    expect(hasPaystackWebhookSigningSecrets('whsec_current_secret')).toBe(true);
+  });
 
-HOˆÂˆ^XÝ
-\Ô^\ÝXÚÕÙXšÛÚÔÚYÛš[™ÔÙXÜ™]Ê[™Yš[™Y
-JKÐ™J˜[ÙJNÂˆ^XÝ
-\Ô^\ÝXÚÕÙXšÛÚÔÚYÛš[™ÔÙXÜ™]Ê	ÞßIÊJKÐ™J˜[ÙJNÂˆ^XÝ
-\Ô^\ÝXÚÕÙXšÛÚÔÚYÛš[™ÔÙXÜ™]Ê	Û›ÝZœÛÛ‰ÊJKÐ™J˜[ÙJNÂˆ^XÝ
-\Ô^\ÝXÚÕÙXšÛÚÔÚYÛš[™ÔÙXÜ™]Ê	Ö×IÊJKÐ™J˜[ÙJNÂˆ^XÝ
-\Ô^\ÝXÚÕÙXšÛÚÔÚYÛš[™ÔÙXÜ™]Ê”ÓÓ‹œÝš[™ÚYžJÉÝÜ›Û™Ë\™Yš^	×JJJKÐ™J˜[ÙJNÂˆJNÂŸJNÂœ¦éì×Í7÷M4
+  it('accepts an array of secrets for rotation overlap', () => {
+    expect(hasPaystackWebhookSigningSecrets(JSON.stringify([
+      'whsec_current_secret',
+      'whsec_previous_secret'
+    ]))).toBe(true);
+  });
+
+  it('rejects empty, malformed and incorrectly shaped configurations', () => {
+    expect(hasPaystackWebhookSigningSecrets(undefined)).toBe(false);
+    expect(hasPaystackWebhookSigningSecrets('{}')).toBe(false);
+    expect(hasPaystackWebhookSigningSecrets('not-json')).toBe(false);
+    expect(hasPaystackWebhookSigningSecrets('[]')).toBe(false);
+    expect(hasPaystackWebhookSigningSecrets(JSON.stringify(['wrong-prefix']))).toBe(false);
+  });
+});

@@ -1,86 +1,109 @@
-{­r‡^Ò‹­¦ëZ[\ÜÈÜ™X]RXXÈHœ›ÛH	Û›ÙN˜Ü\ÉÎÂš[\ÜÈ™Y›Ü™QXXÚ\ØÜšX™K^Xİ]šHHœ›ÛH	İš]\İ	ÎÂ‚˜ÛÛœİÈ[œ]Y]YPÛÛ[Y\˜ÙT^[Y[ÙXšÛÚÈHHšKšÚ\İY
+import { createHmac } from 'node:crypto';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+const { enqueueCommercePaymentWebhook } = vi.hoisted(() => ({
+  enqueueCommercePaymentWebhook: vi.fn()
+}));
 
-HOˆ
-Âˆ[œ]Y]YPÛÛ[Y\˜ÙT^[Y[ÙXšÛÚÎˆšK™›Š
-BŸJJNÂ‚šK›[ØÚÊ	ĞÛX‹Ü^[Y[ËÜÙ\šXÙIË
+vi.mock('@/lib/payments/service', () => ({
+  enqueueCommercePaymentWebhook
+}));
 
-HOˆ
-Âˆ[œ]Y]YPÛÛ[Y\˜ÙT^[Y[ÙXšÛÚÂŸJJNÂ‚š[\ÜÈÔÕHœ›ÛH	Ë‹Ü›İ]IÎÂ‚˜ÛÛœİÚYÛš[™ÔÙXÜ™]H	İÚÙX×Ü›İ]Wİ\İÜÙXÜ™]	ÎÂ˜ÛÛœİ\TÙXÜ™]H	ÜÚ×İ\İÜ›İ]WØ\WÜÙXÜ™]	ÎÂ‚™[˜İ[ÛˆÚYÛ™Y™\]Y\İ
-›ÙNˆİš[™Ëİ™\œšY\Îˆ™XÛÜ™İš[™Ëİš[™ÏˆHßJHÂˆÛÛœİ[Y\İ[\HX]™›ÛÜŠ]K››İÊ
-HÈL
-NÂˆÛÛœİYÙ\İHÜ™X]RXXÊ	ÜÚMLL‰ËÚYÛš[™ÔÙXÜ™]
-Bˆ\]J	İ[Y\İ[\K‰Ø›Ù_X
-Bˆ™YÙ\İ
-	Ú^	ÊNÂˆ™]\›ˆ™]È™\]Y\İ
-	ÚÎ‹ËØÛÛ[Y\˜ÙK\™]šY]Ë™^[\KØ\KİÙXšÛÚÜËÜ^\İXÚÉËÂˆY]Ùˆ	ÔÔÕ	ËˆXY\œÎˆÂˆ	ØÛÛ[]\IÎˆ	Ø\XØ][Û‹ÚœÛÛ‰Ëˆ	Ô^\İXÚËTÚYÛ˜]\™IÎˆIİ[Y\İ[\KŒO]Ú×Ü›İ]Wİ\İ‰ÙYÙ\İXˆ‹‹›İ™\œšY\ÂˆKˆ›ÙBˆJNÂŸB‚™\ØÜšX™J	ÔÔÕØ\KİÙXšÛÚÜËÜ^\İXÚÉË
+import { POST } from './route';
 
-HOˆÂˆ™Y›Ü™QXXÚ
+const signingSecret = 'whsec_route_test_secret';
+const apiSecret = 'sk_test_route_api_secret';
 
+function signedRequest(body: string, overrides: Record<string, string> = {}) {
+  const timestamp = Math.floor(Date.now() / 1000);
+  const digest = createHmac('sha512', signingSecret)
+    .update(`${timestamp}.${body}`)
+    .digest('hex');
+  return new Request('https://commerce-preview.example/api/webhooks/paystack', {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      'Paystack-Signature': `t=${timestamp},v1=whk_route_test:${digest}`,
+      ...overrides
+    },
+    body
+  });
+}
 
-HOˆÂˆšK˜ÛX\[[ØÚÜÊ
-NÂˆ›ØÙ\ÜË™[‹”VTÕPÒ×ÔÑPÔ‘UÒÑVHH\TÙXÜ™]Âˆ›ØÙ\ÜË™[‹”VTÕPÒ×ÕÑP’ÓÒ×ÔÑPÔ‘UÈHÚYÛš[™ÔÙXÜ™]ÂˆJNÂ‚ˆ]
-	İ™\šYšY\ÈH˜]È™\]Y\İ›ÙH[™\˜X›H[œ]Y]Y\ÈH˜[Y^[Y[]™[	Ë\Ş[˜È
+describe('POST /api/webhooks/paystack', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    process.env.PAYSTACK_SECRET_KEY = apiSecret;
+    process.env.PAYSTACK_WEBHOOK_SECRETS = signingSecret;
+  });
 
-HOˆÂˆÛÛœİ›ÙHH”ÓÓ‹œİš[™ÚYJÂˆ]™[ˆ	ØÚ\™ÙKœİXØÙ\ÜÉËˆ]NˆÈYˆLŒË™Y™\™[˜ÙNˆ	ØÛÛ[Y\˜ÙK\™Y‹LIÈBˆJNÂˆ[œ]Y]YPÛÛ[Y\˜ÙT^[Y[ÙXšÛÚË›[ØÚÔ™\ÛÛ™Y˜[YJ[™Yš[™Y
-NÂ‚ˆÛÛœİ™\ÜÛœÙHH]ØZ]ÔÕ
-ÚYÛ™Y™\]Y\İ
-›ÙJJNÂ‚ˆ^Xİ
-™\ÜÛœÙKœİ]\ÊKĞ™JŒ
-NÂˆ^Xİ
-]ØZ]™\ÜÛœÙKšœÛÛŠ
-JKÑ\]X[
-È™XÙZ]™YˆYK]Y]YYˆYHJNÂˆ^Xİ
-[œ]Y]YPÛÛ[Y\˜ÙT^[Y[ÙXšÛÚÊKÒ]™P™Y[Ø[YÚ]
-^Xİ›Øš™XİÛÛZ[š[™ÊÂˆ›İšY\ˆ	Ü^\İXÚÉËˆ]™[Yˆ	ØÚ\™ÙKœİXØÙ\ÜÎLŒÉËˆ˜[œØXİ[Û’Yˆ	ÎLŒÉËˆ]™[\Nˆ	ØÚ\™ÙKœİXØÙ\ÜÉËˆ™Y™\™[˜ÙNˆ	ØÛÛ[Y\˜ÙK\™Y‹LIËˆ^[Y[İ]\Îˆ	ÜİXØÙYYY	Ëˆ^[ØYÚLMˆ^Xİœİš[™ÓX]Ú[™Ê×–ØKYŒNW^ÍIÊBˆJJNÂˆJNÂ‚ˆ]
-	Ü™Z™XİÈ[˜[YÚYÛ˜]\™\È™Y›Ü™H\œÚ[™ÈÜˆ[œ]Y]YZ[™ÉË\Ş[˜È
+  it('verifies the raw request body and durably enqueues a valid payment event', async () => {
+    const body = JSON.stringify({
+      event: 'charge.success',
+      data: { id: 8123, reference: 'commerce-ref-1' }
+    });
+    enqueueCommercePaymentWebhook.mockResolvedValue(undefined);
 
-HOˆÂˆÛÛœİ™\ÜÛœÙHH]ØZ]ÔÕ
-ÚYÛ™Y™\]Y\İ
-ˆ”ÓÓ‹œİš[™ÚYJÈ]™[ˆ	ØÚ\™ÙKœİXØÙ\ÜÉË]NˆÈYˆK™Y™\™[˜ÙNˆ	Ü™Y‰ÈHJKˆÈ	Ô^\İXÚËTÚYÛ˜]\™IÎˆ	İLKŒO]Ú×Ü›İ]Wİ\İ˜˜Y	ÈBˆ
-JNÂ‚ˆ^Xİ
-™\ÜÛœÙKœİ]\ÊKĞ™JJNÂˆ^Xİ
-[œ]Y]YPÛÛ[Y\˜ÙT^[Y[ÙXšÛÚÊK››İÒ]™P™Y[Ø[Y
+    const response = await POST(signedRequest(body));
 
-NÂˆJNÂ‚ˆ]
-	Ü™Z™XİÈX[›Ü›YY”ÓÓˆ]™[ˆÚ[ˆH˜]È]\È\™HÛÜœ™XİHÚYÛ™Y	Ë\Ş[˜È
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ received: true, queued: true });
+    expect(enqueueCommercePaymentWebhook).toHaveBeenCalledWith(expect.objectContaining({
+      provider: 'paystack',
+      eventId: 'charge.success:8123',
+      transactionId: '8123',
+      eventType: 'charge.success',
+      reference: 'commerce-ref-1',
+      paymentStatus: 'succeeded',
+      payloadSha256: expect.stringMatching(/^[a-f0-9]{64}$/)
+    }));
+  });
 
-HOˆÂˆÛÛœİ™\ÜÛœÙHH]ØZ]ÔÕ
-ÚYÛ™Y™\]Y\İ
-	ŞÛ›İZœÛÛ‰ÊJNÂ‚ˆ^Xİ
-™\ÜÛœÙKœİ]\ÊKĞ™J
-NÂˆ^Xİ
-[œ]Y]YPÛÛ[Y\˜ÙT^[Y[ÙXšÛÚÊK››İÒ]™P™Y[Ø[Y
+  it('rejects invalid signatures before parsing or enqueueing', async () => {
+    const response = await POST(signedRequest(
+      JSON.stringify({ event: 'charge.success', data: { id: 1, reference: 'ref' } }),
+      { 'Paystack-Signature': 't=1,v1=whk_route_test:bad' }
+    ));
 
-NÂˆJNÂ‚ˆ]
-	ØXÚÛ›İÛYÙ\È[œİ\ÜY]™[\\ÈÚ]İ]]Y]YZ[™È[IË\Ş[˜È
+    expect(response.status).toBe(401);
+    expect(enqueueCommercePaymentWebhook).not.toHaveBeenCalled();
+  });
 
-HOˆÂˆÛÛœİ™\ÜÛœÙHH]ØZ]ÔÕ
-ÚYÛ™Y™\]Y\İ
-”ÓÓ‹œİš[™ÚYJÈ]™[ˆ	Øİ\İÛY\‹˜Ü™X]Y	Ë]NˆßHJJJNÂ‚ˆ^Xİ
-™\ÜÛœÙKœİ]\ÊKĞ™JŒ
-NÂˆ^Xİ
-]ØZ]™\ÜÛœÙKšœÛÛŠ
-JKÑ\]X[
-È™XÙZ]™YˆYKYÛ›Ü™YˆYHJNÂˆ^Xİ
-[œ]Y]YPÛÛ[Y\˜ÙT^[Y[ÙXšÛÚÊK››İÒ]™P™Y[Ø[Y
+  it('rejects malformed JSON even when the raw bytes are correctly signed', async () => {
+    const response = await POST(signedRequest('{not-json'));
 
-NÂˆJNÂ‚ˆ]
-	Ü™]\›œÈLÈÚ[ˆ\˜X›H[œ]Y]YH˜Z[ÈÛÈ^\İXÚÈØ[ˆ™]IË\Ş[˜È
+    expect(response.status).toBe(400);
+    expect(enqueueCommercePaymentWebhook).not.toHaveBeenCalled();
+  });
 
-HOˆÂˆ[œ]Y]YPÛÛ[Y\˜ÙT^[Y[ÙXšÛÚË›[ØÚÔ™Z™XİY˜[YJ™]È\œ›ÜŠ	Ü]Y]YH[˜]˜Z[X›IÊJNÂˆÛÛœİ›ÙHH”ÓÓ‹œİš[™ÚYJÂˆ]™[ˆ	ØÚ\™ÙKœİXØÙ\ÜÉËˆ]NˆÈYˆL™Y™\™[˜ÙNˆ	ØÛÛ[Y\˜ÙK\™Y‹L‰ÈBˆJNÂ‚ˆÛÛœİ™\ÜÛœÙHH]ØZ]ÔÕ
-ÚYÛ™Y™\]Y\İ
-›ÙJJNÂ‚ˆ^Xİ
-™\ÜÛœÙKœİ]\ÊKĞ™JLÊNÂˆ^Xİ
-[œ]Y]YPÛÛ[Y\˜ÙT^[Y[ÙXšÛÚÊKÒ]™P™Y[Ø[YÛ˜ÙJ
-NÂˆJNÂ‚ˆ]
-	Ü™Z™XİÈ[˜ÛÛ\]Hİ\ÜY^[Y[]™[ÉË\Ş[˜È
+  it('acknowledges unsupported event types without queueing them', async () => {
+    const response = await POST(signedRequest(JSON.stringify({ event: 'customer.created', data: {} })));
 
-HOˆÂˆÛÛœİ™\ÜÛœÙHH]ØZ]ÔÕ
-ÚYÛ™Y™\]Y\İ
-”ÓÓ‹œİš[™ÚYJÂˆ]™[ˆ	ØÚ\™ÙKœİXØÙ\ÜÉËˆ]NˆÈYˆLHBˆJJJNÂ‚ˆ^Xİ
-™\ÜÛœÙKœİ]\ÊKĞ™J
-NÂˆ^Xİ
-[œ]Y]YPÛÛ[Y\˜ÙT^[Y[ÙXšÛÚÊK››İÒ]™P™Y[Ø[Y
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ received: true, ignored: true });
+    expect(enqueueCommercePaymentWebhook).not.toHaveBeenCalled();
+  });
 
-NÂˆJNÂŸJNÂœ¦éì×Ít×M4
+  it('returns 503 when durable enqueue fails so Paystack can retry', async () => {
+    enqueueCommercePaymentWebhook.mockRejectedValue(new Error('queue unavailable'));
+    const body = JSON.stringify({
+      event: 'charge.success',
+      data: { id: 8124, reference: 'commerce-ref-2' }
+    });
+
+    const response = await POST(signedRequest(body));
+
+    expect(response.status).toBe(503);
+    expect(enqueueCommercePaymentWebhook).toHaveBeenCalledOnce();
+  });
+
+  it('rejects incomplete supported payment events', async () => {
+    const response = await POST(signedRequest(JSON.stringify({
+      event: 'charge.success',
+      data: { id: 8125 }
+    })));
+
+    expect(response.status).toBe(400);
+    expect(enqueueCommercePaymentWebhook).not.toHaveBeenCalled();
+  });
+});

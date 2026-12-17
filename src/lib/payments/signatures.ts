@@ -1,108 +1,149 @@
-{­r‡^Ò‹­¦ëZ[\ÜÈÜ™X]RXXË[Z[™ÔØY™Q\]X[Hœ›ÛH	Û›ÙN˜Üž\ÉÎÂ‚˜ÛÛœÝVTÕPÒ×ÕSQTÕSTÕÓTSÑWÔÑPÓÓ‘ÈHÌÂ‚™[˜Ý[ÛˆØY™Q\]X[^
-^XÝY^ˆÝš[™Ë™XÙZ]™Y^ˆÝš[™ÊHÂˆYˆ
-K×–ÌNXKY—^ÌLŽIË\Ý
-™XÙZ]™Y^
-JH™]\›ˆ˜[ÙNÂˆÛÛœÝ^XÝYHY™™\‹™œ›ÛJ^XÝY^	Ú^	ÊNÂˆÛÛœÝ™XÙZ]™YHY™™\‹™œ›ÛJ™XÙZ]™Y^	Ú^	ÊNÂˆ™]\›ˆ^XÝY›[™ÝOOH™XÙZ]™Y›[™Ý	‰ˆ[Z[™ÔØY™Q\]X[
-^XÝY™XÙZ]™Y
-NÂŸB‚™[˜Ý[ÛˆØY™Q\]X[^
-^XÝY^ˆÝš[™Ë™XÙZ]™Y^ˆÝš[™ÊHÂˆÛÛœÝ^XÝYHY™™\‹™œ›ÛJ^XÝY^	Ý]Ž	ÊNÂˆÛÛœÝ™XÙZ]™YHY™™\‹™œ›ÛJ™XÙZ]™Y^	Ý]Ž	ÊNÂˆ™]\›ˆ^XÝY›[™ÝOOH™XÙZ]™Y›[™Ý	‰ˆ[Z[™ÔØY™Q\]X[
-^XÝY™XÙZ]™Y
-NÂŸB‚‹ÊŠ‚ˆ
-ˆ\œÙHÙXšÛÚÈÚYÛš[™ÈÙXÜ™]ÈÚ]Ý]™\]Z\š[™ÈH^\ÝXÚÈÚYÛš[™ÈÙ^HQ‚ˆ
-ˆ^\ÝXÚÈÙ[™È]Q[ˆXXÚ^\ÝXÚËTÚYÛ˜]\™HXY\‹ˆXØÙ\Y›Ü›X]Î‚ˆ
-ˆHÛ™HÚÙX×Ë‹‹ˆÙXÜ™]
-›Ü›X[Ú[™ÛKZÙ^HÙ]\
-K‚ˆ
-ˆHH”ÓÓˆ\œ˜^HÙˆÚÙX×Ë‹‹ˆÝš[™ÜÈ
-›Ý][ÛˆÝ™\›\
-K‚ˆ
-ˆHH™]š[Ý\È”ÓÓˆÙ^KRQX\›Ü›X]
-˜XÚÝØ\™ÛÛ\]Xš[]JK‚ˆ
-‹Â™[˜Ý[Ûˆ\œÙT^\ÝXÚÕÙXšÛÚÔÙXÜ™]Ê˜[YOÎˆÝš[™ÊNˆÝš[™Ö×HÂˆYˆ
-]˜[YJH™]\›ˆ×NÂ‚ˆÛÛœÝš[[YYH˜[YKš[J
-NÂˆYˆ
-š[[YYœÝ\ÕÚ]
-	ÝÚÙX×ÉÊH	‰ˆš[[YY›[™Ýˆ	ÝÚÙX×ÉË›[™Ý
-HÂˆ™]\›ˆÝš[[YYNÂˆB‚ˆžHÂˆÛÛœÝ\œÙYˆ[šÛ›ÝÛˆH”ÓÓ‹œ\œÙJš[[YY
-NÂˆÛÛœÝØ[™Y]\Îˆ[šÛ›ÝÛ–×HH\œ˜^Kš\Ð\œ˜^J\œÙY
-BˆÈ\œÙYˆˆ\[Ùˆ\œÙYOOH	ÛØš™XÝ	È	‰ˆ\œÙYOOH[ˆÈØš™XÝ˜[Y\Ê\œÙY
-Bˆˆ×NÂ‚ˆ™]\›ˆË‹‹›™]ÈÙ]
-Ø[™Y]\Ë™š[\Šˆ
-ÙXÜ™]
-NˆÙXÜ™]\ÈÝš[™ÈO‚ˆ\[ÙˆÙXÜ™]OOH	ÜÝš[™ÉÂˆ	‰ˆÙXÜ™]œÝ\ÕÚ]
-	ÝÚÙX×ÉÊBˆ	‰ˆÙXÜ™]›[™Ýˆ	ÝÚÙX×ÉË›[™Ýˆ
-JWNÂˆHØ]ÚÂˆ™]\›ˆ×NÂˆBŸB‚‹ÊŠ‚ˆ
-ˆ™]\›œÈYHÛ›HÚ[ˆ]X\ÝÛ™H˜[Y^\ÝXÚÈÙXšÛÚÈÚYÛš[™ÈÙXÜ™]ˆ
-ˆ\ÈÛÛ™šYÝ\™YˆHÚ×ÈÙ^HQ\ÈÝ\YYžH^\ÝXÚÈ[ˆXXÚÙXšÛÚÂˆ
-ˆXY\ŽÈ]\È›ÝH\Ú›Ø\™Ü™Y[X[]HY\˜Ú[]\ÝÛÛ™šYÝ\™K‚ˆ
-‹Â™^Ü[˜Ý[Ûˆ\Ô^\ÝXÚÕÙXšÛÚÔÚYÛš[™ÔÙXÜ™]Ê˜[YOÎˆÝš[™ÊHÂˆ™]\›ˆ\œÙT^\ÝXÚÕÙXšÛÚÔÙXÜ™]Ê˜[YJK›[™ÝˆÂŸB‚‹ÊŠ‚ˆ
-ˆ™\šYžH^\ÝXÚÉÜÈ[Y\Ý[\Y^\ÝXÚËTÚYÛ˜]\™HXY\‹ˆ^\ÝXÚÈ[˜ÛY\Âˆ
-ˆÛ™HÜˆ[Ü™HŒH[šY\È›Ü›X]Y\ÈÙ^KZYŽÚYÛ˜]\™O‹ˆHÙ^HQ\Âˆ
-ˆ\œÙY[™˜[Y]YÚ[HXXÚÛÛ™šYÝ\™YÚÙX×ÈÙXÜ™]\ÈšYYYØZ[œÝˆ
-ˆXXÚÚYÛ˜]\™Kˆ\ÈÝ\ÜÈÙXÜ™]›Ý][ÛˆÚ]Ý]™\]Z\š[™ÈHÙ^HQˆ
-ˆÈ™HÛÜYY[È\XØ][ÛˆÛÛ™šYÝ\˜][Û‹‚ˆ
-‚ˆ
-ˆH\™XØ]Y\^\ÝXÚË\ÚYÛ˜]\™H\ÈXØÙ\YÛ›HÚ[ˆH[Ù\›ˆXY\‚ˆ
-ˆ\ÈXœÙ[\Ú[™ÈH^\ÝXÚÈTHÙXÜ™]Ù^K‚ˆ
-‹Â™^Ü[˜Ý[Ûˆ™\šYžT^\ÝXÚÔÚYÛ˜]\™Jˆ˜]Ð›ÙNˆÝš[™ÈZ[\œ˜^KˆXY\œÎˆXY\œËˆ^\ÝXÚÔÙXÜ™]Ù^OÎˆÝš[™ËˆÙXšÛÚÔÚYÛš[™ÔÙXÜ™]ÐÛÛ™šYÏÎˆÝš[™Ëˆ›ÝÔÙXÛÛ™ÈHX]™›ÛÜŠ]K››ÝÊ
-HÈL
-BŠHÂˆÛÛœÝ›ÙPž]\ÈHY™™\‹™œ›ÛJ˜]Ð›ÙJNÂˆÛÛœÝ[Ù\›’XY\ˆHXY\œË™Ù]
-	Ü^\ÝXÚË\ÚYÛ˜]\™IÊNÂ‚ˆËÈ™]™\ˆÝÛ™Ü˜YHÈHYØXÞHXY\ˆÚ[ˆH[Ù\›ˆXY\ˆØ\ÈÝ\YYˆËÈ]™[ˆYˆ][Ù\›ˆXY\ˆ\ÈX[›Ü›YYÜˆ˜Z[È™\šYšXØ][Û‹‚ˆYˆ
-[Ù\›’XY\ˆOOH[
-HÂˆÛÛœÝÙXÜ™]ÈH\œÙT^\ÝXÚÕÙXšÛÚÔÙXÜ™]ÊÙXšÛÚÔÚYÛš[™ÔÙXÜ™]ÐÛÛ™šYÊNÂˆYˆ
-ÙXÜ™]Ë›[™ÝOOH
-H™]\›ˆ˜[ÙNÂ‚ˆÛÛœÝšY[ÈH[Ù\›’XY\‹œÜ]
-	Ë	ÊK›X\
+import { createHmac, timingSafeEqual } from 'node:crypto';
 
-šY[
-HOˆšY[š[J
-JNÂˆÛÛœÝ[Y\Ý[\ÈHšY[Ë™š[\Š
-šY[
-HOˆšY[œÝ\ÕÚ]
-	ÝIÊJNÂˆÛÛœÝÚYÛ˜]\™\ÈHšY[Âˆ™š[\Š
-šY[
-HOˆšY[œÝ\ÕÚ]
-	ÝŒOIÊJBˆ›X\
+const PAYSTACK_TIMESTAMP_TOLERANCE_SECONDS = 300;
 
-šY[
-HOˆÂˆÛÛœÝ˜[YHHšY[œÛXÙJÊNÂˆÛÛœÝÙ\\˜]ÜˆH˜[YKš[™^ÙŠ	Î‰ÊNÂˆYˆ
-Ù\\˜]ÜˆJH™]\›ˆ[ÂˆÛÛœÝÙ^RYH˜[YKœÛXÙJÙ\\˜]ÜŠNÂˆÛÛœÝÚYÛ˜]\™R^H˜[YKœÛXÙJÙ\\˜]Üˆ
-ÈJNÂˆYˆ
-K×Ú×ÖÐKV˜K^ŒNWËW^ÌKIË\Ý
-Ù^RY
-BˆK×–ÌNXKY—^ÌLŽIË\Ý
-ÚYÛ˜]\™R^
-JH™]\›ˆ[Âˆ™]\›ˆÈÙ^RYÚYÛ˜]\™R^NÂˆJBˆ™š[\Š
-[žJNˆ[žH\ÈÈÙ^RYˆÝš[™ÎÈÚYÛ˜]\™R^ˆÝš[™ÈHOˆ[žHOOH[
-NÂ‚ˆYˆ
-[Y\Ý[\Ë›[™ÝOOHHÚYÛ˜]\™\Ë›[™ÝOOH
-H™]\›ˆ˜[ÙNÂ‚ˆÛÛœÝ[Y\Ý[\^H[Y\Ý[\ÖÌKœÛXÙJŠNÂˆYˆ
-K×—ÌKLŸIË\Ý
-[Y\Ý[\^
-JH™]\›ˆ˜[ÙNÂ‚ˆÛÛœÝ[Y\Ý[\H[X™\Š[Y\Ý[\^
-NÂˆYˆ
-S[X™\‹š\ÔØY™R[YÙ\Š[Y\Ý[\
-BˆX]˜XœÊ›ÝÔÙXÛÛ™ÈH[Y\Ý[\
-HˆVTÕPÒ×ÕSQTÕSTÕÓTSÑWÔÑPÓÓ‘ÊHÂˆ™]\›ˆ˜[ÙNÂˆB‚ˆÛÛœÝÚYÛ™Y^[ØYHY™™\‹˜ÛÛ˜Ø]
-ÂˆY™™\‹™œ›ÛJ[Y\Ý[\^
-È	Ë‰Ë	Ý]Ž	ÊKˆ›ÙPž]\ÂˆJNÂ‚ˆ›Üˆ
-ÛÛœÝÚYÛš[™ÔÙXÜ™]ÙˆÙXÜ™]ÊHÂˆÛÛœÝ^XÝYHÜ™X]RXXÊ	ÜÚMLL‰ËÚYÛš[™ÔÙXÜ™]
-Bˆ\]JÚYÛ™Y^[ØY
-Bˆ™YÙ\Ý
-	Ú^	ÊNÂˆYˆ
-ÚYÛ˜]\™\ËœÛÛYJ
-ÈÚYÛ˜]\™R^JHOˆØY™Q\]X[^
-^XÝYÚYÛ˜]\™R^
-JJHÂˆ™]\›ˆYNÂˆBˆBˆ™]\›ˆ˜[ÙNÂˆB‚ˆËÈ˜[œÚ][Û˜[Ý\Ü›Üˆ^\ÝXÚÉÜÈ\™XØ]YÚYÛ˜]\™HXY\‹ˆ\ÂˆËÈ]\È\ÙYÛ›H[[^\ÝXÚÈÙ[™ÈH[Y\Ý[\YXY\‹‚ˆÛÛœÝYØXÞTÚYÛ˜]\™HHXY\œË™Ù]
-	Þ\^\ÝXÚË\ÚYÛ˜]\™IÊNÂˆYˆ
-[YØXÞTÚYÛ˜]\™H\^\ÝXÚÔÙXÜ™]Ù^JH™]\›ˆ˜[ÙNÂ‚ˆÛÛœÝ^XÝYYØXÞHHÜ™X]RXXÊ	ÜÚMLL‰Ë^\ÝXÚÔÙXÜ™]Ù^JBˆ\]J›ÙPž]\ÊBˆ™YÙ\Ý
-	Ú^	ÊNÂˆ™]\›ˆØY™Q\]X[^
-^XÝYYØXÞKYØXÞTÚYÛ˜]\™JNÂŸB‚‹ÊŠ‚ˆ
-ˆ›]\Ø]™IÜÈÝ\œ™[ÙXšÛÚÈÛÛ˜XÝÙ[™ÈHÛÛ™šYÝ\™YÙXÜ™]\Úˆ
-ˆ[˜Ú[™ÙY[ˆH™\šY‹Z\ÚXY\‹ˆÛÛ\\™H][ˆÛÛœÝ[[YK‚ˆ
-‹Â™^Ü[˜Ý[Ûˆ™\šYžQ›]\Ø]™TÚYÛ˜]\™JXY\œÎˆXY\œËÙXÜ™]\ÚÎˆÝš[™ÊHÂˆYˆ
-\ÙXÜ™]\Ú
-H™]\›ˆ˜[ÙNÂˆÛÛœÝ™XÙZ]™YHXY\œË™Ù]
-	Ý™\šY‹Z\Ú	ÊNÂˆ™]\›ˆ›ÛÛX[Š™XÙZ]™Y	‰ˆØY™Q\]X[^
-ÙXÜ™]\Ú™XÙZ]™Y
-JNÂŸBœ¦éì×]=×M4
+function safeEqualHex(expectedHex: string, receivedHex: string) {
+  if (!/^[0-9a-f]{128}$/.test(receivedHex)) return false;
+  const expected = Buffer.from(expectedHex, 'hex');
+  const received = Buffer.from(receivedHex, 'hex');
+  return expected.length === received.length && timingSafeEqual(expected, received);
+}
+
+function safeEqualText(expectedText: string, receivedText: string) {
+  const expected = Buffer.from(expectedText, 'utf8');
+  const received = Buffer.from(receivedText, 'utf8');
+  return expected.length === received.length && timingSafeEqual(expected, received);
+}
+
+/**
+ * Parse webhook signing secrets without requiring the Paystack signing key ID.
+ * Paystack sends that ID in each Paystack-Signature header. Accepted formats:
+ * - One whsec_... secret (normal single-key setup).
+ * - A JSON array of whsec_... strings (rotation overlap).
+ * - The previous JSON key-ID map format (backward compatibility).
+ */
+function parsePaystackWebhookSecrets(value?: string): string[] {
+  if (!value) return [];
+
+  const trimmed = value.trim();
+  if (trimmed.startsWith('whsec_') && trimmed.length > 'whsec_'.length) {
+    return [trimmed];
+  }
+
+  try {
+    const parsed: unknown = JSON.parse(trimmed);
+    const candidates: unknown[] = Array.isArray(parsed)
+      ? parsed
+      : typeof parsed === 'object' && parsed !== null
+        ? Object.values(parsed)
+        : [];
+
+    return [...new Set(candidates.filter(
+      (secret): secret is string =>
+        typeof secret === 'string'
+        && secret.startsWith('whsec_')
+        && secret.length > 'whsec_'.length
+    ))];
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * Returns true only when at least one valid Paystack webhook signing secret
+ * is configured. The whk_ key ID is supplied by Paystack in each webhook
+ * header; it is not a dashboard credential that the merchant must configure.
+ */
+export function hasPaystackWebhookSigningSecrets(value?: string) {
+  return parsePaystackWebhookSecrets(value).length > 0;
+}
+
+/**
+ * Verify Paystack's timestamped Paystack-Signature header. Paystack includes
+ * one or more v1 entries formatted as <key-id>:<signature>. The key ID is
+ * parsed and validated, while each configured whsec_ secret is tried against
+ * each signature. This supports secret rotation without requiring the key ID
+ * to be copied into application configuration.
+ *
+ * The deprecated x-paystack-signature is accepted only when the modern header
+ * is absent, using the Paystack API secret key.
+ */
+export function verifyPaystackSignature(
+  rawBody: string | Uint8Array,
+  headers: Headers,
+  paystackSecretKey?: string,
+  webhookSigningSecretsConfig?: string,
+  nowSeconds = Math.floor(Date.now() / 1000)
+) {
+  const bodyBytes = Buffer.from(rawBody);
+  const modernHeader = headers.get('paystack-signature');
+
+  // Never downgrade to the legacy header when a modern header was supplied,
+  // even if that modern header is malformed or fails verification.
+  if (modernHeader !== null) {
+    const secrets = parsePaystackWebhookSecrets(webhookSigningSecretsConfig);
+    if (secrets.length === 0) return false;
+
+    const fields = modernHeader.split(',').map((field) => field.trim());
+    const timestamps = fields.filter((field) => field.startsWith('t='));
+    const signatures = fields
+      .filter((field) => field.startsWith('v1='))
+      .map((field) => {
+        const value = field.slice(3);
+        const separator = value.indexOf(':');
+        if (separator < 1) return null;
+        const keyId = value.slice(0, separator);
+        const signatureHex = value.slice(separator + 1);
+        if (!/^whk_[A-Za-z0-9_-]{1,64}$/.test(keyId)
+          || !/^[0-9a-f]{128}$/.test(signatureHex)) return null;
+        return { keyId, signatureHex };
+      })
+      .filter((entry): entry is { keyId: string; signatureHex: string } => entry !== null);
+
+    if (timestamps.length !== 1 || signatures.length === 0) return false;
+
+    const timestampText = timestamps[0].slice(2);
+    if (!/^\d{1,12}$/.test(timestampText)) return false;
+
+    const timestamp = Number(timestampText);
+    if (!Number.isSafeInteger(timestamp)
+      || Math.abs(nowSeconds - timestamp) > PAYSTACK_TIMESTAMP_TOLERANCE_SECONDS) {
+      return false;
+    }
+
+    const signedPayload = Buffer.concat([
+      Buffer.from(timestampText + '.', 'utf8'),
+      bodyBytes
+    ]);
+
+    for (const signingSecret of secrets) {
+      const expected = createHmac('sha512', signingSecret)
+        .update(signedPayload)
+        .digest('hex');
+      if (signatures.some(({ signatureHex }) => safeEqualHex(expected, signatureHex))) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  // Transitional support for Paystack's deprecated signature header. This
+  // path is used only until Paystack sends the timestamped header.
+  const legacySignature = headers.get('x-paystack-signature');
+  if (!legacySignature || !paystackSecretKey) return false;
+
+  const expectedLegacy = createHmac('sha512', paystackSecretKey)
+    .update(bodyBytes)
+    .digest('hex');
+  return safeEqualHex(expectedLegacy, legacySignature);
+}
+
+/**
+ * Flutterwave's current webhook contract sends the configured secret hash
+ * unchanged in the verif-hash header. Compare it in constant time.
+ */
+export function verifyFlutterwaveSignature(headers: Headers, secretHash?: string) {
+  if (!secretHash) return false;
+  const received = headers.get('verif-hash');
+  return Boolean(received && safeEqualText(secretHash, received));
+}
