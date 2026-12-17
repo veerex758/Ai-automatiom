@@ -455,7 +455,7 @@ export default function StoreBuilderEditor({
                       <div className="store-builder-section-actions">
                         <button type="button" className="table-action" onClick={() => moveSection(index, index - 1)} disabled={index === 0} aria-label="Move section up">↑</button>
                         <button type="button" className="table-action" onClick={() => moveSection(index, index + 1)} disabled={index === sections.length - 1} aria-label="Move section down">↓</button>
-                        <button type="button" className="table-action" onClick={() => updateSection(section.id, { enabled: !section.enabled })}>{section.enabled ? 'Hide' : 'Show'}</button>
+                        <button type="button" className="table-action" onClick={() => updateSection(section.id, { enabled: !section.enabled })} disabled={section.type === 'featured_products' && section.enabled} title={section.type === 'featured_products' ? 'Keep the live product collection visible to shoppers.' : undefined}>{section.enabled ? 'Hide' : 'Show'}</button>
                         <button type="button" className="table-action" onClick={() => removeSection(section)} disabled={section.type === 'featured_products'} aria-label="Remove section">×</button>
                       </div>
                     </div>
