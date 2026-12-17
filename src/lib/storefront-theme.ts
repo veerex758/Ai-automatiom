@@ -216,7 +216,9 @@ export function parseStorefrontSections(value: unknown): StorefrontSection[] | n
       || !boundedString(entry.title, 1, 90)
       || typeof entry.body !== 'string' || entry.body.trim().length > 300
       || typeof entry.buttonLabel !== 'string' || entry.buttonLabel.trim().length > 40
-      || !Array.isArray(entry.blocks) || entry.blocks.length > 8) return null;
+      || !Array.isArray(entry.blocks) || entry.blocks.length > 8
+      || (entry.imageAssetId !== undefined && entry.imageAssetId !== null && (typeof entry.imageAssetId !== 'string' || !ASSET_ID.test(entry.imageAssetId)))
+      || (entry.imageAlt !== undefined && typeof entry.imageAlt !== 'string')) return null;
 
     sectionIds.add(entry.id);
     const blockIds = new Set<string>();
