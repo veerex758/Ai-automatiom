@@ -91,7 +91,8 @@ function SectionBlocks({
 
   function dropBlock(event: DragEvent<HTMLElement>, targetIndex: number) {
     event.preventDefault();
-    const source = Number(event.dataTransfer.getData('text/plain'));
+    const rawSource = event.dataTransfer.getData('text/plain');
+    const source = rawSource === '' ? Number.NaN : Number(rawSource);
     if (Number.isInteger(source)) moveBlock(source, targetIndex);
     setDraggedBlockIndex(null);
   }
@@ -220,7 +221,8 @@ export default function StoreBuilderEditor({
 
   function handleDrop(event: DragEvent<HTMLElement>, targetIndex: number) {
     event.preventDefault();
-    const source = Number(event.dataTransfer.getData('text/plain'));
+    const rawSource = event.dataTransfer.getData('text/plain');
+    const source = rawSource === '' ? Number.NaN : Number(rawSource);
     if (Number.isInteger(source)) moveSection(source, targetIndex);
     setDraggedIndex(null);
   }
