@@ -1271,3 +1271,9 @@ td strong { color: #263b2d; }
 .store-builder-publish-form strong{font-size:10px}
 .store-builder-publish-form small{font-size:9px;line-height:1.5;color:#7e8c81}
 .store-builder-publish-form button:disabled{opacity:.45;cursor:not-allowed}
+
+
+.storefront-block-link{display:inline-flex;align-items:center;gap:5px;padding:7px 10px;border-radius:7px;background:var(--storefront-accent);color:#fff;font-size:9px;font-weight:700}
+.storefront-block-badge{display:inline-flex;align-items:center;padding:6px 9px;border:1px solid #dfe9e1;border-radius:999px;background:#f2f7f3;color:var(--storefront-accent);font-size:9px;font-weight:650}
+.storefront-section-block{margin:6px 0}
+.store-builder-preview-badge{display:inline-flex;padding:6px 9px;border:1px solid #e1e9e2;border-radius:999px;color:var(--storefront-accent);font-size:8px}
