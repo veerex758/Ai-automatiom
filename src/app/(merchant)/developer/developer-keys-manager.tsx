@@ -101,7 +101,7 @@ export default function DeveloperKeysManager({ initialKeys, setupError }: Props)
           <label>Expires after<select value={expiry} onChange={(event) => setExpiry(event.target.value)}><option value="30">30 days</option><option value="90">90 days</option><option value="180">180 days</option><option value="365">365 days</option></select></label>
           <button className="primary-button" type="submit" disabled={busy || !label.trim() || !scopes.length}>{busy ? 'Creating key…' : 'Create API key'}</button>
         </form>
-        {secret ? <div className="surface-card" aria-live="polite"><strong>Copy your new API key now</strong><p className="muted">This is the only time the full secret is displayed. Store it in your integration's secret manager.</p><code className="developer-key-secret">{secret}</code><button className="secondary-button" type="button" onClick={() => { void navigator.clipboard?.writeText(secret); setNotice('API key copied.'); }}>Copy key</button></div> : null}
+        {secret ? <div className="surface-card" aria-live="polite"><strong>Copy your new API key now</strong><p className="muted">This is the only time the full secret is displayed. Store it in your integration&apos;s secret manager.</p><code className="developer-key-secret">{secret}</code><button className="secondary-button" type="button" onClick={() => { void navigator.clipboard?.writeText(secret); setNotice('API key copied.'); }}>Copy key</button></div> : null}
         {error ? <p className="notice-error" role="alert">{error}</p> : null}
         {notice ? <p className="notice-success" role="status">{notice}</p> : null}
       </section>
