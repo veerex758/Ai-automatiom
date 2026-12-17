@@ -41,7 +41,6 @@ export default function StorefrontContentPage({ workspace, store, page, theme }:
         <p className="eyebrow">{page.template === 'policy' ? 'CUSTOMER INFORMATION' : page.template === 'contact' ? 'GET IN TOUCH' : page.template === 'faq' ? 'HELP & INFORMATION' : 'OUR STORY'}</p>
         <h1>{page.title}</h1>
         <p className="storefront-content-body">{page.body}</p>
-        {page.template === 'contact' ? <p className="storefront-content-hint">Add your verified business email, phone number or support channel to this page before publishing.</p> : null}
         <div className="storefront-content-blocks">
           {page.blocks.map((block) => block.type === 'button'
             ? <a className="storefront-block-link" href={block.href ?? '#'} key={block.id}>{block.content} ↗</a>
