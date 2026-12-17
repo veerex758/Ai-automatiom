@@ -22,8 +22,8 @@ begin
   from storage.buckets
   where id = 'commerce-storefront-media';
 
-  if not found or v_public is distinct from false or v_limit <> 4194304
-    or not (v_types @> array['image/jpeg','image/png','image/webp']::text[]) then
+  if not found or v_public is distinct from false or v_limit is distinct from 4194304
+    or not coalesce(v_types @> array['image/jpeg','image/png','image/webp']::text[], false) then
     raise exception 'Commerce storefront media bucket has unexpected security settings';
   end if;
 end;
