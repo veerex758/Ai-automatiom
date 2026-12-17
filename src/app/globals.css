@@ -1242,3 +1242,19 @@ td strong { color: #263b2d; }
 .storefront-theme-studio .storefront-category-section,.storefront-theme-studio .storefront-faq-section{border-radius:5px;box-shadow:none}
 @media(max-width:900px){.storefront-body{grid-template-columns:minmax(0,1fr)}.storefront-checkout{position:static}.storefront-page-sections{order:0}.storefront-checkout{order:1}}
 @media(max-width:580px){.storefront-category-section,.storefront-faq-section{padding:15px}.storefront-promo-section{padding:17px}.storefront-promo-section h2{font-size:18px}.storefront-benefits-section{padding:15px}}
+
+
+/* AI catalogue drafting: review-first, no automatic product mutations */
+.catalogue-ai-panel{display:grid;gap:10px;padding:13px;border:1px solid #dce8df;border-radius:9px;background:#f7faf7}
+.catalogue-ai-panel>div:first-child{display:grid;gap:4px}
+.catalogue-ai-panel>div:first-child strong{font-size:10px;color:#284a35}
+.catalogue-ai-panel>div:first-child small{font-size:9px;line-height:1.5;color:#7e8d82}
+.catalogue-ai-panel label{display:grid;gap:6px;font-size:9px;color:#647267}
+.catalogue-ai-panel textarea{font-size:10px;line-height:1.5}
+.catalogue-ai-draft{display:grid;gap:8px;padding:11px;border:1px solid #e2ebe3;border-radius:8px;background:#fff}
+.catalogue-ai-draft>strong{font-size:10px}
+.catalogue-ai-draft label{font-size:9px}
+.catalogue-ai-draft input,.catalogue-ai-draft textarea{background:#fafcfa;font-size:10px}
+.catalogue-ai-draft p{margin:0;color:#637267;font-size:9px;line-height:1.5;overflow-wrap:anywhere}
+.catalogue-ai-draft>small{color:#8a958d;font-size:8px;line-height:1.55}
+.catalogue-ai-draft .primary-button{width:100%}
