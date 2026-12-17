@@ -1,3 +1,74 @@
+## Evidence update — 17 December 2026
+
+> This is the latest read-only infrastructure and code-verification snapshot. It supersedes earlier statements below that Preview and Production use different/unset Commerce database targets. Preserve the historic notes as audit history only.
+
+### Current approved infrastructure boundary
+
+- Canonical repository: `veerex758/Ai-automatiom`.
+- Current engineering baseline: `feat/commerce-foundation`; payment hardening work is being prepared on `feat/commerce-transaction-engine`. `main` remains unchanged.
+- Vercel: Victor project `commerce-platform`, ID `prj_jAXOeBbEgFZBlULGbLNiqEZTiIIP`. Git-triggered deployment remains disabled; no deployment was triggered during this verification.
+- Supabase: dedicated Victor Commerce project `commerce-platform`, ref `ooflgfianrnbgtrnispu`, `ACTIVE_HEALTHY`, region `ap-south-1`. The owner approved this same dedicated project for both Preview and Production. **Preview and Production therefore share one database; Preview writes are not disposable.**
+- The ProofPort-shared `supabase-bistre-mirror` and every Aivanta project remain out of scope and untouched.
+- Read-only checks found no order, payment-attempt or webhook-event rows in the dedicated database. No test transaction or customer fixture was written.
+- The database migration ledger reports 38 applied migrations. The repository currently contains a later delivery-rate RPC security migration (`20261217061000_commerce_delivery_rate_rpc_invoker_security`) not applied during this verification.
+
+### Transaction engine source review
+
+The existing feature branch already implements the main application path:
+
+1. Storefront checkout validates customer/address/cart input; the database recalculates current prices and inventory and uses an idempotency key; the provider initialization is server-side.
+2. Paystack and Flutterwave webhook routes verify their provider signatures against the raw body/header before atomically recording the event and PGMQ job.
+3. The worker claims durable jobs, looks up the recorded event and expected attempt, independently verifies the provider transaction and checks reference, transaction ID, amount, currency and payment environment before applying payment state.
+4. Payment state is reflected on the private order-status page. A browser redirect alone does not mark an order paid.
+5. Reconciliation handles missed/ambiguous webhooks; bounded retries, a dead-letter queue and operator replay are represented in SQL and worker code.
+
+This is an implementation review, not proof of external payment processing. No Paystack or Flutterwave sandbox transaction/webhook has been executed.
+
+### 17 December environment verification
+
+- Vercel Preview now has `COMMERCE_PAYMENT_ENVIRONMENT=sandbox`. This value was added as a Preview-only plain variable; it does not trigger or perform a deployment.
+- Vercel environment inventory contains Preview entries for `PAYSTACK_SECRET_KEY`, `FLUTTERWAVE_SECRET_KEY`, `FLUTTERWAVE_WEBHOOK_SECRET_HASH` and `COMMERCE_SUPABASE_SECRET_KEY`. Flutterwave and Commerce Supabase entries also exist for Production. Their values are sensitive/masked and could not be independently validated. Do not treat an entry's presence as proof that its value is correct.
+- `PAYSTACK_WEBHOOK_SECRETS` is absent from both Preview and Production.
+- `NEXT_PUBLIC_SITE_URL` is absent from both Preview and Production.
+- `COMMERCE_PAYMENT_ENVIRONMENT` is Preview-only; no Production payment environment is configured.
+- `COMMERCE_PAYMENT_WORKER_ENABLED=false` is explicitly configured for both Preview and Production. New checkout and payment retry remain blocked until the durable worker and schedule have been deployed and verified.
+- The current Vercel project still has SSO protection enabled for non-custom-domain deployments. The attached domains returned by the project API were `automation-victor-35bc.vercel.app` and `automation-git-main-victor-35bc.vercel.app`. Confirm an externally reachable provider-webhook URL and SSO bypass/custom-domain behavior before registering webhooks.
+
+### Worker runtime remains inactive
+
+A fresh read-only check of the dedicated Supabase project found:
+- no deployed Edge Functions;
+- no matching Commerce worker cron job;
+- none of the required Commerce worker Vault secrets.
+
+Do not deploy or schedule a worker until the following real Preview sandbox values are present in the dedicated Commerce Vault: `commerce_project_url`, `commerce_worker_api_key`, `commerce_worker_header_secret`, `commerce_paystack_preview_secret` and `commerce_flutterwave_preview_secret`. The worker also reads environment-specific production secrets and the Shipbubble key for its fulfilment paths; do not populate production entries as part of Preview activation. Never copy the service-role credential into Vercel, Vault or source control; Supabase supplies it to the Edge Function runtime.
+
+### Local verification on 17 December
+
+- Node 22 full unit/component suite: **87/87 tests passed**.
+- Focused payment signature, provider verification, provider-reference and money tests: **24/24 passed**.
+- `npm run typecheck`: passed.
+- `npm run lint`: passed.
+- `deno check supabase/functions/commerce-payment-webhook-worker/index.ts`: passed.
+- Next.js production build: passed.
+- One stale storefront test was corrected to assert current behavior: checkout remains disabled until a live courier quote is selected. The application code was not changed by that test correction.
+- Disposable local Supabase migration replay, rollback SQL suites and worker process-kill/lease-recovery tests still require Docker; Docker is unavailable in the current temporary engineering runner. These must run in Database CI, not against the shared Preview/Production database.
+
+### Activation gate
+
+**Do not accept real payments yet.** Before Preview sandbox activation:
+1. Populate and verify the actual Paystack test API key, Paystack signing-secret map (`whk_...` ID mapped to its `whsec_...` secret), Flutterwave sandbox API key and webhook hash in Vercel Preview; confirm the Commerce server-only Supabase key.
+2. Confirm the approved public Preview origin, `NEXT_PUBLIC_SITE_URL`, and external access despite deployment protection.
+3. Add the matching sandbox provider keys and random worker header secret to the dedicated Commerce Vault.
+4. Deploy the Edge Function, create exactly one minute-level cron schedule, then verify worker heartbeat, queue processing, retry/DLQ and logs.
+5. Set `COMMERCE_PAYMENT_WORKER_ENABLED=true` in Preview only after the worker checks pass; until then checkout and guest payment retry remain fail-closed.
+6. Register provider webhooks only against the verified public Preview URL; run genuine success/failure/duplicate/forged/mismatch/timeout sandbox transactions and payment-reconciliation tests.
+7. Re-check Preview carefully because Preview writes share the approved Commerce database with Production.
+
+Production remains **NO-GO** until a separate production authorization, genuine live-mode keys/webhook secrets, worker production Vault secrets, external production endpoint verification and end-to-end release tests are completed.
+
+---
+
 ## Production Supabase target decision — 15 December 2026
 
 The active Victor `commerce-platform` project (`ooflgfianrnbgtrnispu`) was created specifically for Commerce and is the only active dedicated Commerce project found in Victor. Vercel Preview currently points to it. Production's corresponding Commerce connection variables are unset. The master completion brief directs the engineer to use an existing Victor project and not create another project as a shortcut.

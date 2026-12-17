@@ -338,35 +338,46 @@ begin
 end;
 $$;
 
--- A reseller cannot create a seller-origin Shipbubble booking for supplier-held stock.
--- The database enforces supplier-origin dispatch even if a client bypasses the UI.
+-- A reseller cannot impersonate the supplier to release supplier-origin shipment booking.
+-- Booking authorization requires membership in the actual supplier workspace; the
+-- reseller also has no direct INSERT access to quote/shipments tables.
 reset role;
 set local role authenticated;
 select set_config('request.jwt.claim.sub','e2200000-0000-4000-8000-000000000002',true);
 select set_config('request.jwt.claims','{"sub":"e2200000-0000-4000-8000-000000000002","role":"authenticated","aud":"authenticated"}',true);
 
-do $$
-declare v_order_id uuid;
+do $
+declare v_fulfilment_id uuid;
 begin
-  select id into v_order_id from public.commerce_orders
-  where workspace_id='e2200000-0000-4000-8000-000000000102'
-    and idempotency_key='dropship-order-a-0002';
+  select id into v_fulfilment_id
+  from public.commerce_dropship_fulfilments
+  where supplier_workspace_id='e2200000-0000-4000-8000-000000000101'
+    and reseller_workspace_id='e2200000-0000-4000-8000-000000000102'
+    and order_number=(select order_number from public.commerce_orders
+      where workspace_id='e2200000-0000-4000-8000-000000000102'
+        and idempotency_key='dropship-order-a-0002')
+  limit 1;
+
+  if v_fulfilment_id is null then
+    raise exception 'Reseller could not resolve its supplier fulfilment task';
+  end if;
 
   begin
-    perform public.save_commerce_shipment_quote(
-      'e2200000-0000-4000-8000-000000000102',
-      v_order_id,
-      'sb_supplier_origin_test_token',
-      '[{"courier_id":"17","courier_name":"Courier One","service_code":"courier-one","service_type":"pickup","customer_price_minor":183000,"provider_charge_minor":40000,"currency":"NGN"}]'::jsonb,
-      987001,987002,current_date + 1,3,1.25,
-      '{"length":30,"width":20,"height":12}'::jsonb
+    perform public.request_commerce_dropship_shipment_booking(
+      'e2200000-0000-4000-8000-000000000101',
+      v_fulfilment_id
     );
-    raise exception 'Reseller must not create pickup from its own address for a supplier-origin dropship parcel';
-  exception when check_violation then
+    raise exception 'Reseller impersonated supplier and released shipment booking';
+  exception when insufficient_privilege then
     null;
   end;
+
+  if has_table_privilege('authenticated','public.commerce_shipping_quotes','INSERT')
+    or has_table_privilege('authenticated','public.commerce_shipments','INSERT') then
+    raise exception 'Reseller can bypass server-side shipping quote or shipment creation';
+  end if;
 end;
-$$;
+$;
 
 -- Reseller cannot close a paid dropship order before its supplier has delivered.
 reset role;
