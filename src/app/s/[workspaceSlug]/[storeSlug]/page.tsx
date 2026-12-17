@@ -94,34 +94,34 @@ export default async function PublicStorefrontPage({ params }: Props) {
         .maybeSingle();
 
       if (workspace) {
-        const [onlineStoreResult, mediaResult] = await Promise.all([
-          admin.from('commerce_sales_channels')
-            .select('settings')
-            .eq('workspace_id', workspace.id)
-            .eq('kind', 'online_store')
-            .maybeSingle(),
-          catalog.products.length
-            ? admin.from('commerce_products')
-                .select('id,media_object_path,category,tags')
-                .eq('workspace_id', workspace.id)
-                .eq('status', 'active')
-                .in('id', catalog.products.map((product) => product.id))
-            : Promise.resolve({ data: [] as { id: string; media_object_path: string | null; category: string | null; tags: string[] | null }[] })
-        ]);
+        const { data: onlineStore } = await admin
+          .from('commerce_sales_channels')
+          .select('settings')
+          .eq('workspace_id', workspace.id)
+          .eq('kind', 'online_store')
+          .maybeSingle();
+        storefrontTheme = getStorefrontTheme(onlineStore?.settings, catalog.store.id);
 
-        storefrontTheme = getStorefrontTheme(onlineStoreResult.data?.settings, catalog.store.id);
-        const mediaByProduct = new Map((mediaResult.data ?? []).map((row) => [row.id, row]));
-        productsWithMedia = catalog.products.map((product) => {
-          const metadata = mediaByProduct.get(product.id);
-          return {
-            ...product,
-            category: metadata?.category ?? product.category ?? null,
-            tags: Array.isArray(metadata?.tags) ? metadata.tags : (Array.isArray(product.tags) ? product.tags : []),
-            image_url: metadata?.media_object_path
-              ? `/api/storefront/media/${encodeURIComponent(workspaceSlug)}/${encodeURIComponent(storeSlug)}/${product.id}`
-              : null
-          };
-        });
+        if (catalog.products.length) {
+          const { data: mediaRows } = await admin
+            .from('commerce_products')
+            .select('id,media_object_path,category,tags')
+            .eq('workspace_id', workspace.id)
+            .eq('status', 'active')
+            .in('id', catalog.products.map((product) => product.id));
+          const mediaByProduct = new Map((mediaRows ?? []).map((row) => [row.id, row]));
+          productsWithMedia = catalog.products.map((product) => {
+            const metadata = mediaByProduct.get(product.id);
+            return {
+              ...product,
+              category: metadata?.category ?? product.category ?? null,
+              tags: Array.isArray(metadata?.tags) ? metadata.tags : (Array.isArray(product.tags) ? product.tags : []),
+              image_url: metadata?.media_object_path
+                ? `/api/storefront/media/${encodeURIComponent(workspaceSlug)}/${encodeURIComponent(storeSlug)}/${product.id}`
+                : null
+            };
+          });
+        }
       }
     } catch {
       // Keep the storefront usable with defaults if server storage is unavailable.
