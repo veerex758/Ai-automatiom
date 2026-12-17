@@ -66,6 +66,23 @@ describe('storefront theme settings', () => {
     expect(parseStorefrontSections(DEFAULT_STOREFRONT_THEME.sections.filter((section) => section.type !== 'featured_products'))).toBeNull();
   });
 
+  it('accepts safe button destinations and rejects script or protocol-relative links', () => {
+    const base = DEFAULT_STOREFRONT_THEME.sections.map((section) => section.type === 'benefits'
+      ? { ...section, blocks: [{ id: 'safe-link', type: 'button' as const, content: 'Visit collection', href: '/collections/new' }] }
+      : section);
+    expect(parseStorefrontSections(base)).not.toBeNull();
+
+    const unsafe = base.map((section) => section.type === 'benefits'
+      ? { ...section, blocks: [{ id: 'unsafe-link', type: 'button' as const, content: 'Unsafe', href: 'javascript:alert(1)' }] }
+      : section);
+    expect(parseStorefrontSections(unsafe)).toBeNull();
+
+    const protocolRelative = base.map((section) => section.type === 'benefits'
+      ? { ...section, blocks: [{ id: 'external-link', type: 'button' as const, content: 'External', href: '//unsafe.example/path' }] }
+      : section);
+    expect(parseStorefrontSections(protocolRelative)).toBeNull();
+  });
+
   it('creates editable sections with safe initial blocks', () => {
     const section = createStorefrontSection('benefits', 'benefits-new');
     expect(section.type).toBe('benefits');
