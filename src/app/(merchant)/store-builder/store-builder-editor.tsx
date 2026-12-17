@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, type CSSProperties, type DragEvent } from 'react';
-import { saveStorefrontThemeAction } from '@/app/actions/merchant';
+import { publishStorefrontThemeAction, saveStorefrontThemeAction } from '@/app/actions/merchant';
 import {
   createStorefrontSection,
   STOREFRONT_ACCENTS,
@@ -30,6 +30,8 @@ type Props = {
   initialTheme: StorefrontTheme;
   products: ProductPreview[];
   saved?: boolean;
+  published?: boolean;
+  hasDraft?: boolean;
 };
 
 const PRESETS: { id: StorefrontThemePreset; name: string; description: string }[] = [
@@ -106,7 +108,9 @@ export default function StoreBuilderEditor({
   storeStatus,
   initialTheme,
   products,
-  saved = false
+  saved = false,
+  published = false,
+  hasDraft = false
 }: Props) {
   const [theme, setTheme] = useState<StorefrontTheme>(initialTheme);
   const [viewport, setViewport] = useState<'desktop' | 'mobile'>('desktop');
@@ -297,7 +301,8 @@ export default function StoreBuilderEditor({
           : <span className="status-pill status-draft">Draft store</span>}
       </div>
 
-      {saved ? <p className="notice-success">Your storefront design has been saved.</p> : null}
+      {saved ? <p className="notice-success">Your design draft has been saved. Customers still see the currently published design.</p> : null}
+      {published ? <p className="notice-success">Your new storefront design is published.</p> : null}
 
       <section className="surface-card store-builder-ai">
         <div className="section-heading"><div><h2>Generate a first draft with AI</h2><p className="muted">Describe your business and ideal customers. AI only prepares a draft; it never publishes your store.</p></div></div>
@@ -401,9 +406,16 @@ export default function StoreBuilderEditor({
             </fieldset>
 
             <div className="store-builder-save-row">
-              <span className="fine-print">Save stores the draft design. Publishing remains a separate action in Stores & channels.</span>
-              <button className="primary-button" type="submit">Save design</button>
+              <span className="fine-print">Save stores a private draft. Customers continue seeing the published design until you publish this draft.</span>
+              <button className="primary-button" type="submit">Save design draft</button>
             </div>
+          </form>
+          <form action={publishStorefrontThemeAction} className="store-builder-publish-form">
+            <input type="hidden" name="store_id" value={storeId} />
+            {storeStatus === 'active' ? <>
+              <div><strong>Publish to your storefront</strong><small>{hasDraft ? 'The saved draft will replace the current published design.' : 'Save a design draft before publishing your next changes.'}</small></div>
+              <button className="secondary-button" type="submit" disabled={!hasDraft}>Publish design</button>
+            </> : <p className="fine-print">This store is still a draft. Activate it under Stores & channels before publishing a customer-facing design.</p>}
           </form>
         </section>
 
