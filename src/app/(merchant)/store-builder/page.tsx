@@ -1,0 +1,81 @@
+import Link from 'next/link';
+import StoreBuilderEditor from './store-builder-editor';
+import { getMerchantContext } from '@/lib/merchant';
+import { canManageStores } from '@/lib/merchant-permissions';
+import { getStorefrontTheme } from '@/lib/storefront-theme';
+import { formatMinorAmount } from '@/lib/money';
+
+type Props = { searchParams: Promise<{ store?: string; saved?: string; error?: string }> };
+type StoreRow = { id: string; name: string; slug: string; status: string };
+type ProductRow = {
+  title: string;
+  commerce_product_variants?: { price_minor: number; currency: string }[];
+};
+
+export default async function StoreBuilderPage({ searchParams }: Props) {
+  const params = await searchParams;
+  const { supabase, workspace, role } = await getMerchantContext();
+  if (!canManageStores(role)) {
+    return <div className="surface-card"><h1>Store Builder</h1><p className="muted">Only workspace owners and admins can change storefront design.</p></div>;
+  }
+
+  const { data: storeData } = await supabase
+    .from('commerce_stores')
+    .select('id,name,slug,status')
+    .eq('workspace_id', workspace.id)
+    .order('created_at', { ascending: true });
+  const stores = (storeData ?? []) as StoreRow[];
+  const store = stores.find((item) => item.slug === params.store) ?? stores[0];
+
+  if (!store) {
+    return (
+      <>
+        <div className="page-heading"><div><p className="eyebrow">ONLINE STORE</p><h1>Store Builder</h1><p className="muted">Create a store before designing your storefront.</p></div></div>
+        <section className="surface-card empty-state"><strong>No store yet</strong><p>Your first store is created during onboarding.</p><Link className="primary-button" href="/stores">Go to stores & channels</Link></section>
+      </>
+    );
+  }
+
+  const [channelResult, productResult] = await Promise.all([
+    supabase.from('commerce_sales_channels').select('settings').eq('workspace_id', workspace.id).eq('kind', 'online_store').maybeSingle(),
+    supabase.from('commerce_products')
+      .select('title,commerce_product_variants(price_minor,currency)')
+      .eq('workspace_id', workspace.id)
+      .eq('status', 'active')
+      .order('created_at', { ascending: false })
+      .limit(6)
+  ]);
+
+  const theme = getStorefrontTheme(channelResult.data?.settings, store.id);
+  const products = ((productResult.data ?? []) as ProductRow[]).map((product) => {
+    const variant = product.commerce_product_variants?.[0];
+    return {
+      title: product.title,
+      price: variant ? formatMinorAmount(variant.price_minor, variant.currency) : 'Price not set'
+    };
+  });
+
+  return (
+    <>
+      {params.error === 'permission' ? <p className="notice-error">Only workspace owners and admins can save storefront designs.</p> : null}
+      {params.error === 'invalid' || params.error === 'save' ? <p className="notice-error">The design could not be saved. Check the headline and supporting text, then try again.</p> : null}
+      <div className="store-builder-store-switcher">
+        <label>Store to customise
+          <select value={store.slug} onChange={(event) => { window.location.href = '/store-builder?store=' + encodeURIComponent(event.target.value); }}>
+            {stores.map((item) => <option value={item.slug} key={item.id}>{item.name}</option>)}
+          </select>
+        </label>
+      </div>
+      <StoreBuilderEditor
+        storeId={store.id}
+        storeName={store.name}
+        storeSlug={store.slug}
+        workspaceSlug={workspace.slug}
+        storeStatus={store.status}
+        initialTheme={theme}
+        products={products}
+        saved={params.saved === '1'}
+      />
+    </>
+  );
+}
