@@ -348,7 +348,7 @@ export default function StoreBuilderEditor({
   function applyAiDraft() {
     if (!aiDraft) return;
     commitTheme((current) => {
-      let nextSections = [...current.sections];
+      const nextSections = [...current.sections];
 
       for (const suggestion of aiDraft.sections) {
         const existingIndex = nextSections.findIndex((section) => section.type === suggestion.type);
