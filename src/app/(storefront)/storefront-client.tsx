@@ -57,7 +57,13 @@ type Props = {
 
 export default function StorefrontClient({ catalog }: Props) {
   const theme = catalog.theme ?? DEFAULT_STOREFRONT_THEME;
-  const storefrontStyle = { '--storefront-accent': STOREFRONT_ACCENTS[theme.accent] } as CSSProperties;
+  const storefrontStyle = {
+    '--storefront-accent': STOREFRONT_ACCENTS[theme.accent],
+    '--storefront-heading-font': theme.brand.headingFont === 'serif' ? 'Georgia, serif' : theme.brand.headingFont === 'rounded' ? 'Trebuchet MS, sans-serif' : 'Manrope, sans-serif',
+    '--storefront-body-font': theme.brand.bodyFont === 'serif' ? 'Georgia, serif' : theme.brand.bodyFont === 'rounded' ? 'Trebuchet MS, sans-serif' : 'Inter, sans-serif'
+  } as CSSProperties;
+  const storefrontAssetUrl = (assetId: string) => '/api/storefront/brand-media/' + encodeURIComponent(catalog.workspace.slug) + '/' + encodeURIComponent(catalog.store.slug) + '/' + encodeURIComponent(assetId);
+  const storefrontClass = 'storefront-shell storefront-theme-' + theme.preset + ' storefront-font-heading-' + theme.brand.headingFont + ' storefront-font-body-' + theme.brand.bodyFont + ' storefront-buttons-' + theme.brand.buttonStyle + ' storefront-width-' + theme.brand.contentWidth + ' storefront-background-' + theme.brand.background;
   const [cart, setCart] = useState<Record<string, number>>({});
   const [cartLoaded, setCartLoaded] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
@@ -311,6 +317,7 @@ export default function StorefrontClient({ catalog }: Props) {
     const blocks = section.blocks.filter((block) => block.content.trim());
     if (section.type === 'hero') {
       return <section className="storefront-hero" key={section.id}>
+        {section.imageAssetId ? <img className="storefront-section-image storefront-hero-image" src={storefrontAssetUrl(section.imageAssetId)} alt={section.imageAlt || section.title} /> : null}
         <p className="eyebrow">THE OFFICIAL STORE</p>
         <h1>{section.title}</h1>
         <p>{section.body}</p>
@@ -325,6 +332,7 @@ export default function StorefrontClient({ catalog }: Props) {
 
     if (section.type === 'featured_products') {
       return <section className="storefront-catalogue storefront-page-section" key={section.id}>
+        {section.imageAssetId ? <img className="storefront-section-image" src={storefrontAssetUrl(section.imageAssetId)} alt={section.imageAlt || section.title} /> : null}
         <div className="storefront-section-heading">
           <div><p className="eyebrow">THE COLLECTION</p><h2>{section.title}</h2><p className="storefront-section-description">{section.body}</p></div>
           <span>{visibleProducts.length} of {catalog.products.length} products</span>
@@ -370,6 +378,7 @@ export default function StorefrontClient({ catalog }: Props) {
     if (section.type === 'category_list') {
       if (!theme.showCategories || !categories.length) return null;
       return <section className="storefront-category-section storefront-page-section" key={section.id}>
+        {section.imageAssetId ? <img className="storefront-section-image" src={storefrontAssetUrl(section.imageAssetId)} alt={section.imageAlt || section.title} /> : null}
         <div><p className="eyebrow">BROWSE THE STORE</p><h2>{section.title}</h2><p>{section.body}</p></div>
         <div className="storefront-category-filter" role="group" aria-label="Filter by category">
           <button type="button" className={activeCategory ? 'secondary-button' : 'primary-button'} aria-pressed={!activeCategory} onClick={() => setActiveCategory('')}>All categories</button>
@@ -385,6 +394,7 @@ export default function StorefrontClient({ catalog }: Props) {
 
     if (section.type === 'promo_banner') {
       return <section className="storefront-promo-section storefront-page-section" key={section.id}>
+        {section.imageAssetId ? <img className="storefront-section-image" src={storefrontAssetUrl(section.imageAssetId)} alt={section.imageAlt || section.title} /> : null}
         <div><p className="eyebrow">FROM OUR STORE</p><h2>{section.title}</h2><p>{section.body}</p></div>
         {section.buttonLabel ? <a className="primary-button" href="#catalogue">{section.buttonLabel} ↗</a> : null}
         <div className="storefront-promo-blocks">{blocks.map((block) => block.type === 'button'
@@ -395,6 +405,7 @@ export default function StorefrontClient({ catalog }: Props) {
 
     if (section.type === 'benefits') {
       return <section className="storefront-benefits-section storefront-page-section" key={section.id}>
+        {section.imageAssetId ? <img className="storefront-section-image" src={storefrontAssetUrl(section.imageAssetId)} alt={section.imageAlt || section.title} /> : null}
         <div><h2>{section.title}</h2><p>{section.body}</p></div>
         <div className="storefront-benefits-list">{blocks.map((block) => block.type === 'button'
           ? <a className="storefront-block-link" href={block.href ?? '#catalogue'} key={block.id}>{block.content} ↗</a>
@@ -404,6 +415,7 @@ export default function StorefrontClient({ catalog }: Props) {
 
     if (section.type === 'faq') {
       return <section className="storefront-faq-section storefront-page-section" key={section.id}>
+        {section.imageAssetId ? <img className="storefront-section-image" src={storefrontAssetUrl(section.imageAssetId)} alt={section.imageAlt || section.title} /> : null}
         <div><p className="eyebrow">HELP & INFORMATION</p><h2>{section.title}</h2><p>{section.body}</p></div>
         <div>{blocks.map((block) => block.type === 'text'
           ? <details key={block.id}><summary>{block.content.split('?')[0].slice(0, 110)}?</summary><p>{block.content.includes('?') ? block.content.slice(block.content.indexOf('?') + 1).trim() : block.content}</p></details>
@@ -414,6 +426,7 @@ export default function StorefrontClient({ catalog }: Props) {
     }
 
     return <footer className="storefront-custom-footer" key={section.id}>
+      {section.imageAssetId ? <img className="storefront-section-image" src={storefrontAssetUrl(section.imageAssetId)} alt={section.imageAlt || section.title} /> : null}
       <strong>{section.title}</strong><p>{section.body}</p>
       <div>{blocks.map((block) => block.type === 'button'
         ? <a className="storefront-block-link" href={block.href ?? '#catalogue'} key={block.id}>{block.content} ↗</a>
@@ -425,9 +438,14 @@ export default function StorefrontClient({ catalog }: Props) {
     <main className={`storefront-shell storefront-theme-${theme.preset}`} style={storefrontStyle}>
       <header className="storefront-nav">
         <a className="brand" href={'/s/' + catalog.workspace.slug + '/' + catalog.store.slug}>
-          <span className="brandMark">C</span>
+          {theme.brand.logoAssetId
+            ? <img className="storefront-brand-logo" src={storefrontAssetUrl(theme.brand.logoAssetId)} alt={catalog.store.name + ' logo'} />
+            : <span className="brandMark">{catalog.store.name.slice(0, 1).toUpperCase()}</span>}
           <span>{catalog.store.name}<span className="brandDot">.</span></span>
         </a>
+        <nav className="storefront-page-nav" aria-label="Store pages">
+          {theme.pages.filter((page) => page.enabled).map((page) => <a href={'/s/' + catalog.workspace.slug + '/' + catalog.store.slug + '/' + page.slug} key={page.id}>{page.title}</a>)}
+        </nav>
         <span className="storefront-workspace">{catalog.workspace.name}</span>
         <a className="storefront-cart-link" href="#your-cart">Your cart · {cartLines.reduce((n, line) => n + line.quantity, 0)}</a>
       </header>
