@@ -39,8 +39,8 @@ export type StorefrontTheme = {
 
 export const DEFAULT_STOREFRONT_SECTIONS: StorefrontSection[] = [
   { id: 'hero-main', type: 'hero', enabled: true, title: 'Thoughtful finds. Easy ordering.', body: 'Discover the collection, choose what you love and check out securely.', buttonLabel: 'Explore the catalogue', blocks: [] },
-  { id: 'featured-products', type: 'featured_products', enabled: true, title: 'Available products', body: 'Explore products selected by this store.', buttonLabel: '', blocks: [] },
   { id: 'category-list', type: 'category_list', enabled: true, title: 'Shop by category', body: 'Find what you are looking for.', buttonLabel: '', blocks: [] },
+  { id: 'featured-products', type: 'featured_products', enabled: true, title: 'Available products', body: 'Explore products selected by this store.', buttonLabel: '', blocks: [] },
   { id: 'promo-banner', type: 'promo_banner', enabled: false, title: 'A little something for you', body: 'Discover the latest arrivals from our store.', buttonLabel: 'Explore products', blocks: [] },
   { id: 'benefits-strip', type: 'benefits', enabled: true, title: 'Shopping made simple', body: 'Local support and convenient Nigerian delivery.', buttonLabel: '', blocks: [
     { id: 'benefit-one', type: 'badge', content: 'Secure checkout' },
@@ -168,7 +168,7 @@ export function parseStorefrontTheme(value: unknown): StorefrontTheme | null {
 }
 
 export function parseStorefrontThemeJson(value: string): StorefrontTheme | null {
-  if (value.length > 12000) return null;
+  if (value.length > 48000) return null;
   try {
     return parseStorefrontTheme(JSON.parse(value));
   } catch {
@@ -181,12 +181,42 @@ export function getStorefrontTheme(settings: unknown, storeId: string): Storefro
   return parseStorefrontTheme(settings.storefronts[storeId]) ?? DEFAULT_STOREFRONT_THEME;
 }
 
+export function getStorefrontDraftTheme(settings: unknown, storeId: string): StorefrontTheme {
+  if (isRecord(settings) && isRecord(settings.storefrontDrafts)) {
+    const draft = parseStorefrontTheme(settings.storefrontDrafts[storeId]);
+    if (draft) return draft;
+  }
+  return getStorefrontTheme(settings, storeId);
+}
+
+export function hasStorefrontThemeDraft(settings: unknown, storeId: string): boolean {
+  return isRecord(settings)
+    && isRecord(settings.storefrontDrafts)
+    && parseStorefrontTheme(settings.storefrontDrafts[storeId]) !== null;
+}
+
 export function updateStorefrontThemeSettings(
   currentSettings: unknown,
   storeId: string,
   theme: StorefrontTheme
 ): JsonRecord {
   const settings: JsonRecord = isRecord(currentSettings) ? { ...currentSettings } : {};
-  const storefronts: JsonRecord = isRecord(settings.storefronts) ? { ...settings.storefronts } : {};
-  return { ...settings, storefronts: { ...storefronts, [storeId]: theme } };
+  const drafts: JsonRecord = isRecord(settings.storefrontDrafts) ? { ...settings.storefrontDrafts } : {};
+  return { ...settings, storefrontDrafts: { ...drafts, [storeId]: theme } };
+}
+
+export function publishStorefrontThemeSettings(currentSettings: unknown, storeId: string): JsonRecord | null {
+  if (!isRecord(currentSettings) || !isRecord(currentSettings.storefrontDrafts)) return null;
+  const theme = parseStorefrontTheme(currentSettings.storefrontDrafts[storeId]);
+  if (!theme) return null;
+
+  const storefronts: JsonRecord = isRecord(currentSettings.storefronts) ? { ...currentSettings.storefronts } : {};
+  const drafts: JsonRecord = { ...currentSettings.storefrontDrafts };
+  delete drafts[storeId];
+
+  return {
+    ...currentSettings,
+    storefronts: { ...storefronts, [storeId]: theme },
+    storefrontDrafts: drafts
+  };
 }
