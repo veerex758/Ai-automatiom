@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, type CSSProperties, type DragEvent, type ChangeEvent } from 'react';
+import Image from 'next/image';
 import { publishStorefrontThemeAction, restoreStorefrontThemeRevisionAction, saveStorefrontThemeAction } from '@/app/actions/merchant';
 import {
   createStorefrontSection,
@@ -554,7 +555,7 @@ export default function StoreBuilderEditor({
                 <input type="file" accept="image/jpeg,image/png,image/webp" disabled={uploadingAsset} onChange={(event) => handleAssetInput(event, 'logo')} />
                 <small>JPEG, PNG or WebP · up to 4 MB · maximum 4096 × 4096 pixels.</small>
               </label>
-              {theme.brand.logoAssetId ? <div className="store-builder-logo-preview"><img src={storefrontAssetUrl(theme.brand.logoAssetId)} alt="Current store logo" /><button type="button" className="table-action" onClick={() => commitTheme((current) => ({ ...current, brand: { ...current.brand, logoAssetId: null } }))}>Remove logo</button></div> : null}
+              {theme.brand.logoAssetId ? <div className="store-builder-logo-preview"><Image src={storefrontAssetUrl(theme.brand.logoAssetId)} alt="Current store logo" width={76} height={76} unoptimized /><button type="button" className="table-action" onClick={() => commitTheme((current) => ({ ...current, brand: { ...current.brand, logoAssetId: null } }))}>Remove logo</button></div> : null}
               <div className="store-builder-brand-grid">
                 <label className="store-builder-label">Heading font
                   <select value={theme.brand.headingFont} onChange={(event) => commitTheme((current) => ({ ...current, brand: { ...current.brand, headingFont: event.target.value as StorefrontTheme['brand']['headingFont'] } }))}>
@@ -623,7 +624,7 @@ export default function StoreBuilderEditor({
                       <small>Optional image for this section. Images are stripped of embedded metadata before storage.</small>
                     </label>
                     {section.imageAssetId ? <div className="store-builder-section-image-preview">
-                      <img src={storefrontAssetUrl(section.imageAssetId)} alt={section.imageAlt || section.title} />
+                      <Image src={storefrontAssetUrl(section.imageAssetId)} alt={section.imageAlt || section.title} width={520} height={300} unoptimized />
                       <label className="store-builder-label">Image description
                         <input value={section.imageAlt ?? ''} maxLength={160} onChange={(event) => updateSection(section.id, { imageAlt: event.target.value })} />
                       </label>
@@ -728,7 +729,7 @@ export default function StoreBuilderEditor({
           <div className={viewport === 'mobile' ? 'store-builder-preview-frame is-mobile' : 'store-builder-preview-frame'}>
             <div className={'store-builder-preview ' + previewThemeClass} style={previewStyle}>
               <header className="store-builder-preview-nav">
-                {theme.brand.logoAssetId ? <img src={storefrontAssetUrl(theme.brand.logoAssetId)} alt={storeName + ' logo'} /> : <span className="store-builder-preview-mark">{storeName.slice(0, 1).toUpperCase()}</span>}
+                {theme.brand.logoAssetId ? <Image src={storefrontAssetUrl(theme.brand.logoAssetId)} alt={storeName + ' logo'} width={26} height={26} unoptimized /> : <span className="store-builder-preview-mark">{storeName.slice(0, 1).toUpperCase()}</span>}
                 <strong>{storeName}</strong><span>{theme.pages.filter((page) => page.enabled).map((page) => page.title).join('　')}</span>
               </header>
               {selectedPreviewPage === 'home'
