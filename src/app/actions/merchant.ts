@@ -5,12 +5,13 @@ import { redirect } from 'next/navigation';
 import { getMerchantContext } from '@/lib/merchant';
 import { parseMajorAmount } from '@/lib/money';
 import { getConfiguredPaymentProviderSecret } from '@/lib/payments/config';
-import { canManageOrders, canManagePayments, canOperatePos } from '@/lib/merchant-permissions';
+import { canManageOrders, canManagePayments, canOperatePos, canManageStores } from '@/lib/merchant-permissions';
 import { createCommerceProviderReference } from '@/lib/payments/references';
 import { getCommerceSiteUrl } from '@/lib/site-url';
 import { randomUUID } from 'node:crypto';
 import { inspectProductImage, sanitizeProductImage, MAX_PRODUCT_IMAGE_BYTES, PRODUCT_MEDIA_BUCKET } from '@/lib/product-media';
 import { normalizeProductCategory, parseProductTags } from '@/lib/catalogue-taxonomy';
+import { parseStorefrontThemeJson, updateStorefrontThemeSettings } from '@/lib/storefront-theme';
 
 function field(formData: FormData, name: string) {
   return String(formData.get(name) ?? '').trim();
@@ -317,6 +318,48 @@ export async function adjustInventoryAction(formData: FormData) {
   revalidatePath('/inventory');
   revalidatePath('/dashboard');
   redirect('/inventory?adjusted=1');
+}
+
+export async function saveStorefrontThemeAction(formData: FormData) {
+  const { supabase, workspace, role } = await getMerchantContext();
+  if (!canManageStores(role)) redirect('/store-builder?error=permission');
+
+  const storeId = field(formData, 'store_id');
+  const theme = parseStorefrontThemeJson(field(formData, 'theme_json'));
+  const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+  if (!uuid.test(storeId) || !theme) redirect('/store-builder?error=invalid');
+
+  const { data: store, error: storeError } = await supabase
+    .from('commerce_stores')
+    .select('id,slug')
+    .eq('id', storeId)
+    .eq('workspace_id', workspace.id)
+    .maybeSingle();
+
+  if (storeError || !store) redirect('/store-builder?error=invalid');
+
+  const { data: channel, error: channelError } = await supabase
+    .from('commerce_sales_channels')
+    .select('id,settings')
+    .eq('workspace_id', workspace.id)
+    .eq('kind', 'online_store')
+    .maybeSingle();
+
+  if (channelError || !channel) redirect('/store-builder?error=save');
+
+  const settings = updateStorefrontThemeSettings(channel.settings, store.id, theme);
+  const { error: saveError } = await supabase
+    .from('commerce_sales_channels')
+    .update({ settings })
+    .eq('id', channel.id)
+    .eq('workspace_id', workspace.id);
+
+  if (saveError) redirect('/store-builder?store=' + encodeURIComponent(store.slug) + '&error=save');
+
+  revalidatePath('/store-builder');
+  revalidatePath('/s/' + workspace.slug + '/' + store.slug);
+  redirect('/store-builder?store=' + encodeURIComponent(store.slug) + '&saved=1');
 }
 
 export async function createStoreAction(formData: FormData) {
