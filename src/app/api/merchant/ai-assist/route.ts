@@ -22,6 +22,10 @@ function cleanString(value: unknown, min: number, max: number): string | null {
 export async function POST(request: Request) {
   let body: unknown;
   try {
+    const declaredLength = Number(request.headers.get('content-length') ?? '0');
+    if (Number.isFinite(declaredLength) && declaredLength > 8000) {
+      return NextResponse.json({ error: 'The request is too large.' }, { status: 413 });
+    }
     const rawBody = await request.text();
     if (rawBody.length > 8000) return NextResponse.json({ error: 'The request is too large.' }, { status: 413 });
     body = JSON.parse(rawBody);
@@ -112,12 +116,18 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: 'The AI endpoint must be a secure HTTPS endpoint without embedded credentials.' }, { status: 503 });
   }
 
-  const admin = createCommerceAdminClient();
-  const rateKey = createHmac('sha256', serviceSecret).update('commerce-ai:' + user.id).digest('hex');
-  const { data: rateAllowed, error: rateError } = await admin.rpc('consume_commerce_ai_request_rate_limit', {
-    p_rate_limit_key: rateKey
-  });
-  if (rateError) return NextResponse.json({ error: 'AI assistance is temporarily unavailable.' }, { status: 503 });
+  let rateAllowed: boolean | null = null;
+  try {
+    const admin = createCommerceAdminClient();
+    const rateKey = createHmac('sha256', serviceSecret).update('commerce-ai:' + user.id).digest('hex');
+    const { data, error } = await admin.rpc('consume_commerce_ai_request_rate_limit', {
+      p_rate_limit_key: rateKey
+    });
+    if (error) return NextResponse.json({ error: 'AI assistance is temporarily unavailable.' }, { status: 503 });
+    rateAllowed = data;
+  } catch {
+    return NextResponse.json({ error: 'AI assistance is temporarily unavailable.' }, { status: 503 });
+  }
   if (rateAllowed !== true) {
     return NextResponse.json({ error: 'You have reached the AI assistance limit. Try again later.' }, { status: 429 });
   }
@@ -146,7 +156,16 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'The AI provider could not complete the request. Please retry later.' }, { status: 502 });
     }
 
-    const result: unknown = await response.json();
+    const responseText = await response.text();
+    if (responseText.length > 50000) {
+      return NextResponse.json({ error: 'The AI provider returned an oversized response.' }, { status: 502 });
+    }
+    let result: unknown;
+    try {
+      result = JSON.parse(responseText);
+    } catch {
+      return NextResponse.json({ error: 'The AI provider returned unreadable JSON.' }, { status: 502 });
+    }
     if (!isRecord(result) || !Array.isArray(result.choices) || !isRecord(result.choices[0])
       || !isRecord(result.choices[0].message)) {
       return NextResponse.json({ error: 'The AI provider returned an unreadable response.' }, { status: 502 });
