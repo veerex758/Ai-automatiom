@@ -4,7 +4,7 @@ import { getMerchantContext } from '@/lib/merchant';
 import { canManageOrders, canOperatePos } from '@/lib/merchant-permissions';
 import { formatMinorAmount } from '@/lib/money';
 
-type Props = { searchParams: Promise<{ error?: string; created?: string; updated?: string }> };
+type Props = { searchParams: Promise<{ error?: string; created?: string; updated?: string; query?: string; status?: string; payment?: string; page?: string }> };
 
 type DeliveryAddressRow = {
   recipient_name: string;
@@ -76,12 +76,43 @@ export default async function OrdersPage({ searchParams }: Props) {
   const canUpdateOrders = canManageOrders(role);
   const canCreatePosSale = canOperatePos(role);
 
-  const ordersResult = await supabase
+  const searchTerm = typeof params.query === 'string' ? params.query.trim().slice(0, 80) : '';
+  const requestedStatus = typeof params.status === 'string' ? params.status : 'all';
+  const statusFilter = ['all', 'pending', 'confirmed', 'processing', 'fulfilled', 'cancelled'].includes(requestedStatus)
+    ? requestedStatus
+    : 'all';
+  const requestedPayment = typeof params.payment === 'string' ? params.payment : 'all';
+  const paymentFilter = ['all', 'pending', 'paid', 'failed', 'refunded'].includes(requestedPayment)
+    ? requestedPayment
+    : 'all';
+  const parsedPage = Number.parseInt(params.page ?? '1', 10);
+  const pageSize = 25;
+  const requestedPage = Number.isSafeInteger(parsedPage) && parsedPage > 0 ? Math.min(parsedPage, 10000) : 1;
+  const safeSearch = searchTerm.replace(/[\\\\%_]/g, (character) => '\\\\' + character);
+
+  let orderQuery = supabase
     .from('commerce_orders')
-    .select('id,order_number,status,payment_status,currency,total_minor,delivery_fee_minor,created_at,commerce_sales_channels(display_name),commerce_order_addresses(recipient_name,phone,address_line1,address_line2,city,region,postal_code,country_code),commerce_payment_attempts(provider,status,provider_reference,created_at)')
+    .select('id,order_number,status,payment_status,currency,total_minor,delivery_fee_minor,created_at,commerce_sales_channels(display_name),commerce_order_addresses(recipient_name,phone,address_line1,address_line2,city,region,postal_code,country_code),commerce_payment_attempts(provider,status,provider_reference,created_at)', { count: 'exact' })
     .eq('workspace_id', workspace.id)
-    .order('created_at', { ascending: false })
-    .limit(100);
+    .order('created_at', { ascending: false });
+
+  if (searchTerm) orderQuery = orderQuery.ilike('order_number', '%' + safeSearch + '%');
+  if (statusFilter !== 'all') orderQuery = orderQuery.eq('status', statusFilter);
+  if (paymentFilter !== 'all') orderQuery = orderQuery.eq('payment_status', paymentFilter);
+
+  const ordersResult = await orderQuery.range((requestedPage - 1) * pageSize, requestedPage * pageSize - 1);
+  const totalCount = ordersResult.count ?? 0;
+  const totalPages = Math.max(1, Math.ceil(totalCount / pageSize));
+  const currentPage = Math.min(requestedPage, totalPages);
+  const pageParams = new URLSearchParams();
+  if (searchTerm) pageParams.set('query', searchTerm);
+  if (statusFilter !== 'all') pageParams.set('status', statusFilter);
+  if (paymentFilter !== 'all') pageParams.set('payment', paymentFilter);
+  const pageHref = (page: number) => {
+    const next = new URLSearchParams(pageParams);
+    next.set('page', String(page));
+    return '/orders?' + next.toString();
+  };
 
   const orderIds = (ordersResult.data ?? []).map((order) => order.id);
   const shipmentResult = canUpdateOrders && orderIds.length
@@ -115,9 +146,21 @@ export default async function OrdersPage({ searchParams }: Props) {
         <div className="section-heading">
           <div>
             <h2>All orders</h2>
-            <p className="muted">{ordersResult.data?.length ?? 0} latest orders</p>
+            <p className="muted">{totalCount} orders · Page {currentPage} of {totalPages}</p>
           </div>
         </div>
+
+        <form method="get" action="/orders" className="catalogue-filter-form">
+          <label>Find an order<input type="search" name="query" defaultValue={searchTerm} maxLength={80} placeholder="Order number" /></label>
+          <label>Order status<select name="status" defaultValue={statusFilter}>
+            <option value="all">All statuses</option><option value="pending">Pending</option><option value="confirmed">Confirmed</option><option value="processing">Processing</option><option value="fulfilled">Fulfilled</option><option value="cancelled">Cancelled</option>
+          </select></label>
+          <label>Payment<select name="payment" defaultValue={paymentFilter}>
+            <option value="all">All payments</option><option value="pending">Pending</option><option value="paid">Paid</option><option value="failed">Failed</option><option value="refunded">Refunded</option>
+          </select></label>
+          <button className="secondary-button" type="submit">Apply filters</button>
+          {searchTerm || statusFilter !== 'all' || paymentFilter !== 'all' ? <Link className="table-action" href="/orders">Clear</Link> : null}
+        </form>
 
         {ordersResult.data?.length ? (
           <div className="table-wrap">
@@ -228,11 +271,16 @@ export default async function OrdersPage({ searchParams }: Props) {
         ) : (
           <div className="empty-state">
             <span className="empty-icon">↗</span>
-            <strong>No orders yet</strong>
-            <p>Start an order from POS or capture one from WhatsApp/social.</p>
+            <strong>{searchTerm || statusFilter !== 'all' || paymentFilter !== 'all' ? 'No matching orders' : 'No orders yet'}</strong>
+            <p>{searchTerm || statusFilter !== 'all' || paymentFilter !== 'all' ? 'Change the search or filters and try again.' : 'Start an order from POS or capture one from WhatsApp/social.'}</p>
             {canCreatePosSale ? <Link href="/pos">Create an order</Link> : <span>Contact a workspace manager to record a sale.</span>}
           </div>
         )}
+        {totalPages > 1 ? <nav className="catalogue-pagination" aria-label="Order pages">
+          {currentPage > 1 ? <Link className="secondary-button" href={pageHref(currentPage - 1)}>Previous</Link> : <span />}
+          <span>Page {currentPage} of {totalPages}</span>
+          {currentPage < totalPages ? <Link className="secondary-button" href={pageHref(currentPage + 1)}>Next</Link> : <span />}
+        </nav> : null}
       </section>
     </>
   );

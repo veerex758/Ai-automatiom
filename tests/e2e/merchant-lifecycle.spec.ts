@@ -237,6 +237,16 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
     await expect(page.locator('.customer-row').filter({ hasText: e2eCustomerEmail })).toContainText('Browser Test Buyer');
     await expect(page.locator('.customer-row').filter({ hasText: e2eCustomerEmail })).toContainText(e2eCustomerPhone);
 
+    const customerSearch = page.getByRole('searchbox', { name: 'Search customers' });
+    await customerSearch.fill(e2eCustomerEmail);
+    await page.getByRole('button', { name: 'Search' }).click();
+    await expect(page.locator('.customer-row').filter({ hasText: e2eCustomerEmail })).toBeVisible();
+    await customerSearch.fill('missing-customer@example.test');
+    await page.getByRole('button', { name: 'Search' }).click();
+    await expect(page.getByText('No matching customers')).toBeVisible();
+    await page.getByRole('link', { name: 'Clear' }).click();
+    await expect(page.locator('.customer-row').filter({ hasText: e2eCustomerEmail })).toBeVisible();
+
     const { data: customer, error } = await admin!
       .from('commerce_customers')
       .select('id,full_name,email,phone')
@@ -498,6 +508,18 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
     await page.goto('/orders');
     await expect(page.getByRole('heading', { name: 'Orders', exact: true })).toBeVisible();
     await expect(page.getByText(posOrderNumber!)).toBeVisible();
+    await expect(page.getByText(whatsappOrderNumber!)).toBeVisible();
+
+    const orderSearch = page.getByRole('searchbox', { name: 'Find an order' });
+    await orderSearch.fill(posOrderNumber);
+    await page.getByRole('button', { name: 'Apply filters' }).click();
+    await expect(page.getByText(posOrderNumber!)).toBeVisible();
+    await expect(page.getByText(whatsappOrderNumber!)).toHaveCount(0);
+    await page.getByLabel('Payment').selectOption('paid');
+    await page.getByRole('button', { name: 'Apply filters' }).click();
+    await expect(page.getByText(posOrderNumber!)).toBeVisible();
+    await expect(page.getByText(whatsappOrderNumber!)).toHaveCount(0);
+    await page.getByRole('link', { name: 'Clear' }).click();
     await expect(page.getByText(whatsappOrderNumber!)).toBeVisible();
 
     const { data: orders, error } = await admin!

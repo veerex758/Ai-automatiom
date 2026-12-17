@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import StorefrontClient from './storefront-client';
 import { formatMinorAmount } from '@/lib/money';
@@ -52,14 +52,47 @@ describe('customer storefront cart', () => {
     expect(screen.getAllByText(formatMinorAmount(250000, 'NGN')).length).toBeGreaterThan(1);
   });
 
-  it('shows the configured state delivery fee and recalculates the order total', () => {
+  it('uses the selected live courier quote for the delivery fee and order total', async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        quote_id: 'quote-live-001',
+        expires_at: '2026-12-17T08:00:00.000Z',
+        courier_options: [{
+          courier_id: 'courier-17',
+          courier_name: 'Lagos Express',
+          service_code: 'same-city',
+          service_type: 'pickup',
+          currency: 'NGN',
+          customer_price_minor: 125000,
+          provider_cost_minor: 100000,
+          delivery_eta: '1-2 days',
+          pickup_eta: null
+        }]
+      })
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
     render(<StorefrontClient catalog={catalog} />);
     fireEvent.click(screen.getByRole('button', { name: 'Add +' }));
+    fireEvent.change(screen.getByLabelText('Your name'), { target: { value: 'Test Buyer' } });
+    fireEvent.change(screen.getByLabelText('Email address'), { target: { value: 'buyer@example.test' } });
+    fireEvent.change(screen.getByLabelText('Phone number'), { target: { value: '+2348012345678' } });
+    fireEvent.change(screen.getByLabelText('Street address'), { target: { value: '12 Test Street' } });
+    fireEvent.change(screen.getByLabelText('City / LGA'), { target: { value: 'Lagos' } });
     fireEvent.change(screen.getByLabelText('Delivery state'), { target: { value: 'LAGOS' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Get live delivery rates' }));
 
-    expect(screen.getByText(formatMinorAmount(125000, 'NGN'))).toBeTruthy();
+    await waitFor(() => {
+      expect(screen.getByText(/Selected courier: Lagos Express/)).toBeTruthy();
+    });
+    expect(screen.getAllByText(formatMinorAmount(125000, 'NGN')).length).toBeGreaterThan(0);
     expect(screen.getByText(formatMinorAmount(375000, 'NGN'))).toBeTruthy();
     expect(screen.getByRole('button', { name: /Pay/ }).hasAttribute('disabled')).toBe(false);
+    expect(fetchMock).toHaveBeenCalledWith('/api/storefront/shipping/quotes', expect.objectContaining({
+      method: 'POST',
+      cache: 'no-store'
+    }));
   });
 
   it('removes a cart line when quantity reaches zero', () => {
