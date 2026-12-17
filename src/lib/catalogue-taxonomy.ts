@@ -2,7 +2,7 @@ const MAX_CATEGORY_LENGTH = 80;
 const MAX_TAG_COUNT = 20;
 const MAX_TAG_LENGTH = 40;
 const CATEGORY_PATTERN = /^[A-Za-z0-9][A-Za-z0-9 &/_-]*$/;
-const TAG_PATTERN = /^[A-Za-z0-9][A-Za-z0-9 _-]*$/;
+const TAG_PATTERN = /^[A-Za-z0-9][A-Za-z0-9 &_-]*$/;
 
 /**
  * Normalize a merchant-entered category.
