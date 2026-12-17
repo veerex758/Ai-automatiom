@@ -407,7 +407,7 @@ export default function StoreBuilderEditor({
     const blockContent = section.blocks.filter((block) => block.content.trim());
     if (section.type === 'hero') {
       return <section className="store-builder-preview-hero" key={section.id}>
-        {section.imageAssetId ? <img className="store-builder-preview-section-image" src={storefrontAssetUrl(section.imageAssetId)} alt={section.imageAlt || section.title} /> : null}
+        {section.imageAssetId ? <Image className="store-builder-preview-section-image" src={storefrontAssetUrl(section.imageAssetId)} alt={section.imageAlt || section.title} width={520} height={300} unoptimized /> : null}
         <small>THE OFFICIAL STORE</small>
         <h2>{section.title}</h2>
         <p>{section.body}</p>
@@ -421,7 +421,7 @@ export default function StoreBuilderEditor({
     }
     if (section.type === 'featured_products') {
       return <section className="store-builder-preview-products" key={section.id}>
-        {section.imageAssetId ? <img className="store-builder-preview-section-image" src={storefrontAssetUrl(section.imageAssetId)} alt={section.imageAlt || section.title} /> : null}
+        {section.imageAssetId ? <Image className="store-builder-preview-section-image" src={storefrontAssetUrl(section.imageAssetId)} alt={section.imageAlt || section.title} width={520} height={300} unoptimized /> : null}
         <div><small>THE COLLECTION</small><h3>{section.title}</h3><p>{section.body}</p></div>
         <div className="store-builder-preview-grid">
           {(products.length ? products.slice(0, 3) : [{ title: 'Your product', price: 'Price will appear here' }, { title: 'Another product', price: 'Connected to your catalogue' }]).map((product, index) => (
@@ -437,7 +437,7 @@ export default function StoreBuilderEditor({
     }
     if (section.type === 'category_list') {
       return <section className="store-builder-preview-info" key={section.id}>
-        {section.imageAssetId ? <img className="store-builder-preview-section-image" src={storefrontAssetUrl(section.imageAssetId)} alt={section.imageAlt || section.title} /> : null}
+        {section.imageAssetId ? <Image className="store-builder-preview-section-image" src={storefrontAssetUrl(section.imageAssetId)} alt={section.imageAlt || section.title} width={520} height={300} unoptimized /> : null}
         <h3>{section.title}</h3><p>{section.body}</p>
         <div className="store-builder-preview-chips"><span>All categories</span><span>New arrivals</span><span>Popular</span></div>
         {blockContent.map((block) => block.type === 'button'
@@ -449,7 +449,7 @@ export default function StoreBuilderEditor({
     }
     if (section.type === 'promo_banner') {
       return <section className="store-builder-preview-promo" key={section.id}>
-        {section.imageAssetId ? <img className="store-builder-preview-section-image" src={storefrontAssetUrl(section.imageAssetId)} alt={section.imageAlt || section.title} /> : null}
+        {section.imageAssetId ? <Image className="store-builder-preview-section-image" src={storefrontAssetUrl(section.imageAssetId)} alt={section.imageAlt || section.title} width={520} height={300} unoptimized /> : null}
         <div><h3>{section.title}</h3><p>{section.body}</p></div><span>{section.buttonLabel || 'Explore'} ↗</span>
         {blockContent.map((block) => block.type === 'button'
           ? <span className="store-builder-preview-cta" key={block.id}>{block.content} ↗</span>
@@ -458,7 +458,7 @@ export default function StoreBuilderEditor({
     }
     if (section.type === 'benefits') {
       return <section className="store-builder-preview-benefits" key={section.id}>
-        {section.imageAssetId ? <img className="store-builder-preview-section-image" src={storefrontAssetUrl(section.imageAssetId)} alt={section.imageAlt || section.title} /> : null}
+        {section.imageAssetId ? <Image className="store-builder-preview-section-image" src={storefrontAssetUrl(section.imageAssetId)} alt={section.imageAlt || section.title} width={520} height={300} unoptimized /> : null}
         <h3>{section.title}</h3><p>{section.body}</p>
         <div>{blockContent.map((block) => block.type === 'button'
           ? <span className="store-builder-preview-cta" key={block.id}>{block.content} ↗</span>
@@ -467,7 +467,7 @@ export default function StoreBuilderEditor({
     }
     if (section.type === 'faq') {
       return <section className="store-builder-preview-info" key={section.id}>
-        {section.imageAssetId ? <img className="store-builder-preview-section-image" src={storefrontAssetUrl(section.imageAssetId)} alt={section.imageAlt || section.title} /> : null}
+        {section.imageAssetId ? <Image className="store-builder-preview-section-image" src={storefrontAssetUrl(section.imageAssetId)} alt={section.imageAlt || section.title} width={520} height={300} unoptimized /> : null}
         <h3>{section.title}</h3><p>{section.body}</p>
         {blockContent.map((block) => block.type === 'button'
           ? <span className="store-builder-preview-cta" key={block.id}>{block.content} ↗</span>
@@ -476,7 +476,7 @@ export default function StoreBuilderEditor({
             : <p className="store-builder-preview-faq" key={block.id}>{block.content}</p>)}
       </section>;
     }
-    return <footer className="store-builder-preview-footer" key={section.id}>{section.imageAssetId ? <img className="store-builder-preview-section-image" src={storefrontAssetUrl(section.imageAssetId)} alt={section.imageAlt || section.title} /> : null}<strong>{section.title}</strong><span>{section.body}</span></footer>;
+    return <footer className="store-builder-preview-footer" key={section.id}>{section.imageAssetId ? <Image className="store-builder-preview-section-image" src={storefrontAssetUrl(section.imageAssetId)} alt={section.imageAlt || section.title} width={520} height={300} unoptimized /> : null}<strong>{section.title}</strong><span>{section.body}</span></footer>;
   }
 
   return (
