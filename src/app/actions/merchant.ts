@@ -10,6 +10,7 @@ import { createCommerceProviderReference } from '@/lib/payments/references';
 import { getCommerceSiteUrl } from '@/lib/site-url';
 import { randomUUID } from 'node:crypto';
 import { inspectProductImage, sanitizeProductImage, MAX_PRODUCT_IMAGE_BYTES, PRODUCT_MEDIA_BUCKET } from '@/lib/product-media';
+import { normalizeProductCategory, parseProductTags } from '@/lib/catalogue-taxonomy';
 
 function field(formData: FormData, name: string) {
   return String(formData.get(name) ?? '').trim();
@@ -32,8 +33,10 @@ export async function createProductAction(formData: FormData) {
   const initialStock = Number.parseInt(field(formData, 'initial_stock') || '0', 10);
   const locationId = field(formData, 'location_id');
   const shippingWeight = parseShippingWeight(field(formData, 'shipping_weight_kg'));
+  const category = normalizeProductCategory(field(formData, 'category'));
+  const tags = parseProductTags(field(formData, 'tags'));
 
-  if (!title || priceMinor === null || shippingWeight === undefined
+  if (!title || priceMinor === null || shippingWeight === undefined || category === undefined || tags === undefined
     || !Number.isInteger(initialStock) || initialStock < 0 || !locationId) {
     redirect('/products?error=invalid');
   }
@@ -49,6 +52,11 @@ export async function createProductAction(formData: FormData) {
   });
 
   if (error || !productId) redirect('/products?error=save');
+  const { error: taxonomyError } = await supabase.from('commerce_products')
+    .update({ category, tags })
+    .eq('workspace_id', workspace.id)
+    .eq('id', productId);
+  if (taxonomyError) redirect('/products?error=taxonomy_save');
   const { data: defaultVariant, error: variantLookupError } = await supabase
     .from('commerce_product_variants')
     .select('id')
@@ -862,10 +870,13 @@ export async function updateProductAction(formData: FormData) {
   const status = field(formData, 'status');
   const priceMinor = parseMajorAmount(field(formData, 'price'));
   const shippingWeight = parseShippingWeight(field(formData, 'shipping_weight_kg'));
+  const category = normalizeProductCategory(field(formData, 'category'));
+  const tags = parseProductTags(field(formData, 'tags'));
 
   if (!productId || !variantId || title.length < 1 || title.length > 200
     || description.length > 5000 || sku.length > 80
-    || !['draft', 'active', 'archived'].includes(status) || priceMinor === null || shippingWeight === undefined) {
+    || !['draft', 'active', 'archived'].includes(status) || priceMinor === null || shippingWeight === undefined
+    || category === undefined || tags === undefined) {
     redirect('/products?error=invalid');
   }
 
@@ -881,6 +892,11 @@ export async function updateProductAction(formData: FormData) {
   });
 
   if (error) redirect('/products?error=save');
+  const { error: taxonomyError } = await supabase.from('commerce_products')
+    .update({ category, tags })
+    .eq('workspace_id', workspace.id)
+    .eq('id', productId);
+  if (taxonomyError) redirect('/products?error=taxonomy_save');
   const { error: weightError } = await supabase
     .from('commerce_product_variants')
     .update({ shipping_weight_kg: shippingWeight })
