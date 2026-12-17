@@ -477,9 +477,13 @@ export default function StoreBuilderEditor({
           <h1>Store Builder</h1>
           <p className="muted">Arrange sections and content blocks. Your live catalogue, inventory and checkout remain connected.</p>
         </div>
-        {storeStatus === 'active'
-          ? <a className="secondary-button" href={storefrontUrl} target="_blank" rel="noreferrer">Open published store ↗</a>
-          : <span className="status-pill status-draft">Draft store</span>}
+        <div className="store-builder-history-actions">
+          <button type="button" className="secondary-button" onClick={undoTheme} disabled={!undoStack.length}>↶ Undo</button>
+          <button type="button" className="secondary-button" onClick={redoTheme} disabled={!redoStack.length}>↷ Redo</button>
+          {storeStatus === 'active'
+            ? <a className="secondary-button" href={storefrontUrl} target="_blank" rel="noreferrer">Open published store ↗</a>
+            : <span className="status-pill status-draft">Draft store</span>}
+        </div>
       </div>
 
       {saved ? <p className="notice-success">Your design draft has been saved. Customers still see the currently published design.</p> : null}
@@ -683,20 +687,44 @@ export default function StoreBuilderEditor({
               <button className="secondary-button" type="submit" disabled={!hasDraft}>Publish design</button>
             </> : <p className="fine-print">This store is still a draft. Activate it under Stores & channels before publishing a customer-facing design.</p>}
           </form>
+          <section className="store-builder-version-history">
+            <div><strong>Version history</strong><small>Every saved or published design keeps a recoverable snapshot. Restoring creates a new draft; it never publishes automatically.</small></div>
+            {revisions.length ? revisions.map((revision) => <article key={revision.id}>
+              <div><strong>{revision.label}</strong><small>{new Date(revision.createdAt).toLocaleString()}</small></div>
+              <form action={restoreStorefrontThemeRevisionAction}>
+                <input type="hidden" name="store_id" value={storeId} />
+                <input type="hidden" name="revision_id" value={revision.id} />
+                <button className="table-action" type="submit">Restore as draft</button>
+              </form>
+            </article>) : <p className="store-builder-help">Your first saved change will create a version snapshot.</p>}
+            <small>{revisions.length}/20 saved versions retained.</small>
+          </section>
         </section>
 
         <section className="store-builder-preview-column">
           <div className="store-builder-preview-toolbar">
-            <div><strong>Live preview</strong><small>Draft layout · {storeName}</small></div>
-            <div className="store-builder-viewport" role="group" aria-label="Preview size">
+            <div><strong>Live preview</strong><small>{selectedPreviewPage === 'home' ? 'Home page' : 'Page: /' + selectedPreviewPage} · {storeName}</small></div>
+            <div className="store-builder-preview-tools">
+              <label className="store-builder-preview-page-select">Preview page
+                <select value={selectedPreviewPage} onChange={(event) => setSelectedPreviewPage(event.target.value)}>
+                  <option value="home">Home</option>
+                  {theme.pages.filter((page) => page.enabled).map((page) => <option value={page.slug} key={page.id}>{page.title}</option>)}
+                </select>
+              </label>
+              <div className="store-builder-viewport" role="group" aria-label="Preview size">
               <button type="button" className={viewport === 'desktop' ? 'is-active' : ''} aria-pressed={viewport === 'desktop'} onClick={() => setViewport('desktop')}>Desktop</button>
               <button type="button" className={viewport === 'mobile' ? 'is-active' : ''} aria-pressed={viewport === 'mobile'} onClick={() => setViewport('mobile')}>Mobile</button>
             </div>
           </div>
           <div className={viewport === 'mobile' ? 'store-builder-preview-frame is-mobile' : 'store-builder-preview-frame'}>
             <div className={'store-builder-preview storefront-theme-' + theme.preset} style={previewStyle}>
-              <header className="store-builder-preview-nav"><span className="store-builder-preview-mark">{storeName.slice(0, 1).toUpperCase()}</span><strong>{storeName}</strong><span>Menu　 Cart</span></header>
-              {sections.filter((section) => section.enabled).map(renderPreviewSection)}
+              <header className="store-builder-preview-nav">
+                {theme.brand.logoAssetId ? <img src={storefrontAssetUrl(theme.brand.logoAssetId)} alt={storeName + ' logo'} /> : <span className="store-builder-preview-mark">{storeName.slice(0, 1).toUpperCase()}</span>}
+                <strong>{storeName}</strong><span>{theme.pages.filter((page) => page.enabled).map((page) => page.title).join('　')}</span>
+              </header>
+              {selectedPreviewPage === 'home'
+                ? sections.filter((section) => section.enabled).map(renderPreviewSection)
+                : (() => { const page = theme.pages.find((item) => item.slug === selectedPreviewPage && item.enabled); return page ? renderPreviewPage(page) : <p className="store-builder-help">Enable this page to preview it.</p>; })()}
               {!sections.some((section) => section.enabled && section.type === 'footer')
                 ? <footer className="store-builder-preview-footer">{storeName} · Powered by Commerce</footer>
                 : null}
