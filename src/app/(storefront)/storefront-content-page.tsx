@@ -1,6 +1,7 @@
 'use client';
 
 import type { CSSProperties } from 'react';
+import Image from 'next/image';
 import type { StorefrontPage, StorefrontTheme } from '@/lib/storefront-theme';
 import { STOREFRONT_ACCENTS } from '@/lib/storefront-theme';
 
@@ -27,7 +28,7 @@ export default function StorefrontContentPage({ workspace, store, page, theme }:
     <main className={className} style={style}>
       <header className="storefront-nav">
         <a className="brand" href={'/s/' + workspace.slug + '/' + store.slug}>
-          {theme.brand.logoAssetId ? <img className="storefront-brand-logo" src={assetUrl(theme.brand.logoAssetId)} alt={store.name + ' logo'} /> : <span className="brandMark">{store.name.slice(0, 1).toUpperCase()}</span>}
+          {theme.brand.logoAssetId ? <Image className="storefront-brand-logo" src={assetUrl(theme.brand.logoAssetId)} alt={store.name + ' logo'} width={34} height={34} unoptimized /> : <span className="brandMark">{store.name.slice(0, 1).toUpperCase()}</span>}
           <span>{store.name}<span className="brandDot">.</span></span>
         </a>
         <nav className="storefront-page-nav" aria-label="Store pages">
