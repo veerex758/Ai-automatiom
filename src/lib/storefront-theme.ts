@@ -16,6 +16,7 @@ export type StorefrontBlock = {
   id: string;
   type: StorefrontBlockType;
   content: string;
+  href?: string;
 };
 
 export type StorefrontSection = {
@@ -74,6 +75,20 @@ function isRecord(value: unknown): value is JsonRecord {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
+export function normalizeStorefrontHref(value: string): string | null {
+  const href = value.trim();
+  if (!href || href.length > 500 || /[\\s"'<>]/.test(href)) return null;
+  if (/^#[A-Za-z0-9_-]{1,80}$/.test(href)) return href;
+  if (href.startsWith('/') && !href.startsWith('//') && !href.includes('\\')) return href;
+  try {
+    const url = new URL(href);
+    if (url.protocol === 'https:' && !url.username && !url.password) return href;
+  } catch {
+    return null;
+  }
+  return null;
+}
+
 function boundedString(value: unknown, min: number, max: number): value is string {
   return typeof value === 'string' && value.trim().length >= min && value.trim().length <= max;
 }
@@ -104,8 +119,17 @@ export function parseStorefrontSections(value: unknown): StorefrontSection[] | n
         || blockIds.has(block.id)
         || !BLOCK_TYPES.includes(block.type as StorefrontBlockType)
         || !boundedString(block.content, 1, 250)) return null;
+      const href = block.type === 'button'
+        ? normalizeStorefrontHref(typeof block.href === 'string' ? block.href : '#catalogue')
+        : null;
+      if (block.type === 'button' && !href) return null;
       blockIds.add(block.id);
-      blocks.push({ id: block.id, type: block.type as StorefrontBlockType, content: block.content.trim() });
+      blocks.push({
+        id: block.id,
+        type: block.type as StorefrontBlockType,
+        content: block.content.trim(),
+        ...(href ? { href } : {})
+      });
     }
 
     parsed.push({
