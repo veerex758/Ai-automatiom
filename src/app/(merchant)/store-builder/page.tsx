@@ -8,7 +8,9 @@ import { formatMinorAmount } from '@/lib/money';
 type Props = { searchParams: Promise<{ store?: string; saved?: string; published?: string; restored?: string; error?: string }> };
 type StoreRow = { id: string; name: string; slug: string; status: string };
 type ProductRow = {
+  id: string;
   title: string;
+  media_object_path: string | null;
   commerce_product_variants?: { price_minor: number; currency: string }[];
 };
 
@@ -39,7 +41,7 @@ export default async function StoreBuilderPage({ searchParams }: Props) {
   const [channelResult, productResult] = await Promise.all([
     supabase.from('commerce_sales_channels').select('settings').eq('workspace_id', workspace.id).eq('kind', 'online_store').maybeSingle(),
     supabase.from('commerce_products')
-      .select('title,commerce_product_variants(price_minor,currency)')
+      .select('id,title,media_object_path,commerce_product_variants(price_minor,currency)')
       .eq('workspace_id', workspace.id)
       .eq('status', 'active')
       .order('created_at', { ascending: false })
@@ -53,7 +55,8 @@ export default async function StoreBuilderPage({ searchParams }: Props) {
     const variant = product.commerce_product_variants?.[0];
     return {
       title: product.title,
-      price: variant ? formatMinorAmount(variant.price_minor, variant.currency) : 'Price not set'
+      price: variant ? formatMinorAmount(variant.price_minor, variant.currency) : 'Price not set',
+      imageUrl: product.media_object_path ? '/api/merchant/storefront-product-media/' + store.id + '/' + product.id : null
     };
   });
 
