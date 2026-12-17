@@ -338,31 +338,33 @@ begin
 end;
 $$;
 
--- A reseller cannot create a seller-origin Shipbubble booking for supplier-held stock.
--- The database enforces supplier-origin dispatch even if a client bypasses the UI.
+-- Shipping quote records are server-owned. A reseller cannot bypass the
+-- storefront quote API and write a merchant-origin quote for supplier-held stock.
 reset role;
 set local role authenticated;
 select set_config('request.jwt.claim.sub','e2200000-0000-4000-8000-000000000002',true);
 select set_config('request.jwt.claims','{"sub":"e2200000-0000-4000-8000-000000000002","role":"authenticated","aud":"authenticated"}',true);
 
 do $$
-declare v_order_id uuid;
 begin
-  select id into v_order_id from public.commerce_orders
-  where workspace_id='e2200000-0000-4000-8000-000000000102'
-    and idempotency_key='dropship-order-a-0002';
-
   begin
-    perform public.save_commerce_shipment_quote(
+    insert into public.commerce_shipping_quotes(
+      workspace_id,store_id,origin_workspace_id,origin_id,provider,provider_request_token,
+      sender_address_code,receiver_address_code,courier_options,package_snapshot,
+      cart_fingerprint,destination_fingerprint,expires_at,provider_token_expires_at
+    ) values (
       'e2200000-0000-4000-8000-000000000102',
-      v_order_id,
-      'sb_supplier_origin_test_token',
-      '[{"courier_id":"17","courier_name":"Courier One","service_code":"courier-one","service_type":"pickup","customer_price_minor":183000,"provider_charge_minor":40000,"currency":"NGN"}]'::jsonb,
-      987001,987002,current_date + 1,3,1.25,
-      '{"length":30,"width":20,"height":12}'::jsonb
+      'e2200000-0000-4000-8000-000000000201',
+      'e2200000-0000-4000-8000-000000000101',
+      gen_random_uuid(),
+      'shipbubble','dropship-reseller-forged-quote',
+      987001,987002,
+      '[{"courier_id":"17","courier_name":"Courier One","service_code":"courier-one","service_type":"pickup","customer_price_minor":183000,"provider_cost_minor":40000,"currency":"NGN"}]'::jsonb,
+      '{"dropship_origin":false}'::jsonb,
+      repeat('a',64),repeat('b',64),now()+interval '10 minutes',now()+interval '6 days'
     );
-    raise exception 'Reseller must not create pickup from its own address for a supplier-origin dropship parcel';
-  exception when check_violation then
+    raise exception 'A reseller must not write a shipping quote directly';
+  exception when insufficient_privilege then
     null;
   end;
 end;
