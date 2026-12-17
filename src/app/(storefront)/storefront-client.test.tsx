@@ -52,14 +52,14 @@ describe('customer storefront cart', () => {
     expect(screen.getAllByText(formatMinorAmount(250000, 'NGN')).length).toBeGreaterThan(1);
   });
 
-  it('shows the configured state delivery fee and recalculates the order total', () => {
+  it('requires a live courier quote before enabling payment or adding a delivery fee', () => {
     render(<StorefrontClient catalog={catalog} />);
     fireEvent.click(screen.getByRole('button', { name: 'Add +' }));
     fireEvent.change(screen.getByLabelText('Delivery state'), { target: { value: 'LAGOS' } });
 
-    expect(screen.getByText(formatMinorAmount(125000, 'NGN'))).toBeTruthy();
-    expect(screen.getByText(formatMinorAmount(375000, 'NGN'))).toBeTruthy();
-    expect(screen.getByRole('button', { name: /Pay/ }).hasAttribute('disabled')).toBe(false);
+    expect(screen.getByText('Get a live quote below')).toBeTruthy();
+    expect(screen.getByTestId('storefront-subtotal').textContent).toBe(formatMinorAmount(250000, 'NGN'));
+    expect(screen.getByRole('button', { name: 'Select a live courier quote first' }).hasAttribute('disabled')).toBe(true);
   });
 
   it('removes a cart line when quantity reaches zero', () => {
