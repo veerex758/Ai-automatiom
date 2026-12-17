@@ -1,7 +1,7 @@
 'use client';
 
-import { useState, type CSSProperties, type DragEvent } from 'react';
-import { publishStorefrontThemeAction, saveStorefrontThemeAction } from '@/app/actions/merchant';
+import { useState, type CSSProperties, type DragEvent, type ChangeEvent } from 'react';
+import { publishStorefrontThemeAction, restoreStorefrontThemeRevisionAction, saveStorefrontThemeAction } from '@/app/actions/merchant';
 import {
   createStorefrontSection,
   STOREFRONT_ACCENTS,
@@ -11,7 +11,10 @@ import {
   type StorefrontSection,
   type StorefrontSectionType,
   type StorefrontBlock,
-  type StorefrontBlockType
+  type StorefrontBlockType,
+  type StorefrontPage,
+  type StorefrontPageTemplate,
+  type StorefrontThemeRevision
 } from '@/lib/storefront-theme';
 
 type ProductPreview = { title: string; price: string };
@@ -32,6 +35,7 @@ type Props = {
   saved?: boolean;
   published?: boolean;
   hasDraft?: boolean;
+  revisions?: StorefrontThemeRevision[];
 };
 
 const PRESETS: { id: StorefrontThemePreset; name: string; description: string }[] = [
@@ -156,7 +160,8 @@ export default function StoreBuilderEditor({
   products,
   saved = false,
   published = false,
-  hasDraft = false
+  hasDraft = false,
+  revisions = []
 }: Props) {
   const [theme, setTheme] = useState<StorefrontTheme>(initialTheme);
   const [viewport, setViewport] = useState<'desktop' | 'mobile'>('desktop');
@@ -167,14 +172,96 @@ export default function StoreBuilderEditor({
   const [aiBusy, setAiBusy] = useState(false);
   const [aiError, setAiError] = useState('');
   const [aiNotice, setAiNotice] = useState('');
+  const [uploadingAsset, setUploadingAsset] = useState(false);
+  const [assetError, setAssetError] = useState('');
+  const [selectedPreviewPage, setSelectedPreviewPage] = useState('home');
+  const [newPageTitle, setNewPageTitle] = useState('');
+  const [newPageSlug, setNewPageSlug] = useState('');
+  const [newPageTemplate, setNewPageTemplate] = useState<StorefrontPageTemplate>('story');
+  const [undoStack, setUndoStack] = useState<StorefrontTheme[]>([]);
+  const [redoStack, setRedoStack] = useState<StorefrontTheme[]>([]);
 
   const accent = STOREFRONT_ACCENTS[theme.accent];
   const previewStyle = { '--storefront-accent': accent } as CSSProperties;
   const storefrontUrl = '/s/' + workspaceSlug + '/' + storeSlug;
   const sections = theme.sections;
+  const storefrontAssetUrl = (assetId: string) => '/api/storefront/brand-media/' + encodeURIComponent(workspaceSlug) + '/' + encodeURIComponent(storeSlug) + '/' + encodeURIComponent(assetId);
+
+  function commitTheme(update: (current: StorefrontTheme) => StorefrontTheme) {
+    const next = update(theme);
+    setUndoStack((current) => [...current, theme].slice(-30));
+    setRedoStack([]);
+    setTheme(next);
+  }
+
+  function undoTheme() {
+    if (!undoStack.length) return;
+    const previous = undoStack[undoStack.length - 1];
+    setRedoStack((current) => [...current, theme].slice(-30));
+    setUndoStack((current) => current.slice(0, -1));
+    setTheme(previous);
+  }
+
+  function redoTheme() {
+    if (!redoStack.length) return;
+    const next = redoStack[redoStack.length - 1];
+    setUndoStack((current) => [...current, theme].slice(-30));
+    setRedoStack((current) => current.slice(0, -1));
+    setTheme(next);
+  }
+
+  async function uploadStorefrontAsset(file: File, target: 'logo' | string) {
+    if (uploadingAsset) return;
+    setUploadingAsset(true);
+    setAssetError('');
+    const form = new FormData();
+    form.set('store_id', storeId);
+    form.set('file', file);
+    try {
+      const response = await fetch('/api/merchant/storefront-media', { method: 'POST', body: form, cache: 'no-store' });
+      const result = await response.json().catch(() => ({})) as { asset_id?: string; error?: string };
+      if (!response.ok || !result.asset_id) {
+        setAssetError(result.error ?? 'The image could not be uploaded.');
+        return;
+      }
+      commitTheme((current) => target === 'logo'
+        ? { ...current, brand: { ...current.brand, logoAssetId: result.asset_id! } }
+        : { ...current, sections: current.sections.map((section) => section.id === target
+            ? { ...section, imageAssetId: result.asset_id!, imageAlt: section.imageAlt || section.title }
+            : section) });
+    } catch {
+      setAssetError('The image service could not be reached. Your design has not changed.');
+    } finally {
+      setUploadingAsset(false);
+    }
+  }
+
+  function handleAssetInput(event: ChangeEvent<HTMLInputElement>, target: 'logo' | string) {
+    const file = event.target.files?.[0];
+    if (file) void uploadStorefrontAsset(file, target);
+    event.target.value = '';
+  }
+
+  function addPage() {
+    const title = newPageTitle.trim();
+    const slug = newPageSlug.trim().toLowerCase();
+    if (!title || title.length > 90 || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug) || slug.length > 48
+      || slug === 'home' || theme.pages.some((page) => page.slug === slug) || theme.pages.length >= 20) return;
+    const page: StorefrontPage = {
+      id: newId('page'), slug, title, body: 'Add helpful information for your customers.',
+      template: newPageTemplate, enabled: false, blocks: []
+    };
+    commitTheme((current) => ({ ...current, pages: [...current.pages, page] }));
+    setNewPageTitle('');
+    setNewPageSlug('');
+  }
+
+  function updatePage(pageId: string, changes: Partial<StorefrontPage>) {
+    commitTheme((current) => ({ ...current, pages: current.pages.map((page) => page.id === pageId ? { ...page, ...changes } : page) }));
+  }
 
   function updateSection(sectionId: string, changes: Partial<StorefrontSection>) {
-    setTheme((current) => {
+    commitTheme((current) => {
       const nextSections = current.sections.map((section) => section.id === sectionId ? { ...section, ...changes } : section);
       const edited = nextSections.find((section) => section.id === sectionId);
       return {
@@ -297,6 +384,19 @@ export default function StoreBuilderEditor({
     });
     setAiDraft(null);
     setAiNotice('AI suggestions are now in your editor. Review every section and save when ready.');
+  }
+
+  function renderPreviewPage(page: StorefrontPage) {
+    return <article className="store-builder-preview-page">
+      <small>{page.template.toUpperCase()} PAGE · /{page.slug}</small>
+      <h2>{page.title}</h2>
+      <p>{page.body}</p>
+      {page.blocks.map((block) => block.type === 'button'
+        ? <span className="store-builder-preview-cta" key={block.id}>{block.content} ↗</span>
+        : block.type === 'badge'
+          ? <span className="store-builder-preview-badge" key={block.id}>{block.content}</span>
+          : <p className="store-builder-preview-block" key={block.id}>{block.content}</p>)}
+    </article>;
   }
 
   function renderPreviewSection(section: StorefrontSection) {
