@@ -38,7 +38,7 @@ export async function GET(_request: Request, context: { params: Promise<Params> 
     const publishedTheme = getStorefrontTheme(settings, store.id);
     const draftTheme = getStorefrontDraftTheme(settings, store.id);
     const isPublishedAsset = referencesAsset(publishedTheme, assetId);
-    let isDraftAsset = referencesAsset(draftTheme, assetId) && !isPublishedAsset;
+    let isDraftAsset = !isPublishedAsset;
 
     if (isPublishedAsset) {
       const publicClient = await createSupabaseServerClient();
