@@ -1,5 +1,6 @@
-import { createProductAction, createProductVariantAction, updateProductAction, updateProductVariantAction, uploadProductMediaAction, removeProductMediaAction } from '@/app/actions/merchant';
+import { createProductVariantAction, updateProductAction, updateProductVariantAction, uploadProductMediaAction, removeProductMediaAction } from '@/app/actions/merchant';
 import Image from 'next/image';
+import NewProductForm from './new-product-form';
 import { PRODUCT_MEDIA_BUCKET } from '@/lib/product-media';
 import { getMerchantContext } from '@/lib/merchant';
 import { canManageCatalogue } from '@/lib/merchant-permissions';
@@ -170,17 +171,10 @@ export default async function ProductsPage({ searchParams }: Props) {
         </section>
         {canEditCatalogue ? <section className="surface-card form-card" id="new-product">
           <div className="section-heading"><div><h2>Add a product</h2><p className="muted">A product starts with one default variant.</p></div></div>
-          <form action={createProductAction} className="stack-form">
-            <label>Product name<input name="title" required maxLength={200} placeholder="e.g. Everyday trainers" /></label>
-            <label>Description<textarea name="description" rows={3} placeholder="What should customers know?" /></label>
-            <label>Category<input name="category" maxLength={80} placeholder="e.g. Home & Living" /></label>
-            <label>Tags (comma-separated)<input name="tags" maxLength={1000} placeholder="e.g. new arrival, sale, handmade" /></label>
-            <label>SKU <input name="sku" maxLength={80} placeholder="Optional stock code" /></label>
-            <div className="form-row"><label>Price ({workspace.default_currency})<input name="price" inputMode="decimal" required placeholder="e.g. 12500.00" /></label><label>Opening stock<input name="initial_stock" type="number" min="0" step="1" defaultValue="0" required /></label></div>
-            <label>Shipping weight (kg)<input name="shipping_weight_kg" type="number" min="0.001" max="1000" step="0.001" placeholder="e.g. 0.75" /><small>Required for live courier rates. Use the packed item weight.</small></label>
-            <label>Stock location<select name="location_id" required>{(locations.data ?? []).map((location: { id: string; name: string }) => <option key={location.id} value={location.id}>{location.name}</option>)}</select></label>
-            <button className="primary-button" type="submit">Save product</button>
-          </form>
+          <NewProductForm
+            currency={workspace.default_currency}
+            locations={(locations.data ?? []).map((location: { id: string; name: string }) => ({ id: location.id, name: location.name }))}
+          />
         </section> : <p className="notice-info">Your role has read-only catalogue access. Owners, admins and managers can create or edit products.</p>}
       </div>
     </>
