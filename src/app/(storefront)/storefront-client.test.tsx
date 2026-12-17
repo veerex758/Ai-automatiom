@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import StorefrontClient from './storefront-client';
 import { formatMinorAmount } from '@/lib/money';
+import { DEFAULT_STOREFRONT_THEME } from '@/lib/storefront-theme';
 
 beforeEach(() => window.localStorage.clear());
 afterEach(() => cleanup());
@@ -134,6 +135,36 @@ describe('customer storefront cart', () => {
     expect(screen.getByRole('heading', { name: 'Made for everyday living' })).toBeTruthy();
     expect(screen.getByText('Discover useful products from a local Nigerian business.')).toBeTruthy();
     expect(screen.queryByRole('group', { name: 'Filter by category' })).toBeNull();
+  });
+
+  it('renders the merchant-configured section order and hides disabled sections', () => {
+    const sections = DEFAULT_STOREFRONT_THEME.sections.map((section) => {
+      if (section.type === 'hero') return { ...section, title: 'Merchant homepage headline' };
+      if (section.type === 'benefits') return {
+        ...section,
+        title: 'Why customers shop here',
+        blocks: [
+          { id: 'benefit-badge', type: 'badge' as const, content: 'Merchant-approved benefit' },
+          { id: 'benefit-button', type: 'button' as const, content: 'Browse the collection' }
+        ]
+      };
+      if (section.type === 'promo_banner') return { ...section, enabled: false, title: 'Hidden promotion' };
+      return section;
+    });
+    const { container } = render(<StorefrontClient catalog={{
+      ...catalog,
+      theme: { ...DEFAULT_STOREFRONT_THEME, sections }
+    }} />);
+
+    const page = container.querySelector('.storefront-page-sections');
+    expect(page).toBeTruthy();
+    expect(page?.textContent?.indexOf('Merchant homepage headline')).toBeLessThan(
+      page?.textContent?.indexOf('Why customers shop here') ?? -1
+    );
+    expect(screen.getByText('Merchant-approved benefit')).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Browse the collection ↗' })).toBeTruthy();
+    expect(screen.queryByText('Hidden promotion')).toBeNull();
+    expect(screen.getByRole('heading', { name: 'Everyday Trainers' })).toBeTruthy();
   });
 
   it('persists only available variant quantities in a store-scoped browser cart', async () => {
