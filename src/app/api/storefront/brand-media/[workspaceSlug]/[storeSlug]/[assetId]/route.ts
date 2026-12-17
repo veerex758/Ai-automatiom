@@ -26,11 +26,12 @@ export async function GET(_request: Request, context: { params: Promise<Params> 
 
   try {
     const admin = createCommerceAdminClient();
-    const [{ data: workspace }, { data: store }] = await Promise.all([
-      admin.from('commerce_workspaces').select('id').eq('slug', workspaceSlug).maybeSingle(),
-      admin.from('commerce_stores').select('id,workspace_id,status').eq('slug', storeSlug).maybeSingle()
-    ]);
-    if (!workspace || !store || store.workspace_id !== workspace.id) return new NextResponse(null, { status: 404 });
+    const { data: workspace } = await admin.from('commerce_workspaces')
+      .select('id').eq('slug', workspaceSlug).maybeSingle();
+    if (!workspace) return new NextResponse(null, { status: 404 });
+    const { data: store } = await admin.from('commerce_stores')
+      .select('id,workspace_id,status').eq('workspace_id', workspace.id).eq('slug', storeSlug).maybeSingle();
+    if (!store) return new NextResponse(null, { status: 404 });
 
     const { data: channel } = await admin.from('commerce_sales_channels')
       .select('settings').eq('workspace_id', workspace.id).eq('kind', 'online_store').maybeSingle();
