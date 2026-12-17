@@ -83,40 +83,6 @@ export default async function PublicStorefrontPage({ params }: Props) {
     tags: Array.isArray(product.tags) ? product.tags : [],
     image_url: null as string | null
   }));
-  if (process.env.COMMERCE_SUPABASE_SECRET_KEY && catalog.products.length > 0) {
-    try {
-      const admin = createCommerceAdminClient();
-      const { data: workspace } = await admin
-        .from('commerce_workspaces')
-        .select('id')
-        .eq('slug', workspaceSlug.toLowerCase())
-        .maybeSingle();
-
-      if (workspace) {
-        const productIds = catalog.products.map((product) => product.id);
-        const { data: mediaRows } = await admin
-          .from('commerce_products')
-          .select('id,media_object_path,category,tags')
-          .eq('workspace_id', workspace.id)
-          .eq('status', 'active')
-          .in('id', productIds);
-        const mediaByProduct = new Map((mediaRows ?? []).map((row) => [row.id, row]));
-        productsWithMedia = catalog.products.map((product) => {
-          const metadata = mediaByProduct.get(product.id);
-          return {
-            ...product,
-            category: metadata?.category ?? null,
-            tags: Array.isArray(metadata?.tags) ? metadata.tags : [],
-            image_url: metadata?.media_object_path
-              ? `/api/storefront/media/${encodeURIComponent(workspaceSlug)}/${encodeURIComponent(storeSlug)}/${product.id}`
-              : null
-          };
-        });
-      }
-    } catch {
-      // The storefront remains usable without images while server storage is unavailable.
-    }
-  }
 
   if (process.env.COMMERCE_SUPABASE_SECRET_KEY) {
     try {
@@ -128,16 +94,37 @@ export default async function PublicStorefrontPage({ params }: Props) {
         .maybeSingle();
 
       if (workspace) {
-        const { data: onlineStore } = await admin
-          .from('commerce_sales_channels')
-          .select('settings')
-          .eq('workspace_id', workspace.id)
-          .eq('kind', 'online_store')
-          .maybeSingle();
-        storefrontTheme = getStorefrontTheme(onlineStore?.settings, catalog.store.id);
+        const [onlineStoreResult, mediaResult] = await Promise.all([
+          admin.from('commerce_sales_channels')
+            .select('settings')
+            .eq('workspace_id', workspace.id)
+            .eq('kind', 'online_store')
+            .maybeSingle(),
+          catalog.products.length
+            ? admin.from('commerce_products')
+                .select('id,media_object_path,category,tags')
+                .eq('workspace_id', workspace.id)
+                .eq('status', 'active')
+                .in('id', catalog.products.map((product) => product.id))
+            : Promise.resolve({ data: [] as { id: string; media_object_path: string | null; category: string | null; tags: string[] | null }[] })
+        ]);
+
+        storefrontTheme = getStorefrontTheme(onlineStoreResult.data?.settings, catalog.store.id);
+        const mediaByProduct = new Map((mediaResult.data ?? []).map((row) => [row.id, row]));
+        productsWithMedia = catalog.products.map((product) => {
+          const metadata = mediaByProduct.get(product.id);
+          return {
+            ...product,
+            category: metadata?.category ?? product.category ?? null,
+            tags: Array.isArray(metadata?.tags) ? metadata.tags : (Array.isArray(product.tags) ? product.tags : []),
+            image_url: metadata?.media_object_path
+              ? `/api/storefront/media/${encodeURIComponent(workspaceSlug)}/${encodeURIComponent(storeSlug)}/${product.id}`
+              : null
+          };
+        });
       }
     } catch {
-      // Keep the default storefront theme if public theme settings cannot be loaded.
+      // Keep the storefront usable with defaults if server storage is unavailable.
     }
   }
 
