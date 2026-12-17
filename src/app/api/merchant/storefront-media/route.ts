@@ -12,6 +12,10 @@ const MAX_BYTES = 4 * 1024 * 1024;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export async function POST(request: Request) {
+  const declaredLength = Number(request.headers.get('content-length') ?? '0');
+  if (Number.isFinite(declaredLength) && declaredLength > MAX_BYTES + 64 * 1024) {
+    return NextResponse.json({ error: 'The image upload is too large.' }, { status: 413 });
+  }
   const supabase = await createSupabaseServerClient();
   const { data: { user }, error: authError } = await supabase.auth.getUser();
   if (authError || !user) return NextResponse.json({ error: 'Sign in to upload storefront images.' }, { status: 401 });
@@ -50,6 +54,13 @@ export async function POST(request: Request) {
   const { data: store } = await admin.from('commerce_stores')
     .select('id,workspace_id').eq('id', storeId).eq('workspace_id', membership.workspace_id).maybeSingle();
   if (!store) return NextResponse.json({ error: 'Store not found in this workspace.' }, { status: 404 });
+
+  const folder = store.workspace_id + '/' + store.id;
+  const { data: existingAssets, error: listError } = await admin.storage.from(BUCKET).list(folder, { limit: 100 });
+  if (listError) return NextResponse.json({ error: 'Store media storage is temporarily unavailable.' }, { status: 503 });
+  if ((existingAssets ?? []).length >= 100) {
+    return NextResponse.json({ error: 'This store has reached its 100-image storage limit.' }, { status: 429 });
+  }
 
   const assetId = crypto.randomUUID();
   const objectPath = store.workspace_id + '/' + store.id + '/' + assetId;
