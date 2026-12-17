@@ -24,10 +24,10 @@ export default function HomePage() {
           <div className="hero-actions"><Link href="/signup" className="primary-button hero-cta">Start with your business <span>↗</span></Link><Link href="/login" className="secondary-button">I already have an account</Link></div>
           <div className="hero-proof"><span>✓</span> NGN storefronts · Local suppliers · Customer checkout</div>
         </div>
-        <div className="hero-visual" aria-label="Preview of a merchant workspace">
+        <div className="hero-visual" aria-label="Illustrative preview of a merchant workspace showing sample data">
           <div className="visual-glow" />
           <div className="mock-window">
-            <div className="mock-top"><span className="mock-mark">C</span><span>Merchant workspace</span><span className="mock-dots">•••</span></div>
+            <div className="mock-top"><span className="mock-mark">C</span><span>Merchant workspace · Sample data</span><span className="mock-dots">•••</span></div>
             <div className="mock-body">
               <div className="mock-sidebar"><span className="mock-side-active">Overview</span><span>Orders</span><span>Products</span><span>Inventory</span><span>Customers</span><span>Sales channels</span></div>
               <div className="mock-main">
