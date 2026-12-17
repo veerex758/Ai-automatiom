@@ -156,7 +156,9 @@ export function parseStorefrontTheme(value: unknown): StorefrontTheme | null {
   const heroTitle = typeof value.heroTitle === 'string' ? value.heroTitle.trim() : '';
   const heroSubtitle = typeof value.heroSubtitle === 'string' ? value.heroSubtitle.trim() : '';
   const sections = value.sections === undefined
-    ? DEFAULT_STOREFRONT_SECTIONS
+    ? parseStorefrontSections(DEFAULT_STOREFRONT_SECTIONS.map((section) => section.type === 'hero'
+        ? { ...section, title: heroTitle, body: heroSubtitle }
+        : section))
     : parseStorefrontSections(value.sections);
 
   if (preset !== 'atelier' && preset !== 'studio' && preset !== 'market') return null;
