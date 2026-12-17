@@ -17,6 +17,8 @@ type StorefrontProduct = {
   id: string;
   title: string;
   description: string | null;
+  category?: string | null;
+  tags?: string[];
   variants: StorefrontVariant[];
   image_url?: string | null;
 };
@@ -72,7 +74,12 @@ export default async function PublicStorefrontPage({ params }: Props) {
     ? deliveryRateData as StorefrontDeliveryRate[]
     : [];
 
-  let productsWithMedia = catalog.products.map((product) => ({ ...product, image_url: null as string | null }));
+  let productsWithMedia = catalog.products.map((product) => ({
+    ...product,
+    category: product.category ?? null,
+    tags: Array.isArray(product.tags) ? product.tags : [],
+    image_url: null as string | null
+  }));
   if (process.env.COMMERCE_SUPABASE_SECRET_KEY && catalog.products.length > 0) {
     try {
       const admin = createCommerceAdminClient();
@@ -86,17 +93,22 @@ export default async function PublicStorefrontPage({ params }: Props) {
         const productIds = catalog.products.map((product) => product.id);
         const { data: mediaRows } = await admin
           .from('commerce_products')
-          .select('id,media_object_path')
+          .select('id,media_object_path,category,tags')
           .eq('workspace_id', workspace.id)
           .eq('status', 'active')
           .in('id', productIds);
-        const mediaByProduct = new Map((mediaRows ?? []).map((row) => [row.id, row.media_object_path]));
-        productsWithMedia = catalog.products.map((product) => ({
-          ...product,
-          image_url: mediaByProduct.get(product.id)
-            ? `/api/storefront/media/${encodeURIComponent(workspaceSlug)}/${encodeURIComponent(storeSlug)}/${product.id}`
-            : null
-        }));
+        const mediaByProduct = new Map((mediaRows ?? []).map((row) => [row.id, row]));
+        productsWithMedia = catalog.products.map((product) => {
+          const metadata = mediaByProduct.get(product.id);
+          return {
+            ...product,
+            category: metadata?.category ?? null,
+            tags: Array.isArray(metadata?.tags) ? metadata.tags : [],
+            image_url: metadata?.media_object_path
+              ? `/api/storefront/media/${encodeURIComponent(workspaceSlug)}/${encodeURIComponent(storeSlug)}/${product.id}`
+              : null
+          };
+        });
       }
     } catch {
       // The storefront remains usable without images while server storage is unavailable.
