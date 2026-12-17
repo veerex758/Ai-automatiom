@@ -129,6 +129,19 @@ describe('storefront theme settings', () => {
     expect(parsed?.pages).toEqual(DEFAULT_STOREFRONT_THEME.pages);
   });
 
+  it('accepts valid image asset IDs and rejects malformed image references', () => {
+    const validId = '12345678-1234-4234-8234-123456789abc';
+    const valid = DEFAULT_STOREFRONT_THEME.sections.map((section) => section.type === 'hero'
+      ? { ...section, imageAssetId: validId, imageAlt: 'Store hero' }
+      : section);
+    expect(parseStorefrontSections(valid)?.find((section) => section.type === 'hero')?.imageAssetId).toBe(validId);
+
+    const invalid = valid.map((section) => section.type === 'hero'
+      ? { ...section, imageAssetId: '../private/key' }
+      : section);
+    expect(parseStorefrontSections(invalid)).toBeNull();
+  });
+
   it('validates page slugs, templates and duplicate page IDs', () => {
     const valid = parseStorefrontPages([{ id: 'page-about', slug: 'about-us', title: 'About us',
       body: 'Our story and business information.', template: 'story', enabled: true, blocks: [] }]);
