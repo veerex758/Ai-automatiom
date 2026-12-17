@@ -36,7 +36,8 @@ export async function createProductAction(formData: FormData) {
   const category = normalizeProductCategory(field(formData, 'category'));
   const tags = parseProductTags(field(formData, 'tags'));
 
-  if (!title || priceMinor === null || shippingWeight === undefined || category === undefined || tags === undefined
+  if (category === undefined || tags === undefined) redirect('/products?error=taxonomy_invalid');
+  if (!title || priceMinor === null || shippingWeight === undefined
     || !Number.isInteger(initialStock) || initialStock < 0 || !locationId) {
     redirect('/products?error=invalid');
   }
@@ -873,10 +874,10 @@ export async function updateProductAction(formData: FormData) {
   const category = normalizeProductCategory(field(formData, 'category'));
   const tags = parseProductTags(field(formData, 'tags'));
 
+  if (category === undefined || tags === undefined) redirect('/products?error=taxonomy_invalid');
   if (!productId || !variantId || title.length < 1 || title.length > 200
     || description.length > 5000 || sku.length > 80
-    || !['draft', 'active', 'archived'].includes(status) || priceMinor === null || shippingWeight === undefined
-    || category === undefined || tags === undefined) {
+    || !['draft', 'active', 'archived'].includes(status) || priceMinor === null || shippingWeight === undefined) {
     redirect('/products?error=invalid');
   }
 
