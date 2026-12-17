@@ -119,6 +119,23 @@ describe('customer storefront cart', () => {
     expect(screen.queryByRole('heading', { name: 'Everyday Trainers' })).toBeNull();
   });
 
+  it('renders merchant-edited homepage copy and respects category visibility', () => {
+    render(<StorefrontClient catalog={{
+      ...catalog,
+      theme: {
+        preset: 'market',
+        accent: 'clay',
+        heroTitle: 'Made for everyday living',
+        heroSubtitle: 'Discover useful products from a local Nigerian business.',
+        showCategories: false
+      }
+    }} />);
+
+    expect(screen.getByRole('heading', { name: 'Made for everyday living' })).toBeTruthy();
+    expect(screen.getByText('Discover useful products from a local Nigerian business.')).toBeTruthy();
+    expect(screen.queryByRole('group', { name: 'Filter by category' })).toBeNull();
+  });
+
   it('persists only available variant quantities in a store-scoped browser cart', async () => {
     window.localStorage.clear();
     const { unmount } = render(<StorefrontClient catalog={catalog} />);
