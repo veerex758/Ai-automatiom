@@ -370,7 +370,7 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
     expect(adjustedLevel?.quantity_reserved).toBe(0);
   });
 
-  test('store builder edits branding, uploads a logo, manages pages, restores versions and publishes', async ({ page }) => {
+  test('store builder edits branding, uploads a logo, manages pages, restores versions and publishes', async ({ page, browser }) => {
     await page.goto('/stores');
     await page.getByRole('button', { name: 'Publish' }).click();
     await expect(page.getByText('Your storefront is live.')).toBeVisible();
@@ -388,7 +388,17 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
     await page.locator('input[type="file"]').first().setInputFiles({
       name: 'commerce-store-logo.png', mimeType: 'image/png', buffer: tinyPng
     });
-    await expect(page.getByRole('img', { name: 'Current store logo' })).toBeVisible({ timeout: 15_000 });
+    const draftLogo = page.getByRole('img', { name: 'Current store logo' });
+    await expect(draftLogo).toBeVisible({ timeout: 15_000 });
+    const draftLogoUrl = await draftLogo.getAttribute('src');
+    expect(draftLogoUrl).toBeTruthy();
+    const anonymousContext = await browser.newContext();
+    try {
+      const anonymousImage = await anonymousContext.request.get(new URL(draftLogoUrl!, baseUrl).toString());
+      expect(anonymousImage.status()).toBe(404);
+    } finally {
+      await anonymousContext.close();
+    }
 
     await page.getByLabel('New page title').fill('Our story');
     await page.getByLabel('Page URL slug').fill('our-story');
@@ -409,7 +419,11 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
 
     await page.getByRole('button', { name: 'Publish design' }).click();
     await expect(page).toHaveURL(/\/store-builder\?.*published=1/);
+    const publishedLogoResponse = page.waitForResponse((response) =>
+      response.url().includes('/api/storefront/brand-media/') && response.request().method() === 'GET'
+    );
     await page.goto('/s/' + workspaceSlug + '/main');
+    expect((await publishedLogoResponse).status()).toBe(200);
     await expect(page.getByRole('img', { name: /logo$/ })).toBeVisible();
     await page.getByRole('link', { name: 'Our story' }).click();
     await expect(page).toHaveURL(/\/s\/[^/]+\/main\/our-story$/);
@@ -613,7 +627,7 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
     const anonymousContext = await browser.newContext();
     try {
       const anonymousPage = await anonymousContext.newPage();
-      for (const path of ['/dashboard', '/products', '/inventory', '/customers', '/orders', '/pos', '/whatsapp', '/stores', '/team']) {
+      for (const path of ['/dashboard', '/products', '/inventory', '/customers', '/orders', '/pos', '/whatsapp', '/stores', '/store-builder', '/team']) {
         await anonymousPage.goto(new URL(path, baseUrl).toString());
         await expect(anonymousPage).toHaveURL(/\/login(?:\?|$)/);
       }
