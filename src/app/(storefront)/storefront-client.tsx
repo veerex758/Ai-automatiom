@@ -17,6 +17,8 @@ type StorefrontProduct = {
   id: string;
   title: string;
   description: string | null;
+  category: string | null;
+  tags: string[];
   variants: StorefrontVariant[];
   image_url?: string | null;
 };
@@ -55,6 +57,7 @@ export default function StorefrontClient({ catalog }: Props) {
   const [cart, setCart] = useState<Record<string, number>>({});
   const [cartLoaded, setCartLoaded] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
+  const [activeCategory, setActiveCategory] = useState('');
   const [customerName, setCustomerName] = useState('');
   const [customerEmail, setCustomerEmail] = useState('');
   const [customerPhone, setCustomerPhone] = useState('');
@@ -113,14 +116,24 @@ export default function StorefrontClient({ catalog }: Props) {
     }
   }, [cart, cartLoaded, cartStorageKey]);
 
+  const categories = useMemo(() => Array.from(new Set(
+    catalog.products.map((product) => product.category?.trim()).filter((value): value is string => Boolean(value))
+  )).sort((a, b) => a.localeCompare(b)), [catalog.products]);
+
   const visibleProducts = useMemo(() => {
     const query = searchTerm.trim().toLocaleLowerCase();
-    if (!query) return catalog.products;
-    return catalog.products.filter((product) =>
-      [product.title, product.description ?? '', ...product.variants.map((variant) => variant.title)]
-        .some((value) => value.toLocaleLowerCase().includes(query))
-    );
-  }, [catalog.products, searchTerm]);
+    return catalog.products.filter((product) => {
+      if (activeCategory && product.category !== activeCategory) return false;
+      if (!query) return true;
+      return [
+        product.title,
+        product.description ?? '',
+        product.category ?? '',
+        ...product.tags,
+        ...product.variants.map((variant) => variant.title)
+      ].some((value) => value.toLocaleLowerCase().includes(query));
+    });
+  }, [catalog.products, searchTerm, activeCategory]);
 
   const cartLines = variants
     .filter(({ variant }) => (cart[variant.id] ?? 0) > 0)
@@ -323,6 +336,10 @@ export default function StorefrontClient({ catalog }: Props) {
               <label className="storefront-search">Search products
                 <input type="search" value={searchTerm} onChange={(event) => setSearchTerm(event.target.value)} maxLength={80} placeholder="Search products and variants" aria-label="Search products" />
               </label>
+              {categories.length ? <div className="storefront-category-filter" role="group" aria-label="Filter by category">
+                <button type="button" className={activeCategory ? 'secondary-button' : 'primary-button'} aria-pressed={!activeCategory} onClick={() => setActiveCategory('')}>All categories</button>
+                {categories.map((category) => <button type="button" key={category} className={activeCategory === category ? 'primary-button' : 'secondary-button'} aria-pressed={activeCategory === category} onClick={() => setActiveCategory(category)}>{category}</button>)}
+              </div> : null}
               {visibleProducts.length ? <div className="storefront-product-grid">
               {visibleProducts.map((product) => (
                 <article className="storefront-product-card" key={product.id}>
@@ -330,6 +347,10 @@ export default function StorefrontClient({ catalog }: Props) {
                   <div className="storefront-product-copy">
                     <h3>{product.title}</h3>
                     <p>{product.description || 'Quality selected by the store.'}</p>
+                    {(product.category || product.tags.length) ? <div className="storefront-taxonomy">
+                      {product.category ? <span className="storefront-category-label">{product.category}</span> : null}
+                      {product.tags.map((tag) => <span key={tag}>{tag}</span>)}
+                    </div> : null}
                     <div className="storefront-variants">
                       {product.variants.map((variant) => (
                         <div className="storefront-variant" key={variant.id}>
