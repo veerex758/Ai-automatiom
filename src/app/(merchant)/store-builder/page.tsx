@@ -68,6 +68,7 @@ export default async function StoreBuilderPage({ searchParams }: Props) {
         <button className="secondary-button" type="submit">Open store</button>
       </form>
       <StoreBuilderEditor
+        key={store.id}
         storeId={store.id}
         storeName={store.name}
         storeSlug={store.slug}
