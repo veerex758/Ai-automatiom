@@ -15,11 +15,13 @@ as $$
         and coalesce(bool_and(
           tag = btrim(tag)
           and char_length(tag) between 1 and 40
-          and tag ~ '^[[:alnum:]][[:alnum:] _-]*$'
+          and tag ~ '^[[:alnum:]][[:alnum:] &_-]*$'
         ), true)
       from unnest(p_tags) as entry(tag)
     );
-$$;
+$;
+revoke all on function commerce_private.valid_commerce_product_tags(text[]) from public, anon;
+grant execute on function commerce_private.valid_commerce_product_tags(text[]) to authenticated, service_role;
 
 alter table public.commerce_products
   add column if not exists category text,
