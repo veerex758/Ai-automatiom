@@ -1,32 +1,37 @@
 begin;
 
--- Run as the same role used by the server-only AI RPC.
+-- Exercise the server-only RPC under the same role used by the AI endpoint.
 set local role service_role;
 
-select case
-  when public.consume_commerce_ai_request_rate_limit(repeat('a', 64)) is true then 1
-  else 1 / 0
-end as first_ai_attempt_is_allowed;
+do $$
+declare
+  v_ai_key text := md5(gen_random_uuid()::text) || md5(gen_random_uuid()::text);
+  v_other_key text := md5(gen_random_uuid()::text) || md5(gen_random_uuid()::text);
+  v_shipping_key text := md5(gen_random_uuid()::text) || md5(gen_random_uuid()::text);
+  v_attempt integer;
+begin
+  if public.consume_commerce_ai_request_rate_limit(v_ai_key) is distinct from true then
+    raise exception 'First AI request should be allowed';
+  end if;
 
-select case
-  when bool_and(public.consume_commerce_ai_request_rate_limit(repeat('a', 64)) is true) then 1
-  else 1 / 0
-end as attempts_up_to_twenty_are_allowed
-from generate_series(1, 19);
+  for v_attempt in 1..19 loop
+    if public.consume_commerce_ai_request_rate_limit(v_ai_key) is distinct from true then
+      raise exception 'AI request % should be allowed within the hourly limit', v_attempt + 1;
+    end if;
+  end loop;
 
-select case
-  when public.consume_commerce_ai_request_rate_limit(repeat('a', 64)) is false then 1
-  else 1 / 0
-end as twenty_first_ai_attempt_is_throttled;
+  if public.consume_commerce_ai_request_rate_limit(v_ai_key) is distinct from false then
+    raise exception 'Twenty-first AI request should be throttled';
+  end if;
 
-select case
-  when public.consume_commerce_ai_request_rate_limit(repeat('b', 64)) is true then 1
-  else 1 / 0
-end as separate_workspace_user_key_has_independent_limit;
+  if public.consume_commerce_ai_request_rate_limit(v_other_key) is distinct from true then
+    raise exception 'A separate user key should have an independent limit';
+  end if;
 
-select case
-  when public.consume_commerce_shipping_quote_rate_limit(repeat('c', 64)) is true then 1
-  else 1 / 0
-end as namespaced_shipping_rate_key_is_accepted;
+  if public.consume_commerce_shipping_quote_rate_limit(v_shipping_key) is distinct from true then
+    raise exception 'Namespaced shipping rate-limit keys must remain accepted';
+  end if;
+end;
+$$;
 
 rollback;
