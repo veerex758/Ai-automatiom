@@ -370,6 +370,53 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
     expect(adjustedLevel?.quantity_reserved).toBe(0);
   });
 
+  test('store builder edits branding, uploads a logo, manages pages, restores versions and publishes', async ({ page }) => {
+    await page.goto('/stores');
+    await page.getByRole('button', { name: 'Publish' }).click();
+    await expect(page.getByText('Your storefront is live.')).toBeVisible();
+
+    await page.goto('/store-builder');
+    await expect(page.getByRole('heading', { name: 'Store Builder', exact: true })).toBeVisible();
+    const headingFont = page.getByLabel('Heading font');
+    await headingFont.selectOption('serif');
+    await page.getByRole('button', { name: '↶ Undo' }).click();
+    await expect(headingFont).toHaveValue('sans');
+    await page.getByRole('button', { name: '↷ Redo' }).click();
+    await expect(headingFont).toHaveValue('serif');
+
+    const tinyPng = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/S1sAAAAASUVORK5CYII=', 'base64');
+    await page.locator('input[type="file"]').first().setInputFiles({
+      name: 'commerce-store-logo.png', mimeType: 'image/png', buffer: tinyPng
+    });
+    await expect(page.getByRole('img', { name: 'Current store logo' })).toBeVisible({ timeout: 15_000 });
+
+    await page.getByLabel('New page title').fill('Our story');
+    await page.getByLabel('Page URL slug').fill('our-story');
+    await page.getByRole('button', { name: '＋ Add page' }).click();
+    const pageEditor = page.locator('.store-builder-page-editor').filter({ hasText: 'Our story' });
+    await expect(pageEditor).toBeVisible();
+    await pageEditor.getByRole('checkbox').check();
+    await pageEditor.getByLabel('Page content').fill('We are a local business serving customers with thoughtful products.');
+    await page.getByRole('button', { name: 'Save design draft' }).click();
+    await expect(page).toHaveURL(/\/store-builder\?.*saved=1/);
+
+    await page.getByLabel('Store background').selectOption('warm');
+    await page.getByRole('button', { name: 'Save design draft' }).click();
+    await expect(page.locator('.store-builder-version-history')).toContainText('Before save');
+    await page.locator('.store-builder-version-history').getByRole('button', { name: 'Restore as draft' }).first().click();
+    await expect(page).toHaveURL(/\/store-builder\?.*restored=1/);
+    await expect(page.locator('.store-builder-page-editor').filter({ hasText: 'Our story' }).getByRole('checkbox')).toBeChecked();
+
+    await page.getByRole('button', { name: 'Publish design' }).click();
+    await expect(page).toHaveURL(/\/store-builder\?.*published=1/);
+    await page.goto('/s/' + workspaceSlug + '/main');
+    await expect(page.getByRole('img', { name: workspaceName + ' logo' })).toBeVisible();
+    await page.getByRole('link', { name: 'Our story' }).click();
+    await expect(page).toHaveURL(/\/s\/[^/]+\/main\/our-story$/);
+    await expect(page.getByRole('heading', { name: 'Our story', exact: true })).toBeVisible();
+    await expect(page.getByText('We are a local business serving customers with thoughtful products.')).toBeVisible();
+  });
+
   test('store publication, storefront search, cart persistence, and unconfigured checkout fail safely', async ({ page }) => {
     await page.goto('/stores');
     await page.getByRole('button', { name: 'Publish' }).click();
