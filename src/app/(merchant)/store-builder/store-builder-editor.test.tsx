@@ -62,6 +62,7 @@ describe('Store Builder editor', () => {
     fireEvent.change(screen.getByLabelText('New page title'), { target: { value: 'Our story' } });
     fireEvent.change(screen.getByLabelText('Template'), { target: { value: 'story' } });
     fireEvent.click(screen.getByRole('button', { name: '＋ Add page' }));
+    expect((screen.getAllByLabelText('Visible').at(-1) as HTMLInputElement).checked).toBe(false);
 
     const pageTitle = screen.getAllByLabelText('Page title').at(-1)!;
     fireEvent.change(pageTitle, { target: { value: 'About Northstar' } });
@@ -115,6 +116,12 @@ describe('Store Builder editor', () => {
     fireEvent.change(input, { target: { files: [new File(['bad'], 'logo.gif', { type: 'image/gif' })] } });
     expect((await screen.findByRole('alert')).textContent).toContain('Unsupported image type.');
     expect(screen.queryByAltText('Current store logo')).toBeNull();
+  });
+
+  it('does not expose publishing for an inactive store', () => {
+    render(<StoreBuilderEditor {...baseProps} storeStatus="draft" hasDraft={true} />);
+    expect(screen.queryByRole('button', { name: 'Publish design' })).toBeNull();
+    expect(screen.getByText(/Activate it under Stores & channels before publishing/)).toBeTruthy();
   });
 
   it('prevents publishing while edits are unsaved and exposes restore actions as draft-only', () => {
