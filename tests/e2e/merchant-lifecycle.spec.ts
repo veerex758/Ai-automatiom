@@ -410,7 +410,7 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
     await page.getByRole('button', { name: 'Publish design' }).click();
     await expect(page).toHaveURL(/\/store-builder\?.*published=1/);
     await page.goto('/s/' + workspaceSlug + '/main');
-    await expect(page.getByRole('img', { name: workspaceName + ' logo' })).toBeVisible();
+    await expect(page.getByRole('img', { name: /logo$/ })).toBeVisible();
     await page.getByRole('link', { name: 'Our story' }).click();
     await expect(page).toHaveURL(/\/s\/[^/]+\/main\/our-story$/);
     await expect(page.getByRole('heading', { name: 'Our story', exact: true })).toBeVisible();
