@@ -1,7 +1,7 @@
 import { createHmac } from 'node:crypto';
 import { NextResponse } from 'next/server';
 import { createCommercePaymentService } from '@/lib/payments/service';
-import { getConfiguredPaymentProviderSecret } from '@/lib/payments/config';
+import { getConfiguredPaymentProviderSecret, isCommercePaymentWorkerEnabled } from '@/lib/payments/config';
 import { createCommerceProviderReference } from '@/lib/payments/references';
 
 export const runtime = 'nodejs';
@@ -27,6 +27,13 @@ function orderStatusUrl(origin: string, token: string) {
 }
 
 export async function POST(request: Request) {
+  if (!isCommercePaymentWorkerEnabled()) {
+    return NextResponse.json(
+      { error: 'Online payments are not enabled until the payment worker is verified.' },
+      { status: 503 }
+    );
+  }
+
   const serviceSecret = process.env.COMMERCE_SUPABASE_SECRET_KEY;
   const publicUrl = process.env.NEXT_PUBLIC_COMMERCE_SUPABASE_URL;
   const publishableKey = process.env.NEXT_PUBLIC_COMMERCE_SUPABASE_PUBLISHABLE_KEY;
