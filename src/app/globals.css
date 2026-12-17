@@ -1044,3 +1044,11 @@ td strong { color: #263b2d; }
 .storefront-grand-total{border-top:1px solid var(--line);margin-top:8px;padding-top:14px;font-weight:700}
 .storefront-grand-total strong{font-size:17px}
 @media(max-width:580px){.store-delivery-card{padding:13px}.store-delivery-form .form-row{grid-template-columns:1fr}}
+
+ 
+/* Storefront category browsing and product taxonomy labels */
+.storefront-category-filter{display:flex;flex-wrap:wrap;gap:7px;margin:12px 0 18px}
+.storefront-category-filter button{min-height:34px;padding:8px 12px;font-size:10px}
+.storefront-taxonomy{display:flex;flex-wrap:wrap;gap:6px;margin:9px 0 11px}
+.storefront-taxonomy span{border:1px solid var(--line);border-radius:999px;padding:4px 8px;color:#68766d;background:#f7faf7;font-size:9px;font-weight:650}
+.storefront-taxonomy .storefront-category-label{border-color:#d6e5da;background:#edf5ef;color:var(--forest)}
