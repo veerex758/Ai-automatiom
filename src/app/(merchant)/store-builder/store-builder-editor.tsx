@@ -280,7 +280,11 @@ export default function StoreBuilderEditor({
         <h2>{section.title}</h2>
         <p>{section.body}</p>
         <span className="store-builder-preview-cta">{section.buttonLabel || 'Explore products'} ↓</span>
-        {blockContent.map((block) => <p className="store-builder-preview-block" key={block.id}>{block.content}</p>)}
+        {blockContent.map((block) => block.type === 'button'
+          ? <span className="store-builder-preview-cta" key={block.id}>{block.content} ↗</span>
+          : block.type === 'badge'
+            ? <span className="store-builder-preview-badge" key={block.id}>{block.content}</span>
+            : <p className="store-builder-preview-block" key={block.id}>{block.content}</p>)}
       </section>;
     }
     if (section.type === 'featured_products') {
@@ -302,19 +306,27 @@ export default function StoreBuilderEditor({
     if (section.type === 'promo_banner') {
       return <section className="store-builder-preview-promo" key={section.id}>
         <div><h3>{section.title}</h3><p>{section.body}</p></div><span>{section.buttonLabel || 'Explore'} ↗</span>
-        {blockContent.map((block) => <p key={block.id}>{block.content}</p>)}
+        {blockContent.map((block) => block.type === 'button'
+          ? <span className="store-builder-preview-cta" key={block.id}>{block.content} ↗</span>
+          : <p key={block.id}>{block.content}</p>)}
       </section>;
     }
     if (section.type === 'benefits') {
       return <section className="store-builder-preview-benefits" key={section.id}>
         <h3>{section.title}</h3><p>{section.body}</p>
-        <div>{blockContent.map((block) => <span key={block.id}>{block.content}</span>)}</div>
+        <div>{blockContent.map((block) => block.type === 'button'
+          ? <span className="store-builder-preview-cta" key={block.id}>{block.content} ↗</span>
+          : <span className="store-builder-preview-badge" key={block.id}>{block.content}</span>)}</div>
       </section>;
     }
     if (section.type === 'faq') {
       return <section className="store-builder-preview-info" key={section.id}>
         <h3>{section.title}</h3><p>{section.body}</p>
-        {blockContent.map((block) => <p className="store-builder-preview-faq" key={block.id}>{block.content}</p>)}
+        {blockContent.map((block) => block.type === 'button'
+          ? <span className="store-builder-preview-cta" key={block.id}>{block.content} ↗</span>
+          : block.type === 'badge'
+            ? <span className="store-builder-preview-badge" key={block.id}>{block.content}</span>
+            : <p className="store-builder-preview-faq" key={block.id}>{block.content}</p>)}
       </section>;
     }
     return <footer className="store-builder-preview-footer" key={section.id}><strong>{section.title}</strong><span>{section.body}</span></footer>;
