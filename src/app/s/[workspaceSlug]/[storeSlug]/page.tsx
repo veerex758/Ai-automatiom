@@ -2,6 +2,7 @@ import { notFound } from 'next/navigation';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
 import StorefrontClient from '@/app/(storefront)/storefront-client';
 import { createCommerceAdminClient } from '@/lib/supabase/admin';
+import { DEFAULT_STOREFRONT_THEME, getStorefrontTheme, type StorefrontTheme } from '@/lib/storefront-theme';
 
 export const dynamic = 'force-dynamic';
 
@@ -35,6 +36,7 @@ type StorefrontCatalog = {
   store: { id: string; name: string; slug: string };
   products: StorefrontProduct[];
   delivery_rates: StorefrontDeliveryRate[];
+  theme?: StorefrontTheme;
 };
 
 type Props = { params: Promise<{ workspaceSlug: string; storeSlug: string }> };
@@ -74,6 +76,7 @@ export default async function PublicStorefrontPage({ params }: Props) {
     ? deliveryRateData as StorefrontDeliveryRate[]
     : [];
 
+  let storefrontTheme = DEFAULT_STOREFRONT_THEME;
   let productsWithMedia = catalog.products.map((product) => ({
     ...product,
     category: product.category ?? null,
@@ -115,5 +118,28 @@ export default async function PublicStorefrontPage({ params }: Props) {
     }
   }
 
-  return <StorefrontClient catalog={{ ...catalog, products: productsWithMedia, delivery_rates: deliveryRates }} />;
+  if (process.env.COMMERCE_SUPABASE_SECRET_KEY) {
+    try {
+      const admin = createCommerceAdminClient();
+      const { data: workspace } = await admin
+        .from('commerce_workspaces')
+        .select('id')
+        .eq('slug', workspaceSlug.toLowerCase())
+        .maybeSingle();
+
+      if (workspace) {
+        const { data: onlineStore } = await admin
+          .from('commerce_sales_channels')
+          .select('settings')
+          .eq('workspace_id', workspace.id)
+          .eq('kind', 'online_store')
+          .maybeSingle();
+        storefrontTheme = getStorefrontTheme(onlineStore?.settings, catalog.store.id);
+      }
+    } catch {
+      // Keep the default storefront theme if public theme settings cannot be loaded.
+    }
+  }
+
+  return <StorefrontClient catalog={{ ...catalog, products: productsWithMedia, delivery_rates: deliveryRates, theme: storefrontTheme }} />;
 }
