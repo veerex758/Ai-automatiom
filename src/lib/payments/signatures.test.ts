@@ -23,11 +23,9 @@ describe('Paystack webhook verification', () => {
     return `t=${time},v1=${keyId}:${digest}`;
   }
 
-  const currentSecrets = JSON.stringify({ [currentKeyId]: currentWebhookSecret });
-
-  it('verifies the timestamped Paystack-Signature using its key-ID-mapped webhook signing secret', () => {
+  it('verifies the timestamped signature using a whsec_ secret without a configured key ID', () => {
     const headers = new Headers({ 'Paystack-Signature': modernSignature(body) });
-    expect(verifyPaystackSignature(body, headers, paystackSecretKey, currentSecrets, timestamp)).toBe(true);
+    expect(verifyPaystackSignature(body, headers, paystackSecretKey, currentWebhookSecret, timestamp)).toBe(true);
   });
 
   it('accepts either valid signature during a two-secret rotation overlap', () => {
@@ -36,28 +34,24 @@ describe('Paystack webhook verification', () => {
     const headers = new Headers({
       'Paystack-Signature': `t=${timestamp},${current.slice(current.indexOf(',') + 1)},${previous.slice(previous.indexOf(',') + 1)}`
     });
-    const bothSecrets = JSON.stringify({
-      [currentKeyId]: currentWebhookSecret,
-      [previousKeyId]: previousWebhookSecret
-    });
+    const bothSecrets = JSON.stringify([currentWebhookSecret, previousWebhookSecret]);
 
     expect(verifyPaystackSignature(body, headers, paystackSecretKey, bothSecrets, timestamp)).toBe(true);
-    expect(verifyPaystackSignature(body, headers, paystackSecretKey, currentSecrets, timestamp)).toBe(true);
-    const previousSecrets = JSON.stringify({ [previousKeyId]: previousWebhookSecret });
-    expect(verifyPaystackSignature(body, headers, paystackSecretKey, previousSecrets, timestamp)).toBe(true);
+    expect(verifyPaystackSignature(body, headers, paystackSecretKey, currentWebhookSecret, timestamp)).toBe(true);
+    expect(verifyPaystackSignature(body, headers, paystackSecretKey, JSON.stringify([previousWebhookSecret]), timestamp)).toBe(true);
   });
 
-  it('rejects an unconfigured key ID even when a different key is configured', () => {
-    const signature = modernSignature(body, timestamp, previousWebhookSecret, previousKeyId);
+  it('rejects an invalid signing key ID format', () => {
+    const signature = modernSignature(body, timestamp, currentWebhookSecret, 'not-a-whk-id');
     const headers = new Headers({ 'Paystack-Signature': signature });
-    expect(verifyPaystackSignature(body, headers, paystackSecretKey, currentSecrets, timestamp)).toBe(false);
+    expect(verifyPaystackSignature(body, headers, paystackSecretKey, currentWebhookSecret, timestamp)).toBe(false);
   });
 
   it('rejects timestamps outside the five-minute tolerance', () => {
     const stale = new Headers({ 'Paystack-Signature': modernSignature(body, timestamp - 301) });
     const future = new Headers({ 'Paystack-Signature': modernSignature(body, timestamp + 301) });
-    expect(verifyPaystackSignature(body, stale, paystackSecretKey, currentSecrets, timestamp)).toBe(false);
-    expect(verifyPaystackSignature(body, future, paystackSecretKey, currentSecrets, timestamp)).toBe(false);
+    expect(verifyPaystackSignature(body, stale, paystackSecretKey, currentWebhookSecret, timestamp)).toBe(false);
+    expect(verifyPaystackSignature(body, future, paystackSecretKey, currentWebhookSecret, timestamp)).toBe(false);
   });
 
   it('rejects missing, malformed and tampered timestamped signatures', () => {
@@ -72,14 +66,14 @@ describe('Paystack webhook verification', () => {
       body,
       new Headers({ 'Paystack-Signature': `t=invalid,v1=${currentKeyId}:${'a'.repeat(128)}` }),
       paystackSecretKey,
-      currentSecrets,
+      currentWebhookSecret,
       timestamp
     )).toBe(false);
     expect(verifyPaystackSignature(
       body + ' ',
       new Headers({ 'Paystack-Signature': modernSignature(body) }),
       paystackSecretKey,
-      currentSecrets,
+      currentWebhookSecret,
       timestamp
     )).toBe(false);
   });
@@ -90,7 +84,7 @@ describe('Paystack webhook verification', () => {
       'Paystack-Signature': `t=${timestamp},v1=${currentKeyId}:${'0'.repeat(128)}`,
       'x-paystack-signature': legacyDigest
     });
-    expect(verifyPaystackSignature(body, headers, paystackSecretKey, currentSecrets, timestamp)).toBe(false);
+    expect(verifyPaystackSignature(body, headers, paystackSecretKey, currentWebhookSecret, timestamp)).toBe(false);
   });
 
   it('supports the legacy x-paystack-signature only when the modern header is absent', () => {
@@ -102,21 +96,27 @@ describe('Paystack webhook verification', () => {
   it('verifies the exact raw request bytes', () => {
     const rawBody = Buffer.from(body, 'utf8');
     const headers = new Headers({ 'Paystack-Signature': modernSignature(body) });
-    expect(verifyPaystackSignature(rawBody, headers, paystackSecretKey, currentSecrets, timestamp)).toBe(true);
+    expect(verifyPaystackSignature(rawBody, headers, paystackSecretKey, currentWebhookSecret, timestamp)).toBe(true);
     expect(verifyPaystackSignature(
       Buffer.from(body + ' ', 'utf8'),
       headers,
       paystackSecretKey,
-      currentSecrets,
+      currentWebhookSecret,
       timestamp
     )).toBe(false);
   });
 
-  it('fails closed when the signing-secret map is missing or malformed', () => {
+  it('fails closed when the signing-secret configuration is missing or malformed', () => {
     const headers = new Headers({ 'Paystack-Signature': modernSignature(body) });
     expect(verifyPaystackSignature(body, headers, paystackSecretKey)).toBe(false);
     expect(verifyPaystackSignature(body, headers, paystackSecretKey, 'not-json', timestamp)).toBe(false);
     expect(verifyPaystackSignature(body, headers, paystackSecretKey, '[]', timestamp)).toBe(false);
+  });
+
+  it('continues to accept the previous JSON key-ID map format during migration', () => {
+    const legacyMap = JSON.stringify({ [currentKeyId]: currentWebhookSecret });
+    const headers = new Headers({ 'Paystack-Signature': modernSignature(body) });
+    expect(verifyPaystackSignature(body, headers, paystackSecretKey, legacyMap, timestamp)).toBe(true);
   });
 });
 
@@ -134,24 +134,23 @@ describe('Flutterwave webhook verification', () => {
   });
 });
 
-
 describe('Paystack signing-secret configuration', () => {
-  it('accepts a non-empty key-ID to whsec_ map', () => {
-    expect(hasPaystackWebhookSigningSecrets(JSON.stringify({
-      whk_current: 'whsec_current_secret'
-    }))).toBe(true);
+  it('accepts a single whsec_ secret without a key ID', () => {
+    expect(hasPaystackWebhookSigningSecrets('whsec_current_secret')).toBe(true);
   });
 
-  it('rejects empty, malformed and incorrectly shaped maps', () => {
+  it('accepts an array of secrets for rotation overlap', () => {
+    expect(hasPaystackWebhookSigningSecrets(JSON.stringify([
+      'whsec_current_secret',
+      'whsec_previous_secret'
+    ]))).toBe(true);
+  });
+
+  it('rejects empty, malformed and incorrectly shaped configurations', () => {
     expect(hasPaystackWebhookSigningSecrets(undefined)).toBe(false);
     expect(hasPaystackWebhookSigningSecrets('{}')).toBe(false);
     expect(hasPaystackWebhookSigningSecrets('not-json')).toBe(false);
     expect(hasPaystackWebhookSigningSecrets('[]')).toBe(false);
-    expect(hasPaystackWebhookSigningSecrets(JSON.stringify({
-      whk_bad: 'wrong-prefix'
-    }))).toBe(false);
-    expect(hasPaystackWebhookSigningSecrets(JSON.stringify({
-      bad_key: 'whsec_secret'
-    }))).toBe(false);
+    expect(hasPaystackWebhookSigningSecrets(JSON.stringify(['wrong-prefix']))).toBe(false);
   });
 });
