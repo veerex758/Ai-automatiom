@@ -443,6 +443,9 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
     await page.goto('/s/' + workspaceSlug + '/main');
     expect((await publishedLogoResponse).status()).toBe(200);
     await expect(page.getByRole('img', { name: /logo$/ })).toBeVisible();
+    const heroImageSrc = await page.locator('.storefront-hero-image').getAttribute('src');
+    expect(heroImageSrc).toBeTruthy();
+    expect((await page.request.get(new URL(heroImageSrc!, baseUrl).toString())).status()).toBe(200);
     await page.getByRole('link', { name: 'Our story' }).click();
     await expect(page).toHaveURL(/\/s\/[^/]+\/main\/our-story$/);
     await expect(page.getByRole('heading', { name: 'Our story', exact: true })).toBeVisible();
