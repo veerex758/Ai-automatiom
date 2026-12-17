@@ -41,11 +41,15 @@ describe('storefront theme settings', () => {
 
   it('provides a backward-compatible default section layout for older saved designs', () => {
     const oldTheme = {
-      ...DEFAULT_STOREFRONT_THEME,
-      sections: undefined
+      preset: 'atelier',
+      accent: 'forest',
+      heroTitle: 'The original custom homepage',
+      heroSubtitle: 'Copy saved by the first version of the visual editor.',
+      showCategories: true
     };
-    delete (oldTheme as Partial<typeof oldTheme>).sections;
-    expect(getStorefrontTheme({ storefronts: { 'store-a': oldTheme } }, 'store-a').sections.length).toBeGreaterThan(1);
+    const restored = getStorefrontTheme({ storefronts: { 'store-a': oldTheme } }, 'store-a');
+    expect(restored.sections.length).toBeGreaterThan(1);
+    expect(restored.sections.find((section) => section.type === 'hero')?.title).toBe(oldTheme.heroTitle);
   });
 
   it('reorders sections without dropping any items', () => {
