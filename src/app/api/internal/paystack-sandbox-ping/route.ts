@@ -4,18 +4,16 @@ import { NextResponse } from 'next/server';
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
-const EXPECTED_HOST = 'commerce-platform-git-feat-commerce-foundation-victor-35bc.vercel.app';
-const WEBHOOK_PATH = '/api/webhooks/paystack';
-
 function constantTimeMatches(received: string, expected: string): boolean {
   const left = Buffer.from(received);
   const right = Buffer.from(expected);
   return left.length === right.length && timingSafeEqual(left, right);
 }
 
-export async function POST(request: Request) {
+async function runSandboxPing(request: Request) {
   const expectedToken = process.env.PAYSTACK_SANDBOX_PING_TOKEN ?? '';
-  const receivedToken = request.headers.get('authorization')?.replace(/^Bearer\s+/i, '') ?? '';
+  const queryToken = new URL(request.url).searchParams.get('token') ?? '';
+  const receivedToken = request.headers.get('authorization')?.replace(/^Bearer\s+/i, '') ?? queryToken;
   if (!expectedToken || !receivedToken || !constantTimeMatches(receivedToken, expectedToken)) {
     return NextResponse.json({ error: 'Unauthorized.' }, { status: 401 });
   }
@@ -31,20 +29,18 @@ export async function POST(request: Request) {
 
   let webhookUrl: URL;
   try {
-    const body = await request.json() as { webhookUrl?: unknown };
-    if (typeof body.webhookUrl !== 'string') throw new Error('Missing URL');
-    webhookUrl = new URL(body.webhookUrl);
+    webhookUrl = new URL(process.env.PAYSTACK_SANDBOX_WEBHOOK_URL ?? '');
   } catch {
-    return NextResponse.json({ error: 'A valid webhookUrl is required.' }, { status: 400 });
+    return NextResponse.json({ error: 'A sandbox webhook URL is not configured.' }, { status: 503 });
   }
 
   if (
     webhookUrl.protocol !== 'https:' ||
-    webhookUrl.hostname !== EXPECTED_HOST ||
-    webhookUrl.pathname !== WEBHOOK_PATH ||
+    webhookUrl.hostname !== 'commerce-platform-git-feat-commerce-foundation-victor-35bc.vercel.app' ||
+    webhookUrl.pathname !== '/api/webhooks/paystack' ||
     !webhookUrl.searchParams.get('x-vercel-protection-bypass')
   ) {
-    return NextResponse.json({ error: 'Webhook URL must target the protected Commerce Preview endpoint.' }, { status: 400 });
+    return NextResponse.json({ error: 'Sandbox webhook URL is invalid.' }, { status: 503 });
   }
 
   const headers = {
@@ -94,4 +90,12 @@ export async function POST(request: Request) {
   } catch {
     return NextResponse.json({ error: 'Paystack sandbox webhook ping failed.' }, { status: 502 });
   }
+}
+
+export async function GET(request: Request) {
+  return runSandboxPing(request);
+}
+
+export async function POST(request: Request) {
+  return runSandboxPing(request);
 }
