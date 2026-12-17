@@ -1140,3 +1140,11 @@ td strong { color: #263b2d; }
 .store-builder-preview.storefront-theme-atelier .store-builder-preview-hero h2{font-family:Georgia,serif;font-weight:500}
 @media(max-width:1050px){.store-builder-layout{grid-template-columns:1fr}.store-builder-controls{order:2}.store-builder-preview-column{order:1}}
 @media(max-width:580px){.store-builder-store-switcher{align-items:stretch;flex-direction:column}.store-builder-store-switcher button{width:100%}.store-builder-controls{padding:14px}.store-builder-preview-frame{padding:6px}.store-builder-preview-hero{padding:36px 15px}.store-builder-preview-products{padding:19px 13px}.store-builder-preview-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.store-builder-presets{gap:5px}.store-builder-preset{padding:5px}.store-builder-preset-art{height:54px}}
+
+
+/* Simulated narrow viewport inside the builder preview */
+.store-builder-preview-frame.is-mobile .store-builder-preview-nav{padding:0 12px}
+.store-builder-preview-frame.is-mobile .store-builder-preview-hero{padding:35px 14px}
+.store-builder-preview-frame.is-mobile .store-builder-preview-hero h2{font-size:25px}
+.store-builder-preview-frame.is-mobile .store-builder-preview-products{padding:18px 13px}
+.store-builder-preview-frame.is-mobile .store-builder-preview-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
