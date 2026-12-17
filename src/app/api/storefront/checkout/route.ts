@@ -94,6 +94,8 @@ export async function POST(request: Request) {
   const selectedCourierId = body.selected_courier_id;
   const selectedServiceCode = body.selected_service_code;
   const rawAddress = body.delivery_address;
+  const countryIsNigeria = typeof rawAddress.country_code === 'string'
+    && rawAddress.country_code.trim().toUpperCase() === 'NG';
   const deliveryAddress = {
     recipient_name: customerName,
     phone: customerPhone,
@@ -102,7 +104,8 @@ export async function POST(request: Request) {
     city: typeof rawAddress.city === 'string' ? rawAddress.city.trim() : '',
     region: typeof rawAddress.region === 'string' ? rawAddress.region.trim() : '',
     postal_code: typeof rawAddress.postal_code === 'string' ? rawAddress.postal_code.trim() : null,
-    country_code: typeof rawAddress.country_code === 'string' ? rawAddress.country_code.trim().toUpperCase() : ''
+    // The raw field is validated below; the fingerprint helper accepts NG only.
+    country_code: 'NG' as const
   };
 
   if (!validSlug(workspaceSlug) || !validSlug(storeSlug)
@@ -119,7 +122,7 @@ export async function POST(request: Request) {
     || deliveryAddress.city.length < 2 || deliveryAddress.city.length > 80
     || deliveryAddress.region.length < 2 || deliveryAddress.region.length > 80
     || (deliveryAddress.postal_code !== null && deliveryAddress.postal_code.length > 16)
-    || deliveryAddress.country_code !== 'NG'
+    || !countryIsNigeria
     || !Array.isArray(items) || items.length < 1 || items.length > 20) {
     return NextResponse.json({ error: 'Check your contact details, delivery address and cart items.' }, { status: 400 });
   }
