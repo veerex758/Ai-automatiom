@@ -1,8 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import {
   DEFAULT_STOREFRONT_THEME,
+  createStorefrontSection,
   getStorefrontTheme,
+  moveStorefrontSection,
   parseStorefrontThemeJson,
+  parseStorefrontSections,
   updateStorefrontThemeSettings
 } from './storefront-theme';
 
@@ -29,6 +32,36 @@ describe('storefront theme settings', () => {
     );
     expect(settings.integration).toEqual({ connected: true });
     expect((settings.storefronts as Record<string, unknown>)['store-b']).toEqual(DEFAULT_STOREFRONT_THEME);
+  });
+
+  it('provides a backward-compatible default section layout for older saved designs', () => {
+    const oldTheme = {
+      ...DEFAULT_STOREFRONT_THEME,
+      sections: undefined
+    };
+    delete (oldTheme as Partial<typeof oldTheme>).sections;
+    expect(getStorefrontTheme({ storefronts: { 'store-a': oldTheme } }, 'store-a').sections.length).toBeGreaterThan(1);
+  });
+
+  it('reorders sections without dropping any items', () => {
+    const current = DEFAULT_STOREFRONT_THEME.sections;
+    const next = moveStorefrontSection(current, 0, 2);
+    expect(next[2].id).toBe(current[0].id);
+    expect(next).toHaveLength(current.length);
+    expect(current[0].id).toBe('hero-main');
+  });
+
+  it('rejects duplicate section IDs and layouts without a product collection', () => {
+    const duplicate = [...DEFAULT_STOREFRONT_THEME.sections, { ...DEFAULT_STOREFRONT_THEME.sections[0] }];
+    expect(parseStorefrontSections(duplicate)).toBeNull();
+    expect(parseStorefrontSections(DEFAULT_STOREFRONT_THEME.sections.filter((section) => section.type !== 'featured_products'))).toBeNull();
+  });
+
+  it('creates editable sections with safe initial blocks', () => {
+    const section = createStorefrontSection('benefits', 'benefits-new');
+    expect(section.type).toBe('benefits');
+    expect(section.blocks.length).toBeGreaterThan(0);
+    expect(parseStorefrontSections([...DEFAULT_STOREFRONT_THEME.sections, section])).not.toBeNull();
   });
 
   it('rejects malformed or unsafe theme values', () => {
