@@ -315,7 +315,11 @@ export default function StorefrontClient({ catalog }: Props) {
         <h1>{section.title}</h1>
         <p>{section.body}</p>
         <a className="primary-button" href="#catalogue">{section.buttonLabel || 'Explore the catalogue'} <span>↓</span></a>
-        {blocks.map((block) => <p className="storefront-section-block" key={block.id}>{block.content}</p>)}
+        {blocks.map((block) => block.type === 'button'
+          ? <a className="storefront-block-link" href="#catalogue" key={block.id}>{block.content} ↗</a>
+          : block.type === 'badge'
+            ? <span className="storefront-block-badge" key={block.id}>{block.content}</span>
+            : <p className="storefront-section-block" key={block.id}>{block.content}</p>)}
       </section>;
     }
 
@@ -374,27 +378,37 @@ export default function StorefrontClient({ catalog }: Props) {
       return <section className="storefront-promo-section storefront-page-section" key={section.id}>
         <div><p className="eyebrow">FROM OUR STORE</p><h2>{section.title}</h2><p>{section.body}</p></div>
         {section.buttonLabel ? <a className="primary-button" href="#catalogue">{section.buttonLabel} ↗</a> : null}
-        <div className="storefront-promo-blocks">{blocks.map((block) => <span key={block.id}>{block.content}</span>)}</div>
+        <div className="storefront-promo-blocks">{blocks.map((block) => block.type === 'button'
+          ? <a className="storefront-block-link" href="#catalogue" key={block.id}>{block.content} ↗</a>
+          : <span className={block.type === 'badge' ? 'storefront-block-badge' : ''} key={block.id}>{block.content}</span>)}</div>
       </section>;
     }
 
     if (section.type === 'benefits') {
       return <section className="storefront-benefits-section storefront-page-section" key={section.id}>
         <div><h2>{section.title}</h2><p>{section.body}</p></div>
-        <div className="storefront-benefits-list">{blocks.map((block) => <span key={block.id}>{block.content}</span>)}</div>
+        <div className="storefront-benefits-list">{blocks.map((block) => block.type === 'button'
+          ? <a className="storefront-block-link" href="#catalogue" key={block.id}>{block.content} ↗</a>
+          : <span key={block.id}>{block.content}</span>)}</div>
       </section>;
     }
 
     if (section.type === 'faq') {
       return <section className="storefront-faq-section storefront-page-section" key={section.id}>
         <div><p className="eyebrow">HELP & INFORMATION</p><h2>{section.title}</h2><p>{section.body}</p></div>
-        <div>{blocks.map((block) => <details key={block.id}><summary>{block.content.split('?')[0].slice(0, 110)}?</summary><p>{block.content.includes('?') ? block.content.slice(block.content.indexOf('?') + 1).trim() : block.content}</p></details>)}</div>
+        <div>{blocks.map((block) => block.type === 'text'
+          ? <details key={block.id}><summary>{block.content.split('?')[0].slice(0, 110)}?</summary><p>{block.content.includes('?') ? block.content.slice(block.content.indexOf('?') + 1).trim() : block.content}</p></details>
+          : block.type === 'button'
+            ? <a className="storefront-block-link" href="#catalogue" key={block.id}>{block.content} ↗</a>
+            : <span className="storefront-block-badge" key={block.id}>{block.content}</span>)}</div>
       </section>;
     }
 
     return <footer className="storefront-custom-footer" key={section.id}>
       <strong>{section.title}</strong><p>{section.body}</p>
-      <div>{blocks.map((block) => <span key={block.id}>{block.content}</span>)}</div>
+      <div>{blocks.map((block) => block.type === 'button'
+        ? <a className="storefront-block-link" href="#catalogue" key={block.id}>{block.content} ↗</a>
+        : <span key={block.id}>{block.content}</span>)}</div>
     </footer>;
   }
 
