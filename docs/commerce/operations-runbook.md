@@ -31,6 +31,7 @@ This is an implementation review, not proof of external payment processing. No P
 - `PAYSTACK_WEBHOOK_SECRETS` is absent from both Preview and Production.
 - `NEXT_PUBLIC_SITE_URL` is absent from both Preview and Production.
 - `COMMERCE_PAYMENT_ENVIRONMENT` is Preview-only; no Production payment environment is configured.
+- `COMMERCE_PAYMENT_WORKER_ENABLED` is absent and defaults to disabled. New checkout and payment retry must remain blocked until the durable worker and schedule have been deployed and verified.
 - The current Vercel project still has SSO protection enabled for non-custom-domain deployments. The attached domains returned by the project API were `automation-victor-35bc.vercel.app` and `automation-git-main-victor-35bc.vercel.app`. Confirm an externally reachable provider-webhook URL and SSO bypass/custom-domain behavior before registering webhooks.
 
 ### Worker runtime remains inactive
@@ -60,8 +61,9 @@ Do not deploy or schedule a worker until the following real Preview sandbox valu
 2. Confirm the approved public Preview origin, `NEXT_PUBLIC_SITE_URL`, and external access despite deployment protection.
 3. Add the matching sandbox provider keys and random worker header secret to the dedicated Commerce Vault.
 4. Deploy the Edge Function, create exactly one minute-level cron schedule, then verify worker heartbeat, queue processing, retry/DLQ and logs.
-5. Register provider webhooks only against the verified public Preview URL; run genuine success/failure/duplicate/forged/mismatch/timeout sandbox transactions and payment-reconciliation tests.
-6. Re-check Preview carefully because Preview writes share the approved Commerce database with Production.
+5. Set `COMMERCE_PAYMENT_WORKER_ENABLED=true` in Preview only after the worker checks pass; until then checkout and guest payment retry remain fail-closed.
+6. Register provider webhooks only against the verified public Preview URL; run genuine success/failure/duplicate/forged/mismatch/timeout sandbox transactions and payment-reconciliation tests.
+7. Re-check Preview carefully because Preview writes share the approved Commerce database with Production.
 
 Production remains **NO-GO** until a separate production authorization, genuine live-mode keys/webhook secrets, worker production Vault secrets, external production endpoint verification and end-to-end release tests are completed.
 
