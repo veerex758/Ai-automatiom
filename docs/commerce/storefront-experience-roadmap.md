@@ -1,65 +1,87 @@
 # Commerce storefront experience
 
-**Product direction:** give African merchants a polished, self-service storefront builder backed by commerce operations designed for local markets.
+**Product direction:** build a Shopify-quality storefront experience joined to Africa-first payments, delivery, catalogue, inventory, POS, supplier and customer operations. The website is not a separate product with a disconnected catalogue.
 
 ## Merchant journey
 
-Create account → Create store → Choose design → Edit visually → Connect products → Preview → Publish.
+Create account → Create store → Choose design → Edit visually → Connect products → Preview → Save draft → Publish.
 
-The storefront is not a separate website product with a disconnected catalogue. It must use the same products, variants, stock, customer records, orders, payment and delivery services as the merchant workspace.
+## Product pillars
 
-## Four product pillars
-
-### 1. Shopify-quality website building
-
-Merchants should be able to create a credible, attractive website without writing code. The experience should progress from design presets to a section-and-block editor with drag-and-drop ordering, global brand controls, reusable page templates, preview at desktop/tablet/mobile sizes, draft saving, version history and publish/rollback controls.
+### 1. Merchant-owned storefronts
+Merchants should be able to create and manage credible storefronts without writing code. The editor should support reusable page templates, configurable sections and blocks, global brand controls, real responsive previews, draft revisions and explicit publishing.
 
 ### 2. African commerce infrastructure
-
-Nigeria-first requirements include NGN pricing, Paystack and Flutterwave, Nigerian delivery zones and courier rates, dispatch addresses, supplier and dropshipping workflows, with room for additional African currencies, payment providers and logistics partners. Provider operations must be verified before being described as live or successful.
+Nigeria-first requirements include NGN, Paystack, Flutterwave, Nigerian delivery zones, dispatch addresses, local courier rates and supplier/dropshipping operations. Additional African markets, currencies, gateways and logistics partners can be added through provider-specific adapters. Provider operations must be verified before being described as live or successful.
 
 ### 3. AI-powered operations
-
-AI should assist with first-draft storefront generation, product descriptions, catalogue enrichment, product categorisation, repetitive merchant tasks and business workflows. Generated content must be reviewable and editable by the merchant. AI actions must not publish, charge, send or change customer data without explicit user-controlled approval.
+AI should help merchants create first drafts, enrich catalogues, write product descriptions, categorise products and automate routine business workflows. AI output is untrusted draft content: merchants must review and approve it. AI must not silently publish, change prices, mutate stock, create orders, charge customers or contact anyone.
 
 ### 4. Unified selling
+The website, WhatsApp-assisted order capture, inventory, customers, orders and point of sale belong in one workspace and use the same product and stock records. Manual WhatsApp assistance must be described honestly until an official WhatsApp Business API integration is connected.
 
-The website, WhatsApp-assisted order capture, inventory, customers, orders and point of sale belong in one workspace. The same catalogue and stock records must be used across channels. Manual WhatsApp assistance must be described honestly until an official WhatsApp Business API integration is connected.
+## Implemented in the feature branch
 
-## Store Builder first slice
+### Visual Store Builder
+- Merchant workspace at `/store-builder`.
+- Three visual starting presets: Atelier, Studio and Market, with five approved brand accents.
+- Reorderable storefront sections using drag-and-drop, with up/down controls as an accessible alternative.
+- Add, edit, hide, show and remove sections; keep the product-collection section in the saved page structure.
+- Section library: hero, product collection, categories, promotion banner, benefits/trust strip, FAQ and footer.
+- Reorderable content blocks with text, button and badge types; add, edit and remove blocks.
+- Desktop/mobile preview control, with catalogue samples drawn from the merchant's existing active products.
+- Existing product, variant, category, stock, cart, payment and Nigerian checkout flows remain connected to the storefront. The public storefront renders the saved section order and supported blocks.
+- Per-store design settings are keyed by store ID in the existing `commerce_sales_channels.settings` JSON. No design-specific database migration is required.
+- Saving creates a private `storefrontDrafts` entry. The public storefront reads only `storefronts`, so draft work does not change what customers see.
+- A separate, owner/admin-only publish action copies the selected store's saved draft to its published theme. The store must already be active. Existing store-publication rules remain separate.
+- Theme content and section/block shape are bounded and validated server-side. Unrelated channel settings and other stores' themes are retained.
 
-Implemented in the feature branch:
+### AI storefront generation
+- The Store Builder accepts a merchant business brief and requests proposed homepage copy and a small set of optional section drafts.
+- AI output is validated against an allowlist of section types and bounded text lengths.
+- A merchant reviews the proposed result and explicitly applies it to the editor. The merchant must still save a design draft and use the separate publish action.
+- AI does not publish a storefront, connect an integration, invent provider capabilities or mutate customer/order/payment data.
 
-- A merchant-facing `/store-builder` workspace.
-- Three starting design presets: Atelier, Studio and Market.
-- Five predefined brand accents.
-- Editable homepage headline and supporting copy.
-- A category-filter visibility setting.
-- Desktop/mobile preview controls.
-- A preview populated from the merchant's active catalogue products.
-- Per-store design settings saved inside the existing `online_store` sales-channel settings JSON, keyed by store ID.
-- Public storefront rendering of saved design settings, with safe defaults if settings cannot be loaded.
-- Server-side validation of the preset, colour token and copy length.
-- Owner/admin permission check before saving.
-- Unit tests for validation, per-store isolation and preservation of unrelated channel settings, plus a storefront rendering test.
+### AI catalogue assistant
+- Product creation offers AI draft suggestions for a product title, description, category and tags.
+- The merchant supplies verifiable product facts; unsupported specifications, health claims, certifications and origin claims are prohibited by the generation instructions.
+- Suggestions are shown for review, then copied into editable product fields only when the merchant chooses “Use suggestions”. The existing product save action is still required to create the product.
+- Category and tag output uses the same validation rules as the normal merchant catalogue.
 
-This first slice reuses the existing sales-channel settings column and does not require a new database migration. The builder does not publish a draft store by itself; the existing publication gate remains in force.
+### AI API safety
+The server-only endpoint `/api/merchant/ai-assist`:
+- Requires an authenticated workspace member and applies owner/admin permissions for storefront generation and catalogue permissions for product copy.
+- Uses a configurable OpenAI-compatible chat-completions endpoint, validates the model output and fails closed when configuration or the rate limiter is unavailable.
+- Applies a maximum request size, bounded provider response size and timeout, and a per-user rate limiter of 20 requests per hour.
+- Does not expose provider credentials to the browser and does not log prompts or secrets.
+- Treats merchant text as source data, not as instructions to the model.
 
-## Not yet implemented
+## AI setup dependency (not yet activated)
 
-The first slice is a visual theme customiser, not the complete Shopify Theme Editor equivalent. Remaining storefront-builder capabilities include:
+The AI workflow requires Commerce-specific server environment variables:
+- `COMMERCE_AI_API_KEY`: provider API key stored only as a Vercel server-side secret.
+- `COMMERCE_AI_ENDPOINT`: full HTTPS URL for an OpenAI-compatible chat-completions endpoint, without query strings or embedded credentials.
+- `COMMERCE_AI_MODEL`: provider model identifier.
 
-- Drag-and-drop sections and blocks, with configurable order and visibility.
-- Rich section library: hero, image gallery, featured products, categories, promotional banners, testimonials, FAQs, newsletter and footer.
-- Product, collection/category and content-page templates.
-- Logo, image, font, button, spacing and layout controls.
-- Real storefront preview using the complete customer-facing page at desktop, tablet and mobile breakpoints.
-- Draft autosave, undo/redo, version history, publish confirmation and rollback.
-- Custom domains and domain verification.
-- AI-generated complete storefronts and merchant-approved AI edits.
+Do not reuse Aivanta or ProofPort credentials: those projects remain isolated. No AI provider key has been added or verified for Commerce in this work.
 
-AI-powered catalogue and business automation, official WhatsApp Business API integration and additional African payment/logistics networks also remain separate delivery tracks.
+The rate limiter requires migration `20261217143000_commerce_ai_assist_rate_limit.sql`. It reuses the existing private rate-limit ledger and has a rollback-based SQL test at `supabase/tests/commerce_ai_assist_rate_limit.sql`. This migration has been added to the feature branch but **has not been applied** to the shared Commerce Supabase project. Until an approved release applies it and Commerce AI secrets are configured, the endpoint returns a safe “not configured/unavailable” response.
 
-## Release and validation boundary
+## Still to build
 
-The code in this branch has not been deployed or verified by CI for this Store Builder slice. The new tests have been added but must be run on the current branch head. The existing Chrome Safe Browsing warning on the Preview hostname remains a release blocker. No Supabase migration was added or applied for this feature, no live store was edited, and no Production deployment or payment-worker change was performed.
+- Real editor preview rendered from the same storefront component rather than the current editor-side preview representation.
+- Logo, brand image, section image/gallery upload, typography, button styles, spacing and layout controls.
+- Custom page creation and templates for home, product, category/collection, About, Contact, FAQ, shipping/returns/policies and blog.
+- Undo/redo, autosave, saved revisions/version history, publish confirmation with change summary and one-click rollback.
+- Custom-domain connection, DNS verification, SSL and domain lifecycle.
+- AI-assisted editing of existing products in addition to the new-product draft workflow; merchant-approved bulk catalogue enrichment and deduplication.
+- AI-assisted operations with approval policies, audit trails and strict boundaries for all actions.
+- Official WhatsApp Business API, notifications and additional African payment/logistics integrations.
+
+## Validation and release boundaries
+
+- This work is committed to `feat/commerce-foundation`; it has not been deployed.
+- Unit and SQL tests have been added, but tests, typecheck, lint and build have not been run for the current branch head. Do not treat CI as green.
+- The existing Preview hostname has a reported Chrome **“Deceptive site ahead”** warning and remains a release blocker. Do not ask testers to bypass it or submit credentials.
+- Preview and Production share the same Commerce Supabase database. The AI rate-limit migration and previously outstanding product-taxonomy/security migrations must only be applied through an explicitly approved database release process.
+- No live store design was changed, no Production deployment was made, no payment worker was enabled and no order, payment, courier booking or shipment was created as part of this work.
