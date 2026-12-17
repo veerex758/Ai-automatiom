@@ -11,7 +11,7 @@ import { getCommerceSiteUrl } from '@/lib/site-url';
 import { randomUUID } from 'node:crypto';
 import { inspectProductImage, sanitizeProductImage, MAX_PRODUCT_IMAGE_BYTES, PRODUCT_MEDIA_BUCKET } from '@/lib/product-media';
 import { normalizeProductCategory, parseProductTags } from '@/lib/catalogue-taxonomy';
-import { parseStorefrontThemeJson, publishStorefrontThemeSettings, updateStorefrontThemeSettings } from '@/lib/storefront-theme';
+import { parseStorefrontThemeJson, publishStorefrontThemeSettings, saveStorefrontThemeSettings, restoreStorefrontThemeRevisionSettings } from '@/lib/storefront-theme';
 
 function field(formData: FormData, name: string) {
   return String(formData.get(name) ?? '').trim();
@@ -348,7 +348,7 @@ export async function saveStorefrontThemeAction(formData: FormData) {
 
   if (channelError || !channel) redirect('/store-builder?error=save');
 
-  const settings = updateStorefrontThemeSettings(channel.settings, store.id, theme);
+  const settings = saveStorefrontThemeSettings(channel.settings, store.id, theme, randomUUID(), new Date().toISOString());
   const { error: saveError } = await supabase
     .from('commerce_sales_channels')
     .update({ settings })
@@ -390,7 +390,7 @@ export async function publishStorefrontThemeAction(formData: FormData) {
     .maybeSingle();
 
   if (channelError || !channel) redirect('/store-builder?store=' + encodeURIComponent(store.slug) + '&error=publish');
-  const settings = publishStorefrontThemeSettings(channel.settings, store.id);
+  const settings = publishStorefrontThemeSettings(channel.settings, store.id, randomUUID(), new Date().toISOString());
   if (!settings) redirect('/store-builder?store=' + encodeURIComponent(store.slug) + '&error=no_draft');
 
   const { error: publishError } = await supabase
@@ -404,6 +404,36 @@ export async function publishStorefrontThemeAction(formData: FormData) {
   revalidatePath('/store-builder');
   revalidatePath('/s/' + workspace.slug + '/' + store.slug);
   redirect('/store-builder?store=' + encodeURIComponent(store.slug) + '&published=1');
+}
+
+export async function restoreStorefrontThemeRevisionAction(formData: FormData) {
+  const { supabase, workspace, role } = await getMerchantContext();
+  if (!canManageStores(role)) redirect('/store-builder?error=permission');
+
+  const storeId = field(formData, 'store_id');
+  const revisionId = field(formData, 'revision_id');
+  const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  if (!uuid.test(storeId) || !uuid.test(revisionId)) redirect('/store-builder?error=invalid');
+
+  const { data: store } = await supabase.from('commerce_stores')
+    .select('id,slug').eq('id', storeId).eq('workspace_id', workspace.id).maybeSingle();
+  if (!store) redirect('/store-builder?error=invalid');
+
+  const { data: channel, error } = await supabase.from('commerce_sales_channels')
+    .select('id,settings').eq('workspace_id', workspace.id).eq('kind', 'online_store').maybeSingle();
+  if (error || !channel) redirect('/store-builder?error=save');
+
+  const settings = restoreStorefrontThemeRevisionSettings(
+    channel.settings, store.id, revisionId, randomUUID(), new Date().toISOString()
+  );
+  if (!settings) redirect('/store-builder?store=' + encodeURIComponent(store.slug) + '&error=revision');
+
+  const { error: saveError } = await supabase.from('commerce_sales_channels')
+    .update({ settings }).eq('id', channel.id).eq('workspace_id', workspace.id);
+  if (saveError) redirect('/store-builder?store=' + encodeURIComponent(store.slug) + '&error=save');
+
+  revalidatePath('/store-builder');
+  redirect('/store-builder?store=' + encodeURIComponent(store.slug) + '&restored=1');
 }
 
 export async function createStoreAction(formData: FormData) {
