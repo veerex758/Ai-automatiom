@@ -469,9 +469,21 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
         theme?: { pages?: Array<{ slug: string; enabled: boolean }> };
       }>>;
     } | undefined;
-    const restorableRevision = settings?.storefrontThemeHistory?.[storeRecord!.id]
-      ?.find((revision) => revision.theme?.pages?.some((item) => item.slug === 'our-story' && item.enabled));
-    expect(restorableRevision, 'A saved version containing the enabled custom page should exist').toBeTruthy();
+    const storeHistory = settings?.storefrontThemeHistory?.[storeRecord!.id] ?? [];
+    const restorableRevision = storeHistory
+      .find((revision) => revision.theme?.pages?.some((item) => item.slug === 'our-story' && item.enabled));
+    const draftPages = (settings?.storefrontDrafts?.[storeRecord!.id] as { pages?: Array<{ slug: string; enabled: boolean }> } | undefined)?.pages ?? [];
+    expect(
+      restorableRevision,
+      'A saved version containing the enabled custom page should exist. ' + JSON.stringify({
+        storeId: storeRecord!.id,
+        settingsKeys: Object.keys(settings ?? {}),
+        historyStoreIds: Object.keys(settings?.storefrontThemeHistory ?? {}),
+        historyCount: storeHistory.length,
+        historyPageSlugs: storeHistory.map((revision) => revision.theme?.pages?.filter((item) => item.enabled).map((item) => item.slug) ?? []),
+        draftPageSlugs: draftPages.filter((item) => item.enabled).map((item) => item.slug)
+      })
+    ).toBeTruthy();
     const restoreForm = page.locator('.store-builder-version-history form').filter({
       has: page.locator(`input[name="revision_id"][value="${restorableRevision!.id}"]`)
     });
