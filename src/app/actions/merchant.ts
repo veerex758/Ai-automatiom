@@ -8,6 +8,7 @@ import { getConfiguredPaymentProviderSecret } from '@/lib/payments/config';
 import { canManageOrders, canManagePayments, canOperatePos, canManageStores } from '@/lib/merchant-permissions';
 import { createCommerceProviderReference } from '@/lib/payments/references';
 import { getCommerceSiteUrl } from '@/lib/site-url';
+import { createCommerceAdminClient } from '@/lib/supabase/admin';
 import { randomUUID } from 'node:crypto';
 import { inspectProductImage, sanitizeProductImage, MAX_PRODUCT_IMAGE_BYTES, PRODUCT_MEDIA_BUCKET } from '@/lib/product-media';
 import { normalizeProductCategory, parseProductTags } from '@/lib/catalogue-taxonomy';
@@ -1200,4 +1201,208 @@ export async function updateDropshipFulfilmentAction(formData: FormData) {
   revalidatePath('/dropshipping');
   revalidatePath('/orders');
   redirect('/dropshipping?fulfilment=' + fulfilment);
+}
+
+
+export async function requestCommerceRefundAction(formData: FormData) {
+  const { supabase, workspace, role } = await getMerchantContext();
+  if (!canManagePayments(role)) redirect('/orders?error=permission');
+
+  const orderId = field(formData, 'order_id');
+  const paymentAttemptId = field(formData, 'payment_attempt_id');
+  const amountMinor = parseMajorAmount(field(formData, 'refund_amount'));
+  const reason = field(formData, 'refund_reason');
+  const idempotencyKey = field(formData, 'idempotency_key');
+  const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+  if (!uuid.test(orderId) || !uuid.test(paymentAttemptId) || !uuid.test(idempotencyKey)
+    || amountMinor === null || amountMinor <= 0 || reason.length < 3 || reason.length > 500) {
+    redirect('/orders?error=refund_invalid');
+  }
+
+  const { data: refundId, error: createError } = await supabase.rpc('create_commerce_refund_request', {
+    p_workspace_id: workspace.id,
+    p_order_id: orderId,
+    p_payment_attempt_id: paymentAttemptId,
+    p_amount_minor: amountMinor,
+    p_reason: reason,
+    p_idempotency_key: idempotencyKey
+  });
+  if (createError || !refundId) redirect('/orders?error=refund_create');
+
+  let admin;
+  try {
+    admin = createCommerceAdminClient();
+  } catch {
+    redirect('/orders?error=refund_service');
+  }
+
+  const { data: refund, error: refundLookupError } = await admin
+    .from('commerce_refund_requests')
+    .select('id,provider,original_provider_reference,amount_minor,currency,status')
+    .eq('id', refundId)
+    .eq('workspace_id', workspace.id)
+    .single();
+  if (refundLookupError || !refund) redirect('/orders?error=refund_service');
+
+  // The same idempotency key may be submitted twice by the browser. Never
+  // send a second provider request after the first attempt has left "requested".
+  if (refund.status !== 'requested') {
+    revalidatePath('/orders');
+    redirect('/orders?refund=existing');
+  }
+
+  const secret = getConfiguredPaymentProviderSecret(refund.provider);
+  if (!secret) {
+    await admin.rpc('update_commerce_refund_submission', {
+      p_refund_id: refund.id, p_status: 'failed'
+    });
+    redirect('/orders?error=refund_not_configured');
+  }
+
+  let transactionId: string | null = null;
+  if (refund.provider === 'flutterwave') {
+    const { data: event } = await admin.from('commerce_payment_webhook_events')
+      .select('transaction_id')
+      .eq('provider', 'flutterwave')
+      .eq('reference', refund.original_provider_reference)
+      .eq('processing_result', 'succeeded')
+      .not('processed_at', 'is', null)
+      .not('transaction_id', 'is', null)
+      .order('received_at', { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    transactionId = event?.transaction_id ? String(event.transaction_id) : null;
+    if (!transactionId || !/^\\d{1,32}$/.test(transactionId)) {
+      await admin.rpc('update_commerce_refund_submission', {
+        p_refund_id: refund.id, p_status: 'needs_attention'
+      });
+      redirect('/orders?error=refund_transaction');
+    }
+  }
+
+  let response: Response;
+  try {
+    if (refund.provider === 'paystack') {
+      response = await fetch('https://api.paystack.co/refund', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${secret}`, 'Content-Type': 'application/json' },
+        cache: 'no-store',
+        redirect: 'error',
+        signal: AbortSignal.timeout(15000),
+        body: JSON.stringify({
+          transaction: refund.original_provider_reference,
+          amount: refund.amount_minor,
+          currency: refund.currency,
+          customer_note: reason,
+          merchant_note: `Commerce refund ${refund.id}`,
+          reference: 'cmr_' + refund.id.replaceAll('-', '')
+        })
+      });
+    } else {
+      const amountMajor = Number(refund.amount_minor) / 100;
+      response = await fetch(`https://api.flutterwave.com/v3/transactions/${transactionId}/refund`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${secret}`, 'Content-Type': 'application/json' },
+        cache: 'no-store',
+        redirect: 'error',
+        signal: AbortSignal.timeout(15000),
+        body: JSON.stringify({ amount: amountMajor, comments: `Commerce refund ${refund.id}: ${reason}` })
+      });
+    }
+  } catch {
+    // A network timeout is ambiguous: the provider may have accepted it.
+    // Reserve the amount and require reconciliation rather than resubmitting.
+    await admin.rpc('update_commerce_refund_submission', {
+      p_refund_id: refund.id, p_status: 'needs_reconciliation'
+    });
+    revalidatePath('/orders');
+    redirect('/orders?refund=reconcile');
+  }
+
+  const payload = await response.json().catch(() => null) as {
+    status?: string | boolean;
+    data?: { id?: string | number; status?: string; reference?: string; flw_ref?: string };
+  } | null;
+
+  if (!response.ok || !payload || (refund.provider === 'paystack' ? payload.status !== true : payload.status !== 'success')) {
+    const status = response.status >= 500 || response.status === 429 ? 'needs_reconciliation' : 'failed';
+    await admin.rpc('update_commerce_refund_submission', {
+      p_refund_id: refund.id, p_status: status
+    });
+    revalidatePath('/orders');
+    redirect(status === 'failed' ? '/orders?error=refund_provider' : '/orders?refund=reconcile');
+  }
+
+  const providerRefundId = payload.data?.id === undefined ? null : String(payload.data.id);
+  if (!providerRefundId) {
+    await admin.rpc('update_commerce_refund_submission', {
+      p_refund_id: refund.id, p_status: 'needs_reconciliation'
+    });
+    revalidatePath('/orders');
+    redirect('/orders?refund=reconcile');
+  }
+
+  const providerStatus = String(payload.data?.status ?? '').toLowerCase();
+  const finalStatus = providerStatus === 'processed' || providerStatus === 'completed' || providerStatus === 'successful'
+    ? 'succeeded'
+    : providerStatus === 'failed' ? 'failed'
+      : providerStatus === 'needs-attention' || providerStatus === 'needs_attention' ? 'needs_attention'
+        : 'processing';
+  const { error: updateError } = await admin.rpc('update_commerce_refund_submission', {
+    p_refund_id: refund.id,
+    p_status: finalStatus,
+    p_provider_refund_id: providerRefundId,
+    p_provider_refund_reference: payload.data?.reference ?? payload.data?.flw_ref ?? null
+  });
+  if (updateError) {
+    revalidatePath('/orders');
+    redirect('/orders?refund=reconcile');
+  }
+
+  revalidatePath('/orders');
+  redirect(finalStatus === 'succeeded' ? '/orders?refund=completed' : '/orders?refund=processing');
+}
+
+export async function requestCommerceReturnAction(formData: FormData) {
+  const { supabase, workspace, role } = await getMerchantContext();
+  if (!canManageOrders(role)) redirect('/orders?error=permission');
+  const orderItemId = field(formData, 'order_item_id');
+  const quantity = Number(field(formData, 'quantity'));
+  const reason = field(formData, 'return_reason');
+  const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  if (!uuid.test(orderItemId) || !Number.isInteger(quantity) || quantity < 1 || reason.length < 3 || reason.length > 500) {
+    redirect('/orders?error=return_invalid');
+  }
+  const { error } = await supabase.rpc('create_commerce_return_request', {
+    p_workspace_id: workspace.id,
+    p_order_item_id: orderItemId,
+    p_quantity: quantity,
+    p_reason: reason
+  });
+  if (error) redirect('/orders?error=return_create');
+  revalidatePath('/orders');
+  redirect('/orders?return=requested');
+}
+
+export async function transitionCommerceReturnAction(formData: FormData) {
+  const { supabase, workspace, role } = await getMerchantContext();
+  if (!canManageOrders(role)) redirect('/orders?error=permission');
+  const returnId = field(formData, 'return_id');
+  const status = field(formData, 'status');
+  const restock = field(formData, 'restock') === 'true';
+  const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  if (!uuid.test(returnId) || !['approved','rejected','received','cancelled'].includes(status)) {
+    redirect('/orders?error=return_invalid');
+  }
+  const { error } = await supabase.rpc('transition_commerce_return_request', {
+    p_workspace_id: workspace.id,
+    p_return_id: returnId,
+    p_new_status: status,
+    p_restock: restock
+  });
+  if (error) redirect('/orders?error=return_transition');
+  revalidatePath('/orders');
+  revalidatePath('/inventory');
+  redirect('/orders?return=updated');
 }

@@ -1,8 +1,9 @@
 import Link from 'next/link';
-import { updateOrderStatusAction } from '@/app/actions/merchant';
+import { requestCommerceRefundAction, requestCommerceReturnAction, transitionCommerceReturnAction, updateOrderStatusAction } from '@/app/actions/merchant';
 import { getMerchantContext } from '@/lib/merchant';
 import { canManageOrders, canOperatePos } from '@/lib/merchant-permissions';
 import { formatMinorAmount } from '@/lib/money';
+import { randomUUID } from 'node:crypto';
 
 type Props = { searchParams: Promise<{ error?: string; created?: string; updated?: string }> };
 
@@ -16,7 +17,10 @@ type DeliveryAddressRow = {
   postal_code: string | null;
   country_code: string;
 };
-type PaymentAttemptRow = { provider: string; status: string; provider_reference: string | null; created_at: string };
+type PaymentAttemptRow = { id: string; provider: string; status: string; provider_reference: string | null; amount_minor: number; currency: string; created_at: string };
+type OrderItemRow = { id: string; title_snapshot: string; sku_snapshot: string | null; quantity: number; unit_price_minor: number };
+type RefundRow = { id: string; payment_attempt_id: string; provider: string; amount_minor: number; currency: string; status: string; reason: string; created_at: string };
+type ReturnRow = { id: string; order_item_id: string; quantity: number; reason: string; status: string; restock_requested: boolean; created_at: string };
 type OrderRow = {
   id: string;
   order_number: string;
@@ -29,6 +33,7 @@ type OrderRow = {
   commerce_sales_channels?: { display_name: string }[] | null;
   commerce_order_addresses?: DeliveryAddressRow[] | null;
   commerce_payment_attempts?: PaymentAttemptRow[] | null;
+  commerce_order_items?: OrderItemRow[] | null;
 };
 type ShipmentEventRow = {
   normalized_status: string;
@@ -78,7 +83,7 @@ export default async function OrdersPage({ searchParams }: Props) {
 
   const ordersResult = await supabase
     .from('commerce_orders')
-    .select('id,order_number,status,payment_status,currency,total_minor,delivery_fee_minor,created_at,commerce_sales_channels(display_name),commerce_order_addresses(recipient_name,phone,address_line1,address_line2,city,region,postal_code,country_code),commerce_payment_attempts(provider,status,provider_reference,created_at)')
+    .select('id,order_number,status,payment_status,currency,total_minor,delivery_fee_minor,created_at,commerce_sales_channels(display_name),commerce_order_addresses(recipient_name,phone,address_line1,address_line2,city,region,postal_code,country_code),commerce_payment_attempts(id,provider,status,provider_reference,amount_minor,currency,created_at),commerce_order_items(id,title_snapshot,sku_snapshot,quantity,unit_price_minor)')
     .eq('workspace_id', workspace.id)
     .order('created_at', { ascending: false })
     .limit(100);
@@ -94,6 +99,26 @@ export default async function OrdersPage({ searchParams }: Props) {
     : { data: [], error: null };
   const shipments = (shipmentResult.data ?? []) as unknown as ShipmentRow[];
   const shipmentByOrder = new Map(shipments.map((shipment) => [shipment.order_id, shipment]));
+  const [refundsResult, returnsResult] = orderIds.length ? await Promise.all([
+    supabase.from('commerce_refund_requests')
+      .select('id,order_id,payment_attempt_id,provider,amount_minor,currency,status,reason,created_at')
+      .eq('workspace_id', workspace.id).in('order_id', orderIds).order('created_at', { ascending: false }),
+    supabase.from('commerce_return_requests')
+      .select('id,order_id,order_item_id,quantity,reason,status,restock_requested,created_at')
+      .eq('workspace_id', workspace.id).in('order_id', orderIds).order('created_at', { ascending: false })
+  ]) : [{ data: [], error: null }, { data: [], error: null }];
+  const refundsByOrder = new Map<string, RefundRow[]>();
+  for (const item of (refundsResult.data ?? []) as Array<RefundRow & { order_id: string }>) {
+    const current = refundsByOrder.get(item.order_id) ?? [];
+    current.push(item);
+    refundsByOrder.set(item.order_id, current);
+  }
+  const returnsByOrder = new Map<string, ReturnRow[]>();
+  for (const item of (returnsResult.data ?? []) as Array<ReturnRow & { order_id: string }>) {
+    const current = returnsByOrder.get(item.order_id) ?? [];
+    current.push(item);
+    returnsByOrder.set(item.order_id, current);
+  }
 
   return (
     <>
@@ -109,6 +134,13 @@ export default async function OrdersPage({ searchParams }: Props) {
       {params.error ? <p className="notice-error">That order action could not be completed. Check the order state and try again.</p> : null}
       {params.created ? <p className="notice-success">Order created successfully.</p> : null}
       {params.updated ? <p className="notice-success">Order status updated.</p> : null}
+      {params.refund === 'completed' ? <p className="notice-success">The payment provider confirmed the refund.</p> : null}
+      {params.refund === 'processing' ? <p className="notice-success">Refund submitted. It remains pending until the provider confirms the final outcome.</p> : null}
+      {params.refund === 'reconcile' ? <p className="notice-error">The refund outcome is uncertain. Commerce has reserved the amount and requires reconciliation before another request.</p> : null}
+      {params.refund === 'existing' ? <p className="notice-success">This refund request was already submitted; no duplicate provider request was sent.</p> : null}
+      {params.return === 'requested' || params.return === 'updated' ? <p className="notice-success">Return record updated.</p> : null}
+      {params.error?.startsWith('refund') ? <p className="notice-error">The refund could not be completed: {params.error.replaceAll('_',' ')}. Check the refund record before retrying.</p> : null}
+      {params.error?.startsWith('return') ? <p className="notice-error">The return could not be completed: {params.error.replaceAll('_',' ')}.</p> : null}
       {shipmentResult.error ? <p className="notice-error">Courier delivery details are temporarily unavailable. Order records remain accessible.</p> : null}
 
       <section className="surface-card">
@@ -151,6 +183,15 @@ export default async function OrdersPage({ searchParams }: Props) {
                   const pendingGateway = pendingAttempt?.provider === 'paystack' || pendingAttempt?.provider === 'flutterwave'
                     ? pendingAttempt.provider
                     : null;
+                  const paidAttempt = [...(order.commerce_payment_attempts ?? [])]
+                    .filter((attempt) => attempt.status === 'succeeded' && (attempt.provider === 'paystack' || attempt.provider === 'flutterwave'))
+                    .sort((a, b) => b.created_at.localeCompare(a.created_at))[0];
+                  const orderRefunds = refundsByOrder.get(order.id) ?? [];
+                  const reservedRefundMinor = orderRefunds
+                    .filter((refund) => refund.payment_attempt_id === paidAttempt?.id && refund.status !== 'failed')
+                    .reduce((sum, refund) => sum + refund.amount_minor, 0);
+                  const refundableMinor = paidAttempt ? Math.max(0, paidAttempt.amount_minor - reservedRefundMinor) : 0;
+                  const orderReturns = returnsByOrder.get(order.id) ?? [];
 
                   return (
                     <tr key={order.id}>
@@ -180,6 +221,68 @@ export default async function OrdersPage({ searchParams }: Props) {
                               : canUpdateOrders && order.payment_status !== 'paid'
                                 ? <span>Awaiting payment confirmation</span>
                                 : 'Manager action required'}
+                      </td>
+                      <td>
+                        {canUpdateOrders && (order.payment_status === 'paid' || order.payment_status === 'refunded') ? (
+                          <details className="order-returns-refunds">
+                            <summary>Returns &amp; refunds ({orderRefunds.length + orderReturns.length})</summary>
+                            {paidAttempt && refundableMinor > 0 ? <form action={requestCommerceRefundAction} className="stack-form order-inline-workflow">
+                              <strong>Request a provider refund</strong>
+                              <input type="hidden" name="order_id" value={order.id} />
+                              <input type="hidden" name="payment_attempt_id" value={paidAttempt.id} />
+                              <input type="hidden" name="idempotency_key" value={randomUUID()} />
+                              <label>Amount to refund ({order.currency})
+                                <input name="refund_amount" type="number" inputMode="decimal" min="0.01" max={(refundableMinor / 100).toFixed(2)} step="0.01" defaultValue={(refundableMinor / 100).toFixed(2)} required />
+                              </label>
+                              <label>Reason
+                                <input name="refund_reason" minLength={3} maxLength={500} required placeholder="Reason for the refund" />
+                              </label>
+                              <small>Remaining refundable balance: {formatMinorAmount(refundableMinor, order.currency)}. Provider acceptance is not proof of repayment.</small>
+                              <button className="secondary-button" type="submit">Submit refund request</button>
+                            </form> : null}
+                            {order.status === 'fulfilled' ? <div className="stack-form order-inline-workflow">
+                              <strong>Record a customer return</strong>
+                              {(order.commerce_order_items ?? []).map((item) => <form action={requestCommerceReturnAction} key={item.id} className="stack-form">
+                                <input type="hidden" name="order_item_id" value={item.id} />
+                                <strong>{item.title_snapshot} · {item.quantity} sold</strong>
+                                <label>Quantity to return
+                                  <input name="quantity" type="number" min="1" max={item.quantity} defaultValue="1" required />
+                                </label>
+                                <label>Reason
+                                  <input name="return_reason" minLength={3} maxLength={500} required placeholder="Reason for return" />
+                                </label>
+                                <button className="table-action" type="submit">Record return request</button>
+                              </form>)}
+                            </div> : null}
+                            {orderRefunds.length ? <div className="stack-form"><strong>Refund history</strong>
+                              {orderRefunds.map((refund) => <div key={refund.id}>
+                                <span className={'status-pill status-' + refund.status}>{refund.status.replaceAll('_',' ')}</span>
+                                <small>{formatMinorAmount(refund.amount_minor, refund.currency)} · {refund.provider} · {refund.reason}</small>
+                              </div>)}
+                            </div> : null}
+                            {orderReturns.length ? <div className="stack-form"><strong>Return history</strong>
+                              {orderReturns.map((item) => <div key={item.id}>
+                                <span className={'status-pill status-' + item.status}>{item.status}</span>
+                                <small>Quantity: {item.quantity} · {item.reason}</small>
+                                {canUpdateOrders && item.status === 'requested' ? <div className="inline-action">
+                                  <form action={transitionCommerceReturnAction}>
+                                    <input type="hidden" name="return_id" value={item.id} /><input type="hidden" name="status" value="approved" />
+                                    <button className="table-action" type="submit">Approve</button>
+                                  </form>
+                                  <form action={transitionCommerceReturnAction}>
+                                    <input type="hidden" name="return_id" value={item.id} /><input type="hidden" name="status" value="rejected" />
+                                    <button className="table-action" type="submit">Reject</button>
+                                  </form>
+                                </div> : null}
+                                {canUpdateOrders && item.status === 'approved' ? <form action={transitionCommerceReturnAction} className="stack-form">
+                                  <input type="hidden" name="return_id" value={item.id} /><input type="hidden" name="status" value="received" />
+                                  <label className="store-builder-toggle"><input type="checkbox" name="restock" value="true" /> Restock received goods</label>
+                                  <button className="table-action" type="submit">Confirm goods received</button>
+                                </form> : null}
+                              </div>)}
+                            </div> : null}
+                          </details>
+                        ) : <small>Refund and return actions require a verified paid order and manager permissions.</small>}
                       </td>
                       <td>
                         {shipment ? (
