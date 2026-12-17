@@ -9,6 +9,11 @@ import {
   publishStorefrontThemeSettings,
   parseStorefrontThemeJson,
   parseStorefrontSections,
+  parseStorefrontTheme,
+  parseStorefrontPages,
+  getStorefrontThemeRevisions,
+  saveStorefrontThemeSettings,
+  restoreStorefrontThemeRevisionSettings,
   updateStorefrontThemeSettings
 } from './storefront-theme';
 
@@ -111,6 +116,47 @@ describe('storefront theme settings', () => {
     expect(hasStorefrontThemeDraft(next, 'store-a')).toBe(false);
     expect(hasStorefrontThemeDraft(next, 'store-b')).toBe(true);
     expect(next?.integration).toEqual({ connected: true });
+  });
+
+  it('normalises older themes with default brand controls and page templates', () => {
+    const oldTheme = {
+      preset: 'studio', accent: 'ocean', heroTitle: 'A considered collection',
+      heroSubtitle: 'Products and details for everyday life.', showCategories: true,
+      sections: DEFAULT_STOREFRONT_THEME.sections
+    };
+    const parsed = parseStorefrontTheme(oldTheme);
+    expect(parsed?.brand).toEqual(DEFAULT_STOREFRONT_THEME.brand);
+    expect(parsed?.pages).toEqual(DEFAULT_STOREFRONT_THEME.pages);
+  });
+
+  it('validates page slugs, templates and duplicate page IDs', () => {
+    const valid = parseStorefrontPages([{ id: 'page-about', slug: 'about-us', title: 'About us',
+      body: 'Our story and business information.', template: 'story', enabled: true, blocks: [] }]);
+    expect(valid?.[0].slug).toBe('about-us');
+    expect(parseStorefrontPages([{ id: 'bad', slug: '../admin', title: 'Unsafe',
+      body: '', template: 'story', enabled: true, blocks: [] }])).toBeNull();
+    expect(parseStorefrontPages([
+      { id: 'same', slug: 'about', title: 'About', body: '', template: 'story', enabled: true, blocks: [] },
+      { id: 'same', slug: 'contact', title: 'Contact', body: '', template: 'contact', enabled: true, blocks: [] }
+    ])).toBeNull();
+  });
+
+  it('stores bounded design revisions and restores one as a draft without publishing', () => {
+    const original = { ...DEFAULT_STOREFRONT_THEME, heroTitle: 'Published original design' };
+    const firstDraft = { ...DEFAULT_STOREFRONT_THEME, heroTitle: 'First draft design' };
+    const savedSettings = saveStorefrontThemeSettings(
+      { storefronts: { 'store-a': original } }, 'store-a', firstDraft, 'revision-1', '2026-12-17T10:00:00.000Z'
+    );
+    expect(getStorefrontThemeRevisions(savedSettings, 'store-a')).toHaveLength(1);
+    expect(getStorefrontThemeRevisions(savedSettings, 'store-a')[0].theme.heroTitle).toBe(original.heroTitle);
+
+    const restored = restoreStorefrontThemeRevisionSettings(
+      savedSettings, 'store-a', 'revision-1', 'revision-2', '2026-12-17T11:00:00.000Z'
+    );
+    expect(restored).not.toBeNull();
+    expect(getStorefrontThemeRevisions(restored, 'store-a')).toHaveLength(2);
+    expect(getStorefrontDraftTheme(restored, 'store-a').heroTitle).toBe(original.heroTitle);
+    expect(getStorefrontTheme(restored, 'store-a').heroTitle).toBe(original.heroTitle);
   });
 
   it('rejects malformed or unsafe theme values', () => {
