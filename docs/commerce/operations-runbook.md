@@ -31,7 +31,7 @@ This is an implementation review, not proof of external payment processing. No P
 - `PAYSTACK_WEBHOOK_SECRETS` is absent from both Preview and Production.
 - `NEXT_PUBLIC_SITE_URL` is absent from both Preview and Production.
 - `COMMERCE_PAYMENT_ENVIRONMENT` is Preview-only; no Production payment environment is configured.
-- `COMMERCE_PAYMENT_WORKER_ENABLED` is absent and defaults to disabled. New checkout and payment retry must remain blocked until the durable worker and schedule have been deployed and verified.
+- `COMMERCE_PAYMENT_WORKER_ENABLED=false` is explicitly configured for both Preview and Production. New checkout and payment retry remain blocked until the durable worker and schedule have been deployed and verified.
 - The current Vercel project still has SSO protection enabled for non-custom-domain deployments. The attached domains returned by the project API were `automation-victor-35bc.vercel.app` and `automation-git-main-victor-35bc.vercel.app`. Confirm an externally reachable provider-webhook URL and SSO bypass/custom-domain behavior before registering webhooks.
 
 ### Worker runtime remains inactive
