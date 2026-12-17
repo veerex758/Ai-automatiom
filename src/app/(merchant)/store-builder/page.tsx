@@ -2,10 +2,10 @@ import Link from 'next/link';
 import StoreBuilderEditor from './store-builder-editor';
 import { getMerchantContext } from '@/lib/merchant';
 import { canManageStores } from '@/lib/merchant-permissions';
-import { getStorefrontTheme } from '@/lib/storefront-theme';
+import { getStorefrontDraftTheme, hasStorefrontThemeDraft } from '@/lib/storefront-theme';
 import { formatMinorAmount } from '@/lib/money';
 
-type Props = { searchParams: Promise<{ store?: string; saved?: string; error?: string }> };
+type Props = { searchParams: Promise<{ store?: string; saved?: string; published?: string; error?: string }> };
 type StoreRow = { id: string; name: string; slug: string; status: string };
 type ProductRow = {
   title: string;
@@ -46,7 +46,8 @@ export default async function StoreBuilderPage({ searchParams }: Props) {
       .limit(6)
   ]);
 
-  const theme = getStorefrontTheme(channelResult.data?.settings, store.id);
+  const theme = getStorefrontDraftTheme(channelResult.data?.settings, store.id);
+  const hasDraft = hasStorefrontThemeDraft(channelResult.data?.settings, store.id);
   const products = ((productResult.data ?? []) as ProductRow[]).map((product) => {
     const variant = product.commerce_product_variants?.[0];
     return {
@@ -59,6 +60,9 @@ export default async function StoreBuilderPage({ searchParams }: Props) {
     <>
       {params.error === 'permission' ? <p className="notice-error">Only workspace owners and admins can save storefront designs.</p> : null}
       {params.error === 'invalid' || params.error === 'save' ? <p className="notice-error">The design could not be saved. Check the headline and supporting text, then try again.</p> : null}
+      {params.error === 'store_draft' ? <p className="notice-error">Activate this store from Stores & channels before publishing its design.</p> : null}
+      {params.error === 'no_draft' ? <p className="notice-error">Save a design draft before publishing it.</p> : null}
+      {params.error === 'publish' ? <p className="notice-error">The storefront design could not be published. Your current published design is unchanged.</p> : null}
       <form className="store-builder-store-switcher" action="/store-builder" method="get">
         <label>Store to customise
           <select name="store" defaultValue={store.slug}>
@@ -77,6 +81,8 @@ export default async function StoreBuilderPage({ searchParams }: Props) {
         initialTheme={theme}
         products={products}
         saved={params.saved === '1'}
+        published={params.published === '1'}
+        hasDraft={hasDraft}
       />
     </>
   );
