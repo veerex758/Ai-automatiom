@@ -468,6 +468,7 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
         id: string;
         theme?: { pages?: Array<{ slug: string; enabled: boolean }> };
       }>>;
+      storefrontDrafts?: Record<string, { pages?: Array<{ slug: string; enabled: boolean }> }>;
     } | undefined;
     const storeHistory = settings?.storefrontThemeHistory?.[storeRecord!.id] ?? [];
     const restorableRevision = storeHistory
