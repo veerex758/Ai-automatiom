@@ -279,7 +279,7 @@ export default function StoreBuilderEditor({
 
   function moveSection(from: number, to: number) {
     if (from < 0 || to < 0 || from >= sections.length || to >= sections.length || from === to) return;
-    setTheme((current) => {
+    commitTheme((current) => {
       const next = [...current.sections];
       const [moved] = next.splice(from, 1);
       next.splice(to, 0, moved);
@@ -290,7 +290,7 @@ export default function StoreBuilderEditor({
   function addSection() {
     if (sections.length >= 12) return;
     const id = newId('section');
-    setTheme((current) => ({
+    commitTheme((current) => ({
       ...current,
       sections: [...current.sections, createStorefrontSection(newSectionType, id)]
     }));
@@ -298,7 +298,7 @@ export default function StoreBuilderEditor({
 
   function removeSection(section: StorefrontSection) {
     if (section.type === 'featured_products') return;
-    setTheme((current) => ({
+    commitTheme((current) => ({
       ...current,
       sections: current.sections.filter((item) => item.id !== section.id)
     }));
@@ -346,7 +346,7 @@ export default function StoreBuilderEditor({
 
   function applyAiDraft() {
     if (!aiDraft) return;
-    setTheme((current) => {
+    commitTheme((current) => {
       let nextSections = [...current.sections];
 
       for (const suggestion of aiDraft.sections) {
@@ -529,7 +529,7 @@ export default function StoreBuilderEditor({
               <div className="store-builder-presets">
                 {PRESETS.map((preset) => (
                   <label className={theme.preset === preset.id ? 'store-builder-preset is-selected' : 'store-builder-preset'} key={preset.id}>
-                    <input type="radio" name="design-preview" value={preset.id} checked={theme.preset === preset.id} onChange={() => setTheme((current) => ({ ...current, preset: preset.id }))} />
+                    <input type="radio" name="design-preview" value={preset.id} checked={theme.preset === preset.id} onChange={() => commitTheme((current) => ({ ...current, preset: preset.id }))} />
                     <span className={'store-builder-preset-art preset-art-' + preset.id}><i /><b /><em /></span>
                     <strong>{preset.name}</strong><small>{preset.description}</small>
                   </label>
@@ -542,7 +542,7 @@ export default function StoreBuilderEditor({
               <div className="store-builder-colours">
                 {ACCENTS.map((item) => (
                   <label className={theme.accent === item.id ? 'store-builder-colour is-selected' : 'store-builder-colour'} key={item.id}>
-                    <input type="radio" name="accent-preview" value={item.id} checked={theme.accent === item.id} onChange={() => setTheme((current) => ({ ...current, accent: item.id }))} />
+                    <input type="radio" name="accent-preview" value={item.id} checked={theme.accent === item.id} onChange={() => commitTheme((current) => ({ ...current, accent: item.id }))} />
                     <span style={{ backgroundColor: STOREFRONT_ACCENTS[item.id] }} />{item.name}
                   </label>
                 ))}
@@ -589,7 +589,7 @@ export default function StoreBuilderEditor({
 
             <fieldset className="store-builder-fieldset">
               <legend>Show product category filters</legend>
-              <label className="store-builder-toggle"><input type="checkbox" checked={theme.showCategories} onChange={(event) => setTheme((current) => ({ ...current, showCategories: event.target.checked }))} /><span><strong>Enable category filters</strong><small>Customers can narrow down the live catalogue.</small></span></label>
+              <label className="store-builder-toggle"><input type="checkbox" checked={theme.showCategories} onChange={(event) => commitTheme((current) => ({ ...current, showCategories: event.target.checked }))} /><span><strong>Enable category filters</strong><small>Customers can narrow down the live catalogue.</small></span></label>
             </fieldset>
 
             <fieldset className="store-builder-fieldset">
