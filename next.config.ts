@@ -4,6 +4,7 @@ const nextConfig: NextConfig = {
   poweredByHeader: false,
   reactStrictMode: true,
   experimental: {
+    cpus: 2,
     serverActions: {
       bodySizeLimit: '4.4mb'
     }
