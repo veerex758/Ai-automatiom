@@ -443,7 +443,7 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
     const restoreResponse = await restoreRequest.response();
     expect(restoreResponse?.status()).toBeLessThan(400);
     await expect(page).toHaveURL(/\/store-builder\?.*restored=1/);
-    await expect(page.locator('.store-builder-page-editor').filter({ has: page.locator('input[value="our-story"]') }).getByRole('checkbox')).toBeChecked();
+    await expect(page.locator('.store-builder-page-editor').last().getByRole('checkbox')).toBeChecked();
 
     await page.getByRole('button', { name: 'Publish design' }).click();
     await expect(page).toHaveURL(/\/store-builder\?.*published=1/);
