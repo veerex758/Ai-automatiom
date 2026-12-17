@@ -60,10 +60,13 @@ describe('storefront theme settings', () => {
     expect(current[0].id).toBe('hero-main');
   });
 
-  it('rejects duplicate section IDs and layouts without a product collection', () => {
+  it('rejects duplicate section IDs, missing product collections and hidden product collections', () => {
     const duplicate = [...DEFAULT_STOREFRONT_THEME.sections, { ...DEFAULT_STOREFRONT_THEME.sections[0] }];
     expect(parseStorefrontSections(duplicate)).toBeNull();
     expect(parseStorefrontSections(DEFAULT_STOREFRONT_THEME.sections.filter((section) => section.type !== 'featured_products'))).toBeNull();
+    expect(parseStorefrontSections(DEFAULT_STOREFRONT_THEME.sections.map((section) => (
+      section.type === 'featured_products' ? { ...section, enabled: false } : section
+    )))).toBeNull();
   });
 
   it('accepts safe button destinations and rejects script or protocol-relative links', () => {
