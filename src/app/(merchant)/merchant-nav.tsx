@@ -2,13 +2,14 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { canManageTeam, type MerchantRole } from '@/lib/merchant-permissions';
+import { canManageStores, canManageTeam, type MerchantRole } from '@/lib/merchant-permissions';
 
 type Props = { role: MerchantRole };
 
 export default function MerchantNav({ role }: Props) {
   const pathname = usePathname();
   const showTeam = canManageTeam(role);
+  const showStoreBuilder = canManageStores(role);
   const sections = [
     {
       label: 'WORKSPACE',
@@ -32,7 +33,7 @@ export default function MerchantNav({ role }: Props) {
         { href: '/pos', label: 'Point of sale', icon: '▣' },
         { href: '/whatsapp', label: 'WhatsApp orders', icon: '◉' },
         { href: '/stores', label: 'Stores & channels', icon: '⌂' },
-        { href: '/store-builder', label: 'Store Builder', icon: '✦' },
+        ...(showStoreBuilder ? [{ href: '/store-builder', label: 'Store Builder', icon: '✦' }] : []),
         { href: '/dropshipping', label: 'Dropshipping', icon: '↗' }
       ]
     }
