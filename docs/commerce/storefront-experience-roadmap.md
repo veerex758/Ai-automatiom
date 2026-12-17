@@ -24,11 +24,15 @@ The website, WhatsApp-assisted order capture, inventory, customers, orders and p
 
 ### Visual Store Builder
 - Merchant workspace at `/store-builder`.
-- Three visual starting presets: Atelier, Studio and Market, with five approved brand accents.
+- Three visual starting presets: Atelier, Studio and Market, with five approved brand accents. Brand controls now include uploaded logo, heading/body font choices, button shape, content width and background palette.
 - Reorderable storefront sections using drag-and-drop, with up/down controls as an accessible alternative.
 - Add, edit, hide, show and remove sections; keep the product-collection section in the saved page structure.
 - Section library: hero, product collection, categories, promotion banner, benefits/trust strip, FAQ and footer.
 - Reorderable content blocks with text, button and badge types; add, edit and remove blocks. Button destinations are restricted to safe relative paths, in-page anchors or HTTPS URLs.
+- Secure logo and section-image upload supports JPEG, PNG and WebP only, up to 4 MB and 4096 × 4096 pixels. Server validates the file signature/dimensions and strips embedded metadata before writing to a private service-role-only storage bucket. Published images are served only when referenced by the published theme; draft previews require an authenticated owner/admin.
+- Custom About, Contact, FAQ, Shipping and Returns starter pages plus additional merchant-created pages (up to 20) with safe URL slugs, content blocks and story/contact/FAQ/policy templates. New pages start hidden; enabled pages receive public routes and navigation links.
+- Brand typography, button shape, content width and background settings render on both the public storefront and editor preview.
+- Local undo/redo (up to 30 editing steps) and server-side version history (up to 20 snapshots per store). Restoring a snapshot creates a draft and never publishes it automatically.
 - Desktop/mobile preview control, with catalogue samples drawn from the merchant's existing active products.
 - Existing product, variant, category, stock, cart, payment and Nigerian checkout flows remain connected to the storefront. The public storefront renders the saved section order and supported blocks.
 - Per-store design settings are keyed by store ID in the existing `commerce_sales_channels.settings` JSON. No design-specific database migration is required.
@@ -69,10 +73,10 @@ The rate limiter requires migration `20261217143000_commerce_ai_assist_rate_limi
 
 ## Still to build
 
-- Real editor preview rendered from the same storefront component rather than the current editor-side preview representation.
-- Logo, brand image, section image/gallery upload, typography, button styles, spacing and layout controls.
+- Replace the editor-side preview representation with the exact shared storefront renderer and add interactive preview coverage at actual desktop/mobile breakpoints.
+- More advanced gallery/section layouts, spacing controls, favicon and page-specific SEO metadata.
 - Custom page creation and templates for home, product, category/collection, About, Contact, FAQ, shipping/returns/policies and blog.
-- Undo/redo, autosave, saved revisions/version history, publish confirmation with change summary and one-click rollback.
+- Autosave, revision diff/labels, publish confirmation with change summary and one-click rollback.
 - Custom-domain connection, DNS verification, SSL and domain lifecycle.
 - AI-assisted editing of existing products in addition to the new-product draft workflow; merchant-approved bulk catalogue enrichment and deduplication.
 - AI-assisted operations with approval policies, audit trails and strict boundaries for all actions.
@@ -81,7 +85,7 @@ The rate limiter requires migration `20261217143000_commerce_ai_assist_rate_limi
 ## Validation and release boundaries
 
 - This work is committed to `feat/commerce-foundation`; it has not been deployed.
-- Unit and SQL tests have been added, but tests, typecheck, lint and build have not been run for the current branch head. Do not treat CI as green.
+- Unit, SQL and Playwright acceptance tests have been added for branding uploads, page templates, version restore and public rendering. Tests, typecheck, lint and build have not been run for the current branch head. Do not treat CI as green.
 - The existing Preview hostname has a reported Chrome **“Deceptive site ahead”** warning and remains a release blocker. Do not ask testers to bypass it or submit credentials.
 - Preview and Production share the same Commerce Supabase database. The AI rate-limit migration and previously outstanding product-taxonomy/security migrations must only be applied through an explicitly approved database release process.
 - No live store design was changed, no Production deployment was made, no payment worker was enabled and no order, payment, courier booking or shipment was created as part of this work.
