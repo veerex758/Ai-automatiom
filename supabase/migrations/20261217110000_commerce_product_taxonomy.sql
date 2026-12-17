@@ -6,7 +6,7 @@ returns boolean
 language sql
 immutable
 set search_path = ''
-as $$
+as $tag$
   select p_tags is not null
     and cardinality(p_tags) <= 20
     and (
@@ -19,7 +19,7 @@ as $$
         ), true)
       from unnest(p_tags) as entry(tag)
     );
-$;
+$tag$;
 revoke all on function commerce_private.valid_commerce_product_tags(text[]) from public, anon;
 grant execute on function commerce_private.valid_commerce_product_tags(text[]) to authenticated, service_role;
 
