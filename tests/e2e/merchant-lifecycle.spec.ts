@@ -432,7 +432,16 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
     await expect(page.getByRole('button', { name: 'Publish design' })).toBeDisabled();
     await page.getByRole('button', { name: 'Save design draft' }).click();
     await expect(page.locator('.store-builder-version-history')).toContainText('Before save');
-    await page.locator('.store-builder-version-history').getByRole('button', { name: 'Restore as draft' }).first().click();
+    const restoreForm = page.locator('.store-builder-version-history form').first();
+    await expect(restoreForm.locator('input[name="revision_id"]')).toHaveValue(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i);
+    await expect(restoreForm).toHaveAttribute('action', /.+/);
+    const restoreRequestPromise = page.waitForRequest((request) =>
+      request.method() === 'POST' && request.headers()['next-action'] !== undefined
+    );
+    await restoreForm.getByRole('button', { name: 'Restore as draft' }).click();
+    const restoreRequest = await restoreRequestPromise;
+    const restoreResponse = await restoreRequest.response();
+    expect(restoreResponse?.status()).toBeLessThan(400);
     await expect(page).toHaveURL(/\/store-builder\?.*restored=1/);
     await expect(page.locator('.store-builder-page-editor').filter({ has: page.locator('input[value="our-story"]') }).getByRole('checkbox')).toBeChecked();
 
