@@ -359,7 +359,11 @@ export default function StorefrontClient({ catalog }: Props) {
             ))}
           </div> : <div className="storefront-empty" role="status"><span>⌕</span><h3>No matching products</h3><p>Try a different product or variant name.</p></div>}
         </> : <div className="storefront-empty"><span>◇</span><h3>Products are being prepared</h3><p>This store has not published any in-stock products yet. Please check back soon.</p></div>}
-        {blocks.map((block) => <p className="storefront-section-block" key={block.id}>{block.content}</p>)}
+        {blocks.map((block) => block.type === 'button'
+          ? <a className="storefront-block-link" href="#catalogue" key={block.id}>{block.content} ↗</a>
+          : block.type === 'badge'
+            ? <span className="storefront-block-badge" key={block.id}>{block.content}</span>
+            : <p className="storefront-section-block" key={block.id}>{block.content}</p>)}
       </section>;
     }
 
@@ -371,6 +375,11 @@ export default function StorefrontClient({ catalog }: Props) {
           <button type="button" className={activeCategory ? 'secondary-button' : 'primary-button'} aria-pressed={!activeCategory} onClick={() => setActiveCategory('')}>All categories</button>
           {categories.map((category) => <button type="button" key={category} className={activeCategory === category ? 'primary-button' : 'secondary-button'} aria-pressed={activeCategory === category} onClick={() => setActiveCategory(category)}>{category}</button>)}
         </div>
+        {blocks.map((block) => block.type === 'button'
+          ? <a className="storefront-block-link" href="#catalogue" key={block.id}>{block.content} ↗</a>
+          : block.type === 'badge'
+            ? <span className="storefront-block-badge" key={block.id}>{block.content}</span>
+            : <p className="storefront-section-block" key={block.id}>{block.content}</p>)}
       </section>;
     }
 
