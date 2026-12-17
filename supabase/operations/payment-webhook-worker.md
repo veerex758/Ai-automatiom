@@ -1,33 +1,101 @@
-# Commerce payment webhook worker
+# Commerce payment and fulfilment worker
 
-This is an isolated Commerce deployment prerequisite. Do not execute these steps against the shared ProofPort Supabase project.
+This is an isolated Commerce deployment prerequisite. Use only Victor's dedicated
+`commerce-platform` Supabase project (`ooflgfianrnbgtrnispu`). Never use
+the ProofPort-shared `supabase-bistre-mirror` or any Aivanta project.
 
-## Architecture
+## What runs where
 
-1. The Paystack route validates the raw-body HMAC; the Flutterwave route compares the configured `verif-hash`. Both durably enqueue a minimal event envelope alongside the ledger row in one database transaction.
-2. Supabase Queues provides persistent messages, visibility timeouts and an archive. The worker independently fetches the provider transaction and checks reference, transaction id, status, exact amount and currency before the database can mark an order paid.
-3. Transient failures are retried by queue visibility timeout. After eight reads, the event is moved to a dead-letter queue for operator review. The queue contains only an event-row UUID; no raw webhook body, customer profile or payment-card data is copied to it.
-4. Operators can inspect the service-role-only dead-letter reader, correct the underlying issue (provider configuration, credentials or payment record), call `requeue_commerce_payment_webhook_event(event_row_id)` to reset the bounded retry state, and archive the inspected dead-letter message with `archive_commerce_payment_webhook_dlq_job(message_id)`. Replays are recorded through the original event ledger and provider re-verification; they never mark an order paid by themselves.
+- Vercel handles storefront checkout, provider initialization, raw-body webhook
+  signature verification, and durable insertion into the webhook ledger/PGMQ queue.
+- The Supabase Edge Function consumes queued events, re-verifies the transaction
+  directly with Paystack or Flutterwave, reconciles pending attempts, books eligible
+  paid shipments, and syncs courier tracking.
+- The worker reads provider credentials and its request-authentication secret
+  through the restricted `commerce_get_worker_secret` RPC from Supabase Vault.
+- Supabase automatically provides `SUPABASE_URL` and
+  `SUPABASE_SERVICE_ROLE_KEY` inside the Edge Function runtime. Do not copy the
+  service-role key into Vercel, Vault, browser code, or this repository.
 
-## Deploy to the dedicated Commerce project
+## Required Preview configuration
 
-Only use the dedicated Commerce project. The ProofPort-shared Bistre project is not an approved target.
+Configure these as encrypted/sensitive **Preview-only** variables in the Vercel
+`commerce-platform` project. Do not create Production values as part of Preview
+testing.
 
-1. Set function secrets in that project only:
-   `supabase secrets set --project-ref <COMMERCE_PROJECT_REF> COMMERCE_WEBHOOK_WORKER_SECRET=<long-random-secret> PAYSTACK_SECRET_KEY=<paystack-test-secret> FLUTTERWAVE_SECRET_KEY=<flutterwave-test-secret>`
-   Supabase supplies `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` to the Edge Function runtime.
-2. Deploy the worker:
-   `supabase functions deploy commerce-payment-webhook-worker --project-ref <COMMERCE_PROJECT_REF>`
-3. In Supabase Vault, store the project URL, the Commerce project's **publishable API key**, and the same worker header secret. The function has `verify_jwt = false` and independently validates `x-worker-secret`; the publishable key is used only as the API gateway's `apikey` header. Do not put a secret/service-role key in a browser or commit any populated value.
+| Variable | Preview value |
+| --- | --- |
+| `COMMERCE_SUPABASE_SECRET_KEY` | Secret key for the dedicated Commerce Supabase project |
+| `COMMERCE_PAYMENT_ENVIRONMENT` | `sandbox` |
+| `PAYSTACK_SECRET_KEY` | Paystack test secret key |
+| `PAYSTACK_WEBHOOK_SECRETS` | JSON map of the Paystack `whk_...` key ID to its matching `whsec_...` signing secret |
+| `FLUTTERWAVE_SECRET_KEY` | Flutterwave test secret key |
+| `FLUTTERWAVE_WEBHOOK_SECRET_HASH` | Flutterwave sandbox webhook verification hash |
+| `SHIPBUBBLE_API_KEY` | Shipbubble sandbox API key |
+| `NEXT_PUBLIC_SITE_URL` | The verified Commerce Preview origin |
+
+Paystack's API secret and webhook signing secret are different credentials. The
+webhook map must contain the actual signing key ID and secret issued by the
+Paystack dashboard; do not invent either value. Keep old and new map entries
+during an approved signing-secret rotation overlap, then remove the old entry.
+
+The app's checkout code fails closed until the matching provider secret and webhook
+verification material exist. Never configure sandbox values for Production.
+
+## Supabase Vault entries used by the worker
+
+Create the following secrets in the dedicated Commerce database's Vault. Use the
+actual sandbox credentials; placeholders below are instructions, not literal values.
+
+| Vault name | Secret value |
+| --- | --- |
+| `commerce_project_url` | `https://ooflgfianrnbgtrnispu.supabase.co` |
+| `commerce_worker_api_key` | Commerce project's publishable API key (only for the PostgREST/functions `apikey` header) |
+| `commerce_worker_header_secret` | A newly generated, high-entropy random value |
+| `commerce_paystack_preview_secret` | Paystack test secret key |
+| `commerce_flutterwave_preview_secret` | Flutterwave test secret key |
+| `commerce_shipbubble_api_key` | Shipbubble sandbox API key |
+
+For an explicitly approved live-payment release, add separate
+`commerce_paystack_production_secret` and
+`commerce_flutterwave_production_secret` Vault entries. Do not use them in Preview.
+The worker maps `provider_environment=sandbox` to the `*_preview_secret` names
+and `provider_environment=production` to the `*_production_secret` names; an
+unknown environment is rejected.
+
+The Edge Function source does **not** read a
+`COMMERCE_WEBHOOK_WORKER_SECRET` function environment variable. The worker
+authorization value is read from Vault as `commerce_worker_header_secret` and is
+sent by the cron invocation in the `x-worker-secret` header. Do not rely on an
+unused Edge Function secret with a similar name.
+
+## Deploy the worker
+
+After all Preview-only Vault entries are present and verified in the dedicated
+Commerce project:
+
+```sh
+supabase functions deploy commerce-payment-webhook-worker --project-ref ooflgfianrnbgtrnispu
+```
+
+The function is configured with JWT verification disabled because it authenticates
+each request by constant-time comparison of `x-worker-secret` against the Vault
+secret. Do not expose the value in logs or commit it. The built-in Supabase
+service-role credential remains inside the function runtime.
 
 ## Schedule every minute
 
-Run this only in the dedicated Commerce database after enabling pg_cron, pg_net and Vault. Replace every placeholder before executing. Do not commit populated secrets.
+Run this only in the dedicated Commerce database, after confirming that pg_cron,
+pg_net and Vault are installed. Replace each placeholder with the exact value
+stored in the secure credential manager. Do not commit populated SQL.
 
 ```sql
-select vault.create_secret('https://<COMMERCE_PROJECT_REF>.supabase.co', 'commerce_project_url');
+select vault.create_secret('https://ooflgfianrnbgtrnispu.supabase.co', 'commerce_project_url');
 select vault.create_secret('<COMMERCE_PUBLISHABLE_API_KEY>', 'commerce_worker_api_key');
-select vault.create_secret('<SAME_COMMERCE_WEBHOOK_WORKER_SECRET>', 'commerce_worker_header_secret');
+select vault.create_secret('<HIGH_ENTROPY_WORKER_HEADER_SECRET>', 'commerce_worker_header_secret');
+select vault.create_secret('<PAYSTACK_TEST_SECRET_KEY>', 'commerce_paystack_preview_secret');
+select vault.create_secret('<FLUTTERWAVE_TEST_SECRET_KEY>', 'commerce_flutterwave_preview_secret');
+select vault.create_secret('<SHIPBUBBLE_SANDBOX_API_KEY>', 'commerce_shipbubble_api_key');
 
 select cron.schedule(
   'commerce-payment-webhook-worker',
@@ -47,8 +115,34 @@ select cron.schedule(
 );
 ```
 
-Store the provider's webhook URL in each dashboard:
-- Paystack: `https://<COMMERCE_DOMAIN>/api/webhooks/paystack`
-- Flutterwave: `https://<COMMERCE_DOMAIN>/api/webhooks/flutterwave`
+Before scheduling, confirm the cron job does not already exist. After scheduling,
+verify one active job only; inspect `cron.job_run_details`, function logs, queue
+depth, oldest queued-event age, retry count, and dead-letter count. Provide alerts
+for a failed heartbeat, growing queue age, or a non-empty DLQ.
 
-Before enabling customer payments, test provider sandbox success/failure, duplicate deliveries, underpayment, wrong currency, provider timeout, worker termination and dead-letter recovery. Monitor queue depth, oldest pending event age and dead-letter count.
+## Provider webhook URLs
+
+Register these only after the Preview origin is confirmed reachable by provider
+webhook services and its deployment protection does not block external POSTs:
+
+- Paystack: `https://<COMMERCE_PREVIEW_ORIGIN>/api/webhooks/paystack`
+- Flutterwave: `https://<COMMERCE_PREVIEW_ORIGIN>/api/webhooks/flutterwave`
+
+The Preview project currently shares its dedicated Commerce database with Production.
+Do not seed fixtures, run destructive tests, or create test customer/order records in
+that shared database. Use disposable local Supabase for SQL and browser acceptance.
+
+## Required acceptance before enabling payments
+
+Run genuine provider sandbox tests for success, failure, duplicate delivery,
+invalid signature, replayed/expired Paystack signature, mismatched transaction ID,
+reference, amount and currency, provider timeout, initialization failure, webhook
+queue outage, worker restart, bounded retry, DLQ and operator replay. Confirm that a
+browser redirect alone never marks an order paid and that the worker changes payment
+state only after provider API verification and exact amount/currency/reference checks.
+
+For fulfilment, test quote expiry/reuse, selected-courier binding, payment-before-
+booking, concurrent worker claims, ambiguous carrier timeout (no duplicate booking),
+tracking event deduplication, delivery completion, supplier-origin dropshipping,
+and tenant/address privacy. A successful Vercel build is not proof of a live provider
+or courier transaction.
