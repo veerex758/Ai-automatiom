@@ -17,6 +17,7 @@ export default async function ProductsPage({ searchParams }: Props) {
   const requestedStatus = typeof params.status === 'string' ? params.status : 'all';
   const statusFilter = ['all', 'draft', 'active', 'archived'].includes(requestedStatus) ? requestedStatus : 'all';
   const categoryFilter = typeof params.category === 'string' ? params.category.trim().slice(0, 80) : '';
+  const tagFilter = typeof params.tag === 'string' ? params.tag.trim().slice(0, 40) : '';
   const parsedPage = Number.parseInt(params.page ?? '1', 10);
   const pageSize = 20;
   const requestedPage = Number.isSafeInteger(parsedPage) && parsedPage > 0 ? Math.min(parsedPage, 10000) : 1;
@@ -31,6 +32,7 @@ export default async function ProductsPage({ searchParams }: Props) {
   if (searchTerm) productQuery = productQuery.ilike('title', `%${safeSearch}%`);
   if (statusFilter !== 'all') productQuery = productQuery.eq('status', statusFilter);
   if (categoryFilter) productQuery = productQuery.eq('category', categoryFilter);
+  if (tagFilter) productQuery = productQuery.contains('tags', [tagFilter]);
 
   const [products, locations] = await Promise.all([
     productQuery.range((requestedPage - 1) * pageSize, requestedPage * pageSize - 1),
@@ -44,6 +46,7 @@ export default async function ProductsPage({ searchParams }: Props) {
   if (searchTerm) pageParams.set('query', searchTerm);
   if (statusFilter !== 'all') pageParams.set('status', statusFilter);
   if (categoryFilter) pageParams.set('category', categoryFilter);
+  if (tagFilter) pageParams.set('tag', tagFilter);
   const pageHref = (page: number) => {
     const next = new URLSearchParams(pageParams);
     next.set('page', String(page));
@@ -74,11 +77,12 @@ export default async function ProductsPage({ searchParams }: Props) {
           <form method="get" action="/products" className="catalogue-filter-form">
             <label>Search products<input type="search" name="query" defaultValue={searchTerm} maxLength={80} placeholder="Search by product name" /></label>
             <label>Category<input type="search" name="category" maxLength={80} defaultValue={categoryFilter} placeholder="Exact category" /></label>
+            <label>Tag<input type="search" name="tag" maxLength={40} defaultValue={tagFilter} placeholder="Exact tag" /></label>
             <label>Status<select name="status" defaultValue={statusFilter}>
               <option value="all">All statuses</option><option value="draft">Draft</option><option value="active">Active</option><option value="archived">Archived</option>
             </select></label>
             <button className="secondary-button" type="submit">Apply filters</button>
-            {searchTerm || statusFilter !== 'all' || categoryFilter ? <a className="table-action" href="/products">Clear</a> : null}
+            {searchTerm || statusFilter !== 'all' || categoryFilter || tagFilter ? <a className="table-action" href="/products">Clear</a> : null}
           </form>
           {productRows.length ? <div className="product-list">{productRows.map((product: ProductRow) => {
             const variant = product.commerce_product_variants?.[0];
