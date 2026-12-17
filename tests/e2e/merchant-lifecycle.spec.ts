@@ -415,6 +415,7 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
     await expect(page).toHaveURL(/\/store-builder\?.*saved=1/);
 
     await page.getByLabel('Store background').selectOption('warm');
+    await expect(page.getByRole('button', { name: 'Publish design' })).toBeDisabled();
     await page.getByRole('button', { name: 'Save design draft' }).click();
     await expect(page.locator('.store-builder-version-history')).toContainText('Before save');
     await page.locator('.store-builder-version-history').getByRole('button', { name: 'Restore as draft' }).first().click();
