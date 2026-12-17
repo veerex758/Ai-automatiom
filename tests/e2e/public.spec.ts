@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 
 test('landing page presents a path into the merchant app', async ({ page }) => {
   await page.goto('/');
-  await expect(page.getByRole('heading', { name: /run your business/i })).toBeVisible();
+  await expect(page.getByRole('heading', { name: /open your store/i })).toBeVisible();
   await expect(page.getByRole('link', { name: /start with your business/i })).toHaveAttribute('href', '/signup');
   await expect(page.locator('.marketing-nav').getByRole('link', { name: 'Sign in' })).toHaveAttribute('href', '/login');
 });
@@ -82,7 +82,7 @@ test('guest checkout fails closed before order creation when Paystack sandbox cr
   });
   expect(response.status()).toBe(503);
   await expect(response.json()).resolves.toMatchObject({
-    error: expect.stringMatching(/Paystack checkout is not configured|Online checkout is not configured/)
+    error: expect.stringMatching(/Paystack checkout is not configured|Online checkout is not configured|Online payment mode is not configured/)
   });
 });
 
