@@ -68,7 +68,7 @@ export function validateStorefrontAiDraft(value: JsonRecord): StorefrontAiDraft 
     const title = cleanString(entry.title, 1, 90);
     const body = cleanString(entry.body, 0, 300);
     const buttonLabel = entry.buttonLabel === undefined ? undefined : cleanString(entry.buttonLabel, 0, 40);
-    if (!title || body === null || (entry.buttonLabel !== undefined && buttonLabel === null)) return null;
+    if (!title || body === null || (entry.buttonLabel !== undefined && typeof buttonLabel !== 'string')) return null;
 
     let blocks: string[] | undefined;
     if (entry.blocks !== undefined) {
@@ -86,7 +86,7 @@ export function validateStorefrontAiDraft(value: JsonRecord): StorefrontAiDraft 
       type: entry.type as StorefrontSectionDraft['type'],
       title,
       body,
-      ...(buttonLabel !== undefined ? { buttonLabel } : {}),
+      ...(typeof buttonLabel === 'string' ? { buttonLabel } : {}),
       ...(blocks !== undefined ? { blocks } : {})
     });
   }
