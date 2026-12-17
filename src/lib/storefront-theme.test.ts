@@ -2,8 +2,11 @@ import { describe, expect, it } from 'vitest';
 import {
   DEFAULT_STOREFRONT_THEME,
   createStorefrontSection,
+  getStorefrontDraftTheme,
   getStorefrontTheme,
+  hasStorefrontThemeDraft,
   moveStorefrontSection,
+  publishStorefrontThemeSettings,
   parseStorefrontThemeJson,
   parseStorefrontSections,
   updateStorefrontThemeSettings
@@ -20,8 +23,9 @@ describe('storefront theme settings', () => {
       preset: 'market',
       accent: 'clay'
     });
-    expect(getStorefrontTheme(settings, 'store-a').preset).toBe('market');
-    expect(getStorefrontTheme(settings, 'store-b')).toEqual(DEFAULT_STOREFRONT_THEME);
+    expect(getStorefrontDraftTheme(settings, 'store-a').preset).toBe('market');
+    expect(getStorefrontTheme(settings, 'store-a')).toEqual(DEFAULT_STOREFRONT_THEME);
+    expect(getStorefrontDraftTheme(settings, 'store-b')).toEqual(DEFAULT_STOREFRONT_THEME);
   });
 
   it('preserves unrelated channel settings when saving a storefront theme', () => {
@@ -32,6 +36,7 @@ describe('storefront theme settings', () => {
     );
     expect(settings.integration).toEqual({ connected: true });
     expect((settings.storefronts as Record<string, unknown>)['store-b']).toEqual(DEFAULT_STOREFRONT_THEME);
+    expect((settings.storefrontDrafts as Record<string, unknown>)['store-a']).toBeDefined();
   });
 
   it('provides a backward-compatible default section layout for older saved designs', () => {
@@ -62,6 +67,26 @@ describe('storefront theme settings', () => {
     expect(section.type).toBe('benefits');
     expect(section.blocks.length).toBeGreaterThan(0);
     expect(parseStorefrontSections([...DEFAULT_STOREFRONT_THEME.sections, section])).not.toBeNull();
+  });
+
+  it('publishes only the selected store draft and leaves its public design unchanged before publish', () => {
+    const published = { ...DEFAULT_STOREFRONT_THEME, heroTitle: 'Already published design' };
+    const draft = { ...DEFAULT_STOREFRONT_THEME, heroTitle: 'New draft design' };
+    const settings = {
+      storefronts: { 'store-a': published, 'store-b': published },
+      storefrontDrafts: { 'store-a': draft, 'store-b': draft },
+      integration: { connected: true }
+    };
+    expect(getStorefrontTheme(settings, 'store-a').heroTitle).toBe('Already published design');
+    expect(hasStorefrontThemeDraft(settings, 'store-a')).toBe(true);
+
+    const next = publishStorefrontThemeSettings(settings, 'store-a');
+    expect(next).not.toBeNull();
+    expect(getStorefrontTheme(next, 'store-a').heroTitle).toBe('New draft design');
+    expect(getStorefrontTheme(next, 'store-b').heroTitle).toBe('Already published design');
+    expect(hasStorefrontThemeDraft(next, 'store-a')).toBe(false);
+    expect(hasStorefrontThemeDraft(next, 'store-b')).toBe(true);
+    expect(next?.integration).toEqual({ connected: true });
   });
 
   it('rejects malformed or unsafe theme values', () => {
