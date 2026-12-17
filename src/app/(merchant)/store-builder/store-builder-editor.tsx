@@ -258,6 +258,8 @@ export default function StoreBuilderEditor({
   }
 
   function updatePage(pageId: string, changes: Partial<StorefrontPage>) {
+    if (changes.slug !== undefined && theme.pages.some((page) => page.id !== pageId && page.slug === changes.slug)) return;
+    if (changes.slug !== undefined && (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(changes.slug) || changes.slug.length > 48 || changes.slug === 'home')) return;
     commitTheme((current) => ({ ...current, pages: current.pages.map((page) => page.id === pageId ? { ...page, ...changes } : page) }));
   }
 
