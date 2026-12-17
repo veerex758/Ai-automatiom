@@ -18,7 +18,7 @@ import {
   type StorefrontThemeRevision
 } from '@/lib/storefront-theme';
 
-type ProductPreview = { title: string; price: string };
+type ProductPreview = { title: string; price: string; imageUrl?: string | null };
 type AiStorefrontDraft = {
   heroTitle: string;
   heroSubtitle: string;
@@ -426,7 +426,10 @@ export default function StoreBuilderEditor({
         <div><small>THE COLLECTION</small><h3>{section.title}</h3><p>{section.body}</p></div>
         <div className="store-builder-preview-grid">
           {(products.length ? products.slice(0, 3) : [{ title: 'Your product', price: 'Price will appear here' }, { title: 'Another product', price: 'Connected to your catalogue' }]).map((product, index) => (
-            <article key={product.title + index}><div className="store-builder-product-image">{product.title.slice(0, 1).toUpperCase()}</div><strong>{product.title}</strong><small>{product.price}</small></article>
+            <article key={product.title + index}>{product.imageUrl
+              ? <Image className="store-builder-product-image" src={product.imageUrl} alt={product.title} width={240} height={180} unoptimized />
+              : <div className="store-builder-product-image">{product.title.slice(0, 1).toUpperCase()}</div>}
+              <strong>{product.title}</strong><small>{product.price}</small></article>
           ))}
         </div>
         {blockContent.map((block) => block.type === 'button'
