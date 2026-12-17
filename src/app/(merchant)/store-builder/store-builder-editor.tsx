@@ -75,16 +75,48 @@ function SectionBlocks({
   section: StorefrontSection;
   onChange: (blocks: StorefrontBlock[]) => void;
 }) {
+  const [draggedBlockIndex, setDraggedBlockIndex] = useState<number | null>(null);
+
   function updateBlock(id: string, changes: Partial<StorefrontBlock>) {
     onChange(section.blocks.map((block) => block.id === id ? { ...block, ...changes } : block));
   }
 
+  function moveBlock(from: number, to: number) {
+    if (from < 0 || to < 0 || from >= section.blocks.length || to >= section.blocks.length || from === to) return;
+    const next = [...section.blocks];
+    const [moved] = next.splice(from, 1);
+    next.splice(to, 0, moved);
+    onChange(next);
+  }
+
+  function dropBlock(event: DragEvent<HTMLElement>, targetIndex: number) {
+    event.preventDefault();
+    const source = Number(event.dataTransfer.getData('text/plain'));
+    if (Number.isInteger(source)) moveBlock(source, targetIndex);
+    setDraggedBlockIndex(null);
+  }
+
   return (
     <div className="store-builder-blocks">
-      <div className="store-builder-subheading"><strong>Content blocks</strong><small>{section.blocks.length}/8 blocks</small></div>
+      <div className="store-builder-subheading"><strong>Content blocks</strong><small>Drag to reorder · {section.blocks.length}/8</small></div>
       {section.blocks.map((block, index) => (
-        <div className="store-builder-block" key={block.id}>
-          <div className="store-builder-block-heading"><span>Block {index + 1}</span><button type="button" className="table-action" onClick={() => onChange(section.blocks.filter((item) => item.id !== block.id))}>Remove</button></div>
+        <div
+          className={draggedBlockIndex === index ? 'store-builder-block is-dragging' : 'store-builder-block'}
+          key={block.id}
+          onDragOver={(event) => event.preventDefault()}
+          onDrop={(event) => dropBlock(event, index)}
+        >
+          <div className="store-builder-block-heading">
+            <button type="button" className="store-builder-block-drag" draggable onDragStart={(event) => {
+              event.dataTransfer.effectAllowed = 'move';
+              event.dataTransfer.setData('text/plain', String(index));
+              setDraggedBlockIndex(index);
+            }} onDragEnd={() => setDraggedBlockIndex(null)} aria-label={'Drag to reorder block ' + (index + 1)}>⠿</button>
+            <span>Block {index + 1}</span>
+            <button type="button" className="table-action" onClick={() => moveBlock(index, index - 1)} disabled={index === 0} aria-label="Move block up">↑</button>
+            <button type="button" className="table-action" onClick={() => moveBlock(index, index + 1)} disabled={index === section.blocks.length - 1} aria-label="Move block down">↓</button>
+            <button type="button" className="table-action" onClick={() => onChange(section.blocks.filter((item) => item.id !== block.id))}>Remove</button>
+          </div>
           <label className="store-builder-label">Block type
             <select value={block.type} onChange={(event) => updateBlock(block.id, { type: event.target.value as StorefrontBlockType })}>
               {BLOCK_OPTIONS.map((option) => <option value={option.id} key={option.id}>{option.name}</option>)}
