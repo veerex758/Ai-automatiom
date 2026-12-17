@@ -307,12 +307,22 @@ export default function StoreBuilderEditor({
             <article key={product.title + index}><div className="store-builder-product-image">{product.title.slice(0, 1).toUpperCase()}</div><strong>{product.title}</strong><small>{product.price}</small></article>
           ))}
         </div>
+        {blockContent.map((block) => block.type === 'button'
+          ? <span className="store-builder-preview-cta" key={block.id}>{block.content} ↗</span>
+          : block.type === 'badge'
+            ? <span className="store-builder-preview-badge" key={block.id}>{block.content}</span>
+            : <p className="store-builder-preview-block" key={block.id}>{block.content}</p>)}
       </section>;
     }
     if (section.type === 'category_list') {
       return <section className="store-builder-preview-info" key={section.id}>
         <h3>{section.title}</h3><p>{section.body}</p>
         <div className="store-builder-preview-chips"><span>All categories</span><span>New arrivals</span><span>Popular</span></div>
+        {blockContent.map((block) => block.type === 'button'
+          ? <span className="store-builder-preview-cta" key={block.id}>{block.content} ↗</span>
+          : block.type === 'badge'
+            ? <span className="store-builder-preview-badge" key={block.id}>{block.content}</span>
+            : <p className="store-builder-preview-block" key={block.id}>{block.content}</p>)}
       </section>;
     }
     if (section.type === 'promo_banner') {
