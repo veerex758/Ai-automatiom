@@ -24,4 +24,9 @@ select case
   else 1 / 0
 end as separate_workspace_user_key_has_independent_limit;
 
+select case
+  when public.consume_commerce_shipping_quote_rate_limit(repeat('c', 64)) is true then 1
+  else 1 / 0
+end as namespaced_shipping_rate_key_is_accepted;
+
 rollback;
