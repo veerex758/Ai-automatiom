@@ -399,6 +399,12 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
     await page.locator('input[type="file"]').first().setInputFiles({
       name: 'commerce-store-logo.png', mimeType: 'image/png', buffer: tinyPng
     });
+    const heroSection = page.locator('.store-builder-section').first();
+    await heroSection.locator('input[type="file"]').setInputFiles({
+      name: 'commerce-hero.png', mimeType: 'image/png', buffer: tinyPng
+    });
+    await expect(heroSection.locator('.store-builder-section-image-preview')).toBeVisible({ timeout: 15_000 });
+
     const draftLogo = page.getByRole('img', { name: 'Current store logo' });
     await expect(draftLogo).toBeVisible({ timeout: 15_000 });
     const draftLogoUrl = await draftLogo.getAttribute('src');
