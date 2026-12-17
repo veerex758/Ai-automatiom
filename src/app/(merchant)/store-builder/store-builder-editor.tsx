@@ -187,6 +187,7 @@ export default function StoreBuilderEditor({
   const previewThemeClass = 'storefront-theme-' + theme.preset + ' storefront-font-heading-' + theme.brand.headingFont + ' storefront-font-body-' + theme.brand.bodyFont + ' storefront-buttons-' + theme.brand.buttonStyle + ' storefront-width-' + theme.brand.contentWidth + ' storefront-background-' + theme.brand.background;
   const storefrontUrl = '/s/' + workspaceSlug + '/' + storeSlug;
   const sections = theme.sections;
+  const hasUnsavedChanges = JSON.stringify(theme) !== JSON.stringify(initialTheme);
   const storefrontAssetUrl = (assetId: string) => '/api/storefront/brand-media/' + encodeURIComponent(workspaceSlug) + '/' + encodeURIComponent(storeSlug) + '/' + encodeURIComponent(assetId);
 
   function commitTheme(update: (current: StorefrontTheme) => StorefrontTheme) {
@@ -693,8 +694,8 @@ export default function StoreBuilderEditor({
           <form action={publishStorefrontThemeAction} className="store-builder-publish-form">
             <input type="hidden" name="store_id" value={storeId} />
             {storeStatus === 'active' ? <>
-              <div><strong>Publish to your storefront</strong><small>{hasDraft ? 'The saved draft will replace the current published design.' : 'Save a design draft before publishing your next changes.'}</small></div>
-              <button className="secondary-button" type="submit" disabled={!hasDraft}>Publish design</button>
+              <div><strong>Publish to your storefront</strong><small>{hasUnsavedChanges ? 'Save your latest edits before publishing.' : hasDraft ? 'The saved draft will replace the current published design.' : 'Save a design draft before publishing your next changes.'}</small></div>
+              <button className="secondary-button" type="submit" disabled={!hasDraft || hasUnsavedChanges}>Publish design</button>
             </> : <p className="fine-print">This store is still a draft. Activate it under Stores & channels before publishing a customer-facing design.</p>}
           </form>
           <section className="store-builder-version-history">
