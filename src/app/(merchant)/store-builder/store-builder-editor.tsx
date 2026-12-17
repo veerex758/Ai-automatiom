@@ -118,13 +118,26 @@ function SectionBlocks({
             <button type="button" className="table-action" onClick={() => onChange(section.blocks.filter((item) => item.id !== block.id))}>Remove</button>
           </div>
           <label className="store-builder-label">Block type
-            <select value={block.type} onChange={(event) => updateBlock(block.id, { type: event.target.value as StorefrontBlockType })}>
+            <select value={block.type} onChange={(event) => {
+              const type = event.target.value as StorefrontBlockType;
+              updateBlock(block.id, { type, ...(type === 'button' ? { href: block.href ?? '#catalogue' } : {}) });
+            }}>
               {BLOCK_OPTIONS.map((option) => <option value={option.id} key={option.id}>{option.name}</option>)}
             </select>
           </label>
           <label className="store-builder-label">Content
             <input value={block.content} maxLength={250} onChange={(event) => updateBlock(block.id, { content: event.target.value })} required />
           </label>
+          {block.type === 'button' ? <label className="store-builder-label">Button destination
+            <input
+              value={block.href ?? '#catalogue'}
+              maxLength={500}
+              onChange={(event) => updateBlock(block.id, { href: event.target.value })}
+              placeholder="/about or https://example.com"
+              required
+            />
+            <small>Use a store path, an in-page anchor such as #catalogue, or a secure HTTPS URL.</small>
+          </label> : null}
         </div>
       ))}
       <button type="button" className="secondary-button store-builder-add-block" disabled={section.blocks.length >= 8} onClick={() => onChange([...section.blocks, { id: newId('block'), type: 'text', content: 'Add your content here.' }])}>＋ Add content block</button>
