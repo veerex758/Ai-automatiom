@@ -59,13 +59,14 @@ export default async function StoreBuilderPage({ searchParams }: Props) {
     <>
       {params.error === 'permission' ? <p className="notice-error">Only workspace owners and admins can save storefront designs.</p> : null}
       {params.error === 'invalid' || params.error === 'save' ? <p className="notice-error">The design could not be saved. Check the headline and supporting text, then try again.</p> : null}
-      <div className="store-builder-store-switcher">
+      <form className="store-builder-store-switcher" action="/store-builder" method="get">
         <label>Store to customise
-          <select value={store.slug} onChange={(event) => { window.location.href = '/store-builder?store=' + encodeURIComponent(event.target.value); }}>
+          <select name="store" defaultValue={store.slug}>
             {stores.map((item) => <option value={item.slug} key={item.id}>{item.name}</option>)}
           </select>
         </label>
-      </div>
+        <button className="secondary-button" type="submit">Open store</button>
+      </form>
       <StoreBuilderEditor
         storeId={store.id}
         storeName={store.name}
