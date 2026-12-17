@@ -424,13 +424,25 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
     const pageEditor = page.locator('.store-builder-page-editor').filter({ has: page.locator('input[value="our-story"]') });
     await expect(pageEditor).toBeVisible();
     await pageEditor.getByRole('checkbox').check();
+    await expect(pageEditor.getByRole('checkbox')).toBeChecked();
+    const expectStoryPageInDraft = async () => {
+      const draft = JSON.parse(await page.locator('input[name="theme_json"]').inputValue()) as {
+        pages: Array<{ slug: string; enabled: boolean }>;
+      };
+      expect(draft.pages.find((item) => item.slug === 'our-story')?.enabled).toBe(true);
+    };
+    await expectStoryPageInDraft();
     await pageEditor.getByLabel('Page content').fill('We are a local business serving customers with thoughtful products.');
     await page.getByRole('button', { name: 'Save design draft' }).click();
     await expect(page).toHaveURL(/\/store-builder\?.*saved=1/);
+    await expect(page.locator('.store-builder-page-editor').last().getByRole('checkbox')).toBeChecked();
+    await expectStoryPageInDraft();
 
     await page.getByLabel('Store background').selectOption('warm');
     await expect(page.getByRole('button', { name: 'Publish design' })).toBeDisabled();
     await page.getByRole('button', { name: 'Save design draft' }).click();
+    await expect(page.locator('.store-builder-page-editor').last().getByRole('checkbox')).toBeChecked();
+    await expectStoryPageInDraft();
     await expect(page.locator('.store-builder-version-history')).toContainText('Before save');
     const restoreForm = page.locator('.store-builder-version-history form').first();
     await expect(restoreForm.locator('input[name="revision_id"]')).toHaveValue(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i);
