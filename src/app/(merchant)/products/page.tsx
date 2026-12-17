@@ -5,7 +5,7 @@ import { getMerchantContext } from '@/lib/merchant';
 import { canManageCatalogue } from '@/lib/merchant-permissions';
 import { formatMinorAmount } from '@/lib/money';
 
-type Props = { searchParams: Promise<{ error?: string; created?: string; updated?: string; variant?: string; media?: string; cleanup?: string; query?: string; status?: string; category?: string; page?: string }> };
+type Props = { searchParams: Promise<{ error?: string; created?: string; updated?: string; variant?: string; media?: string; cleanup?: string; query?: string; status?: string; category?: string; tag?: string; page?: string }> };
 type ProductVariant = { id: string; sku: string | null; title: string; price_minor: number; currency: string; shipping_weight_kg: number | null };
 type ProductRow = { id: string; title: string; description: string | null; status: string; category: string | null; tags: string[]; created_at: string; media_object_path: string | null; media_url?: string | null; commerce_product_variants?: ProductVariant[] };
 
