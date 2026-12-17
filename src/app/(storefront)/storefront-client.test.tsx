@@ -171,6 +171,24 @@ describe('customer storefront cart', () => {
     expect(screen.getByRole('heading', { name: 'Everyday Trainers' })).toBeTruthy();
   });
 
+  it('renders merchant logo, uploaded section imagery and enabled custom-page navigation', () => {
+    const logoId = '11111111-1111-4111-8111-111111111111';
+    const heroImageId = '22222222-2222-4222-8222-222222222222';
+    const theme = {
+      ...DEFAULT_STOREFRONT_THEME,
+      brand: { ...DEFAULT_STOREFRONT_THEME.brand, logoAssetId: logoId, headingFont: 'serif' as const, buttonStyle: 'pill' as const },
+      pages: [{ id: 'page-about', slug: 'about', title: 'About us', body: 'Our story.', template: 'story' as const, enabled: true, blocks: [] }],
+      sections: DEFAULT_STOREFRONT_THEME.sections.map((section) => section.type === 'hero'
+        ? { ...section, imageAssetId: heroImageId, imageAlt: 'Storefront hero image' }
+        : section)
+    };
+    render(<StorefrontClient catalog={{ ...catalog, theme }} />);
+
+    expect(screen.getByRole('img', { name: 'Northstar Store logo' }).getAttribute('src')).toContain(logoId);
+    expect(screen.getByRole('img', { name: 'Storefront hero image' }).getAttribute('src')).toContain(heroImageId);
+    expect(screen.getByRole('link', { name: 'About us' }).getAttribute('href')).toBe('/s/northstar/main/about');
+  });
+
   it('persists only available variant quantities in a store-scoped browser cart', async () => {
     window.localStorage.clear();
     const { unmount } = render(<StorefrontClient catalog={catalog} />);
