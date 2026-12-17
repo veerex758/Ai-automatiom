@@ -143,7 +143,7 @@ export function parseStorefrontSections(value: unknown): StorefrontSection[] | n
     });
   }
 
-  if (!parsed.some((section) => section.type === 'featured_products')) return null;
+  if (!parsed.some((section) => section.type === 'featured_products' && section.enabled)) return null;
   return parsed;
 }
 
