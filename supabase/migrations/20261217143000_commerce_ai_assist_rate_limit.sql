@@ -18,7 +18,7 @@ begin
   where updated_at < now() - interval '2 days';
 
   insert into commerce_private.guest_checkout_rate_limits(rate_key, window_started_at, attempt_count, updated_at)
-  values ('ai:' || p_rate_limit_key, now(), 1, now())
+  values (p_rate_limit_key, now(), 1, now())
   on conflict(rate_key) do update
   set attempt_count = case
         when commerce_private.guest_checkout_rate_limits.window_started_at < now() - interval '1 hour'
