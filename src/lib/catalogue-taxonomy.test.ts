@@ -35,7 +35,7 @@ describe('parseProductTags', () => {
       .toBeUndefined();
   });
 
-  it('rejects markup and punctuation that do not belong in tags', () => {
+  it('rejects markup and unsupported punctuation in tags', () => {
     expect(parseProductTags('<script>')).toBeUndefined();
     expect(parseProductTags('bad,tag!')).toBeUndefined();
   });
