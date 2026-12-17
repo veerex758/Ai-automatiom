@@ -3,7 +3,7 @@ import { NextResponse } from 'next/server';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
 import { createCommerceAdminClient } from '@/lib/supabase/admin';
 import { canManageCatalogue, canManageStores, type MerchantRole } from '@/lib/merchant-permissions';
-import { normalizeProductCategory, parseProductTags } from '@/lib/catalogue-taxonomy';
+import { parseCommerceAiJson, validateCatalogueAiDraft, validateStorefrontAiDraft } from '@/lib/commerce-ai-drafts';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -27,87 +27,12 @@ function cleanString(value: unknown, min: number, max: number): string | null {
   return result.length >= min && result.length <= max ? result : null;
 }
 
-function parseModelJson(content: unknown): JsonRecord | null {
-  if (typeof content !== 'string' || content.length > 12000) return null;
-  const fence = String.fromCharCode(96).repeat(3);
-  const cleaned = content.trim()
-    .replace(new RegExp('^' + fence + '(?:json)?\\s*', 'i'), '')
-    .replace(new RegExp('\\s*' + fence + '$'), '');
-  try {
-    const parsed: unknown = JSON.parse(cleaned);
-    return isRecord(parsed) ? parsed : null;
-  } catch {
-    const first = cleaned.indexOf('{');
-    const last = cleaned.lastIndexOf('}');
-    if (first < 0 || last <= first) return null;
-    try {
-      const parsed: unknown = JSON.parse(cleaned.slice(first, last + 1));
-      return isRecord(parsed) ? parsed : null;
-    } catch {
-      return null;
-    }
-  }
-}
-
-function validateStorefrontDraft(value: JsonRecord) {
-  const heroTitle = cleanString(value.heroTitle, 4, 90);
-  const heroSubtitle = cleanString(value.heroSubtitle, 10, 220);
-  if (!heroTitle || !heroSubtitle || !Array.isArray(value.sections) || value.sections.length > 3) return null;
-
-  const allowed = new Set(['promo_banner', 'benefits', 'faq']);
-  const sections: StorefrontSectionDraft[] = [];
-  const seen = new Set<string>();
-  for (const entry of value.sections) {
-    if (!isRecord(entry) || typeof entry.type !== 'string' || !allowed.has(entry.type) || seen.has(entry.type)) return null;
-    const title = cleanString(entry.title, 1, 90);
-    const body = cleanString(entry.body, 0, 300);
-    const buttonLabel = entry.buttonLabel === undefined ? undefined : cleanString(entry.buttonLabel, 0, 40);
-    if (!title || body === null || (entry.buttonLabel !== undefined && buttonLabel === null)) return null;
-
-    let blocks: string[] | undefined;
-    if (entry.blocks !== undefined) {
-      if (!Array.isArray(entry.blocks) || entry.blocks.length > 6) return null;
-      blocks = [];
-      for (const item of entry.blocks) {
-        const block = cleanString(item, 1, 250);
-        if (!block) return null;
-        blocks.push(block);
-      }
-    }
-
-    seen.add(entry.type);
-    sections.push({
-      type: entry.type as StorefrontSectionDraft['type'],
-      title,
-      body,
-      ...(buttonLabel !== undefined ? { buttonLabel } : {}),
-      ...(blocks !== undefined ? { blocks } : {})
-    });
-  }
-
-  return { heroTitle, heroSubtitle, sections };
-}
-
-function validateCatalogueDraft(value: JsonRecord) {
-  const title = cleanString(value.title, 2, 200);
-  const description = cleanString(value.description, 20, 2000);
-  const categoryInput = typeof value.category === 'string' ? value.category : '';
-  const category = normalizeProductCategory(categoryInput);
-  const rawTags = Array.isArray(value.tags) && value.tags.every((tag) => typeof tag === 'string')
-    ? (value.tags as string[]).join(', ')
-    : '';
-  const tags = parseProductTags(rawTags);
-
-  if (!title || !description || category === undefined || !tags) return null;
-  return { title, description, category, tags };
-}
-
 export async function POST(request: Request) {
   let body: unknown;
   try {
-    const declaredLength = Number(request.headers.get('content-length') ?? '0');
-    if (declaredLength > 8000) return NextResponse.json({ error: 'The request is too large.' }, { status: 413 });
-    body = await request.json();
+    const rawBody = await request.text();
+    if (rawBody.length > 8000) return NextResponse.json({ error: 'The request is too large.' }, { status: 413 });
+    body = JSON.parse(rawBody);
   } catch {
     return NextResponse.json({ error: 'Invalid AI assistance request.' }, { status: 400 });
   }
@@ -235,16 +160,16 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'The AI provider returned an unreadable response.' }, { status: 502 });
     }
 
-    const modelDraft = parseModelJson(result.choices[0].message.content);
+    const modelDraft = parseCommerceAiJson(result.choices[0].message.content);
     if (!modelDraft) return NextResponse.json({ error: 'The AI provider returned content that could not be validated.' }, { status: 502 });
 
     if (body.operation === 'storefront') {
-      const draft = validateStorefrontDraft(modelDraft);
+      const draft = validateStorefrontAiDraft(modelDraft);
       if (!draft) return NextResponse.json({ error: 'The generated storefront draft failed validation. Please retry.' }, { status: 502 });
       return NextResponse.json({ draft });
     }
 
-    const draft = validateCatalogueDraft(modelDraft);
+    const draft = validateCatalogueAiDraft(modelDraft);
     if (!draft) return NextResponse.json({ error: 'The generated catalogue draft failed validation. Please retry.' }, { status: 502 });
     return NextResponse.json({ draft });
   } catch {
