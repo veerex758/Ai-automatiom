@@ -536,6 +536,44 @@ export default function StoreBuilderEditor({
             </fieldset>
 
             <fieldset className="store-builder-fieldset">
+              <legend>Brand identity and typography</legend>
+              <label className="store-builder-label">Store logo
+                <input type="file" accept="image/jpeg,image/png,image/webp" disabled={uploadingAsset} onChange={(event) => handleAssetInput(event, 'logo')} />
+                <small>JPEG, PNG or WebP · up to 4 MB · maximum 4096 × 4096 pixels.</small>
+              </label>
+              {theme.brand.logoAssetId ? <div className="store-builder-logo-preview"><img src={storefrontAssetUrl(theme.brand.logoAssetId)} alt="Current store logo" /><button type="button" className="table-action" onClick={() => commitTheme((current) => ({ ...current, brand: { ...current.brand, logoAssetId: null } }))}>Remove logo</button></div> : null}
+              <div className="store-builder-brand-grid">
+                <label className="store-builder-label">Heading font
+                  <select value={theme.brand.headingFont} onChange={(event) => commitTheme((current) => ({ ...current, brand: { ...current.brand, headingFont: event.target.value as StorefrontTheme['brand']['headingFont'] } }))}>
+                    <option value="sans">Modern sans</option><option value="serif">Editorial serif</option><option value="rounded">Rounded</option>
+                  </select>
+                </label>
+                <label className="store-builder-label">Body font
+                  <select value={theme.brand.bodyFont} onChange={(event) => commitTheme((current) => ({ ...current, brand: { ...current.brand, bodyFont: event.target.value as StorefrontTheme['brand']['bodyFont'] } }))}>
+                    <option value="sans">Modern sans</option><option value="serif">Editorial serif</option><option value="rounded">Rounded</option>
+                  </select>
+                </label>
+                <label className="store-builder-label">Button shape
+                  <select value={theme.brand.buttonStyle} onChange={(event) => commitTheme((current) => ({ ...current, brand: { ...current.brand, buttonStyle: event.target.value as StorefrontTheme['brand']['buttonStyle'] } }))}>
+                    <option value="solid">Solid</option><option value="outline">Outline</option><option value="pill">Pill</option>
+                  </select>
+                </label>
+                <label className="store-builder-label">Content width
+                  <select value={theme.brand.contentWidth} onChange={(event) => commitTheme((current) => ({ ...current, brand: { ...current.brand, contentWidth: event.target.value as StorefrontTheme['brand']['contentWidth'] } }))}>
+                    <option value="narrow">Narrow</option><option value="standard">Standard</option><option value="wide">Wide</option>
+                  </select>
+                </label>
+                <label className="store-builder-label">Store background
+                  <select value={theme.brand.background} onChange={(event) => commitTheme((current) => ({ ...current, brand: { ...current.brand, background: event.target.value as StorefrontTheme['brand']['background'] } }))}>
+                    <option value="white">White</option><option value="paper">Soft paper</option><option value="warm">Warm cream</option><option value="cool">Cool grey</option>
+                  </select>
+                </label>
+              </div>
+              {assetError ? <p className="notice-error" role="alert">{assetError}</p> : null}
+              {uploadingAsset ? <p className="store-builder-help" role="status">Uploading and checking image…</p> : null}
+            </fieldset>
+
+            <fieldset className="store-builder-fieldset">
               <legend>Show product category filters</legend>
               <label className="store-builder-toggle"><input type="checkbox" checked={theme.showCategories} onChange={(event) => setTheme((current) => ({ ...current, showCategories: event.target.checked }))} /><span><strong>Enable category filters</strong><small>Customers can narrow down the live catalogue.</small></span></label>
             </fieldset>
@@ -567,6 +605,17 @@ export default function StoreBuilderEditor({
                     <label className="store-builder-label">Supporting text
                       <textarea value={section.body} maxLength={300} rows={2} onChange={(event) => updateSection(section.id, { body: event.target.value })} />
                     </label>
+                    <label className="store-builder-label">Section image
+                      <input type="file" accept="image/jpeg,image/png,image/webp" disabled={uploadingAsset} onChange={(event) => handleAssetInput(event, section.id)} />
+                      <small>Optional image for this section. Images are stripped of embedded metadata before storage.</small>
+                    </label>
+                    {section.imageAssetId ? <div className="store-builder-section-image-preview">
+                      <img src={storefrontAssetUrl(section.imageAssetId)} alt={section.imageAlt || section.title} />
+                      <label className="store-builder-label">Image description
+                        <input value={section.imageAlt ?? ''} maxLength={160} onChange={(event) => updateSection(section.id, { imageAlt: event.target.value })} />
+                      </label>
+                      <button type="button" className="table-action" onClick={() => updateSection(section.id, { imageAssetId: null, imageAlt: '' })}>Remove image</button>
+                    </div> : null}
                     {(section.type === 'hero' || section.type === 'promo_banner') ? <label className="store-builder-label">Button label
                       <input value={section.buttonLabel} maxLength={40} onChange={(event) => updateSection(section.id, { buttonLabel: event.target.value })} />
                     </label> : null}
@@ -583,6 +632,42 @@ export default function StoreBuilderEditor({
                 </label>
                 <button type="button" className="secondary-button" onClick={addSection} disabled={sections.length >= 12}>＋ Add section</button>
                 <small>{sections.length}/12 sections. The product collection is kept available in the page structure.</small>
+              </div>
+            </fieldset>
+
+            <fieldset className="store-builder-fieldset">
+              <legend>Pages and page templates</legend>
+              <p className="store-builder-help">Create customer-facing pages with story, contact, FAQ or policy layouts. Pages remain hidden until enabled and the design is published.</p>
+              {theme.pages.map((page) => <article className="store-builder-page-editor" key={page.id}>
+                <div className="store-builder-page-editor-heading">
+                  <strong>{page.title}</strong><span>/{page.slug}</span>
+                  <label><input type="checkbox" checked={page.enabled} onChange={(event) => updatePage(page.id, { enabled: event.target.checked })} /> Visible</label>
+                  <button type="button" className="table-action" onClick={() => commitTheme((current) => ({ ...current, pages: current.pages.filter((item) => item.id !== page.id) }))}>Remove</button>
+                </div>
+                <label className="store-builder-label">Page title
+                  <input value={page.title} maxLength={90} onChange={(event) => updatePage(page.id, { title: event.target.value })} />
+                </label>
+                <label className="store-builder-label">Page URL
+                  <input value={page.slug} maxLength={48} pattern="[a-z0-9]+(?:-[a-z0-9]+)*" onChange={(event) => updatePage(page.id, { slug: event.target.value.toLowerCase() })} />
+                </label>
+                <label className="store-builder-label">Page template
+                  <select value={page.template} onChange={(event) => updatePage(page.id, { template: event.target.value as StorefrontPageTemplate })}>
+                    <option value="story">About / story</option><option value="contact">Contact</option><option value="faq">FAQ</option><option value="policy">Policy / information</option>
+                  </select>
+                </label>
+                <label className="store-builder-label">Page content
+                  <textarea value={page.body} maxLength={3000} rows={4} onChange={(event) => updatePage(page.id, { body: event.target.value })} />
+                </label>
+                <label className="store-builder-label">Additional content blocks (one per line)
+                  <textarea value={page.blocks.map((block) => block.content).join('\n')} maxLength={6000} rows={3} onChange={(event) => updatePage(page.id, { blocks: event.target.value.split('\n').map((line) => line.trim()).filter(Boolean).slice(0, 12).map((content, index) => ({ id: page.blocks[index]?.id ?? newId('page-block'), type: 'text' as const, content: content.slice(0, 1000) })) })} />
+                </label>
+              </article>)}
+              <div className="store-builder-new-page">
+                <label className="store-builder-label">New page title<input value={newPageTitle} maxLength={90} onChange={(event) => { setNewPageTitle(event.target.value); setNewPageSlug(event.target.value.toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')); }} placeholder="Our story" /></label>
+                <label className="store-builder-label">Page URL slug<input value={newPageSlug} maxLength={48} onChange={(event) => setNewPageSlug(event.target.value.toLowerCase())} placeholder="our-story" /></label>
+                <label className="store-builder-label">Template<select value={newPageTemplate} onChange={(event) => setNewPageTemplate(event.target.value as StorefrontPageTemplate)}><option value="story">About / story</option><option value="contact">Contact</option><option value="faq">FAQ</option><option value="policy">Policy / information</option></select></label>
+                <button type="button" className="secondary-button" onClick={addPage} disabled={theme.pages.length >= 20 || !newPageTitle.trim() || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(newPageSlug) || theme.pages.some((page) => page.slug === newPageSlug)}>＋ Add page</button>
+                <small>{theme.pages.length}/20 pages. New pages start hidden until you enable them.</small>
               </div>
             </fieldset>
 
