@@ -2,10 +2,10 @@ import Link from 'next/link';
 import StoreBuilderEditor from './store-builder-editor';
 import { getMerchantContext } from '@/lib/merchant';
 import { canManageStores } from '@/lib/merchant-permissions';
-import { getStorefrontDraftTheme, hasStorefrontThemeDraft } from '@/lib/storefront-theme';
+import { getStorefrontDraftTheme, getStorefrontThemeRevisions, hasStorefrontThemeDraft } from '@/lib/storefront-theme';
 import { formatMinorAmount } from '@/lib/money';
 
-type Props = { searchParams: Promise<{ store?: string; saved?: string; published?: string; error?: string }> };
+type Props = { searchParams: Promise<{ store?: string; saved?: string; published?: string; restored?: string; error?: string }> };
 type StoreRow = { id: string; name: string; slug: string; status: string };
 type ProductRow = {
   title: string;
@@ -48,6 +48,7 @@ export default async function StoreBuilderPage({ searchParams }: Props) {
 
   const theme = getStorefrontDraftTheme(channelResult.data?.settings, store.id);
   const hasDraft = hasStorefrontThemeDraft(channelResult.data?.settings, store.id);
+  const revisions = getStorefrontThemeRevisions(channelResult.data?.settings, store.id);
   const products = ((productResult.data ?? []) as ProductRow[]).map((product) => {
     const variant = product.commerce_product_variants?.[0];
     return {
@@ -63,6 +64,8 @@ export default async function StoreBuilderPage({ searchParams }: Props) {
       {params.error === 'store_draft' ? <p className="notice-error">Activate this store from Stores & channels before publishing its design.</p> : null}
       {params.error === 'no_draft' ? <p className="notice-error">Save a design draft before publishing it.</p> : null}
       {params.error === 'publish' ? <p className="notice-error">The storefront design could not be published. Your current published design is unchanged.</p> : null}
+      {params.error === 'revision' ? <p className="notice-error">That design version is no longer available.</p> : null}
+      {params.restored === '1' ? <p className="notice-success">Version restored to a new draft. Review it and publish when ready.</p> : null}
       <form className="store-builder-store-switcher" action="/store-builder" method="get">
         <label>Store to customise
           <select name="store" defaultValue={store.slug}>
@@ -83,6 +86,7 @@ export default async function StoreBuilderPage({ searchParams }: Props) {
         saved={params.saved === '1'}
         published={params.published === '1'}
         hasDraft={hasDraft}
+        revisions={revisions}
       />
     </>
   );
