@@ -420,7 +420,7 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
     await page.getByLabel('New page title').fill('Our story');
     await page.getByLabel('Page URL slug').fill('our-story');
     await page.getByRole('button', { name: '＋ Add page' }).click();
-    const pageEditor = page.locator('.store-builder-page-editor').filter({ hasText: 'Our story' });
+    const pageEditor = page.locator('.store-builder-page-editor').filter({ has: page.locator('input[value="our-story"]') });
     await expect(pageEditor).toBeVisible();
     await pageEditor.getByRole('checkbox').check();
     await pageEditor.getByLabel('Page content').fill('We are a local business serving customers with thoughtful products.');
@@ -433,7 +433,7 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
     await expect(page.locator('.store-builder-version-history')).toContainText('Before save');
     await page.locator('.store-builder-version-history').getByRole('button', { name: 'Restore as draft' }).first().click();
     await expect(page).toHaveURL(/\/store-builder\?.*restored=1/);
-    await expect(page.locator('.store-builder-page-editor').filter({ hasText: 'Our story' }).getByRole('checkbox')).toBeChecked();
+    await expect(page.locator('.store-builder-page-editor').filter({ has: page.locator('input[value="our-story"]') }).getByRole('checkbox')).toBeChecked();
 
     await page.getByRole('button', { name: 'Publish design' }).click();
     await expect(page).toHaveURL(/\/store-builder\?.*published=1/);
