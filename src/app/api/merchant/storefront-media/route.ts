@@ -20,12 +20,6 @@ export async function POST(request: Request) {
   const { data: { user }, error: authError } = await supabase.auth.getUser();
   if (authError || !user) return NextResponse.json({ error: 'Sign in to upload storefront images.' }, { status: 401 });
 
-  const { data: membership } = await supabase.from('commerce_workspace_members')
-    .select('workspace_id,role').eq('user_id', user.id).order('created_at', { ascending: true }).limit(1).maybeSingle();
-  if (!membership || !canManageStores(membership.role)) {
-    return NextResponse.json({ error: 'Only workspace owners and admins can upload storefront images.' }, { status: 403 });
-  }
-
   let form: FormData;
   try {
     form = await request.formData();
@@ -52,8 +46,14 @@ export async function POST(request: Request) {
 
   const admin = createCommerceAdminClient();
   const { data: store } = await admin.from('commerce_stores')
-    .select('id,workspace_id').eq('id', storeId).eq('workspace_id', membership.workspace_id).maybeSingle();
-  if (!store) return NextResponse.json({ error: 'Store not found in this workspace.' }, { status: 404 });
+    .select('id,workspace_id').eq('id', storeId).maybeSingle();
+  if (!store) return NextResponse.json({ error: 'Store not found.' }, { status: 404 });
+
+  const { data: membership } = await supabase.from('commerce_workspace_members')
+    .select('workspace_id,role').eq('workspace_id', store.workspace_id).eq('user_id', user.id).maybeSingle();
+  if (!membership || !canManageStores(membership.role)) {
+    return NextResponse.json({ error: 'Only workspace owners and admins can upload storefront images.' }, { status: 403 });
+  }
 
   const folder = store.workspace_id + '/' + store.id;
   const { data: existingAssets, error: listError } = await admin.storage.from(BUCKET).list(folder, { limit: 100 });
