@@ -42,6 +42,8 @@ type TestDatabase = {
       commerce_inventory_levels: TestTable<{ workspace_id: string; variant_id: string; location_id: string; quantity_on_hand: number; quantity_reserved: number }>;
       commerce_orders: TestTable<{ id: string; workspace_id: string; order_number: string; payment_status: string; total_minor: number; currency: string; status: string; created_at: string }>;
       commerce_payment_attempts: TestTable<{ order_id: string; provider: string; status: string; cash_tendered_minor: number | null; cash_change_minor: number | null }>;
+      commerce_stores: TestTable<{ id: string; workspace_id: string; slug: string }>;
+      commerce_sales_channels: TestTable<{ id: string; workspace_id: string; kind: string; settings: Record<string, unknown> }>;
     };
     Views: Record<never, never>;
     Functions: Record<never, never>;
@@ -444,8 +446,37 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
     await expect(page.locator('.store-builder-page-editor').last().getByRole('checkbox')).toBeChecked();
     await expectStoryPageInDraft();
     await expect(page.locator('.store-builder-version-history')).toContainText('Before save');
-    const restoreForm = page.locator('.store-builder-version-history form').first();
-    await expect(restoreForm.locator('input[name="revision_id"]')).toHaveValue(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i);
+    // Restore the exact persisted snapshot that contains the enabled custom page.
+    // Do not rely on presentation order when multiple snapshots share the same label.
+    const { data: storeRecord, error: storeLookupError } = await admin!
+      .from('commerce_stores')
+      .select('id')
+      .eq('workspace_id', workspaceId)
+      .eq('slug', 'main')
+      .single();
+    expect(storeLookupError).toBeNull();
+    expect(storeRecord).toBeTruthy();
+    const { data: channelRecord, error: channelLookupError } = await admin!
+      .from('commerce_sales_channels')
+      .select('settings')
+      .eq('workspace_id', workspaceId)
+      .eq('kind', 'online_store')
+      .single();
+    expect(channelLookupError).toBeNull();
+    const settings = channelRecord?.settings as {
+      storefrontThemeHistory?: Record<string, Array<{
+        id: string;
+        theme?: { pages?: Array<{ slug: string; enabled: boolean }> };
+      }>>;
+    } | undefined;
+    const restorableRevision = settings?.storefrontThemeHistory?.[storeRecord!.id]
+      ?.find((revision) => revision.theme?.pages?.some((item) => item.slug === 'our-story' && item.enabled));
+    expect(restorableRevision, 'A saved version containing the enabled custom page should exist').toBeTruthy();
+    const restoreForm = page.locator('.store-builder-version-history form').filter({
+      has: page.locator(`input[name="revision_id"][value="${restorableRevision!.id}"]`)
+    });
+    await expect(restoreForm).toHaveCount(1);
+    await expect(restoreForm.locator('input[name="revision_id"]')).toHaveValue(restorableRevision!.id);
     await expect(restoreForm).toHaveAttribute('action', /.+/);
     const restoreRequestPromise = page.waitForRequest((request) =>
       request.method() === 'POST' && request.headers()['next-action'] !== undefined
