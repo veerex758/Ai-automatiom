@@ -145,7 +145,7 @@ describe('customer storefront cart', () => {
         title: 'Why customers shop here',
         blocks: [
           { id: 'benefit-badge', type: 'badge' as const, content: 'Merchant-approved benefit' },
-          { id: 'benefit-button', type: 'button' as const, content: 'Browse the collection' }
+          { id: 'benefit-button', type: 'button' as const, content: 'Browse the collection', href: '/collections/new' }
         ]
       };
       if (section.type === 'promo_banner') return { ...section, enabled: false, title: 'Hidden promotion' };
@@ -162,7 +162,7 @@ describe('customer storefront cart', () => {
       page?.textContent?.indexOf('Why customers shop here') ?? -1
     );
     expect(screen.getByText('Merchant-approved benefit')).toBeTruthy();
-    expect(screen.getByRole('link', { name: 'Browse the collection ↗' })).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Browse the collection ↗' }).getAttribute('href')).toBe('/collections/new');
     expect(screen.queryByText('Hidden promotion')).toBeNull();
     expect(screen.getByRole('heading', { name: 'Everyday Trainers' })).toBeTruthy();
   });
