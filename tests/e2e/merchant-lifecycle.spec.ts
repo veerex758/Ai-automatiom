@@ -401,6 +401,7 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
     });
     const draftLogo = page.getByRole('img', { name: 'Current store logo' });
     await expect(draftLogo).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByText('Uploading and checking image…')).toBeHidden();
     const draftLogoUrl = await draftLogo.getAttribute('src');
     expect(draftLogoUrl).toBeTruthy();
     const anonymousContext = await browser.newContext();
