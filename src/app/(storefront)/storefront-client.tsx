@@ -1,9 +1,10 @@
 'use client';
 
-import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useState, type CSSProperties, type FormEvent } from 'react';
 import Image from 'next/image';
 import { formatMinorAmount } from '@/lib/money';
 import { NIGERIAN_STATES } from '@/lib/nigeria-states';
+import { DEFAULT_STOREFRONT_THEME, STOREFRONT_ACCENTS, type StorefrontTheme } from '@/lib/storefront-theme';
 
 type StorefrontVariant = {
   id: string;
@@ -35,6 +36,7 @@ type StorefrontCatalog = {
   store: { id: string; name: string; slug: string };
   products: StorefrontProduct[];
   delivery_rates: StorefrontDeliveryRate[];
+  theme?: StorefrontTheme;
 };
 
 type ShippingCourierOption = {
@@ -54,6 +56,8 @@ type Props = {
 };
 
 export default function StorefrontClient({ catalog }: Props) {
+  const theme = catalog.theme ?? DEFAULT_STOREFRONT_THEME;
+  const storefrontStyle = { '--storefront-accent': STOREFRONT_ACCENTS[theme.accent] } as CSSProperties;
   const [cart, setCart] = useState<Record<string, number>>({});
   const [cartLoaded, setCartLoaded] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
@@ -304,7 +308,7 @@ export default function StorefrontClient({ catalog }: Props) {
   }
 
   return (
-    <main className="storefront-shell">
+    <main className={`storefront-shell storefront-theme-${theme.preset}`} style={storefrontStyle}>
       <header className="storefront-nav">
         <a className="brand" href={'/s/' + catalog.workspace.slug + '/' + catalog.store.slug}>
           <span className="brandMark">C</span>
@@ -316,8 +320,8 @@ export default function StorefrontClient({ catalog }: Props) {
 
       <section className="storefront-hero">
         <p className="eyebrow">THE OFFICIAL STORE</p>
-        <h1>Thoughtful finds.<br /><em>Easy ordering.</em></h1>
-        <p>Shop {catalog.store.name}. Choose what you need, add your details and pay securely at checkout.</p>
+        <h1>{theme.heroTitle}</h1>
+        <p>{theme.heroSubtitle}</p>
         <a className="primary-button" href="#catalogue">Explore the catalogue <span>↓</span></a>
       </section>
 
@@ -336,7 +340,7 @@ export default function StorefrontClient({ catalog }: Props) {
               <label className="storefront-search">Search products
                 <input type="search" value={searchTerm} onChange={(event) => setSearchTerm(event.target.value)} maxLength={80} placeholder="Search products and variants" aria-label="Search products" />
               </label>
-              {categories.length ? <div className="storefront-category-filter" role="group" aria-label="Filter by category">
+              {theme.showCategories && categories.length ? <div className="storefront-category-filter" role="group" aria-label="Filter by category">
                 <button type="button" className={activeCategory ? 'secondary-button' : 'primary-button'} aria-pressed={!activeCategory} onClick={() => setActiveCategory('')}>All categories</button>
                 {categories.map((category) => <button type="button" key={category} className={activeCategory === category ? 'primary-button' : 'secondary-button'} aria-pressed={activeCategory === category} onClick={() => setActiveCategory(category)}>{category}</button>)}
               </div> : null}
