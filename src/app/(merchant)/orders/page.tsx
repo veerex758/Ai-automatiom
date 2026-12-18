@@ -19,7 +19,7 @@ type DeliveryAddressRow = {
 };
 type PaymentAttemptRow = { id: string; provider: string; status: string; provider_reference: string | null; amount_minor: number; currency: string; created_at: string };
 type OrderItemRow = { id: string; title_snapshot: string; sku_snapshot: string | null; quantity: number; unit_price_minor: number };
-type RefundRow = { id: string; payment_attempt_id: string; provider: string; provider_refund_id: string | null; amount_minor: number; currency: string; status: string; reason: string; created_at: string };
+type RefundRow = { id: string; payment_attempt_id: string; provider: string; provider_refund_id: string | null; provider_refund_reference: string | null; amount_minor: number; currency: string; status: string; reason: string; created_at: string };
 type ReturnRow = { id: string; order_item_id: string; quantity: number; reason: string; status: string; restock_requested: boolean; created_at: string };
 type OrderRow = {
   id: string;
@@ -101,7 +101,7 @@ export default async function OrdersPage({ searchParams }: Props) {
   const shipmentByOrder = new Map(shipments.map((shipment) => [shipment.order_id, shipment]));
   const [refundsResult, returnsResult] = orderIds.length ? await Promise.all([
     supabase.from('commerce_refund_requests')
-      .select('id,order_id,payment_attempt_id,provider,provider_refund_id,amount_minor,currency,status,reason,created_at')
+      .select('id,order_id,payment_attempt_id,provider,provider_refund_id,provider_refund_reference,amount_minor,currency,status,reason,created_at')
       .eq('workspace_id', workspace.id).in('order_id', orderIds).order('created_at', { ascending: false }),
     supabase.from('commerce_return_requests')
       .select('id,order_id,order_item_id,quantity,reason,status,restock_requested,created_at')
@@ -259,7 +259,7 @@ export default async function OrdersPage({ searchParams }: Props) {
                               {orderRefunds.map((refund) => <div key={refund.id}>
                                 <span className={'status-pill status-' + refund.status}>{refund.status.replaceAll('_',' ')}</span>
                                 <small>{formatMinorAmount(refund.amount_minor, refund.currency)} · {refund.provider} · {refund.reason}</small>
-                                {['processing','needs_attention','needs_reconciliation'].includes(refund.status) && refund.provider_refund_id ? <form action={reconcileCommerceRefundAction}>
+                                {['processing','needs_attention','needs_reconciliation'].includes(refund.status) && (refund.provider_refund_id || refund.provider_refund_reference) ? <form action={reconcileCommerceRefundAction}>
                                   <input type="hidden" name="refund_id" value={refund.id} />
                                   <button className="table-action" type="submit">Check provider status</button>
                                 </form> : null}
