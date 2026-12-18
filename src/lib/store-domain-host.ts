@@ -28,7 +28,7 @@ export function buildStorefrontRewritePath(
   const validSlug = (value: unknown): value is string =>
     typeof value === 'string' && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(value);
   if (!validSlug(workspaceSlug) || !validSlug(storeSlug)) return null;
+  if (!pathname.startsWith('/') || pathname.startsWith('//') || pathname.includes('\\')) return null;
   const suffix = pathname === '/' ? '' : pathname;
-  if (!suffix.startsWith('/') || suffix.startsWith('//') || suffix.includes('\\')) return null;
   return '/s/' + workspaceSlug + '/' + storeSlug + suffix;
 }

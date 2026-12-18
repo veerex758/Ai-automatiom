@@ -16,7 +16,7 @@ export default function MerchantNav({ role, showOperations = false }: Props) {
       items: [
         { href: '/dashboard', label: 'Overview', icon: '◫' },
         ...(showTeam ? [{ href: '/team', label: 'Team', icon: '♧' }] : []),
-        ...(showStoreBuilder ? [{ href: '/developer', label: 'Developer tools', icon: '⌘' }, { href: '/domains', label: 'Custom domains', icon: '◎' }] : []),
+        ...(showStoreBuilder ? [{ href: '/developer', label: 'Developer tools', icon: '⌘' }] : []),
         ...(showOperations && (role === 'owner' || role === 'admin') ? [{ href: '/operations', label: 'Platform operations', icon: '◷' }] : [])
       ]
     },
