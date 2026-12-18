@@ -82,13 +82,13 @@ export function signCommerceWebhook(secret: string, timestamp: number, rawBody: 
 function ipv4Number(value: string): bigint | null {
   if (isIP(value) !== 4) return null;
   const parts = value.split('.').map(Number);
-  return parts.reduce((result, octet) => (result << 8n) | BigInt(octet), 0n);
+  return parts.reduce((result, octet) => (result << 8n) | BigInt(octet), BigInt(0));
 }
 
 function inIpv4Range(ip: bigint, network: string, prefix: number): boolean {
   const base = ipv4Number(network);
   if (base === null) return true;
-  const mask = prefix === 0 ? 0n : ((0xffffffffn << BigInt(32 - prefix)) & 0xffffffffn);
+  const mask = prefix === 0 ? BigInt(0) : ((BigInt(0xffffffff) << BigInt(32 - prefix)) & BigInt(0xffffffff));
   return (ip & mask) === (base & mask);
 }
 
@@ -104,7 +104,7 @@ function ipv6Number(value: string): bigint | null {
   if (missing < 0 || (split.length === 1 && missing !== 0)) return null;
   const words = [...left, ...Array(missing).fill('0'), ...right];
   if (words.length !== 8 || words.some(word => !/^[0-9a-f]{1,4}$/.test(word))) return null;
-  return words.reduce((result, word) => (result << 16n) | BigInt('0x' + word), 0n);
+  return words.reduce((result, word) => (result << 16n) | BigInt('0x' + word), BigInt(0));
 }
 
 export function isPublicWebhookIp(value: string): boolean {
