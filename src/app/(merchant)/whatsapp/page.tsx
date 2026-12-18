@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { redirect } from 'next/navigation';
 import { getMerchantContext } from '@/lib/merchant';
 import { formatMinorAmount } from '@/lib/money';
 import { captureWhatsAppOrderAction } from '@/app/actions/merchant';
@@ -9,7 +10,8 @@ type Location = { id: string; name: string };
 
 export default async function WhatsAppOrdersPage({ searchParams }: Props) {
   const params = await searchParams;
-  const { supabase, workspace } = await getMerchantContext();
+  const { supabase, workspace, role } = await getMerchantContext();
+  if (role === 'cashier') redirect('/pos');
   const onlinePaymentSupported = workspace.default_currency === 'NGN';
   const [variants, locations, orderResult] = await Promise.all([
     supabase.from('commerce_product_variants')

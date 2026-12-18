@@ -1,3 +1,4 @@
+import { redirect } from 'next/navigation';
 import {
   importDropshipListingAction,
   publishDropshipListingAction,
@@ -117,6 +118,7 @@ function nextSupplierAction(status: string) {
 export default async function DropshippingPage({ searchParams }: Props) {
   const params = await searchParams;
   const { supabase, workspace, role, businessId } = await getMerchantContext();
+  if (role === 'cashier') redirect('/pos');
   const canManage = ['owner', 'admin', 'manager'].includes(role);
 
   const [

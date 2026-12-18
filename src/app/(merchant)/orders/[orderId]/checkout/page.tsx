@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { redirect } from 'next/navigation';
 import { initializePaymentAction } from '@/app/actions/merchant';
 import { getMerchantContext } from '@/lib/merchant';
 import { formatMinorAmount } from '@/lib/money';
@@ -24,7 +25,8 @@ const errorMessages: Record<string, string> = {
 export default async function CheckoutPage({ params, searchParams }: Props) {
   const { orderId } = await params;
   const query = await searchParams;
-  const { supabase, workspace } = await getMerchantContext();
+  const { supabase, workspace, role } = await getMerchantContext();
+  if (role === 'cashier') redirect('/pos');
   const [orderResult, attemptsResult] = await Promise.all([
     supabase.from('commerce_orders').select('id,order_number,status,payment_status,total_minor,currency,created_at').eq('id', orderId).eq('workspace_id', workspace.id).single(),
     supabase.from('commerce_payment_attempts').select('id,provider,status,provider_reference,amount_minor,currency,created_at').eq('order_id', orderId).eq('workspace_id', workspace.id).order('created_at', { ascending: false })

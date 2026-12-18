@@ -1,3 +1,4 @@
+import { redirect } from 'next/navigation';
 import { adjustInventoryAction, createInventoryLocationAction } from '@/app/actions/merchant';
 import { getMerchantContext } from '@/lib/merchant';
 import { canManageInventory } from '@/lib/merchant-permissions';
@@ -10,6 +11,7 @@ type VariantProduct = { id: string; commerce_products?: { title: string }[] | nu
 export default async function InventoryPage({ searchParams }: Props) {
   const params = await searchParams;
   const { supabase, workspace, role } = await getMerchantContext();
+  if (role === 'cashier') redirect('/pos');
   const canEditInventory = canManageInventory(role);
   const [levels, locations] = await Promise.all([
     supabase.from('commerce_inventory_levels').select('id,variant_id,location_id,quantity_on_hand,quantity_reserved,updated_at,commerce_product_variants!inner(id,sku,title,product_id)').eq('workspace_id', workspace.id).order('updated_at', { ascending: false }),

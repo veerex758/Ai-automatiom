@@ -1,3 +1,4 @@
+import { redirect } from 'next/navigation';
 import { createStoreAction, saveShippingOriginAction, saveStoreDeliveryRateAction, updateStorePublicationAction } from '@/app/actions/merchant';
 import { formatMinorAmount } from '@/lib/money';
 import { NIGERIAN_STATES } from '@/lib/nigeria-states';
@@ -78,6 +79,7 @@ function ShippingOriginForm({
 export default async function StoresPage({ searchParams }: Props) {
   const params = await searchParams;
   const { supabase, workspace, role } = await getMerchantContext();
+  if (role === 'cashier') redirect('/pos');
   const canEditStores = canManageStores(role);
   const canManageDeliveryRates = ['owner', 'admin', 'manager'].includes(role);
   const [stores, channels, deliveryRatesResult, originsResult] = await Promise.all([

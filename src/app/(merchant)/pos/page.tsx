@@ -16,7 +16,7 @@ export default async function PosPage({ searchParams }: Props) {
       </section>
     );
   }
-  const [variants, locations, channels, customers] = await Promise.all([
+  const [variants, locations, channels] = await Promise.all([
     supabase.from('commerce_product_variants')
       .select('id,product_id,sku,title,price_minor,currency,commerce_products!inner(title,status)')
       .eq('workspace_id', workspace.id)
@@ -30,12 +30,14 @@ export default async function PosPage({ searchParams }: Props) {
       .select('id,kind,display_name')
       .eq('workspace_id', workspace.id)
       .eq('status', 'active')
-      .eq('kind', 'pos'),
-    role === 'cashier' ? Promise.resolve({ data: [], error: null }) : supabase.from('commerce_customers')
-      .select('id,full_name,email,phone')
-      .eq('workspace_id', workspace.id)
-      .order('full_name')
+      .eq('kind', 'pos')
   ]);
+  const customers = role === 'cashier'
+    ? { data: [] as Array<{ id: string; full_name: string | null; email: string | null; phone: string | null }> }
+    : await supabase.from('commerce_customers')
+        .select('id,full_name,email,phone')
+        .eq('workspace_id', workspace.id)
+        .order('full_name');
 
   const products: PosProductOption[] = (variants.data ?? []).map((variant: {
     id: string; sku: string | null; title: string; price_minor: number; currency: string;
