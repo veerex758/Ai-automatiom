@@ -14,7 +14,7 @@ type ProductRow = {
   category: string | null;
   tags: string[] | null;
   media_object_path: string | null;
-  commerce_product_variants?: { title: string; price_minor: number; currency: string }[];
+  commerce_product_variants?: { title: string; option_values: Record<string, string> | null; price_minor: number; currency: string }[];
 };
 
 export default async function StoreBuilderPage({ searchParams }: Props) {
@@ -44,7 +44,7 @@ export default async function StoreBuilderPage({ searchParams }: Props) {
   const [channelResult, productResult] = await Promise.all([
     supabase.from('commerce_sales_channels').select('settings').eq('workspace_id', workspace.id).eq('kind', 'online_store').maybeSingle(),
     supabase.from('commerce_products')
-      .select('id,title,description,category,tags,media_object_path,commerce_product_variants(title,price_minor,currency)')
+      .select('id,title,description,category,tags,media_object_path,commerce_product_variants(title,option_values,price_minor,currency)')
       .eq('workspace_id', workspace.id)
       .eq('status', 'active')
       .order('created_at', { ascending: false })
@@ -61,7 +61,8 @@ export default async function StoreBuilderPage({ searchParams }: Props) {
     tags: product.tags ?? [],
     variants: (product.commerce_product_variants ?? []).map((variant) => ({
       title: variant.title,
-      price: formatMinorAmount(variant.price_minor, variant.currency)
+      price: formatMinorAmount(variant.price_minor, variant.currency),
+      optionValues: variant.option_values ?? {}
     })),
     imageUrl: product.media_object_path ? '/api/merchant/storefront-product-media/' + store.id + '/' + product.id : null
   }));
