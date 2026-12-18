@@ -110,6 +110,19 @@ begin
   select count(*) into v_count from public.commerce_customers;
   if v_count <> 0 then raise exception 'Cashier can read the customer directory'; end if;
 
+  v_denied := false;
+  begin
+    perform public.get_or_create_commerce_customer(
+      'e9900000-0000-4000-8000-000000000101',
+      'Unapproved Buyer',
+      null,
+      '+2348000000001'
+    );
+  exception when insufficient_privilege then
+    v_denied := true;
+  end;
+  if not v_denied then raise exception 'Cashier modified or probed the customer directory through the WhatsApp RPC'; end if;
+
   select count(*) into v_count from public.commerce_audit_logs;
   if v_count <> 0 then raise exception 'Cashier can read workspace audit history'; end if;
 
