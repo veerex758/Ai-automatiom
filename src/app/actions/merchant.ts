@@ -12,6 +12,7 @@ import { createCommerceAdminClient } from '@/lib/supabase/admin';
 import { randomUUID } from 'node:crypto';
 import { inspectProductImage, sanitizeProductImage, MAX_PRODUCT_IMAGE_BYTES, PRODUCT_MEDIA_BUCKET } from '@/lib/product-media';
 import { normalizeProductCategory, parseProductTags } from '@/lib/catalogue-taxonomy';
+import { parseProductVariantOptions } from '@/lib/catalogue-options';
 import { parseStorefrontThemeJson, publishStorefrontThemeSettings, saveStorefrontThemeSettings, restoreStorefrontThemeRevisionSettings } from '@/lib/storefront-theme';
 
 function field(formData: FormData, name: string) {
@@ -94,23 +95,25 @@ export async function createProductVariantAction(formData: FormData) {
   const priceMinor = parseMajorAmount(field(formData, 'variant_price'));
   const initialStock = Number(field(formData, 'initial_stock') || '0');
   const shippingWeight = parseShippingWeight(field(formData, 'shipping_weight_kg'));
+  const optionValues = parseProductVariantOptions(field(formData, 'option_values'));
   const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
   if (!uuid.test(productId) || !uuid.test(locationId)
     || title.length < 1 || title.length > 120 || sku.length > 80
-    || priceMinor === null || shippingWeight === undefined
+    || priceMinor === null || shippingWeight === undefined || !optionValues
     || !Number.isInteger(initialStock) || initialStock < 0 || initialStock > 2147483647) {
     redirect('/products?error=variant_invalid');
   }
 
-  const { data: variantId, error } = await supabase.rpc('create_commerce_product_variant', {
+  const { data: variantId, error } = await supabase.rpc('create_commerce_product_variant_with_options', {
     p_workspace_id: workspace.id,
     p_product_id: productId,
     p_title: title,
     p_sku: sku || null,
     p_price_minor: priceMinor,
     p_location_id: locationId,
-    p_initial_stock: initialStock
+    p_initial_stock: initialStock,
+    p_option_values: optionValues
   });
 
   if (error || !variantId) redirect('/products?error=variant');
@@ -137,20 +140,22 @@ export async function updateProductVariantAction(formData: FormData) {
   const sku = field(formData, 'variant_sku');
   const priceMinor = parseMajorAmount(field(formData, 'variant_price'));
   const shippingWeight = parseShippingWeight(field(formData, 'shipping_weight_kg'));
+  const optionValues = parseProductVariantOptions(field(formData, 'option_values'));
   const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
   if (!uuid.test(productId) || !uuid.test(variantId)
-    || title.length < 1 || title.length > 120 || sku.length > 80 || priceMinor === null || shippingWeight === undefined) {
+    || title.length < 1 || title.length > 120 || sku.length > 80 || priceMinor === null || shippingWeight === undefined || !optionValues) {
     redirect('/products?error=variant_invalid');
   }
 
-  const { error } = await supabase.rpc('update_commerce_product_variant', {
+  const { error } = await supabase.rpc('update_commerce_product_variant_with_options', {
     p_workspace_id: workspace.id,
     p_product_id: productId,
     p_variant_id: variantId,
     p_title: title,
     p_sku: sku || null,
-    p_price_minor: priceMinor
+    p_price_minor: priceMinor,
+    p_option_values: optionValues
   });
 
   if (error) redirect('/products?error=variant');
