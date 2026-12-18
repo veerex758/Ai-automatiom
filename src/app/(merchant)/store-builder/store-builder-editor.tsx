@@ -3,6 +3,7 @@
 import { useState, type CSSProperties, type DragEvent, type ChangeEvent } from 'react';
 import Image from 'next/image';
 import StorefrontSectionRenderer from '@/components/storefront/section-renderer';
+import StorefrontProductGrid from '@/components/storefront/product-grid';
 import { publishStorefrontThemeAction, restoreStorefrontThemeRevisionAction, saveStorefrontThemeAction } from '@/app/actions/merchant';
 import {
   createStorefrontSection,
@@ -406,32 +407,23 @@ export default function StoreBuilderEditor({
   }
 
   const previewCategories = [...new Set(products.map((product) => product.category).filter((category): category is string => Boolean(category)))].sort();
-  const previewFeaturedContent = products.length ? <div className="storefront-product-grid">
-    {products.map((product, index) => (
-      <article className="storefront-product-card" key={product.title + index}>
-        {product.imageUrl
-          ? <div className="storefront-product-art"><Image src={product.imageUrl} alt={product.title + ' product image'} width={640} height={360} unoptimized className="storefront-product-image" /></div>
-          : <div className="storefront-product-art"><span>{product.title.slice(0, 1).toUpperCase()}</span></div>}
-        <div className="storefront-product-copy">
-          <h3>{product.title}</h3>
-          <p>{product.description || 'Quality selected by the store.'}</p>
-          {(product.category || product.tags?.length) ? <div className="storefront-taxonomy">
-            {product.category ? <span className="storefront-category-label">{product.category}</span> : null}
-            {(product.tags ?? []).map((tag) => <span key={tag}>{tag}</span>)}
-          </div> : null}
-          <div className="storefront-variants">
-            {(product.variants?.length ? product.variants : [{ title: 'Default', price: product.price ?? 'Price not set' }]).map((variant, variantIndex) => (
-              <div className="storefront-variant" key={variant.title + variantIndex}>
-                <div><strong>{variant.title}</strong><b>{variant.price}</b></div>
-                {Object.entries(variant.optionValues ?? {}).length ? <div className="storefront-variant-options">{Object.entries(variant.optionValues ?? {}).map(([name, value]) => <span key={name}>{name}: {value}</span>)}</div> : null}
-                <button type="button" className="secondary-button" disabled>Preview only</button>
-              </div>
-            ))}
-          </div>
-        </div>
-      </article>
-    ))}
-  </div> : <div className="storefront-empty"><span>◇</span><h3>Your products appear here</h3><p>Activate products and add stock to see the live catalogue design.</p></div>;
+  const previewFeaturedContent = products.length ? <StorefrontProductGrid
+    previewOnly
+    products={products.map((product, index) => ({
+      id: 'preview-product-' + index,
+      title: product.title,
+      description: product.description ?? null,
+      category: product.category ?? null,
+      tags: product.tags ?? [],
+      imageUrl: product.imageUrl ?? null,
+      variants: (product.variants?.length ? product.variants : [{ title: 'Default', price: product.price ?? 'Price not set' }]).map((variant, variantIndex) => ({
+        id: 'preview-variant-' + index + '-' + variantIndex,
+        title: variant.title,
+        price: variant.price,
+        optionValues: variant.optionValues ?? {}
+      }))
+    }))}
+  /> : <div className="storefront-empty"><span>◇</span><h3>Your products appear here</h3><p>Activate products and add stock to see the live catalogue design.</p></div>;
 
   function renderPreviewSection(section: StorefrontSection) {
     return <StorefrontSectionRenderer
