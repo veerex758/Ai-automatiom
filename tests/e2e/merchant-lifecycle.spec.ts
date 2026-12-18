@@ -538,7 +538,7 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
     await expect(page.getByText('We are a local business serving customers with thoughtful products.')).toBeVisible();
   });
 
-  test('store publication, storefront search, cart persistence, and unconfigured checkout fail safely', async ({ page }) => {
+  test('store publication, storefront search, cart persistence, and delivery-gated checkout fail safely', async ({ page }) => {
     await page.goto('/stores');
     if (await page.getByRole('button', { name: 'Publish', exact: true }).count()) {
       await page.getByRole('button', { name: 'Publish', exact: true }).click();
@@ -579,8 +579,11 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
     await page.getByLabel('Street address').fill('12 Test Street');
     await page.getByLabel('City / LGA').fill('Abuja');
     await page.getByLabel('Delivery state').selectOption('FCT');
-    await page.getByRole('button', { name: 'Continue to payment' }).click();
-    await expect(page.locator('.storefront-checkout [role="alert"]')).toContainText(/Paystack checkout is not configured yet/i);
+    // Checkout must not proceed until the store has a valid dispatch origin and a live courier quote.
+    // This isolated workspace intentionally has no shipping origin configured.
+    await page.getByRole('button', { name: 'Get live delivery rates' }).click();
+    await expect(page.locator('.storefront-checkout [role="alert"]')).toContainText(/This store has not configured a pickup address yet/i);
+    await expect(page.getByRole('button', { name: 'Select a live courier quote first' })).toBeDisabled();
 
     // Missing provider credentials must fail before order creation or stock reservation.
     const { data: orders, error } = await admin!
