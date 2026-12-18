@@ -66,7 +66,7 @@ begin
   if v_claim.attempt_count <> 2 then raise exception 'Retry did not increment the attempt counter'; end if;
 
   update public.commerce_outbound_webhook_deliveries
-  set attempt_count=11
+  set attempt_count=12
   where id=v_claim.delivery_id;
   v_outcome := public.finish_commerce_outbound_webhook_delivery(
     v_claim.delivery_id,v_claim.lease_token,false,503,'retry_exhausted'
