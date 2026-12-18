@@ -83,7 +83,7 @@ begin
   where wm.workspace_id = p_workspace_id and wm.user_id = v_actor;
 
   if p_tool_key = 'variant_price_update' then
-    if jsonb_object_length(p_arguments) <> 3
+    if (select count(*) from jsonb_object_keys(p_arguments)) <> 3
       or coalesce(p_arguments->>'variant_id','') !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
       or coalesce(p_arguments->>'price_minor','') !~ '^[0-9]{1,12}$'
       or coalesce(p_arguments->>'reason','') !~ '^.{10,240}$' then
@@ -97,7 +97,7 @@ begin
       raise exception 'Variant not found in this workspace' using errcode = '23503';
     end if;
   elsif p_tool_key = 'inventory_adjustment' then
-    if jsonb_object_length(p_arguments) <> 4
+    if (select count(*) from jsonb_object_keys(p_arguments)) <> 4
       or coalesce(p_arguments->>'variant_id','') !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
       or coalesce(p_arguments->>'location_id','') !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
       or coalesce(p_arguments->>'delta','') !~ '^-?[0-9]{1,6}$'
@@ -115,7 +115,7 @@ begin
       raise exception 'Inventory variant or location not found in this workspace' using errcode = '23503';
     end if;
   elsif p_tool_key = 'product_status_update' then
-    if jsonb_object_length(p_arguments) <> 2
+    if (select count(*) from jsonb_object_keys(p_arguments)) <> 2
       or coalesce(p_arguments->>'product_id','') !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
       or coalesce(p_arguments->>'status','') not in ('draft','active','archived') then
       raise exception 'Invalid product status proposal' using errcode = '22023';
