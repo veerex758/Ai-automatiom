@@ -93,8 +93,9 @@ declare
   v_order public.commerce_orders%rowtype;
   v_attempt public.commerce_payment_attempts%rowtype;
   v_reserved bigint;
-  v_existing uuid;
+  v_existing public.commerce_refund_requests%rowtype;
   v_refund_id uuid;
+  v_refund_reference text;
 begin
   if v_user_id is null or not commerce_private.has_workspace_role(p_workspace_id, array['owner','admin','manager']) then
     raise exception 'Not permitted to request a refund in this workspace' using errcode = '42501';
@@ -105,9 +106,18 @@ begin
     raise exception 'Invalid refund request' using errcode = '22023';
   end if;
 
-  select id into v_existing from public.commerce_refund_requests
-  where workspace_id = p_workspace_id and idempotency_key = p_idempotency_key;
-  if v_existing is not null then return v_existing; end if;
+  select * into v_existing from public.commerce_refund_requests
+  where workspace_id = p_workspace_id and idempotency_key = p_idempotency_key
+  for update;
+  if found then
+    if v_existing.order_id <> p_order_id
+      or v_existing.payment_attempt_id <> p_payment_attempt_id
+      or v_existing.amount_minor <> p_amount_minor
+      or v_existing.reason <> btrim(p_reason) then
+      raise exception 'Idempotency key was reused for a different refund request' using errcode = '23505';
+    end if;
+    return v_existing.id;
+  end if;
 
   select * into v_order from public.commerce_orders
   where id = p_order_id and workspace_id = p_workspace_id
@@ -137,16 +147,18 @@ begin
     raise exception 'Refund amount exceeds the remaining refundable balance' using errcode = '23514';
   end if;
 
+  v_refund_id := gen_random_uuid();
+  v_refund_reference := 'cmr_' || replace(v_refund_id::text, '-', '');
+
   insert into public.commerce_refund_requests(
-    workspace_id, order_id, payment_attempt_id, provider, original_provider_reference,
-    amount_minor, currency, reason, idempotency_key, created_by
+    id, workspace_id, order_id, payment_attempt_id, provider, original_provider_reference,
+    provider_refund_reference, amount_minor, currency, reason, idempotency_key, created_by
   )
   values (
-    p_workspace_id, p_order_id, p_payment_attempt_id, v_attempt.provider,
-    v_attempt.provider_reference, p_amount_minor, v_attempt.currency,
+    v_refund_id, p_workspace_id, p_order_id, p_payment_attempt_id, v_attempt.provider,
+    v_attempt.provider_reference, v_refund_reference, p_amount_minor, v_attempt.currency,
     btrim(p_reason), p_idempotency_key, v_user_id
-  )
-  returning id into v_refund_id;
+  );
 
   insert into public.commerce_audit_logs(workspace_id, actor_user_id, action, entity_type, entity_id, metadata)
   values (p_workspace_id, v_user_id, 'refund.requested', 'refund', v_refund_id,
