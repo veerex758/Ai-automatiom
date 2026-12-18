@@ -38,7 +38,7 @@ type TestDatabase = {
       commerce_customers: TestTable<{ id: string; workspace_id: string; full_name: string | null; email: string | null; phone: string | null }>;
       commerce_workspace_invitations: TestTable<{ id: string; workspace_id: string; email: string; role: string; token_hash: string; status: string; expires_at: string; accepted_at: string | null; accepted_by: string | null }>;
       commerce_inventory_locations: TestTable<{ id: string; workspace_id: string; name: string }>;
-      commerce_product_variants: TestTable<{ id: string; workspace_id: string; sku: string | null; price_minor: number; currency: string }>;
+      commerce_product_variants: TestTable<{ id: string; workspace_id: string; sku: string | null; price_minor: number; currency: string; option_values: Record<string, string> }>;
       commerce_inventory_levels: TestTable<{ workspace_id: string; variant_id: string; location_id: string; quantity_on_hand: number; quantity_reserved: number }>;
       commerce_orders: TestTable<{ id: string; workspace_id: string; order_number: string; payment_status: string; total_minor: number; currency: string; status: string; created_at: string }>;
       commerce_payment_attempts: TestTable<{ order_id: string; provider: string; status: string; cash_tendered_minor: number | null; cash_change_minor: number | null }>;
@@ -193,12 +193,22 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
     await addVariantDetails.locator('input[name="variant_title"]').fill(variantTitle);
     await addVariantDetails.locator('input[name="variant_sku"]').fill(variantSku);
     await addVariantDetails.locator('input[name="variant_price"]').fill('175.00');
+    await addVariantDetails.locator('textarea[name="option_values"]').fill('{"Colour":"Blue","Size":"Large"}');
     await addVariantDetails.locator('input[name="initial_stock"]').fill('5');
     await addVariantDetails.locator('select[name="location_id"]').selectOption({ label: 'Main location' });
     await addVariantDetails.getByRole('button', { name: 'Add variant' }).click();
     await expect(page.getByText('Product variant added with its opening stock.')).toBeVisible();
     const variantDetails = page.locator('.product-management-row').filter({ hasText: productTitle }).locator('details').filter({ hasText: variantTitle });
     await expect(variantDetails.locator('summary')).toContainText(variantTitle);
+    await expect(variantDetails.locator('summary')).toContainText('Colour: Blue');
+    const { data: optionVariant, error: optionVariantError } = await admin!
+      .from('commerce_product_variants')
+      .select('id,option_values')
+      .eq('workspace_id', workspaceId)
+      .eq('sku', variantSku)
+      .single();
+    expect(optionVariantError).toBeNull();
+    expect(optionVariant?.option_values).toEqual({ Colour: 'Blue', Size: 'Large' });
 
     // Invalid bytes declared as PNG must not reach the private storage bucket.
     productRow = page.locator('.product-management-row').filter({ hasText: productTitle });
@@ -550,6 +560,8 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
     await search.fill(productTitle);
 
     productCard = page.locator('.storefront-product-card').filter({ hasText: productTitle });
+    await expect(productCard.locator('.storefront-variant-options')).toContainText('Colour: Blue');
+    await expect(productCard.locator('.storefront-variant-options')).toContainText('Size: Large');
     await productCard.locator('.storefront-variant').filter({ hasText: variantTitle }).getByRole('button', { name: 'Add +' }).click();
     await expect(page.getByText('Your cart · 1')).toBeVisible();
     await page.getByRole('button', { name: 'Add one ' + productTitle }).click();
