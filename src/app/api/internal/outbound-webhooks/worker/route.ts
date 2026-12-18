@@ -147,7 +147,20 @@ export async function POST(request: Request) {
   const { data, error } = await admin.rpc('claim_commerce_outbound_webhook_deliveries', {
     p_batch_size: batchSize
   });
-  if (error) return Response.json({ error: 'Outbound webhook queue could not be claimed.' }, { status: 503 });
+  if (error) {
+    try {
+      await admin.rpc('report_commerce_worker_heartbeat', {
+        p_worker_name: 'outbound-webhooks',
+        p_success: false,
+        p_duration_ms: Date.now() - startedAt,
+        p_error_code: 'queue_claim_failed',
+        p_metadata: {}
+      });
+    } catch {
+      // A monitoring failure must not hide the queue error.
+    }
+    return Response.json({ error: 'Outbound webhook queue could not be claimed.' }, { status: 503 });
+  }
 
   const deliveries = (data ?? []) as ClaimedDelivery[];
   const outcomes: Record<string, number> = {};
