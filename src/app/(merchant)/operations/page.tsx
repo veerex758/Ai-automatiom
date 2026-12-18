@@ -29,7 +29,7 @@ export default async function OperationsPage() {
     const admin = createCommerceAdminClient();
     const [workerResult,backupResult,queueResult,deadResult,refundResult,paymentResult] = await Promise.all([
       admin.from('commerce_worker_heartbeats').select('worker_name,last_seen_at,last_success_at,last_failure_at,consecutive_failures,last_duration_ms,last_error_code').order('worker_name'),
-      admin.from('commerce_backup_runs').select('id,run_id,status,artifact_uri,sha256,size_bytes,started_at,completed_at,restore_verified_at,restore_target_label,error_code').order('started_at',{ascending:false}).limit(10),
+      admin.from('commerce_backup_runs').select('id,run_id,status,artifact_uri,sha256,size_bytes,storage_object_count,storage_bytes,storage_buckets,started_at,completed_at,restore_verified_at,restore_target_label,error_code').order('started_at',{ascending:false}).limit(10),
       admin.from('commerce_outbound_webhook_deliveries').select('id',{count:'exact',head:true}).in('status',['queued','retry','delivering']),
       admin.from('commerce_outbound_webhook_deliveries').select('id',{count:'exact',head:true}).eq('status','dead_letter'),
       admin.from('commerce_refund_requests').select('id',{count:'exact',head:true}).in('status',['needs_attention','needs_reconciliation']),
@@ -86,7 +86,7 @@ export default async function OperationsPage() {
         <div className="section-heading"><div><h2>Backup posture</h2><small>{latestBackup?.completed_at?new Date(latestBackup.completed_at).toLocaleString():'No completed backup record'}</small></div>
           <span className={'status-pill status-'+backupHealth}>{statusLabel(backupHealth)}</span>
         </div>
-        {latestBackup?<><p className="muted">Run {latestBackup.run_id} · {latestBackup.size_bytes?Math.round(latestBackup.size_bytes/1024/1024)+' MiB':'size unavailable'}</p>
+        {latestBackup?<><p className="muted">Run {latestBackup.run_id} · {latestBackup.size_bytes?Math.round(latestBackup.size_bytes/1024/1024)+' MiB encrypted archive':'size unavailable'}</p><p className="muted">{latestBackup.storage_object_count} media objects · {Math.round((latestBackup.storage_bytes??0)/1024/1024)} MiB · {(latestBackup.storage_buckets??[]).join(', ')}</p>
           <small>{latestBackup.restore_verified_at?'Restore verified against '+(latestBackup.restore_target_label??'isolated target'):'Archive completion alone is not restore verification.'}</small>
           {latestBackup.sha256?<code className="operations-checksum">{latestBackup.sha256}</code>:null}
         </>:<p className="muted">No backup has been recorded. Configure the protected manual backup workflow before relying on this panel.</p>}
