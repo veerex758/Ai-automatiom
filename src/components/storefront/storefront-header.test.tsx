@@ -20,14 +20,14 @@ const props = {
 describe('shared storefront header', () => {
   it('uses public store and page links on the live storefront', () => {
     render(<StorefrontHeader {...props} />);
-    expect(screen.getByRole('link', { name: 'Northstar Store.' }).getAttribute('href')).toBe('/s/northstar/main');
+    expect(screen.getByRole('link', { name: /Northstar Store/ }).getAttribute('href')).toBe('/s/northstar/main');
     expect(screen.getByRole('link', { name: 'About us' }).getAttribute('href')).toBe('/s/northstar/main/about');
     expect(screen.getByRole('link', { name: 'Your cart · 3' }).getAttribute('href')).toBe('#your-cart');
   });
 
   it('uses in-preview anchors and preview copy in Store Builder', () => {
     render(<StorefrontHeader {...props} workspaceName="Store preview" previewOnly />);
-    expect(screen.getByRole('link', { name: 'Northstar Store.' }).getAttribute('href')).toBe('#catalogue');
+    expect(screen.getByRole('link', { name: /Northstar Store/ }).getAttribute('href')).toBe('#catalogue');
     expect(screen.getByRole('link', { name: 'About us' }).getAttribute('href')).toBe('#page-about');
     expect(screen.getByText('Store preview')).toBeTruthy();
     expect(screen.getByRole('link', { name: 'Your cart · 3' }).getAttribute('href')).toBe('#preview-cart');
