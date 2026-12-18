@@ -583,3 +583,51 @@ begin
   return v_customer_id;
 end;
 $$;
+
+-- Cashiers need catalogue and stock data for ringing sales, not workspace,
+-- customer, delivery-address, sales-channel configuration or staff history.
+drop policy if exists "members read workspace memberships" on public.commerce_workspace_members;
+create policy "operators read workspace memberships"
+  on public.commerce_workspace_members for select to authenticated
+  using (
+    (select commerce_private.has_workspace_role(workspace_id, array['owner','admin','manager']))
+    or user_id = (select auth.uid())
+  );
+
+drop policy if exists "members read stores" on public.commerce_stores;
+create policy "non-cashier members read stores"
+  on public.commerce_stores for select to authenticated
+  using (
+    (select commerce_private.is_workspace_member(workspace_id))
+    and not (select commerce_private.has_workspace_role(workspace_id, array['cashier']))
+  );
+
+drop policy if exists "members read sales channels" on public.commerce_sales_channels;
+create policy "non-cashier members read sales channels"
+  on public.commerce_sales_channels for select to authenticated
+  using (
+    (select commerce_private.is_workspace_member(workspace_id))
+    and not (select commerce_private.has_workspace_role(workspace_id, array['cashier']))
+  );
+create policy "cashiers read active POS sales channels"
+  on public.commerce_sales_channels for select to authenticated
+  using (
+    (select commerce_private.has_workspace_role(workspace_id, array['cashier']))
+    and kind = 'pos' and status = 'active'
+  );
+
+drop policy if exists "managers read inventory adjustments" on public.commerce_inventory_adjustments;
+create policy "non-cashier members read inventory adjustments"
+  on public.commerce_inventory_adjustments for select to authenticated
+  using (
+    (select commerce_private.is_workspace_member(workspace_id))
+    and not (select commerce_private.has_workspace_role(workspace_id, array['cashier']))
+  );
+
+drop policy if exists "workspace members read order delivery addresses" on public.commerce_order_addresses;
+create policy "non-cashier members read order delivery addresses"
+  on public.commerce_order_addresses for select to authenticated
+  using (
+    (select commerce_private.is_workspace_member(workspace_id))
+    and not (select commerce_private.has_workspace_role(workspace_id, array['cashier']))
+  );
