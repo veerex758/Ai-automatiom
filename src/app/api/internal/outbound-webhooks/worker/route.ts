@@ -1,6 +1,6 @@
 import 'server-only';
 
-import { timingSafeEqual, createHmac } from 'node:crypto';
+import { timingSafeEqual } from 'node:crypto';
 import { resolve4, resolve6 } from 'node:dns/promises';
 import { isIP } from 'node:net';
 import { request as httpsRequest } from 'node:https';
