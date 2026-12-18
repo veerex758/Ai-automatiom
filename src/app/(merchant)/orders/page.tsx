@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { requestCommerceRefundAction, requestCommerceReturnAction, transitionCommerceReturnAction, updateOrderStatusAction } from '@/app/actions/merchant';
+import { reconcileCommerceRefundAction, requestCommerceRefundAction, requestCommerceReturnAction, transitionCommerceReturnAction, updateOrderStatusAction } from '@/app/actions/merchant';
 import { getMerchantContext } from '@/lib/merchant';
 import { canManageOrders, canOperatePos } from '@/lib/merchant-permissions';
 import { formatMinorAmount } from '@/lib/money';
@@ -19,7 +19,7 @@ type DeliveryAddressRow = {
 };
 type PaymentAttemptRow = { id: string; provider: string; status: string; provider_reference: string | null; amount_minor: number; currency: string; created_at: string };
 type OrderItemRow = { id: string; title_snapshot: string; sku_snapshot: string | null; quantity: number; unit_price_minor: number };
-type RefundRow = { id: string; payment_attempt_id: string; provider: string; amount_minor: number; currency: string; status: string; reason: string; created_at: string };
+type RefundRow = { id: string; payment_attempt_id: string; provider: string; provider_refund_id: string | null; amount_minor: number; currency: string; status: string; reason: string; created_at: string };
 type ReturnRow = { id: string; order_item_id: string; quantity: number; reason: string; status: string; restock_requested: boolean; created_at: string };
 type OrderRow = {
   id: string;
@@ -101,7 +101,7 @@ export default async function OrdersPage({ searchParams }: Props) {
   const shipmentByOrder = new Map(shipments.map((shipment) => [shipment.order_id, shipment]));
   const [refundsResult, returnsResult] = orderIds.length ? await Promise.all([
     supabase.from('commerce_refund_requests')
-      .select('id,order_id,payment_attempt_id,provider,amount_minor,currency,status,reason,created_at')
+      .select('id,order_id,payment_attempt_id,provider,provider_refund_id,amount_minor,currency,status,reason,created_at')
       .eq('workspace_id', workspace.id).in('order_id', orderIds).order('created_at', { ascending: false }),
     supabase.from('commerce_return_requests')
       .select('id,order_id,order_item_id,quantity,reason,status,restock_requested,created_at')
@@ -138,6 +138,7 @@ export default async function OrdersPage({ searchParams }: Props) {
       {params.refund === 'processing' ? <p className="notice-success">Refund submitted. It remains pending until the provider confirms the final outcome.</p> : null}
       {params.refund === 'reconcile' ? <p className="notice-error">The refund outcome is uncertain. Commerce has reserved the amount and requires reconciliation before another request.</p> : null}
       {params.refund === 'existing' ? <p className="notice-success">This refund request was already submitted; no duplicate provider request was sent.</p> : null}
+      {params.refund === 'failed' ? <p className="notice-error">The provider confirmed that this refund failed. The reserved balance has been released.</p> : null}
       {params.return === 'requested' || params.return === 'updated' ? <p className="notice-success">Return record updated.</p> : null}
       {params.error?.startsWith('refund') ? <p className="notice-error">The refund could not be completed: {params.error.replaceAll('_',' ')}. Check the refund record before retrying.</p> : null}
       {params.error?.startsWith('return') ? <p className="notice-error">The return could not be completed: {params.error.replaceAll('_',' ')}.</p> : null}
@@ -258,6 +259,10 @@ export default async function OrdersPage({ searchParams }: Props) {
                               {orderRefunds.map((refund) => <div key={refund.id}>
                                 <span className={'status-pill status-' + refund.status}>{refund.status.replaceAll('_',' ')}</span>
                                 <small>{formatMinorAmount(refund.amount_minor, refund.currency)} · {refund.provider} · {refund.reason}</small>
+                                {['processing','needs_attention','needs_reconciliation'].includes(refund.status) && refund.provider_refund_id ? <form action={reconcileCommerceRefundAction}>
+                                  <input type="hidden" name="refund_id" value={refund.id} />
+                                  <button className="table-action" type="submit">Check provider status</button>
+                                </form> : null}
                               </div>)}
                             </div> : null}
                             {orderReturns.length ? <div className="stack-form"><strong>Return history</strong>

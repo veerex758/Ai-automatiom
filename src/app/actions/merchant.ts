@@ -1406,3 +1406,132 @@ export async function transitionCommerceReturnAction(formData: FormData) {
   revalidatePath('/inventory');
   redirect('/orders?return=updated');
 }
+
+
+export async function reconcileCommerceRefundAction(formData: FormData) {
+  const { supabase, workspace, role } = await getMerchantContext();
+  if (!canManagePayments(role)) redirect('/orders?error=permission');
+  const refundId = field(formData, 'refund_id');
+  const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  if (!uuid.test(refundId)) redirect('/orders?error=refund_invalid');
+
+  let admin: ReturnType<typeof createCommerceAdminClient>;
+  try { admin = createCommerceAdminClient(); }
+  catch { redirect('/orders?error=refund_service'); }
+
+  const { data: refund, error: lookupError } = await admin.from('commerce_refund_requests')
+    .select('id,order_id,payment_attempt_id,provider,provider_refund_id,provider_refund_reference,original_provider_reference,amount_minor,currency,status')
+    .eq('id', refundId)
+    .eq('workspace_id', workspace.id)
+    .maybeSingle();
+
+  if (lookupError || !refund) redirect('/orders?error=refund_service');
+  if (!['processing','needs_attention','needs_reconciliation'].includes(refund.status)
+    || !refund.provider_refund_id) {
+    redirect('/orders?error=refund_not_reconcilable');
+  }
+
+  const secret = getConfiguredPaymentProviderSecret(refund.provider);
+  if (!secret) redirect('/orders?error=refund_not_configured');
+
+  let response: Response;
+  try {
+    if (refund.provider === 'paystack') {
+      if (!/^\\d{1,24}$/.test(refund.provider_refund_id)) redirect('/orders?error=refund_reference');
+      response = await fetch('https://api.paystack.co/refund/' + encodeURIComponent(refund.provider_refund_id), {
+        method: 'GET',
+        headers: { Authorization: `Bearer ${secret}` },
+        cache: 'no-store',
+        redirect: 'error',
+        signal: AbortSignal.timeout(15000)
+      });
+    } else {
+      if (!/^\\d{1,32}$/.test(refund.provider_refund_id)) redirect('/orders?error=refund_reference');
+      response = await fetch('https://api.flutterwave.com/v3/refunds/' + encodeURIComponent(refund.provider_refund_id), {
+        method: 'GET',
+        headers: { Authorization: `Bearer ${secret}` },
+        cache: 'no-store',
+        redirect: 'error',
+        signal: AbortSignal.timeout(15000)
+      });
+    }
+  } catch {
+    redirect('/orders?refund=reconcile');
+  }
+
+  const payload = await response.json().catch(() => null) as {
+    status?: string | boolean;
+    data?: {
+      id?: string | number;
+      status?: string;
+      amount?: number;
+      amount_refunded?: number;
+      currency?: string;
+      transaction?: string | number;
+      transaction_id?: string | number;
+      flw_ref?: string;
+      reference?: string;
+    };
+  } | null;
+  if (!response.ok || !payload || (refund.provider === 'paystack' ? payload.status !== true : payload.status !== 'success')) {
+    redirect('/orders?refund=reconcile');
+  }
+
+  const providerData = payload.data;
+  const observedId = providerData?.id === undefined ? '' : String(providerData.id);
+  if (observedId !== refund.provider_refund_id) redirect('/orders?error=refund_identity');
+
+  const observedCurrency = String(providerData?.currency ?? '').toUpperCase();
+  if (observedCurrency && observedCurrency !== refund.currency.toUpperCase()) {
+    await admin.rpc('update_commerce_refund_submission', { p_refund_id: refund.id, p_status: 'needs_attention' });
+    redirect('/orders?error=refund_currency');
+  }
+
+  if (refund.provider === 'paystack') {
+    const observedAmount = Number(providerData?.amount);
+    if (!Number.isSafeInteger(observedAmount) || observedAmount !== Number(refund.amount_minor)) {
+      await admin.rpc('update_commerce_refund_submission', { p_refund_id: refund.id, p_status: 'needs_attention' });
+      redirect('/orders?error=refund_amount');
+    }
+  } else {
+    const observedAmount = Number(providerData?.amount_refunded);
+    const observedMinor = Math.round(observedAmount * 100);
+    if (!Number.isFinite(observedAmount) || observedMinor !== Number(refund.amount_minor)) {
+      await admin.rpc('update_commerce_refund_submission', { p_refund_id: refund.id, p_status: 'needs_attention' });
+      redirect('/orders?error=refund_amount');
+    }
+    const { data: event } = await admin.from('commerce_payment_webhook_events')
+      .select('transaction_id')
+      .eq('provider', 'flutterwave')
+      .eq('reference', refund.original_provider_reference)
+      .eq('processing_result', 'succeeded')
+      .not('processed_at', 'is', null)
+      .not('transaction_id', 'is', null)
+      .order('received_at', { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    const expectedTransactionId = event?.transaction_id ? String(event.transaction_id) : '';
+    const observedTransactionId = String(providerData?.transaction_id ?? '');
+    if (!expectedTransactionId || observedTransactionId !== expectedTransactionId) {
+      await admin.rpc('update_commerce_refund_submission', { p_refund_id: refund.id, p_status: 'needs_attention' });
+      redirect('/orders?error=refund_identity');
+    }
+  }
+
+  const providerStatus = String(providerData?.status ?? '').toLowerCase().replaceAll('-', '_');
+  const finalStatus = providerStatus === 'processed' || providerStatus === 'completed' || providerStatus === 'successful'
+    ? 'succeeded'
+    : providerStatus === 'failed' ? 'failed'
+      : providerStatus === 'needs_attention' ? 'needs_attention'
+        : 'processing';
+
+  const { error: updateError } = await admin.rpc('update_commerce_refund_submission', {
+    p_refund_id: refund.id,
+    p_status: finalStatus,
+    p_provider_refund_id: observedId,
+    p_provider_refund_reference: providerData?.flw_ref ?? providerData?.reference ?? null
+  });
+  if (updateError) redirect('/orders?error=refund_service');
+  revalidatePath('/orders');
+  redirect(finalStatus === 'succeeded' ? '/orders?refund=completed' : finalStatus === 'failed' ? '/orders?refund=failed' : '/orders?refund=processing');
+}
