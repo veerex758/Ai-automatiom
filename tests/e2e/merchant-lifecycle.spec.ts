@@ -500,7 +500,7 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
     });
     await expect(restoreForm).toHaveCount(1);
     await expect(restoreForm.locator('input[name="revision_id"]')).toHaveValue(restorableRevision!.id);
-    await expect(restoreForm).toHaveAttribute('action', /.+/);
+    await expect(restoreForm.getByRole('button', { name: 'Restore as draft' })).toBeVisible();
     const restoreRequestPromise = page.waitForRequest((request) =>
       request.method() === 'POST' && request.headers()['next-action'] !== undefined
     );
