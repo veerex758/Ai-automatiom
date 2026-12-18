@@ -1397,3 +1397,16 @@ td strong { color: #263b2d; }
 .developer-tools-layout .store-builder-toggle{padding:8px 0}
 .developer-key-secret{display:block;max-width:100%;margin:12px 0;padding:14px;border:1px solid var(--line);border-radius:8px;background:var(--surface-muted,#f4f6f4);overflow-wrap:anywhere;user-select:all;font-size:12px;line-height:1.6}
 @media(min-width:1000px){.developer-tools-layout{grid-template-columns:minmax(300px,.85fr) minmax(0,1.4fr)}.developer-tools-layout>section:last-child{grid-column:1/-1}}
+
+
+/* Merchant custom-domain manager */
+.domain-manager-layout{display:grid;grid-template-columns:minmax(0,1fr);gap:18px}
+.domain-manager-layout>.surface-card{min-width:0}
+.store-domain-card{display:grid;gap:12px;padding:16px 0;border-bottom:1px solid var(--line)}
+.store-domain-card:last-child{border-bottom:0}
+.store-domain-card .section-heading{align-items:center}
+.store-domain-card .section-heading small{display:block;color:var(--muted)}
+.domain-checks{display:flex;flex-wrap:wrap;gap:8px}
+.domain-checks span{border:1px solid var(--line);border-radius:999px;padding:6px 10px;font-size:11px;color:var(--muted)}
+.store-domain-card code{font-size:11px;overflow-wrap:anywhere}
+@media(min-width:1000px){.domain-manager-layout{grid-template-columns:minmax(280px,.8fr) minmax(0,1.5fr)}}

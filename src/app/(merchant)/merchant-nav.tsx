@@ -16,7 +16,7 @@ export default function MerchantNav({ role }: Props) {
       items: [
         { href: '/dashboard', label: 'Overview', icon: '◫' },
         ...(showTeam ? [{ href: '/team', label: 'Team', icon: '♧' }] : []),
-        ...(showStoreBuilder ? [{ href: '/developer', label: 'Developer tools', icon: '⌘' }] : [])
+        ...(showStoreBuilder ? [{ href: '/developer', label: 'Developer tools', icon: '⌘' }, { href: '/domains', label: 'Custom domains', icon: '◎' }] : [])
       ]
     },
     {
