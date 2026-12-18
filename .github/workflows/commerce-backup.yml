@@ -1,0 +1,265 @@
+name: Commerce backup and restore drill
+
+on:
+  workflow_dispatch:
+    inputs:
+      operation:
+        description: Create an encrypted backup or verify an existing backup on a separate restore target.
+        type: choice
+        required: true
+        default: backup
+        options:
+          - backup
+          - verify-restore
+      backup_run_id:
+        description: Required for verify-restore; the GitHub run ID of a completed backup.
+        type: string
+        required: false
+      restore_target_label:
+        description: Short, non-secret label for the isolated restore project.
+        type: string
+        required: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: commerce-backup-\${{ inputs.operation }}
+  cancel-in-progress: false
+
+jobs:
+  backup:
+    name: Encrypted database and media backup / restore drill
+    runs-on: ubuntu-latest
+    environment: commerce-backup
+    timeout-minutes: 90
+    env:
+      OPERATION: \${{ inputs.operation }}
+      SUPABASE_URL: \${{ vars.COMMERCE_BACKUP_SUPABASE_URL }}
+      EXPECTED_PROJECT_REF: ooflgfianrnbgtrnispu
+      DATABASE_URL: \${{ secrets.COMMERCE_BACKUP_DATABASE_URL }}
+      SUPABASE_SERVICE_KEY: \${{ secrets.COMMERCE_BACKUP_SERVICE_ROLE_KEY }}
+      AGE_RECIPIENT: \${{ secrets.COMMERCE_BACKUP_AGE_RECIPIENT }}
+      AGE_IDENTITY: \${{ secrets.COMMERCE_BACKUP_AGE_IDENTITY }}
+      SUPABASE_STORAGE_ENDPOINT: \${{ vars.COMMERCE_BACKUP_STORAGE_S3_ENDPOINT }}
+      SUPABASE_STORAGE_REGION: \${{ vars.COMMERCE_BACKUP_STORAGE_REGION }}
+      SUPABASE_STORAGE_ACCESS_KEY_ID: \${{ secrets.COMMERCE_BACKUP_STORAGE_S3_ACCESS_KEY_ID }}
+      SUPABASE_STORAGE_SECRET_ACCESS_KEY: \${{ secrets.COMMERCE_BACKUP_STORAGE_S3_SECRET_ACCESS_KEY }}
+      BACKUP_S3_ENDPOINT: \${{ vars.COMMERCE_BACKUP_S3_ENDPOINT }}
+      BACKUP_S3_REGION: \${{ vars.COMMERCE_BACKUP_S3_REGION }}
+      BACKUP_S3_BUCKET: \${{ vars.COMMERCE_BACKUP_S3_BUCKET }}
+      BACKUP_S3_ACCESS_KEY_ID: \${{ secrets.COMMERCE_BACKUP_S3_ACCESS_KEY_ID }}
+      BACKUP_S3_SECRET_ACCESS_KEY: \${{ secrets.COMMERCE_BACKUP_S3_SECRET_ACCESS_KEY }}
+      RESTORE_DATABASE_URL: \${{ secrets.COMMERCE_BACKUP_RESTORE_DATABASE_URL }}
+      RESTORE_STORAGE_ENDPOINT: \${{ vars.COMMERCE_BACKUP_RESTORE_STORAGE_S3_ENDPOINT }}
+      RESTORE_STORAGE_REGION: \${{ vars.COMMERCE_BACKUP_RESTORE_STORAGE_REGION }}
+      RESTORE_STORAGE_ACCESS_KEY_ID: \${{ secrets.COMMERCE_BACKUP_RESTORE_STORAGE_S3_ACCESS_KEY_ID }}
+      RESTORE_STORAGE_SECRET_ACCESS_KEY: \${{ secrets.COMMERCE_BACKUP_RESTORE_STORAGE_S3_SECRET_ACCESS_KEY }}
+      RESTORE_TARGET_APPROVED: \${{ vars.COMMERCE_BACKUP_RESTORE_TARGET_APPROVED }}
+      BACKUP_RUN_ID: \${{ inputs.backup_run_id }}
+      RESTORE_TARGET_LABEL: \${{ inputs.restore_target_label }}
+      PGSSLMODE: require
+
+    steps:
+      - name: Check out backup scripts
+        uses: actions/checkout@v4
+
+      - name: Install PostgreSQL, age, AWS CLI and jq
+        shell: bash
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql-client age awscli jq
+
+      - name: Validate protected backup configuration and target identity
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$SUPABASE_URL" == "https://$EXPECTED_PROJECT_REF.supabase.co" ]] || { echo "Backup Supabase URL does not match the approved Commerce project."; exit 1; }
+          [[ "$DATABASE_URL" == *"$EXPECTED_PROJECT_REF"* ]] || { echo "Database URL does not point at the dedicated Commerce project ref."; exit 1; }
+          [[ -n "$SUPABASE_SERVICE_KEY" ]] || { echo "Missing service key for backup-run ledger updates."; exit 1; }
+          [[ -n "$BACKUP_S3_ENDPOINT" && -n "$BACKUP_S3_BUCKET" && -n "$BACKUP_S3_ACCESS_KEY_ID" && -n "$BACKUP_S3_SECRET_ACCESS_KEY" ]] || { echo "Missing off-site backup storage configuration."; exit 1; }
+          [[ -n "$AGE_RECIPIENT" ]] || { echo "Missing age encryption recipient."; exit 1; }
+          [[ -n "$SUPABASE_STORAGE_ENDPOINT" && -n "$SUPABASE_STORAGE_REGION" && -n "$SUPABASE_STORAGE_ACCESS_KEY_ID" && -n "$SUPABASE_STORAGE_SECRET_ACCESS_KEY" ]] || { echo "Missing Supabase Storage S3 credentials. Database-only exports are not accepted as full Commerce backups."; exit 1; }
+
+          if [[ "$OPERATION" == "verify-restore" ]]; then
+            [[ "$RESTORE_TARGET_APPROVED" == "true" ]] || { echo "Set COMMERCE_BACKUP_RESTORE_TARGET_APPROVED=true only after provisioning an isolated restore target."; exit 1; }
+            [[ -n "$BACKUP_RUN_ID" && -n "$RESTORE_TARGET_LABEL" ]] || { echo "A backup run ID and restore target label are required."; exit 1; }
+            [[ -n "$RESTORE_DATABASE_URL" && -n "$AGE_IDENTITY" ]] || { echo "Restore database URL and age identity are required."; exit 1; }
+            [[ -n "$RESTORE_STORAGE_ENDPOINT" && -n "$RESTORE_STORAGE_ACCESS_KEY_ID" && -n "$RESTORE_STORAGE_SECRET_ACCESS_KEY" ]] || { echo "A separate scratch Storage S3 endpoint and credentials are required."; exit 1; }
+            SOURCE_DB_HOST="$(node -e 'process.stdout.write(new URL(process.env.DATABASE_URL).hostname)')"
+            TARGET_DB_HOST="$(node -e 'process.stdout.write(new URL(process.env.RESTORE_DATABASE_URL).hostname)')"
+            [[ "$SOURCE_DB_HOST" != "$TARGET_DB_HOST" ]] || { echo "Restore target must not be the source Commerce database."; exit 1; }
+            [[ "$SUPABASE_STORAGE_ENDPOINT" != "$RESTORE_STORAGE_ENDPOINT" ]] || { echo "Restore Storage endpoint must be separate from the source project."; exit 1; }
+            [[ "$RESTORE_TARGET_LABEL" != *$'\n'* ]] || { echo "Restore target label is invalid."; exit 1; }
+          fi
+
+      - name: Create encrypted database and Storage backup
+        if: \${{ inputs.operation == 'backup' }}
+        shell: bash
+        env:
+          WORKER_RUN_ID: \${{ github.run_id }}
+        run: |
+          set -Eeuo pipefail
+          WORKDIR="$(mktemp -d)"
+          BACKUP_STARTED=false
+          BACKUP_COMPLETE=false
+          cleanup() {
+            code=$?
+            if [[ "$BACKUP_STARTED" == "true" && "$BACKUP_COMPLETE" != "true" ]]; then
+              payload="$(jq -n --arg run_id "$WORKER_RUN_ID" --arg status "failed" --arg error "backup_failed" '{p_run_id:$run_id,p_status:$status,p_error_code:$error}')"
+              curl --silent --show-error --fail-with-body --request POST "$SUPABASE_URL/rest/v1/rpc/finish_commerce_backup_run" \
+                --header "apikey: $SUPABASE_SERVICE_KEY" \
+                --header "Authorization: Bearer $SUPABASE_SERVICE_KEY" \
+                --header "Content-Type: application/json" \
+                --data "$payload" >/dev/null || true
+            fi
+            rm -rf "$WORKDIR"
+            exit "$code"
+          }
+          trap cleanup EXIT
+
+          start_payload="$(jq -n --arg run_id "$WORKER_RUN_ID" '{p_run_id:$run_id}')"
+          curl --silent --show-error --fail-with-body --request POST "$SUPABASE_URL/rest/v1/rpc/start_commerce_backup_run" \
+            --header "apikey: $SUPABASE_SERVICE_KEY" \
+            --header "Authorization: Bearer $SUPABASE_SERVICE_KEY" \
+            --header "Content-Type: application/json" \
+            --data "$start_payload" >/dev/null
+          BACKUP_STARTED=true
+
+          mkdir -p "$WORKDIR/payload/storage"
+          pg_dump --format=custom --no-owner --no-acl --dbname "$DATABASE_URL" --file "$WORKDIR/payload/commerce.dump"
+
+          for bucket in commerce-product-media commerce-storefront-media; do
+            mkdir -p "$WORKDIR/payload/storage/$bucket"
+            AWS_ACCESS_KEY_ID="$SUPABASE_STORAGE_ACCESS_KEY_ID" \
+            AWS_SECRET_ACCESS_KEY="$SUPABASE_STORAGE_SECRET_ACCESS_KEY" \
+            AWS_DEFAULT_REGION="$SUPABASE_STORAGE_REGION" \
+              aws s3 sync "s3://$bucket/" "$WORKDIR/payload/storage/$bucket/" \
+                --endpoint-url "$SUPABASE_STORAGE_ENDPOINT" --region "$SUPABASE_STORAGE_REGION" --only-show-errors
+          done
+
+          (cd "$WORKDIR/payload" && find storage -type f -print0 | sort -z | xargs -0 -r sha256sum > storage.manifest)
+          STORAGE_OBJECT_COUNT="$(find "$WORKDIR/payload/storage" -type f | wc -l | tr -d ' ')"
+          STORAGE_BYTES="$(du -sb "$WORKDIR/payload/storage" | cut -f1)"
+
+          tar --create --gzip --file "$WORKDIR/commerce-full-backup.tar.gz" --directory "$WORKDIR" payload
+          age --recipient "$AGE_RECIPIENT" --output "$WORKDIR/commerce-full-backup.tar.gz.age" "$WORKDIR/commerce-full-backup.tar.gz"
+
+          OBJECT_KEY="commerce-backups/$WORKER_RUN_ID/commerce-full-backup.tar.gz.age"
+          AWS_ACCESS_KEY_ID="$BACKUP_S3_ACCESS_KEY_ID" \
+          AWS_SECRET_ACCESS_KEY="$BACKUP_S3_SECRET_ACCESS_KEY" \
+          AWS_DEFAULT_REGION="$BACKUP_S3_REGION" \
+            aws s3 cp "$WORKDIR/commerce-full-backup.tar.gz.age" "s3://$BACKUP_S3_BUCKET/$OBJECT_KEY" \
+              --endpoint-url "$BACKUP_S3_ENDPOINT" --region "$BACKUP_S3_REGION" --only-show-errors
+          AWS_ACCESS_KEY_ID="$BACKUP_S3_ACCESS_KEY_ID" \
+          AWS_SECRET_ACCESS_KEY="$BACKUP_S3_SECRET_ACCESS_KEY" \
+          AWS_DEFAULT_REGION="$BACKUP_S3_REGION" \
+            aws s3api head-object --bucket "$BACKUP_S3_BUCKET" --key "$OBJECT_KEY" \
+              --endpoint-url "$BACKUP_S3_ENDPOINT" --region "$BACKUP_S3_REGION" >/dev/null
+
+          CHECKSUM="$(sha256sum "$WORKDIR/commerce-full-backup.tar.gz.age" | cut -d ' ' -f1)"
+          SIZE_BYTES="$(stat -c '%s' "$WORKDIR/commerce-full-backup.tar.gz.age")"
+          OBJECT_URI="s3://$BACKUP_S3_BUCKET/$OBJECT_KEY"
+          complete_payload="$(jq -n \
+            --arg run_id "$WORKER_RUN_ID" \
+            --arg status "completed" \
+            --arg uri "$OBJECT_URI" \
+            --arg checksum "$CHECKSUM" \
+            --argjson bytes "$SIZE_BYTES" \
+            --argjson object_count "$STORAGE_OBJECT_COUNT" \
+            --argjson storage_bytes "$STORAGE_BYTES" \
+            --argjson buckets '["commerce-product-media","commerce-storefront-media"]' \
+            '{p_run_id:$run_id,p_status:$status,p_artifact_uri:$uri,p_sha256:$checksum,p_size_bytes:$bytes,p_storage_object_count:$object_count,p_storage_bytes:$storage_bytes,p_storage_buckets:$buckets}')"
+          curl --silent --show-error --fail-with-body --request POST "$SUPABASE_URL/rest/v1/rpc/finish_commerce_backup_run" \
+            --header "apikey: $SUPABASE_SERVICE_KEY" \
+            --header "Authorization: Bearer $SUPABASE_SERVICE_KEY" \
+            --header "Content-Type: application/json" \
+            --data "$complete_payload" >/dev/null
+
+          BACKUP_COMPLETE=true
+          {
+            echo "## Commerce backup created"
+            echo ""
+            echo "- Backup run: $WORKER_RUN_ID"
+            echo "- Encrypted object: $OBJECT_URI"
+            echo "- SHA-256: \`$CHECKSUM\`"
+            echo "- Encrypted bytes: $SIZE_BYTES"
+            echo "- Storage objects included: $STORAGE_OBJECT_COUNT"
+            echo "- Storage bytes included: $STORAGE_BYTES"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Verify backup by restoring database and media into a separate scratch project
+        if: \${{ inputs.operation == 'verify-restore' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$RESTORE_TARGET_LABEL" =~ ^[A-Za-z0-9 ._-]{3,100}$ ]] || { echo "Restore target label must be 3–100 safe characters."; exit 1; }
+
+          record="$(curl --silent --show-error --fail-with-body \
+            "$SUPABASE_URL/rest/v1/commerce_backup_runs?run_id=eq.$BACKUP_RUN_ID&select=status,artifact_uri,sha256&limit=1" \
+            --header "apikey: $SUPABASE_SERVICE_KEY" \
+            --header "Authorization: Bearer $SUPABASE_SERVICE_KEY")"
+          record_status="$(echo "$record" | jq -r '.[0].status // empty')"
+          [[ "$record_status" == "completed" || "$record_status" == "restore_verified" ]] || { echo "The requested backup is not in a restorable completed state."; exit 1; }
+          OBJECT_URI="$(echo "$record" | jq -r '.[0].artifact_uri')"
+          EXPECTED_CHECKSUM="$(echo "$record" | jq -r '.[0].sha256')"
+          [[ "$OBJECT_URI" == "s3://$BACKUP_S3_BUCKET/commerce-backups/"* ]] || { echo "Backup artifact is not in the configured backup bucket/prefix."; exit 1; }
+
+          WORKDIR="$(mktemp -d)"
+          trap 'rm -rf "$WORKDIR"' EXIT
+          AWS_ACCESS_KEY_ID="$BACKUP_S3_ACCESS_KEY_ID" \
+          AWS_SECRET_ACCESS_KEY="$BACKUP_S3_SECRET_ACCESS_KEY" \
+          AWS_DEFAULT_REGION="$BACKUP_S3_REGION" \
+            aws s3 cp "$OBJECT_URI" "$WORKDIR/commerce-full-backup.tar.gz.age" \
+              --endpoint-url "$BACKUP_S3_ENDPOINT" --region "$BACKUP_S3_REGION" --only-show-errors
+          ACTUAL_CHECKSUM="$(sha256sum "$WORKDIR/commerce-full-backup.tar.gz.age" | cut -d ' ' -f1)"
+          [[ "$ACTUAL_CHECKSUM" == "$EXPECTED_CHECKSUM" ]] || { echo "Encrypted backup checksum mismatch."; exit 1; }
+
+          printf '%s\n' "$AGE_IDENTITY" > "$WORKDIR/age-identity.txt"
+          chmod 600 "$WORKDIR/age-identity.txt"
+          age --decrypt --identity "$WORKDIR/age-identity.txt" --output "$WORKDIR/commerce-full-backup.tar.gz" "$WORKDIR/commerce-full-backup.tar.gz.age"
+          tar --extract --gzip --file "$WORKDIR/commerce-full-backup.tar.gz" --directory "$WORKDIR"
+          PAYLOAD="$WORKDIR/payload"
+          [[ -s "$PAYLOAD/commerce.dump" && -f "$PAYLOAD/storage.manifest" ]] || { echo "Backup archive is incomplete."; exit 1; }
+          (cd "$PAYLOAD" && sha256sum --check storage.manifest)
+
+          pg_restore --exit-on-error --clean --if-exists --no-owner --no-acl \
+            --dbname "$RESTORE_DATABASE_URL" "$PAYLOAD/commerce.dump"
+          TABLE_COUNT="$(psql "$RESTORE_DATABASE_URL" --tuples-only --no-align --set ON_ERROR_STOP=1 \
+            --command "select count(*) from information_schema.tables where table_schema='public' and table_name like 'commerce_%'")"
+          RLS_DISABLED_COUNT="$(psql "$RESTORE_DATABASE_URL" --tuples-only --no-align --set ON_ERROR_STOP=1 \
+            --command "select count(*) from pg_tables where schemaname='public' and tablename like 'commerce_%' and rowsecurity=false")"
+          [[ "$TABLE_COUNT" -ge 10 ]] || { echo "Scratch restore is missing Commerce tables."; exit 1; }
+          [[ "$RLS_DISABLED_COUNT" == "0" ]] || { echo "Scratch restore contains Commerce tables without RLS."; exit 1; }
+
+          for bucket in commerce-product-media commerce-storefront-media; do
+            AWS_ACCESS_KEY_ID="$RESTORE_STORAGE_ACCESS_KEY_ID" \
+            AWS_SECRET_ACCESS_KEY="$RESTORE_STORAGE_SECRET_ACCESS_KEY" \
+            AWS_DEFAULT_REGION="$RESTORE_STORAGE_REGION" \
+              aws s3 sync "$PAYLOAD/storage/$bucket/" "s3://$bucket/" \
+                --endpoint-url "$RESTORE_STORAGE_ENDPOINT" --region "$RESTORE_STORAGE_REGION" --only-show-errors
+            EXPECTED_COUNT="$(find "$PAYLOAD/storage/$bucket" -type f | wc -l | tr -d ' ')"
+            ACTUAL_COUNT="$(AWS_ACCESS_KEY_ID="$RESTORE_STORAGE_ACCESS_KEY_ID" \
+              AWS_SECRET_ACCESS_KEY="$RESTORE_STORAGE_SECRET_ACCESS_KEY" \
+              AWS_DEFAULT_REGION="$RESTORE_STORAGE_REGION" \
+                aws s3 ls "s3://$bucket/" --recursive --endpoint-url "$RESTORE_STORAGE_ENDPOINT" \
+                  --region "$RESTORE_STORAGE_REGION" | wc -l | tr -d ' ')"
+            [[ "$EXPECTED_COUNT" == "$ACTUAL_COUNT" ]] || { echo "Scratch Storage object count mismatch for $bucket."; exit 1; }
+          done
+
+          verify_payload="$(jq -n --arg run_id "$BACKUP_RUN_ID" --arg target "$RESTORE_TARGET_LABEL" '{p_run_id:$run_id,p_restore_target_label:$target}')"
+          curl --silent --show-error --fail-with-body --request POST "$SUPABASE_URL/rest/v1/rpc/mark_commerce_backup_restore_verified" \
+            --header "apikey: $SUPABASE_SERVICE_KEY" \
+            --header "Authorization: Bearer $SUPABASE_SERVICE_KEY" \
+            --header "Content-Type: application/json" \
+            --data "$verify_payload" >/dev/null
+
+          {
+            echo "## Commerce restore drill passed"
+            echo ""
+            echo "- Backup run: $BACKUP_RUN_ID"
+            echo "- Restore target: $RESTORE_TARGET_LABEL"
+            echo "- Restored Commerce tables: $TABLE_COUNT"
+            echo "- Commerce tables with RLS disabled: $RLS_DISABLED_COUNT"
+            echo "- Both private media buckets were restored and object counts matched."
+          } >> "$GITHUB_STEP_SUMMARY"
