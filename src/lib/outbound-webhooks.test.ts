@@ -52,7 +52,7 @@ describe('outbound webhook security helpers', () => {
   });
 
   it('blocks private and special-use IP ranges before outbound connections', () => {
-    for (const ip of ['0.0.0.0','10.0.0.1','100.64.0.1','127.0.0.1','169.254.169.254','172.16.0.1','192.168.1.2','192.0.2.1','198.18.0.1','224.0.0.1','::1','fc00::1','fe80::1','ff02::1','2001:db8::1']) {
+    for (const ip of ['0.0.0.0','10.0.0.1','100.64.0.1','127.0.0.1','169.254.169.254','172.16.0.1','192.168.1.2','192.0.2.1','192.88.99.1','198.18.0.1','224.0.0.1','::1','fc00::1','fe80::1','ff02::1','2001:db8::1','2002:0808:0808::1','3fff::1','64:ff9b:1::1','100::1']) {
       expect(isPublicWebhookIp(ip)).toBe(false);
     }
     expect(isPublicWebhookIp('8.8.8.8')).toBe(true);
