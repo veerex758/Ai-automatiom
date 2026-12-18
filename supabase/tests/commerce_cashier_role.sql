@@ -99,13 +99,13 @@ begin
   end if;
 
   select count(*) into v_count from public.commerce_orders;
-  if v_count <> 1 then raise exception 'Cashier can read another operator\'s order'; end if;
+  if v_count <> 1 then raise exception 'Cashier can read another operator''s order'; end if;
 
   select count(*) into v_count from public.commerce_order_items;
-  if v_count <> 1 then raise exception 'Cashier can read another operator\'s order items'; end if;
+  if v_count <> 1 then raise exception 'Cashier can read another operator''s order items'; end if;
 
   select count(*) into v_count from public.commerce_payment_attempts;
-  if v_count <> 1 then raise exception 'Cashier can read another operator\'s payment attempts'; end if;
+  if v_count <> 1 then raise exception 'Cashier can read another operator''s payment attempts'; end if;
 
   select count(*) into v_count from public.commerce_customers;
   if v_count <> 0 then raise exception 'Cashier can read the customer directory'; end if;
@@ -143,7 +143,7 @@ begin
   exception when insufficient_privilege then
     v_denied := true;
   end;
-  if not v_denied then raise exception 'Cashier reused another operator\'s order idempotency key'; end if;
+  if not v_denied then raise exception 'Cashier reused another operator''s order idempotency key'; end if;
 
   v_denied := false;
   begin
