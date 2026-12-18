@@ -86,7 +86,7 @@ export default function WebhookManager({initialEndpoints,initialDeliveries,suppo
         </fieldset>
         <button className="primary-button" type="submit" disabled={busy||!label.trim()||!url.trim()||!events.length}>{busy?'Creating…':'Create webhook endpoint'}</button>
       </form>
-      {secret?<div className="surface-card" aria-live="polite"><strong>Copy the signing secret now</strong><p className="muted">This is the only time Commerce displays it. Store it in your receiving service's secret manager.</p><code className="developer-key-secret">{secret}</code><button type="button" className="secondary-button" onClick={()=>{void navigator.clipboard?.writeText(secret);setNotice('Signing secret copied.');}}>Copy secret</button></div>:null}
+      {secret?<div className="surface-card" aria-live="polite"><strong>Copy the signing secret now</strong><p className="muted">This is the only time Commerce displays it. Store it in your receiving service&apos;s secret manager.</p><code className="developer-key-secret">{secret}</code><button type="button" className="secondary-button" onClick={()=>{void navigator.clipboard?.writeText(secret);setNotice('Signing secret copied.');}}>Copy secret</button></div>:null}
       {error?<p className="notice-error" role="alert">{error}</p>:null}
       {notice?<p className="notice-success" role="status">{notice}</p>:null}
     </section>

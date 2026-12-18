@@ -49,7 +49,6 @@ export default async function OperationsPage() {
 
   const latestBackup = backups[0] ?? null;
   const backupHealth = classifyBackupHealth(latestBackup);
-  const now = Date.now();
   const workerDefinitions = [
     { id:'payment-webhook', label:'Payments, reconciliation and courier worker' },
     { id:'outbound-webhooks', label:'Outbound webhook delivery worker' }

@@ -7,17 +7,7 @@ import { getStoreDomainDnsRecords, normalizeStoreDomain } from '@/lib/store-doma
 export const dynamic = 'force-dynamic';
 
 type VercelConfig = { token: string; projectId: string; teamId?: string };
-type DomainRecord = {
-  id: string;
-  domain: string;
-  status: string;
-  vercel_verified: boolean;
-  dns_verified: boolean;
-  required_dns_records: unknown;
-  last_checked_at: string | null;
-  last_error_code: string | null;
-  created_at: string;
-};
+
 
 function vercelConfig(): VercelConfig | null {
   const token = process.env.COMMERCE_VERCEL_TOKEN?.trim();
