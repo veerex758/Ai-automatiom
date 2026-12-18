@@ -78,8 +78,7 @@ jobs:
           if [[ "$OPERATION" == "verify-restore" ]]; then
             [[ "$RESTORE_TARGET_APPROVED" == "true" ]] || { echo "Set COMMERCE_BACKUP_RESTORE_TARGET_APPROVED=true only after provisioning an isolated restore target."; exit 1; }
             [[ -n "$BACKUP_RUN_ID" && -n "$RESTORE_TARGET_LABEL" ]] || { echo "A backup run ID and restore target label are required."; exit 1; }
-            [[ "$RESTORE_TARGET_LABEL" != *
-          fi
+            fi
 
       - name: Create encrypted database and Storage backup
         if: ${{ inputs.operation == 'backup' }}
