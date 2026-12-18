@@ -1,3 +1,4 @@
+import Link from 'next/link';
 import { getMerchantContext } from '@/lib/merchant';
 import { canManageStores } from '@/lib/merchant-permissions';
 import { createCommerceAdminClient } from '@/lib/supabase/admin';
@@ -30,6 +31,10 @@ export default async function DeveloperPage() {
     <>
       <div className="page-heading">
         <div><p className="eyebrow">PLATFORM & INTEGRATIONS</p><h1>Developer tools</h1><p className="muted">Create scoped credentials for trusted systems that connect to this workspace.</p></div>
+      </div>
+      <div className="surface-card developer-webhook-link">
+        <div><h2>Outbound webhooks</h2><p className="muted">Send signed, retryable order and catalogue events to systems you control.</p></div>
+        <Link className="secondary-button link-button" href="/developer/webhooks">Manage outbound webhooks</Link>
       </div>
       <DeveloperKeysManager initialKeys={keys} setupError={setupError} />
     </>

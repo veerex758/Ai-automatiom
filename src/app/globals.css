@@ -1410,3 +1410,18 @@ td strong { color: #263b2d; }
 .domain-checks span{border:1px solid var(--line);border-radius:999px;padding:6px 10px;font-size:11px;color:var(--muted)}
 .store-domain-card code{font-size:11px;overflow-wrap:anywhere}
 @media(min-width:1000px){.domain-manager-layout{grid-template-columns:minmax(280px,.8fr) minmax(0,1.5fr)}}
+
+
+/* Developer webhooks and custom domains */
+.webhook-manager-layout{display:grid;grid-template-columns:minmax(0,1fr);gap:18px}
+.webhook-manager-layout>.surface-card{min-width:0}
+.webhook-endpoint-card{display:grid;gap:10px;padding:15px 0;border-bottom:1px solid var(--line)}
+.webhook-endpoint-card:last-child{border-bottom:0}
+.webhook-endpoint-card .section-heading small{display:block;color:var(--muted);overflow-wrap:anywhere}
+.webhook-endpoint-card>small{color:var(--muted);line-height:1.6}
+.webhook-deliveries-panel{grid-column:1/-1;min-width:0}
+.developer-webhook-link{display:flex;justify-content:space-between;align-items:center;gap:16px;margin:0 0 18px}
+.developer-webhook-link h2{margin:0}
+.developer-webhook-link p{margin:5px 0 0}
+@media(min-width:1000px){.webhook-manager-layout{grid-template-columns:minmax(300px,.9fr) minmax(0,1.3fr)}}
+@media(max-width:700px){.developer-webhook-link{align-items:flex-start;flex-direction:column}}
