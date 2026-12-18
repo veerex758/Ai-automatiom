@@ -8,7 +8,7 @@ type Props = { searchParams: Promise<{ error?: string; revoked?: string }> };
 type InvitationRow = {
   id: string;
   email: string;
-  role: 'manager' | 'staff';
+  role: 'manager' | 'cashier' | 'staff';
   status: 'pending' | 'accepted' | 'revoked' | 'expired';
   created_at: string;
   expires_at: string;
@@ -52,7 +52,7 @@ export default async function TeamPage({ searchParams }: Props) {
             <div><h2>Invite a team member</h2><p className="muted">Create a secure, single-use invitation link.</p></div>
           </div>
           <TeamInviteForm />
-          <p className="fine-print">Owners and admins can issue and revoke invitations. Invited users can receive manager or staff access; invitations cannot grant owner or admin access. Each account can join one Commerce workspace in this MVP.</p>
+          <p className="fine-print">Owners and admins can issue and revoke invitations. Invited users can receive manager, cashier or staff access. Cashier access is limited to cash-only POS sales; invitations cannot grant owner or admin access. Each account can join one Commerce workspace in this MVP.</p>
         </section>
 
         <section className="surface-card">

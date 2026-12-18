@@ -32,6 +32,7 @@ export default function TeamInviteForm() {
           <select name="role" defaultValue="staff">
             <option value="staff">Staff — day-to-day access</option>
             <option value="manager">Manager — operational access</option>
+            <option value="cashier">Cashier — cash-only POS access</option>
           </select>
         </label>
         <button className="primary-button" type="submit" disabled={pending}>

@@ -1,3 +1,4 @@
+import { redirect } from 'next/navigation';
 import { createProductVariantAction, updateProductAction, updateProductVariantAction, uploadProductMediaAction, removeProductMediaAction } from '@/app/actions/merchant';
 import Image from 'next/image';
 import NewProductForm from './new-product-form';
@@ -13,6 +14,7 @@ type ProductRow = { id: string; title: string; description: string | null; statu
 export default async function ProductsPage({ searchParams }: Props) {
   const params = await searchParams;
   const { supabase, workspace, role } = await getMerchantContext();
+  if (role === 'cashier') redirect('/pos');
   const canEditCatalogue = canManageCatalogue(role);
   const searchTerm = typeof params.query === 'string' ? params.query.trim().slice(0, 80) : '';
   const requestedStatus = typeof params.status === 'string' ? params.status : 'all';

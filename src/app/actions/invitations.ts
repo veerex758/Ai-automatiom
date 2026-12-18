@@ -28,8 +28,8 @@ export async function createStaffInvitationAction(
   const email = String(formData.get('email') ?? '').trim().toLowerCase();
   const invitedRole = String(formData.get('role') ?? '');
   if (email.length > 254 || !EMAIL_PATTERN.test(email)
-    || !['manager', 'staff'].includes(invitedRole)) {
-    return { error: 'Enter a valid email address and choose a manager or staff role.' };
+    || !['manager', 'cashier', 'staff'].includes(invitedRole)) {
+    return { error: 'Enter a valid email address and choose a manager, cashier or staff role.' };
   }
 
   let siteUrl: string;

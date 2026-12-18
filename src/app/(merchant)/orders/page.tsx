@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { redirect } from 'next/navigation';
 import { confirmCommerceBankTransferAction, reconcileCommerceRefundAction, requestCommerceRefundAction, requestCommerceReturnAction, transitionCommerceReturnAction, updateOrderStatusAction } from '@/app/actions/merchant';
 import { getMerchantContext } from '@/lib/merchant';
 import { canManageOrders, canOperatePos } from '@/lib/merchant-permissions';
@@ -78,6 +79,7 @@ const shipmentStatusCopy: Record<string, string> = {
 export default async function OrdersPage({ searchParams }: Props) {
   const params = await searchParams;
   const { supabase, workspace, role } = await getMerchantContext();
+  if (role === 'cashier') redirect('/pos');
   const canUpdateOrders = canManageOrders(role);
   const canCreatePosSale = canOperatePos(role);
 
