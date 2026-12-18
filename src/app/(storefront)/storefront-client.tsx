@@ -6,6 +6,7 @@ import { formatMinorAmount } from '@/lib/money';
 import { NIGERIAN_STATES } from '@/lib/nigeria-states';
 import { DEFAULT_STOREFRONT_THEME, STOREFRONT_ACCENTS, type StorefrontTheme, type StorefrontSection } from '@/lib/storefront-theme';
 import StorefrontSectionRenderer from '@/components/storefront/section-renderer';
+import StorefrontProductGrid from '@/components/storefront/product-grid';
 
 type StorefrontVariant = {
   id: string;
@@ -321,32 +322,24 @@ export default function StorefrontClient({ catalog }: Props) {
         <label className="storefront-search">Search products
           <input type="search" value={searchTerm} onChange={(event) => setSearchTerm(event.target.value)} maxLength={80} placeholder="Search products and variants" aria-label="Search products" />
         </label>
-        {visibleProducts.length ? <div className="storefront-product-grid">
-          {visibleProducts.map((product) => (
-            <article className="storefront-product-card" key={product.id}>
-              {product.image_url ? <div className="storefront-product-art"><Image src={product.image_url} alt={product.title + " product image"} width={640} height={360} unoptimized className="storefront-product-image" /></div> : <div className="storefront-product-art"><span>{product.title.slice(0, 1).toUpperCase()}</span></div>}
-              <div className="storefront-product-copy">
-                <h3>{product.title}</h3>
-                <p>{product.description || 'Quality selected by the store.'}</p>
-                {(product.category || product.tags.length) ? <div className="storefront-taxonomy">
-                  {product.category ? <span className="storefront-category-label">{product.category}</span> : null}
-                  {product.tags.map((tag) => <span key={tag}>{tag}</span>)}
-                </div> : null}
-                <div className="storefront-variants">
-                  {product.variants.map((variant) => (
-                    <div className="storefront-variant" key={variant.id}>
-                      <div><strong>{variant.title}</strong><b>{formatMinorAmount(variant.price_minor, variant.currency)}</b></div>
-                      {Object.entries(variant.option_values ?? {}).length ? <div className="storefront-variant-options">{Object.entries(variant.option_values ?? {}).map(([name, value]) => <span key={name}>{name}: {value}</span>)}</div> : null}
-                      <button type="button" className="secondary-button" disabled={!variant.in_stock} onClick={() => changeQuantity(variant.id, 1)}>
-                        {variant.in_stock ? 'Add +' : 'Out of stock'}
-                      </button>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            </article>
-          ))}
-        </div> : <div className="storefront-empty" role="status"><span>⌕</span><h3>No matching products</h3><p>Try a different product or variant name.</p></div>}
+        {visibleProducts.length ? <StorefrontProductGrid
+          products={visibleProducts.map((product) => ({
+            id: product.id,
+            title: product.title,
+            description: product.description,
+            category: product.category,
+            tags: product.tags,
+            imageUrl: product.image_url,
+            variants: product.variants.map((variant) => ({
+              id: variant.id,
+              title: variant.title,
+              price: formatMinorAmount(variant.price_minor, variant.currency),
+              optionValues: variant.option_values ?? {},
+              inStock: variant.in_stock
+            }))
+          }))}
+          onAddToCart={(variantId) => changeQuantity(variantId, 1)}
+        /> : <div className="storefront-empty" role="status"><span>⌕</span><h3>No matching products</h3><p>Try a different product or variant name.</p></div>}
       </> : <div className="storefront-empty"><span>◇</span><h3>Products are being prepared</h3><p>This store has not published any in-stock products yet. Please check back soon.</p></div>;
 
       return <StorefrontSectionRenderer
