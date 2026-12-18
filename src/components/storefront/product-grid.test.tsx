@@ -36,6 +36,7 @@ describe('shared storefront product grid', () => {
     render(<StorefrontProductGrid products={products} onAddToCart={onAdd} />);
     fireEvent.click(screen.getByRole('button', { name: 'Add +' }));
     expect(onAdd).toHaveBeenCalledWith('variant-1');
+    cleanup();
 
     render(<StorefrontProductGrid products={[{
       ...products[0],

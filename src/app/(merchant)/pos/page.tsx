@@ -16,6 +16,10 @@ export default async function PosPage({ searchParams }: Props) {
       </section>
     );
   }
+  const channelsQuery = supabase.from('commerce_sales_channels')
+    .select('id,kind,display_name')
+    .eq('workspace_id', workspace.id)
+    .eq('status', 'active');
   const [variants, locations, channels] = await Promise.all([
     supabase.from('commerce_product_variants')
       .select('id,product_id,sku,title,price_minor,currency,commerce_products!inner(title,status)')
@@ -26,11 +30,7 @@ export default async function PosPage({ searchParams }: Props) {
       .select('id,name')
       .eq('workspace_id', workspace.id)
       .order('created_at'),
-    supabase.from('commerce_sales_channels')
-      .select('id,kind,display_name')
-      .eq('workspace_id', workspace.id)
-      .eq('status', 'active')
-      .eq('kind', 'pos')
+    role === 'cashier' ? channelsQuery.eq('kind', 'pos') : channelsQuery
   ]);
   const customers = role === 'cashier'
     ? { data: [] as Array<{ id: string; full_name: string | null; email: string | null; phone: string | null }> }
