@@ -23,7 +23,8 @@ create table public.commerce_webhook_endpoints (
   created_by uuid references auth.users(id) on delete set null,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
-  disabled_at timestamptz
+  disabled_at timestamptz,
+  unique (id, workspace_id)
 );
 
 create index commerce_webhook_endpoints_workspace_created_idx
@@ -32,7 +33,7 @@ create index commerce_webhook_endpoints_workspace_created_idx
 create table public.commerce_outbound_webhook_deliveries (
   id uuid primary key default gen_random_uuid(),
   workspace_id uuid not null references public.commerce_workspaces(id) on delete cascade,
-  endpoint_id uuid not null references public.commerce_webhook_endpoints(id) on delete cascade,
+  endpoint_id uuid not null,
   event_key text not null check (char_length(event_key) between 8 and 240),
   event_type text not null check (event_type in (
     'orders.created','orders.status_changed','orders.payment_status_changed','products.created','products.updated'
@@ -48,6 +49,7 @@ create table public.commerce_outbound_webhook_deliveries (
   delivered_at timestamptz,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
+  foreign key (endpoint_id, workspace_id) references public.commerce_webhook_endpoints(id, workspace_id) on delete cascade,
   unique(endpoint_id, event_key)
 );
 
@@ -62,7 +64,7 @@ alter table public.commerce_outbound_webhook_deliveries enable row level securit
 
 revoke all on public.commerce_webhook_endpoints from public, anon, authenticated;
 revoke all on public.commerce_outbound_webhook_deliveries from public, anon, authenticated;
-grant select on public.commerce_webhook_endpoints to authenticated;
+grant select (id,label,url,event_types,is_active,created_at,updated_at,disabled_at) on public.commerce_webhook_endpoints to authenticated;
 grant select on public.commerce_outbound_webhook_deliveries to authenticated;
 grant all on public.commerce_webhook_endpoints to service_role;
 grant all on public.commerce_outbound_webhook_deliveries to service_role;
@@ -119,35 +121,64 @@ language plpgsql
 security definer
 set search_path = ''
 as $$
-declare
-  v_event_type text;
 begin
   if tg_op = 'INSERT' then
-    v_event_type := 'orders.created';
-  elsif old.status is distinct from new.status then
-    v_event_type := 'orders.status_changed';
-  elsif old.payment_status is distinct from new.payment_status then
-    v_event_type := 'orders.payment_status_changed';
-  else
+    perform commerce_private.enqueue_commerce_outbound_webhook_event(
+      new.workspace_id,
+      'order:' || new.id::text || ':orders.created:' || coalesce(new.updated_at, new.created_at)::text,
+      'orders.created',
+      jsonb_build_object(
+        'id', new.id,
+        'order_number', new.order_number,
+        'status', new.status,
+        'payment_status', new.payment_status,
+        'currency', new.currency,
+        'subtotal_minor', new.subtotal_minor,
+        'total_minor', new.total_minor,
+        'created_at', new.created_at,
+        'updated_at', new.updated_at
+      )
+    );
     return new;
   end if;
 
-  perform commerce_private.enqueue_commerce_outbound_webhook_event(
-    new.workspace_id,
-    'order:' || new.id::text || ':' || v_event_type || ':' || coalesce(new.updated_at, new.created_at)::text,
-    v_event_type,
-    jsonb_build_object(
-      'id', new.id,
-      'order_number', new.order_number,
-      'status', new.status,
-      'payment_status', new.payment_status,
-      'currency', new.currency,
-      'subtotal_minor', new.subtotal_minor,
-      'total_minor', new.total_minor,
-      'created_at', new.created_at,
-      'updated_at', new.updated_at
-    )
-  );
+  if old.status is distinct from new.status then
+    perform commerce_private.enqueue_commerce_outbound_webhook_event(
+      new.workspace_id,
+      'order:' || new.id::text || ':orders.status_changed:' || coalesce(new.updated_at, new.created_at)::text,
+      'orders.status_changed',
+      jsonb_build_object(
+        'id', new.id,
+        'order_number', new.order_number,
+        'status', new.status,
+        'payment_status', new.payment_status,
+        'currency', new.currency,
+        'subtotal_minor', new.subtotal_minor,
+        'total_minor', new.total_minor,
+        'created_at', new.created_at,
+        'updated_at', new.updated_at
+      )
+    );
+  end if;
+
+  if old.payment_status is distinct from new.payment_status then
+    perform commerce_private.enqueue_commerce_outbound_webhook_event(
+      new.workspace_id,
+      'order:' || new.id::text || ':orders.payment_status_changed:' || coalesce(new.updated_at, new.created_at)::text,
+      'orders.payment_status_changed',
+      jsonb_build_object(
+        'id', new.id,
+        'order_number', new.order_number,
+        'status', new.status,
+        'payment_status', new.payment_status,
+        'currency', new.currency,
+        'subtotal_minor', new.subtotal_minor,
+        'total_minor', new.total_minor,
+        'created_at', new.created_at,
+        'updated_at', new.updated_at
+      )
+    );
+  end if;
   return new;
 end;
 $$;
