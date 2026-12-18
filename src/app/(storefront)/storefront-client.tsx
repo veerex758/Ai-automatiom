@@ -1,12 +1,12 @@
 'use client';
 
 import { useEffect, useMemo, useState, type CSSProperties, type FormEvent } from 'react';
-import Image from 'next/image';
 import { formatMinorAmount } from '@/lib/money';
 import { NIGERIAN_STATES } from '@/lib/nigeria-states';
 import { DEFAULT_STOREFRONT_THEME, STOREFRONT_ACCENTS, type StorefrontTheme, type StorefrontSection } from '@/lib/storefront-theme';
 import StorefrontSectionRenderer from '@/components/storefront/section-renderer';
 import StorefrontProductGrid from '@/components/storefront/product-grid';
+import StorefrontHeader from '@/components/storefront/storefront-header';
 
 type StorefrontVariant = {
   id: string;
@@ -368,20 +368,16 @@ export default function StorefrontClient({ catalog }: Props) {
 
   return (
     <main className={storefrontClass} style={storefrontStyle}>
-      <header className="storefront-nav">
-        <a className="brand" href={'/s/' + catalog.workspace.slug + '/' + catalog.store.slug}>
-          {theme.brand.logoAssetId
-            ? <Image className="storefront-brand-logo" src={storefrontAssetUrl(theme.brand.logoAssetId)} alt={catalog.store.name + ' logo'} width={34} height={34} unoptimized />
-            : <span className="brandMark">{catalog.store.name.slice(0, 1).toUpperCase()}</span>}
-          <span>{catalog.store.name}<span className="brandDot">.</span></span>
-        </a>
-        <nav className="storefront-page-nav" aria-label="Store pages">
-          {theme.pages.filter((page) => page.enabled).map((page) => <a href={'/s/' + catalog.workspace.slug + '/' + catalog.store.slug + '/' + page.slug} key={page.id}>{page.title}</a>)}
-        </nav>
-        <span className="storefront-workspace">{catalog.workspace.name}</span>
-        <a className="storefront-cart-link" href="#your-cart">Your cart · {cartLines.reduce((n, line) => n + line.quantity, 0)}</a>
-      </header>
-
+      <StorefrontHeader
+        storeName={catalog.store.name}
+        workspaceName={catalog.workspace.name}
+        workspaceSlug={catalog.workspace.slug}
+        storeSlug={catalog.store.slug}
+        logoAssetId={theme.brand.logoAssetId}
+        pages={theme.pages.filter((page) => page.enabled).map(({ id, slug, title }) => ({ id, slug, title }))}
+        cartItemCount={cartLines.reduce((n, line) => n + line.quantity, 0)}
+        imageUrlForAsset={storefrontAssetUrl}
+      />
       <section className="storefront-body">
         <div className="storefront-page-sections" id="catalogue">
           {theme.sections.filter((section) => section.enabled).map(renderPublicSection)}
