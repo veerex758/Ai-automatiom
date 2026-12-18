@@ -14,6 +14,9 @@ values
   ('e9900000-0000-4000-8000-000000000101','e9900000-0000-4000-8000-000000000001','owner'),
   ('e9900000-0000-4000-8000-000000000101','e9900000-0000-4000-8000-000000000002','cashier');
 
+insert into public.commerce_stores(id,workspace_id,name,slug,status)
+values ('e9900000-0000-4000-8000-000000000201','e9900000-0000-4000-8000-000000000101','Private Web Store','private-store','active');
+
 insert into public.commerce_sales_channels(id,workspace_id,kind,display_name,status)
 values
   ('e9900000-0000-4000-8000-000000000301','e9900000-0000-4000-8000-000000000101','pos','Counter','active'),
@@ -126,6 +129,18 @@ begin
   select count(*) into v_count from public.commerce_customers;
   if v_count <> 0 then raise exception 'Cashier can read the customer directory'; end if;
 
+  select count(*) into v_count from public.commerce_products;
+  if v_count <> 1 then raise exception 'Cashier cannot read products needed for POS'; end if;
+
+  select count(*) into v_count from public.commerce_product_variants;
+  if v_count <> 1 then raise exception 'Cashier cannot read variants needed for POS'; end if;
+
+  select count(*) into v_count from public.commerce_inventory_locations;
+  if v_count <> 1 then raise exception 'Cashier cannot read the POS inventory location'; end if;
+
+  select count(*) into v_count from public.commerce_inventory_levels;
+  if v_count <> 1 then raise exception 'Cashier cannot read POS stock availability'; end if;
+
   select count(*) into v_count from public.commerce_order_addresses;
   if v_count <> 0 then raise exception 'Cashier can read delivery addresses'; end if;
 
@@ -153,6 +168,23 @@ begin
 
   select count(*) into v_count from public.commerce_audit_logs;
   if v_count <> 0 then raise exception 'Cashier can read workspace audit history'; end if;
+
+  -- Direct table writes must also be blocked, even if the browser action is bypassed.
+  update public.commerce_products
+  set title = 'Unauthorised cashier edit'
+  where id = 'e9900000-0000-4000-8000-000000000501';
+
+  update public.commerce_product_variants
+  set price_minor = 1
+  where id = 'e9900000-0000-4000-8000-000000000601';
+
+  update public.commerce_inventory_locations
+  set name = 'Unauthorised cashier location'
+  where id = 'e9900000-0000-4000-8000-000000000401';
+
+  update public.commerce_sales_channels
+  set display_name = 'Unauthorised cashier channel'
+  where id = 'e9900000-0000-4000-8000-000000000301';
 
   v_denied := false;
   begin
@@ -213,4 +245,33 @@ end;
 $$;
 
 reset role;
+
+do $
+begin
+  if not exists (
+    select 1 from public.commerce_products
+    where id = 'e9900000-0000-4000-8000-000000000501'
+      and title = 'Cashier Test Product'
+  ) then raise exception 'Cashier modified a catalogue product directly'; end if;
+
+  if not exists (
+    select 1 from public.commerce_product_variants
+    where id = 'e9900000-0000-4000-8000-000000000601'
+      and price_minor = 1000
+  ) then raise exception 'Cashier modified variant pricing directly'; end if;
+
+  if not exists (
+    select 1 from public.commerce_inventory_locations
+    where id = 'e9900000-0000-4000-8000-000000000401'
+      and name = 'Counter'
+  ) then raise exception 'Cashier modified an inventory location directly'; end if;
+
+  if not exists (
+    select 1 from public.commerce_sales_channels
+    where id = 'e9900000-0000-4000-8000-000000000301'
+      and display_name = 'Counter'
+  ) then raise exception 'Cashier modified a sales channel directly'; end if;
+end;
+$;
+
 rollback;
