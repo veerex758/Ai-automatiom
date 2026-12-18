@@ -19,7 +19,7 @@ export async function GET(request: Request) {
   if (cursor === undefined) return NextResponse.json({ error: 'cursor is invalid.' }, { status: 400 });
 
   let query = auth.admin.from('commerce_products')
-    .select('id,title,description,category,tags,status,created_at,commerce_product_variants(id,sku,title,price_minor,currency)')
+    .select('id,title,description,category,tags,status,created_at,commerce_product_variants(id,sku,title,option_values,price_minor,currency)')
     .eq('workspace_id', auth.apiKey.workspace_id)
     .eq('status', 'active')
     .order('created_at', { ascending: false })
