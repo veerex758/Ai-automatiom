@@ -5,13 +5,13 @@ import { redirect } from 'next/navigation';
 import { getMerchantContext } from '@/lib/merchant';
 import { parseMajorAmount } from '@/lib/money';
 import { getConfiguredPaymentProviderSecret } from '@/lib/payments/config';
-import { canManageOrders, canManagePayments, canOperatePos, canManageStores } from '@/lib/merchant-permissions';
+import { canManageCatalogue, canManageOrders, canManagePayments, canOperatePos, canManageStores } from '@/lib/merchant-permissions';
 import { createCommerceProviderReference } from '@/lib/payments/references';
 import { getCommerceSiteUrl } from '@/lib/site-url';
 import { createCommerceAdminClient } from '@/lib/supabase/admin';
 import { randomUUID } from 'node:crypto';
 import { inspectProductImage, sanitizeProductImage, MAX_PRODUCT_IMAGE_BYTES, PRODUCT_MEDIA_BUCKET } from '@/lib/product-media';
-import { normalizeProductCategory, parseProductTags } from '@/lib/catalogue-taxonomy';
+import { makeCatalogueSlug, normalizeProductCategory, parseProductTags } from '@/lib/catalogue-taxonomy';
 import { parseProductVariantOptions } from '@/lib/catalogue-options';
 import { parseStorefrontThemeJson, publishStorefrontThemeSettings, saveStorefrontThemeSettings, restoreStorefrontThemeRevisionSettings } from '@/lib/storefront-theme';
 
@@ -35,11 +35,13 @@ export async function createProductAction(formData: FormData) {
   const priceMinor = parseMajorAmount(field(formData, 'price'));
   const initialStock = Number.parseInt(field(formData, 'initial_stock') || '0', 10);
   const locationId = field(formData, 'location_id');
+  const categoryId = field(formData, 'category_id');
+  const hasStructuredCategory = formData.has('category_id');
   const shippingWeight = parseShippingWeight(field(formData, 'shipping_weight_kg'));
   const category = normalizeProductCategory(field(formData, 'category'));
   const tags = parseProductTags(field(formData, 'tags'));
 
-  if (category === undefined || tags === undefined) redirect('/products?error=taxonomy_invalid');
+  if (category === undefined || tags === undefined || (categoryId && !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(categoryId))) redirect('/products?error=taxonomy_invalid');
   if (!title || priceMinor === null || shippingWeight === undefined
     || !Number.isInteger(initialStock) || initialStock < 0 || !locationId) {
     redirect('/products?error=invalid');
@@ -61,6 +63,14 @@ export async function createProductAction(formData: FormData) {
     .eq('workspace_id', workspace.id)
     .eq('id', productId);
   if (taxonomyError) redirect('/products?error=taxonomy_save');
+  if (hasStructuredCategory) {
+    const { error: categoryAssignmentError } = await supabase.rpc('set_commerce_product_category', {
+      p_workspace_id: workspace.id,
+      p_product_id: productId,
+      p_category_id: categoryId || null
+    });
+    if (categoryAssignmentError) redirect('/products?error=taxonomy_save');
+  }
   const { data: defaultVariant, error: variantLookupError } = await supabase
     .from('commerce_product_variants')
     .select('id')
@@ -996,12 +1006,14 @@ export async function updateProductAction(formData: FormData) {
   const description = field(formData, 'description');
   const sku = field(formData, 'sku');
   const status = field(formData, 'status');
+  const categoryId = field(formData, 'category_id');
+  const hasStructuredCategory = formData.has('category_id');
   const priceMinor = parseMajorAmount(field(formData, 'price'));
   const shippingWeight = parseShippingWeight(field(formData, 'shipping_weight_kg'));
   const category = normalizeProductCategory(field(formData, 'category'));
   const tags = parseProductTags(field(formData, 'tags'));
 
-  if (category === undefined || tags === undefined) redirect('/products?error=taxonomy_invalid');
+  if (category === undefined || tags === undefined || (categoryId && !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(categoryId))) redirect('/products?error=taxonomy_invalid');
   if (!productId || !variantId || title.length < 1 || title.length > 200
     || description.length > 5000 || sku.length > 80
     || !['draft', 'active', 'archived'].includes(status) || priceMinor === null || shippingWeight === undefined) {
@@ -1025,6 +1037,14 @@ export async function updateProductAction(formData: FormData) {
     .eq('workspace_id', workspace.id)
     .eq('id', productId);
   if (taxonomyError) redirect('/products?error=taxonomy_save');
+  if (hasStructuredCategory) {
+    const { error: categoryAssignmentError } = await supabase.rpc('set_commerce_product_category', {
+      p_workspace_id: workspace.id,
+      p_product_id: productId,
+      p_category_id: categoryId || null
+    });
+    if (categoryAssignmentError) redirect('/products?error=taxonomy_save');
+  }
   const { error: weightError } = await supabase
     .from('commerce_product_variants')
     .update({ shipping_weight_kg: shippingWeight })
@@ -1617,4 +1637,132 @@ export async function reconcileCommerceRefundAction(formData: FormData) {
   if (updateError) redirect('/orders?error=refund_service');
   revalidatePath('/orders');
   redirect(finalStatus === 'succeeded' ? '/orders?refund=completed' : finalStatus === 'failed' ? '/orders?refund=failed' : '/orders?refund=processing');
+}
+
+
+function taxonomyUuid(value: string): boolean {
+  return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
+}
+
+export async function createProductCategoryAction(formData: FormData) {
+  const { supabase, workspace, role } = await getMerchantContext();
+  if (!canManageCatalogue(role)) redirect('/catalogue/taxonomy?error=permission');
+  const name = field(formData, 'name');
+  const requestedSlug = field(formData, 'slug');
+  const slug = requestedSlug ? makeCatalogueSlug(requestedSlug) : makeCatalogueSlug(name);
+  const parentId = field(formData, 'parent_id');
+  const description = field(formData, 'description');
+  const sortOrder = Number(field(formData, 'sort_order') || '0');
+  if (name.length < 1 || name.length > 80 || !slug || (parentId && !taxonomyUuid(parentId))
+    || description.length > 500 || !Number.isInteger(sortOrder) || sortOrder < -100000 || sortOrder > 100000) {
+    redirect('/catalogue/taxonomy?error=category_invalid');
+  }
+  const { error } = await supabase.rpc('create_commerce_product_category', {
+    p_workspace_id: workspace.id,
+    p_name: name,
+    p_slug: slug,
+    p_parent_id: parentId || null,
+    p_description: description || null,
+    p_sort_order: sortOrder
+  });
+  if (error) redirect('/catalogue/taxonomy?error=category_save');
+  revalidatePath('/catalogue/taxonomy');
+  revalidatePath('/products');
+  redirect('/catalogue/taxonomy?category=created');
+}
+
+export async function updateProductCategoryAction(formData: FormData) {
+  const { supabase, workspace, role } = await getMerchantContext();
+  if (!canManageCatalogue(role)) redirect('/catalogue/taxonomy?error=permission');
+  const categoryId = field(formData, 'category_id');
+  const name = field(formData, 'name');
+  const requestedSlug = field(formData, 'slug');
+  const slug = requestedSlug ? makeCatalogueSlug(requestedSlug) : makeCatalogueSlug(name);
+  const parentId = field(formData, 'parent_id');
+  const description = field(formData, 'description');
+  const sortOrder = Number(field(formData, 'sort_order') || '0');
+  const isActive = field(formData, 'is_active') === 'on';
+  if (!taxonomyUuid(categoryId) || name.length < 1 || name.length > 80 || !slug
+    || (parentId && !taxonomyUuid(parentId)) || description.length > 500
+    || !Number.isInteger(sortOrder) || sortOrder < -100000 || sortOrder > 100000) {
+    redirect('/catalogue/taxonomy?error=category_invalid');
+  }
+  const { error } = await supabase.rpc('update_commerce_product_category', {
+    p_workspace_id: workspace.id, p_category_id: categoryId, p_name: name, p_slug: slug,
+    p_parent_id: parentId || null, p_description: description || null,
+    p_sort_order: sortOrder, p_is_active: isActive
+  });
+  if (error) redirect('/catalogue/taxonomy?error=category_save');
+  revalidatePath('/catalogue/taxonomy');
+  revalidatePath('/products');
+  revalidatePath('/stores');
+  redirect('/catalogue/taxonomy?category=updated');
+}
+
+export async function createProductCollectionAction(formData: FormData) {
+  const { supabase, workspace, role } = await getMerchantContext();
+  if (!canManageCatalogue(role)) redirect('/catalogue/taxonomy?error=permission');
+  const name = field(formData, 'name');
+  const requestedSlug = field(formData, 'slug');
+  const slug = requestedSlug ? makeCatalogueSlug(requestedSlug) : makeCatalogueSlug(name);
+  const description = field(formData, 'description');
+  const sortOrder = Number(field(formData, 'sort_order') || '0');
+  if (name.length < 2 || name.length > 100 || !slug || description.length > 1000
+    || !Number.isInteger(sortOrder) || sortOrder < -100000 || sortOrder > 100000) {
+    redirect('/catalogue/taxonomy?error=collection_invalid');
+  }
+  const { error } = await supabase.rpc('create_commerce_product_collection', {
+    p_workspace_id: workspace.id, p_name: name, p_slug: slug,
+    p_description: description || null, p_is_published: field(formData, 'is_published') === 'on',
+    p_sort_order: sortOrder
+  });
+  if (error) redirect('/catalogue/taxonomy?error=collection_save');
+  revalidatePath('/catalogue/taxonomy');
+  revalidatePath('/stores');
+  redirect('/catalogue/taxonomy?collection=created');
+}
+
+export async function updateProductCollectionAction(formData: FormData) {
+  const { supabase, workspace, role } = await getMerchantContext();
+  if (!canManageCatalogue(role)) redirect('/catalogue/taxonomy?error=permission');
+  const collectionId = field(formData, 'collection_id');
+  const name = field(formData, 'name');
+  const requestedSlug = field(formData, 'slug');
+  const slug = requestedSlug ? makeCatalogueSlug(requestedSlug) : makeCatalogueSlug(name);
+  const description = field(formData, 'description');
+  const sortOrder = Number(field(formData, 'sort_order') || '0');
+  if (!taxonomyUuid(collectionId) || name.length < 2 || name.length > 100 || !slug
+    || description.length > 1000 || !Number.isInteger(sortOrder) || sortOrder < -100000 || sortOrder > 100000) {
+    redirect('/catalogue/taxonomy?error=collection_invalid');
+  }
+  const { error } = await supabase.rpc('update_commerce_product_collection', {
+    p_workspace_id: workspace.id, p_collection_id: collectionId, p_name: name, p_slug: slug,
+    p_description: description || null, p_is_published: field(formData, 'is_published') === 'on',
+    p_sort_order: sortOrder
+  });
+  if (error) redirect('/catalogue/taxonomy?error=collection_save');
+  revalidatePath('/catalogue/taxonomy');
+  revalidatePath('/stores');
+  redirect('/catalogue/taxonomy?collection=updated');
+}
+
+export async function setProductCollectionMembershipAction(formData: FormData) {
+  const { supabase, workspace, role } = await getMerchantContext();
+  if (!canManageCatalogue(role)) redirect('/catalogue/taxonomy?error=permission');
+  const collectionId = field(formData, 'collection_id');
+  const productId = field(formData, 'product_id');
+  const isMember = field(formData, 'is_member') === 'true';
+  const sortOrder = Number(field(formData, 'sort_order') || '0');
+  if (!taxonomyUuid(collectionId) || !taxonomyUuid(productId)
+    || !Number.isInteger(sortOrder) || sortOrder < -100000 || sortOrder > 100000) {
+    redirect('/catalogue/taxonomy?error=membership_invalid');
+  }
+  const { error } = await supabase.rpc('set_commerce_product_collection_membership', {
+    p_workspace_id: workspace.id, p_collection_id: collectionId, p_product_id: productId,
+    p_is_member: isMember, p_sort_order: sortOrder
+  });
+  if (error) redirect('/catalogue/taxonomy?error=membership_save');
+  revalidatePath('/catalogue/taxonomy');
+  revalidatePath('/stores');
+  redirect('/catalogue/taxonomy?membership=updated');
 }

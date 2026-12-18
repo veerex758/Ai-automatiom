@@ -6,7 +6,20 @@ import StorefrontClient from './storefront-client';
 import { formatMinorAmount } from '@/lib/money';
 import { DEFAULT_STOREFRONT_THEME } from '@/lib/storefront-theme';
 
-beforeEach(() => window.localStorage.clear());
+const storageData = new Map<string, string>();
+const localStorageMock: Storage = {
+  get length() { return storageData.size; },
+  clear: () => storageData.clear(),
+  getItem: (key) => storageData.get(String(key)) ?? null,
+  key: (index) => Array.from(storageData.keys())[index] ?? null,
+  removeItem: (key) => storageData.delete(String(key)),
+  setItem: (key, value) => storageData.set(String(key), String(value))
+};
+
+beforeEach(() => {
+  storageData.clear();
+  Object.defineProperty(window, 'localStorage', { configurable: true, value: localStorageMock });
+});
 afterEach(() => cleanup());
 
 const catalog = {
@@ -117,6 +130,30 @@ describe('customer storefront cart', () => {
     fireEvent.change(screen.getByRole('searchbox', { name: 'Search products' }), { target: { value: 'gift' } });
     expect(screen.getByRole('heading', { name: 'Travel Bottle' })).toBeTruthy();
     expect(screen.queryByRole('heading', { name: 'Everyday Trainers' })).toBeNull();
+  });
+
+  it('filters the live catalogue by a published merchant collection', () => {
+    const secondProduct = {
+      id: 'product-2',
+      title: 'Travel Bottle',
+      description: 'Reusable water bottle.',
+      category: 'Accessories',
+      tags: ['Gift', 'Travel'],
+      variants: [{ id: 'variant-2', title: 'Steel', price_minor: 850000, currency: 'NGN', in_stock: true }]
+    };
+    render(<StorefrontClient catalog={{
+      ...catalog,
+      products: [...catalog.products, secondProduct],
+      collections: [{ id: 'collection-1', name: 'New arrivals', slug: 'new-arrivals', description: 'Latest products', product_ids: ['product-2'] }]
+    }} />);
+
+    expect(screen.getByRole('heading', { name: 'Everyday Trainers' })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Travel Bottle' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'New arrivals' }));
+    expect(screen.getByRole('heading', { name: 'Travel Bottle' })).toBeTruthy();
+    expect(screen.queryByRole('heading', { name: 'Everyday Trainers' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'All products' }));
+    expect(screen.getByRole('heading', { name: 'Everyday Trainers' })).toBeTruthy();
   });
 
   it('renders merchant-edited homepage copy and respects category visibility', () => {

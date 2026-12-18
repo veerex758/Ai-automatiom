@@ -1449,3 +1449,159 @@ td strong { color: #263b2d; }
 /* Merchant-defined variant options use the same compact treatment on storefront cards and editor previews. */
 .storefront-variant-options{display:flex;flex-wrap:wrap;gap:5px;margin:2px 0 4px}
 .storefront-variant-options span{display:inline-flex;align-items:center;max-width:100%;padding:4px 7px;border:1px solid #e4ebe5;border-radius:999px;background:#f7faf7;color:#627268;font-size:9px;line-height:1.3;overflow-wrap:anywhere}
+
+/* Merchant intelligence */
+.analytics-period-note{display:flex;align-items:center;gap:9px;margin:0 0 16px;color:var(--muted);font-size:12px;font-weight:650}
+.analytics-period-note .status-dot{width:7px;height:7px;flex:0 0 7px}
+.analytics-metrics{margin-bottom:18px}
+.analytics-content-grid{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(300px,1fr);gap:18px;margin:18px 0}
+.analytics-secondary-grid{grid-template-columns:minmax(0,1.2fr) minmax(280px,.8fr)}
+.analytics-panel{min-width:0}
+.analytics-chart{height:210px;display:grid;grid-template-columns:repeat(30,minmax(0,1fr));align-items:end;gap:5px;padding:18px 4px 0;border-bottom:1px solid var(--line)}
+.analytics-chart-day{height:100%;min-width:0;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:8px}
+.analytics-chart-track{height:100%;width:100%;display:flex;align-items:flex-end;justify-content:center}
+.analytics-chart-bar{display:block;width:min(100%,14px);height:0;border-radius:5px 5px 0 0;background:var(--line);transition:height .2s ease}
+.analytics-chart-bar.has-value{background:var(--forest);opacity:.82}
+.analytics-chart-day small{height:13px;color:var(--muted);font-size:9px;white-space:nowrap}
+.analytics-chart-footer{display:flex;justify-content:space-between;margin-top:8px;color:var(--muted);font-size:11px}
+.analytics-ranked-list{display:grid;gap:18px;padding:6px 0}
+.analytics-ranked-heading{display:flex;justify-content:space-between;align-items:center;gap:12px;font-size:13px}
+.analytics-ranked-heading strong{min-width:0;overflow-wrap:anywhere}
+.analytics-ranked-heading span{font-weight:700;white-space:nowrap;font-variant-numeric:tabular-nums}
+.analytics-rank-track{height:7px;overflow:hidden;border-radius:99px;background:var(--mint);margin:8px 0 5px}
+.analytics-rank-track span{display:block;height:100%;border-radius:inherit;background:var(--forest)}
+.analytics-ranked-item small{font-size:11px;color:var(--muted)}
+.analytics-signal-list{display:grid;gap:0}
+.analytics-signal-list>div{display:grid;grid-template-columns:1fr auto;gap:4px 12px;padding:14px 0;border-bottom:1px solid var(--line)}
+.analytics-signal-list>div:last-child{border-bottom:0}
+.analytics-signal-list span{font-size:13px;font-weight:650}
+.analytics-signal-list strong{font-size:17px;font-variant-numeric:tabular-nums}
+.analytics-signal-list small{grid-column:1/-1;color:var(--muted);font-size:11px}
+@media(max-width:950px){.analytics-content-grid,.analytics-secondary-grid{grid-template-columns:1fr}}
+@media(max-width:560px){.analytics-chart{gap:2px;height:160px}.analytics-chart-day small{font-size:8px}.analytics-chart-bar{width:100%}}
+
+/* Human-governed Commerce agent */
+.agent-operations-layout{display:grid;gap:18px}
+.agent-console,.agent-approval-panel,.agent-history-panel{min-width:0}
+.agent-mode-chip{display:inline-flex;align-items:center;white-space:nowrap;border:1px solid #dfe8e1;border-radius:99px;padding:6px 10px;color:#466b54;background:#f2f7f3;font-size:10px;font-weight:700}
+.agent-prompt-form{display:grid;gap:10px;margin-top:18px}
+.agent-prompt-form label{font-size:12px}
+.agent-prompt-form textarea{min-height:110px;resize:vertical;font-size:12px;line-height:1.65}
+.agent-prompt-footer{display:flex;justify-content:space-between;align-items:center;gap:14px}
+.agent-prompt-footer small{max-width:520px;color:var(--muted);font-size:10px;line-height:1.6}
+.agent-prompt-footer button{white-space:nowrap}
+.agent-response{margin-top:16px;padding:14px 15px;border:1px solid #dce9df;background:#f4f8f5;border-radius:10px}
+.agent-response strong{font:700 12px Manrope,sans-serif}
+.agent-response p{margin:7px 0 0;color:#536459;font-size:12px;line-height:1.65}
+.agent-safety-note{display:grid;gap:5px;margin-top:18px;padding:13px 14px;border:1px solid var(--line);border-radius:9px;background:#fafcfb}
+.agent-safety-note strong{font-size:11px}
+.agent-safety-note span{color:var(--muted);font-size:10px;line-height:1.6}
+.agent-approval-list,.agent-history-list{display:grid;gap:11px}
+.agent-approval-card{display:grid;gap:9px;padding:15px;border:1px solid var(--line);border-radius:10px;background:#fff}
+.agent-approval-top{display:flex;justify-content:space-between;align-items:center;gap:12px}
+.agent-approval-top strong,.agent-history-list strong{font:700 12px Manrope,sans-serif}
+.agent-approval-card>p{margin:0;color:#536157;font-size:12px;line-height:1.6}
+.agent-proposal-values{padding:9px 10px;border-radius:7px;background:#f7f9f7;color:#526157;font-size:10px;line-height:1.6;overflow-wrap:anywhere}
+.agent-approval-card>small{color:var(--muted);font-size:9px}
+.agent-decision-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:3px}
+.agent-decision-actions button{min-height:36px;font-size:10px}
+.agent-status{display:inline-flex;align-items:center;padding:5px 8px;border:1px solid var(--line);border-radius:99px;color:#627067;background:#f8faf8;font-size:9px;font-weight:700;white-space:nowrap}
+.agent-status-pending{border-color:#e9ddc7;background:#fbf8f1;color:#8a6b36}
+.agent-status-approved{border-color:#d7e9dc;background:#f1f8f3;color:#38744c}
+.agent-status-rejected,.agent-status-expired{border-color:#eadfdf;background:#faf4f4;color:#865a5a}
+.agent-history-list article{display:flex;justify-content:space-between;align-items:center;gap:15px;padding:11px 0;border-bottom:1px solid var(--line)}
+.agent-history-list article:last-child{border-bottom:0}
+.agent-history-list article>div{display:grid;gap:4px;min-width:0}
+.agent-history-list small{color:var(--muted);font-size:10px;line-height:1.5}
+@media(max-width:620px){.agent-prompt-footer{align-items:stretch;flex-direction:column}.agent-prompt-footer button{width:100%}.agent-approval-top{align-items:flex-start;flex-direction:column}.agent-history-list article{align-items:flex-start;flex-direction:column}}
+
+.storefront-collection-filter{display:flex;flex-wrap:wrap;gap:7px;margin:4px 0 15px}
+.storefront-collection-filter .primary-button,.storefront-collection-filter .secondary-button{min-height:34px;padding:8px 11px;font-size:10px}
+
+/* Product taxonomy and curated collections */
+.taxonomy-layout{display:grid;grid-template-columns:minmax(280px,.8fr) minmax(0,1.2fr);gap:18px;align-items:start}
+.taxonomy-category-list{display:grid;gap:8px}
+.taxonomy-category-item{border:1px solid var(--line);border-radius:9px;background:#fff;padding:10px 12px}
+.taxonomy-category-item>summary{display:flex;align-items:center;gap:10px;cursor:pointer;list-style:none}
+.taxonomy-category-item>summary::-webkit-details-marker{display:none}
+.taxonomy-category-item>summary:after{content:'Edit';margin-left:auto;color:var(--forest);font-size:10px;font-weight:700}
+.taxonomy-category-item>summary small{color:var(--muted);font-size:9px}
+.taxonomy-depth{font-size:12px;font-weight:650;min-width:0;overflow-wrap:anywhere}
+.taxonomy-edit-form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:13px;padding-top:12px;border-top:1px solid var(--line)}
+.taxonomy-edit-form>label:nth-child(3),.taxonomy-edit-form>label:nth-child(4){grid-column:1/-1}
+.taxonomy-edit-form textarea{font-size:11px}
+.taxonomy-checkbox{display:flex;align-items:center;gap:8px;min-height:38px}
+.taxonomy-checkbox input{width:15px;height:15px;accent-color:var(--forest)}
+.taxonomy-edit-form button{width:max-content;max-width:100%}
+.taxonomy-collections-section{margin-top:18px}
+.taxonomy-collection-create-form{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:11px;padding:15px;border:1px solid var(--line);border-radius:10px;background:#fafcfb;margin:16px 0}
+.taxonomy-collection-create-form button{align-self:end}
+.taxonomy-collection-create-form .taxonomy-checkbox{align-self:end}
+.taxonomy-collection-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:13px}
+.taxonomy-collection-card{min-width:0;border:1px solid var(--line);border-radius:10px;padding:14px;background:#fff}
+.taxonomy-collection-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:10px}
+.taxonomy-collection-heading>div{display:grid;gap:5px;min-width:0}
+.taxonomy-collection-heading strong{font:700 13px Manrope,sans-serif;overflow-wrap:anywhere}
+.taxonomy-collection-heading small{color:var(--muted);font-size:9px}
+.taxonomy-collection-card>p{font-size:11px;line-height:1.5;color:var(--muted)}
+.taxonomy-collection-settings{margin:12px 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line);padding:8px 0}
+.taxonomy-collection-settings>summary{font-size:10px;font-weight:700;color:var(--forest);cursor:pointer}
+.taxonomy-collection-products{display:grid;gap:6px;margin-top:10px}
+.taxonomy-collection-product{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:7px 0;border-bottom:1px solid #edf1ed;font-size:10px}
+.taxonomy-collection-product span{min-width:0;overflow-wrap:anywhere}
+.taxonomy-add-product-form{display:grid;grid-template-columns:1fr auto;gap:8px;align-items:end;margin-top:13px}
+.taxonomy-add-product-form button{min-height:38px}
+@media(max-width:900px){.taxonomy-layout{grid-template-columns:1fr}.taxonomy-collection-grid{grid-template-columns:1fr}}
+@media(max-width:620px){.taxonomy-edit-form,.taxonomy-collection-create-form{grid-template-columns:1fr}.taxonomy-edit-form>label{grid-column:1/-1}.taxonomy-category-item>summary{flex-wrap:wrap}.taxonomy-category-item>summary:after{margin-left:auto}.taxonomy-add-product-form{grid-template-columns:1fr}}
+
+/* Official WhatsApp Cloud API inbox and consent workflow */
+.whatsapp-cloud-layout{display:grid;gap:16px;margin:18px 0}
+.whatsapp-integration-card,.whatsapp-consent-card,.whatsapp-send-card,.whatsapp-contacts-card{min-width:0}
+.whatsapp-connect-form{max-width:600px}
+.whatsapp-connected-details{display:grid;gap:5px;padding:14px;border:1px solid var(--line);border-radius:9px;background:#fafcfb;margin:12px 0}
+.whatsapp-connected-details strong{font:700 14px Manrope,sans-serif}
+.whatsapp-connected-details span{font-size:13px}
+.whatsapp-connected-details small{color:var(--muted);font-size:10px}
+.whatsapp-consent-checkbox{display:flex;align-items:center;gap:8px;min-height:34px}
+.whatsapp-consent-checkbox input{width:15px;height:15px;accent-color:var(--forest)}
+.whatsapp-optout{color:var(--danger);border-top:1px solid var(--line);padding-top:10px;margin-top:3px}
+.whatsapp-contact-list{display:grid;gap:0}
+.whatsapp-contact-list article{display:flex;justify-content:space-between;align-items:center;gap:18px;padding:12px 0;border-bottom:1px solid var(--line)}
+.whatsapp-contact-list article:last-child{border-bottom:0}
+.whatsapp-contact-list article>div:first-child{display:grid;gap:4px;min-width:0}
+.whatsapp-contact-list strong{font-size:12px}
+.whatsapp-contact-list small{color:var(--muted);font-size:10px}
+.whatsapp-consent-status{display:grid;gap:4px;text-align:right;font-size:10px;color:var(--muted)}
+@media(max-width:620px){.whatsapp-contact-list article{align-items:flex-start;flex-direction:column}.whatsapp-consent-status{text-align:left}}
+
+/* Payment recovery and shipment operations */
+.payment-recovery-metrics,.shipping-metrics{margin-bottom:18px}
+.payment-recovery-safety,.shipping-safety-note{display:grid;gap:5px;margin:14px 0 18px;padding:13px 15px;border:1px solid var(--line);border-radius:9px;background:#fafcfb}
+.payment-recovery-safety strong,.shipping-safety-note strong{font-size:11px}
+.payment-recovery-safety span,.shipping-safety-note{color:#68766d;font-size:10px;line-height:1.65}
+.payment-recovery-list{min-width:0}
+.payment-order-link{font-weight:700;color:var(--forest)}
+.payment-recovery-list td small{display:block;margin-top:4px;color:var(--muted);font-size:9px;max-width:260px;overflow-wrap:anywhere}
+.payment-recovery-error{color:var(--danger)!important}
+.shipping-list{display:grid;gap:14px}
+.shipment-card{display:grid;gap:13px;padding:17px}
+.shipment-card-heading{display:flex;justify-content:space-between;align-items:flex-start;gap:14px}
+.shipment-card-heading>div{min-width:0}
+.shipment-card-heading h2{font:700 16px Manrope,sans-serif;margin:0 0 4px}
+.shipment-card-heading small{color:var(--muted);font-size:10px}
+.shipment-card-details{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;padding:12px;border-radius:8px;background:#f8faf8}
+.shipment-card-details>div{display:grid;gap:5px;min-width:0}
+.shipment-card-details span{color:var(--muted);font-size:9px}
+.shipment-card-details strong{font-size:11px;overflow-wrap:anywhere}
+.shipment-track-link{width:max-content;min-height:36px;padding:8px 11px}
+.shipment-error-note{margin:0;font-size:10px;line-height:1.6}
+.shipment-timeline{border-top:1px solid var(--line);padding-top:11px}
+.shipment-timeline>summary{cursor:pointer;color:var(--forest);font-size:11px;font-weight:700}
+.shipment-timeline ol{list-style:none;margin:12px 0 0;padding:0 0 0 12px;border-left:1px solid var(--line);display:grid;gap:12px}
+.shipment-timeline li{display:grid;gap:3px;position:relative;padding-left:9px}
+.shipment-timeline li:before{content:'';position:absolute;left:-16px;top:3px;width:7px;height:7px;border-radius:50%;background:var(--sage)}
+.shipment-timeline li strong{font-size:10px}
+.shipment-timeline li span{font-size:10px;color:#55645a}
+.shipment-timeline li small{font-size:9px;color:var(--muted)}
+@media(max-width:800px){.shipment-card-details{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:580px){.shipment-card-heading{flex-direction:column}.shipment-card-details{grid-template-columns:1fr 1fr}}

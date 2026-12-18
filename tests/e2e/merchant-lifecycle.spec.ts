@@ -445,6 +445,19 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
     };
     await expectStoryPageInDraft();
     await pageEditor.getByLabel('Page content').fill('We are a local business serving customers with thoughtful products.');
+    await page.getByLabel('Preview page').selectOption('our-story');
+    const editorContentPage = page.locator('.store-builder-preview-frame .storefront-content-article');
+    await expect(editorContentPage.getByRole('heading', { name: 'Our story', exact: true })).toBeVisible();
+    await expect(editorContentPage).toContainText('We are a local business serving customers with thoughtful products.');
+    await expect(page.locator('.store-builder-preview-frame .storefront-page-nav').getByRole('link', { name: 'Home' })).toBeVisible();
+    await expect(page.locator('.store-builder-preview-frame .storefront-cart-link')).toHaveCount(0);
+    const editorShellClass = await page.locator('.store-builder-preview-frame > main.storefront-shell').getAttribute('class');
+    const editorShellStyle = await page.locator('.store-builder-preview-frame > main.storefront-shell').evaluate((node) => ({
+      accent: (node as HTMLElement).style.getPropertyValue('--storefront-accent'),
+      headingFont: (node as HTMLElement).style.getPropertyValue('--storefront-heading-font'),
+      bodyFont: (node as HTMLElement).style.getPropertyValue('--storefront-body-font')
+    }));
+    const editorContentPageClass = await editorContentPage.getAttribute('class');
     await page.getByRole('button', { name: 'Save design draft' }).click();
     await expect(page).toHaveURL(/\/store-builder\?.*saved=1/);
     await expect(page.locator('.store-builder-page-editor').last().getByRole('checkbox')).toBeChecked();
@@ -536,6 +549,19 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
     await expect(page).toHaveURL(/\/s\/[^/]+\/main\/our-story$/);
     await expect(page.getByRole('heading', { name: 'Our story', exact: true })).toBeVisible();
     await expect(page.getByText('We are a local business serving customers with thoughtful products.')).toBeVisible();
+    const liveContentPage = page.locator('main.storefront-shell .storefront-content-article');
+    await expect(liveContentPage).toHaveClass(editorContentPageClass!);
+    const liveShellClass = await page.locator('main.storefront-shell').getAttribute('class');
+    const sharedShellClasses = (value: string | null) => (value ?? '').split(/\s+/).filter((item) => item && item !== 'store-builder-preview-shell' && item !== 'storefront-content-page').sort();
+    expect(sharedShellClasses(liveShellClass)).toEqual(sharedShellClasses(editorShellClass));
+    const liveShellStyle = await page.locator('main.storefront-shell').evaluate((node) => ({
+      accent: (node as HTMLElement).style.getPropertyValue('--storefront-accent'),
+      headingFont: (node as HTMLElement).style.getPropertyValue('--storefront-heading-font'),
+      bodyFont: (node as HTMLElement).style.getPropertyValue('--storefront-body-font')
+    }));
+    expect(liveShellStyle).toEqual(editorShellStyle);
+    await expect(page.locator('main.storefront-shell .storefront-page-nav').getByRole('link', { name: 'Home' })).toBeVisible();
+    await expect(page.locator('main.storefront-shell .storefront-cart-link')).toHaveCount(0);
   });
 
   test('store publication, storefront search, cart persistence, and delivery-gated checkout fail safely', async ({ page }) => {
@@ -743,7 +769,7 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
     const anonymousContext = await browser.newContext();
     try {
       const anonymousPage = await anonymousContext.newPage();
-      for (const path of ['/dashboard', '/products', '/inventory', '/customers', '/orders', '/pos', '/whatsapp', '/stores', '/store-builder', '/team']) {
+      for (const path of ['/dashboard', '/products', '/catalogue/taxonomy', '/inventory', '/customers', '/orders', '/payments/recovery', '/shipping', '/analytics', '/ai-operations', '/pos', '/whatsapp', '/stores', '/store-builder', '/team']) {
         await anonymousPage.goto(new URL(path, baseUrl).toString());
         await expect(anonymousPage).toHaveURL(/\/login(?:\?|$)/);
       }

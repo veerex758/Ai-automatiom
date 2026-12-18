@@ -90,6 +90,7 @@ export default async function StoreBuilderPage({ searchParams }: Props) {
         storeName={store.name}
         storeSlug={store.slug}
         workspaceSlug={workspace.slug}
+        workspaceName={workspace.name}
         storeStatus={store.status}
         initialTheme={theme}
         products={products}

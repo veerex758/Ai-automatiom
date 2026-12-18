@@ -37,3 +37,16 @@ export function parseProductTags(value: string): string[] | undefined {
   }
   return tags;
 }
+
+/** Build a safe lowercase URL slug from a merchant-entered name. */
+export function makeCatalogueSlug(value: string): string | undefined {
+  const slug = value.trim()
+    .normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 80)
+    .replace(/-+$/g, '');
+  return slug && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug) ? slug : undefined;
+}

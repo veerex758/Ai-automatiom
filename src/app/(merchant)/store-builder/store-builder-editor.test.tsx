@@ -25,6 +25,7 @@ const baseProps = {
   storeName: 'Northstar Retail',
   storeSlug: 'main',
   workspaceSlug: 'northstar',
+  workspaceName: 'Northstar Retail',
   storeStatus: 'active',
   initialTheme: DEFAULT_STOREFRONT_THEME,
   products: [{ title: 'Everyday Trainers', price: '₦25,000' }]

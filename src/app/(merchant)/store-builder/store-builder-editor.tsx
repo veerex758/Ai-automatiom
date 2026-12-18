@@ -1,8 +1,10 @@
 'use client';
 
-import { useState, type CSSProperties, type DragEvent, type ChangeEvent } from 'react';
+import { useState, type DragEvent, type ChangeEvent } from 'react';
 import Image from 'next/image';
 import StorefrontSectionRenderer from '@/components/storefront/section-renderer';
+import StorefrontContentPageRenderer from '@/components/storefront/content-page-renderer';
+import { getStorefrontPresentation } from '@/lib/storefront-presentation';
 import StorefrontProductGrid from '@/components/storefront/product-grid';
 import StorefrontHeader from '@/components/storefront/storefront-header';
 import { publishStorefrontThemeAction, restoreStorefrontThemeRevisionAction, saveStorefrontThemeAction } from '@/app/actions/merchant';
@@ -33,6 +35,7 @@ type Props = {
   storeName: string;
   storeSlug: string;
   workspaceSlug: string;
+  workspaceName: string;
   storeStatus: string;
   initialTheme: StorefrontTheme;
   products: ProductPreview[];
@@ -159,6 +162,7 @@ export default function StoreBuilderEditor({
   storeName,
   storeSlug,
   workspaceSlug,
+  workspaceName,
   storeStatus,
   initialTheme,
   products,
@@ -185,9 +189,7 @@ export default function StoreBuilderEditor({
   const [undoStack, setUndoStack] = useState<StorefrontTheme[]>([]);
   const [redoStack, setRedoStack] = useState<StorefrontTheme[]>([]);
 
-  const accent = STOREFRONT_ACCENTS[theme.accent];
-  const previewStyle = { '--storefront-accent': accent } as CSSProperties;
-  const previewThemeClass = 'storefront-theme-' + theme.preset + ' storefront-font-heading-' + theme.brand.headingFont + ' storefront-font-body-' + theme.brand.bodyFont + ' storefront-buttons-' + theme.brand.buttonStyle + ' storefront-width-' + theme.brand.contentWidth + ' storefront-background-' + theme.brand.background;
+  const previewPresentation = getStorefrontPresentation(theme, 'store-builder-preview-shell');
   const storefrontUrl = '/s/' + workspaceSlug + '/' + storeSlug;
   const sections = theme.sections;
   const hasUnsavedChanges = JSON.stringify(theme) !== JSON.stringify(initialTheme);
@@ -395,16 +397,12 @@ export default function StoreBuilderEditor({
   }
 
   function renderPreviewPage(page: StorefrontPage) {
-    return <article className="store-builder-preview-page">
-      <small>{page.template.toUpperCase()} PAGE · /{page.slug}</small>
-      <h2>{page.title}</h2>
-      <p>{page.body}</p>
-      {page.blocks.map((block) => block.type === 'button'
-        ? <span className="store-builder-preview-cta" key={block.id}>{block.content} ↗</span>
-        : block.type === 'badge'
-          ? <span className="store-builder-preview-badge" key={block.id}>{block.content}</span>
-          : <p className="store-builder-preview-block" key={block.id}>{block.content}</p>)}
-    </article>;
+    return <StorefrontContentPageRenderer
+      page={page}
+      storeName={storeName}
+      storeHref={storefrontUrl}
+      previewOnly
+    />;
   }
 
   const previewCategories = [...new Set(products.map((product) => product.category).filter((category): category is string => Boolean(category)))].sort();
@@ -688,10 +686,10 @@ export default function StoreBuilderEditor({
             </div>
           </div>
           <div className={viewport === 'mobile' ? 'store-builder-preview-frame is-mobile' : 'store-builder-preview-frame'}>
-            <main className={'storefront-shell store-builder-preview-shell ' + previewThemeClass} style={previewStyle}>
+            <main className={previewPresentation.className} style={previewPresentation.style}>
               <StorefrontHeader
                 storeName={storeName}
-                workspaceName="Store preview"
+                workspaceName={workspaceName}
                 workspaceSlug={workspaceSlug}
                 storeSlug={storeSlug}
                 logoAssetId={theme.brand.logoAssetId}
@@ -699,6 +697,8 @@ export default function StoreBuilderEditor({
                 cartItemCount={0}
                 imageUrlForAsset={storefrontAssetUrl}
                 previewOnly
+                includeHomeLink={selectedPreviewPage !== 'home'}
+                showCartLink={selectedPreviewPage === 'home'}
               />
               {selectedPreviewPage === 'home'
                 ? <section className="storefront-body">

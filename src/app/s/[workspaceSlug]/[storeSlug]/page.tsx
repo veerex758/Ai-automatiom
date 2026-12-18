@@ -17,12 +17,21 @@ type StorefrontVariant = {
 
 type StorefrontProduct = {
   id: string;
+  category_id?: string | null;
   title: string;
   description: string | null;
   category?: string | null;
   tags?: string[];
   variants: StorefrontVariant[];
   image_url?: string | null;
+};
+
+type StorefrontCollection = {
+  id: string;
+  name: string;
+  slug: string;
+  description: string | null;
+  product_ids: string[];
 };
 
 type StorefrontDeliveryRate = {
@@ -36,6 +45,7 @@ type StorefrontCatalog = {
   workspace: { slug: string; name: string; currency: string };
   store: { id: string; name: string; slug: string };
   products: StorefrontProduct[];
+  collections?: StorefrontCollection[];
   delivery_rates: StorefrontDeliveryRate[];
   theme?: StorefrontTheme;
 };
@@ -67,6 +77,7 @@ export default async function PublicStorefrontPage({ params }: Props) {
   if (error || !data) notFound();
 
   const catalog = data as StorefrontCatalog;
+  catalog.collections = Array.isArray(catalog.collections) ? catalog.collections : [];
   if (!catalog.store || !catalog.workspace || !Array.isArray(catalog.products)) notFound();
 
   const { data: deliveryRateData } = await supabase.rpc('get_commerce_store_delivery_rates', {
