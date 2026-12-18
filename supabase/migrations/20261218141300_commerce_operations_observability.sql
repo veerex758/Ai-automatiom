@@ -146,13 +146,19 @@ begin
   if coalesce(auth.role(), '') <> 'service_role' then
     raise exception 'Only the backup worker may finish backup records' using errcode = '42501';
   end if;
-  if p_run_id is null or p_status not in ('completed','failed')
+  if p_run_id is null or char_length(p_run_id) not between 1 and 120
+    or p_status not in ('completed','failed')
     or (p_status = 'completed' and (
       p_artifact_uri is null or char_length(p_artifact_uri) not between 1 and 1024
       or p_sha256 is null or p_sha256 !~ '^[0-9a-f]{64}$'
       or p_size_bytes is null or p_size_bytes <= 0
+      or coalesce(p_storage_object_count,0) < 0
+      or coalesce(p_storage_bytes,0) < 0
+      or coalesce(cardinality(p_storage_buckets),0) <> 2
+      or not (p_storage_buckets <@ array['commerce-product-media','commerce-storefront-media']::text[])
     ))
-    or (p_error_code is not null and p_error_code !~ '^[a-z0-9_:-]{1,80}
+    or (p_status = 'failed' and p_error_code is null)
+    or (p_error_code is not null and p_error_code !~ '^[a-z0-9_:-]{1,80}$') then
     raise exception 'Invalid backup completion record' using errcode = '22023';
   end if;
 
@@ -167,7 +173,7 @@ begin
       error_code = p_error_code,
       completed_at = now(),
       updated_at = now()
-  where run_id = p_run_id;
+  where run_id = p_run_id and status = 'started';
   return found;
 end;
 $$;
