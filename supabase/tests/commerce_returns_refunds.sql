@@ -187,7 +187,7 @@ begin
 
   reset role;
   set local role service_role;
-  select set_config('request.jwt.claims','{"role":"service_role"}',true);
+  perform set_config('request.jwt.claims','{"role":"service_role"}',true);
   perform public.update_commerce_refund_submission(v_full,'processing','12346','provider-ref-2');
   perform public.update_commerce_refund_submission(v_full,'succeeded','12346','provider-ref-2');
 
