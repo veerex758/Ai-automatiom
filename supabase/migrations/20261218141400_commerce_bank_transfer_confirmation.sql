@@ -92,7 +92,8 @@ end;
 $$;
 
 revoke all on function commerce_private.confirm_commerce_bank_transfer_payment_internal(uuid,uuid,uuid,text)
-  from public, anon, authenticated, service_role;
+  from public, anon;
+grant execute on function commerce_private.confirm_commerce_bank_transfer_payment_internal(uuid,uuid,uuid,text) to authenticated;
 
 create or replace function public.confirm_commerce_bank_transfer_payment(
   p_workspace_id uuid,
