@@ -2,16 +2,10 @@ import { getMerchantContext } from '@/lib/merchant';
 import { canManageStores } from '@/lib/merchant-permissions';
 import { createCommerceAdminClient } from '@/lib/supabase/admin';
 import { classifyBackupHealth, classifyWorkerHealth } from '@/lib/operations-health';
+import { isPlatformOperator } from '@/lib/platform-operations-access';
 
 export const dynamic = 'force-dynamic';
 
-function isPlatformOperator(userId: string) {
-  const configured = (process.env.COMMERCE_PLATFORM_OPERATOR_USER_IDS ?? '')
-    .split(',')
-    .map(value => value.trim())
-    .filter(Boolean);
-  return configured.includes(userId);
-}
 
 function statusLabel(value: string) {
   return value.replaceAll('_', ' ');

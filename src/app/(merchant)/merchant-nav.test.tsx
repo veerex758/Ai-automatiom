@@ -28,6 +28,15 @@ describe('merchant navigation', () => {
     }
   });
 
+  it('exposes platform operations only when the server explicitly allowlists the operator', () => {
+    const { unmount } = render(<MerchantNav role="owner" showOperations />);
+    expect(screen.getByRole('link', { name: 'Platform operations' })).toBeTruthy();
+    unmount();
+    const second = render(<MerchantNav role="owner" />);
+    expect(screen.queryByRole('link', { name: 'Platform operations' })).toBeNull();
+    second.unmount();
+  });
+
   it('hides team management from managers and staff', () => {
     for (const role of ['manager', 'staff'] as const) {
       const { unmount } = render(<MerchantNav role={role} />);
