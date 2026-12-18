@@ -36,7 +36,12 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: 'Describe the operational task in 5 to 2,000 characters.' }, { status: 400 });
   }
 
-  const supabase = await createSupabaseServerClient();
+  let supabase;
+  try {
+    supabase = await createSupabaseServerClient();
+  } catch {
+    return NextResponse.json({ error: 'Commerce authentication is temporarily unavailable because this environment is not configured.' }, { status: 503 });
+  }
   const { data: { user }, error: userError } = await supabase.auth.getUser();
   if (userError || !user) return NextResponse.json({ error: 'Sign in to use the Commerce agent.' }, { status: 401 });
 

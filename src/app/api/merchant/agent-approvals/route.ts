@@ -12,7 +12,12 @@ function sameOrigin(request: Request) {
 }
 
 async function getContext() {
-  const supabase = await createSupabaseServerClient();
+  let supabase;
+  try {
+    supabase = await createSupabaseServerClient();
+  } catch {
+    return { denied: true as const, status: 503 };
+  }
   const { data: { user }, error: userError } = await supabase.auth.getUser();
   if (userError || !user) return { denied: true as const, status: 401 };
   const { data: membership, error } = await supabase.from('commerce_workspace_members')
