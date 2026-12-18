@@ -1489,19 +1489,18 @@ export async function reconcileCommerceRefundAction(formData: FormData) {
     redirect('/orders?refund=reconcile');
   }
 
-  const RefundDataSchema = {
-    id: undefined as string | number | undefined,
-    status: undefined as string | undefined,
-    amount: undefined as number | undefined,
-    amount_refunded: undefined as number | undefined,
-    currency: undefined as string | undefined,
-    transaction: undefined as string | number | { id?: string | number } | undefined,
-    transaction_id: undefined as string | number | undefined,
-    reference: undefined as string | undefined,
-    flw_ref: undefined as string | undefined,
-    comment: undefined as string | undefined
+  type RefundData = {
+    id?: string | number;
+    status?: string;
+    amount?: number;
+    amount_refunded?: number;
+    currency?: string;
+    transaction?: string | number | { id?: string | number };
+    transaction_id?: string | number;
+    reference?: string;
+    flw_ref?: string;
+    comment?: string;
   };
-  type RefundData = typeof RefundDataSchema;
   const payload = await response.json().catch(() => null) as {
     status?: string | boolean;
     data?: RefundData | RefundData[];
