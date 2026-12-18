@@ -19,6 +19,9 @@ create table public.commerce_backup_runs (
   artifact_uri text,
   sha256 text check (sha256 is null or sha256 ~ '^[0-9a-f]{64}$'),
   size_bytes bigint check (size_bytes is null or size_bytes > 0),
+  storage_object_count bigint not null default 0 check (storage_object_count >= 0),
+  storage_bytes bigint not null default 0 check (storage_bytes >= 0),
+  storage_buckets text[] not null default array[]::text[],
   error_code text,
   started_at timestamptz not null default now(),
   completed_at timestamptz,
@@ -129,7 +132,10 @@ create or replace function public.finish_commerce_backup_run(
   p_artifact_uri text default null,
   p_sha256 text default null,
   p_size_bytes bigint default null,
-  p_error_code text default null
+  p_error_code text default null,
+  p_storage_object_count bigint default 0,
+  p_storage_bytes bigint default 0,
+  p_storage_buckets text[] default array[]::text[]
 )
 returns boolean
 language plpgsql
@@ -146,7 +152,59 @@ begin
       or p_sha256 is null or p_sha256 !~ '^[0-9a-f]{64}$'
       or p_size_bytes is null or p_size_bytes <= 0
     ))
-    or (p_error_code is not null and p_error_code !~ '^[a-z0-9_:-]{1,80}$') then
+    or (p_error_code is not null and p_error_code !~ '^[a-z0-9_:-]{1,80}
+    raise exception 'Invalid backup completion record' using errcode = '22023';
+  end if;
+
+  update public.commerce_backup_runs
+  set status = p_status,
+      artifact_uri = p_artifact_uri,
+      sha256 = p_sha256,
+      size_bytes = p_size_bytes,
+      storage_object_count = coalesce(p_storage_object_count,0),
+      storage_bytes = coalesce(p_storage_bytes,0),
+      storage_buckets = coalesce(p_storage_buckets,array[]::text[]),
+      error_code = p_error_code,
+      completed_at = now(),
+      updated_at = now()
+  where run_id = p_run_id;
+  return found;
+end;
+$$;
+revoke all on function public.finish_commerce_backup_run(text,text,text,text,bigint,text,bigint,bigint,text[]) from public, anon, authenticated;
+grant execute on function public.finish_commerce_backup_run(text,text,text,text,bigint,text,bigint,bigint,text[]) to service_role;
+
+create or replace function public.mark_commerce_backup_restore_verified(
+  p_run_id text,
+  p_restore_target_label text
+)
+returns boolean
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if coalesce(auth.role(), '') <> 'service_role' then
+    raise exception 'Only the restore verification worker may update restore evidence' using errcode = '42501';
+  end if;
+  if p_run_id is null or p_restore_target_label is null
+    or char_length(btrim(p_restore_target_label)) not between 3 and 100 then
+    raise exception 'Invalid restore verification record' using errcode = '22023';
+  end if;
+  update public.commerce_backup_runs
+  set status = 'restore_verified',
+      restore_verified_at = now(),
+      restore_target_label = btrim(p_restore_target_label),
+      updated_at = now()
+  where run_id = p_run_id and status = 'completed';
+  return found;
+end;
+$$;
+revoke all on function public.mark_commerce_backup_restore_verified(text,text) from public, anon, authenticated;
+grant execute on function public.mark_commerce_backup_restore_verified(text,text) to service_role;
+)
+    or coalesce(p_storage_object_count,0) < 0 or coalesce(p_storage_bytes,0) < 0
+    or coalesce(cardinality(p_storage_buckets),0) > 20 then
     raise exception 'Invalid backup completion record' using errcode = '22023';
   end if;
 
