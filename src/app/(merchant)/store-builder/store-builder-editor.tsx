@@ -19,7 +19,7 @@ import {
   type StorefrontThemeRevision
 } from '@/lib/storefront-theme';
 
-type ProductPreview = { title: string; description: string | null; category: string | null; tags: string[]; variants: Array<{ title: string; price: string }>; imageUrl?: string | null };
+type ProductPreview = { title: string; price?: string; description?: string | null; category?: string | null; tags?: string[]; variants?: Array<{ title: string; price: string }>; imageUrl?: string | null };
 type AiStorefrontDraft = {
   heroTitle: string;
   heroSubtitle: string;
@@ -415,12 +415,12 @@ export default function StoreBuilderEditor({
         <div className="storefront-product-copy">
           <h3>{product.title}</h3>
           <p>{product.description || 'Quality selected by the store.'}</p>
-          {(product.category || product.tags.length) ? <div className="storefront-taxonomy">
+          {(product.category || product.tags?.length) ? <div className="storefront-taxonomy">
             {product.category ? <span className="storefront-category-label">{product.category}</span> : null}
-            {product.tags.map((tag) => <span key={tag}>{tag}</span>)}
+            {(product.tags ?? []).map((tag) => <span key={tag}>{tag}</span>)}
           </div> : null}
           <div className="storefront-variants">
-            {(product.variants.length ? product.variants : [{ title: 'Default', price: 'Price not set' }]).map((variant, variantIndex) => (
+            {(product.variants?.length ? product.variants : [{ title: 'Default', price: product.price ?? 'Price not set' }]).map((variant, variantIndex) => (
               <div className="storefront-variant" key={variant.title + variantIndex}>
                 <div><strong>{variant.title}</strong><b>{variant.price}</b></div>
                 <button type="button" className="secondary-button" disabled>Preview only</button>
