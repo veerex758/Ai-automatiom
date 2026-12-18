@@ -5,7 +5,7 @@ import { canManageOrders, canOperatePos } from '@/lib/merchant-permissions';
 import { formatMinorAmount } from '@/lib/money';
 import { randomUUID } from 'node:crypto';
 
-type Props = { searchParams: Promise<{ error?: string; created?: string; updated?: string }> };
+type Props = { searchParams: Promise<{ error?: string; created?: string; updated?: string; refund?: string; return?: string }> };
 
 type DeliveryAddressRow = {
   recipient_name: string;
