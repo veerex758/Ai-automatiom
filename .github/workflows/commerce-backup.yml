@@ -40,7 +40,6 @@ jobs:
       DATABASE_URL: ${{ secrets.COMMERCE_BACKUP_DATABASE_URL }}
       SUPABASE_SERVICE_KEY: ${{ secrets.COMMERCE_BACKUP_SERVICE_ROLE_KEY }}
       AGE_RECIPIENT: ${{ secrets.COMMERCE_BACKUP_AGE_RECIPIENT }}
-      AGE_IDENTITY: ${{ secrets.COMMERCE_BACKUP_AGE_IDENTITY }}
       SUPABASE_STORAGE_ENDPOINT: ${{ vars.COMMERCE_BACKUP_STORAGE_S3_ENDPOINT }}
       SUPABASE_STORAGE_REGION: ${{ vars.COMMERCE_BACKUP_STORAGE_REGION }}
       SUPABASE_STORAGE_ACCESS_KEY_ID: ${{ secrets.COMMERCE_BACKUP_STORAGE_S3_ACCESS_KEY_ID }}
@@ -50,11 +49,6 @@ jobs:
       BACKUP_S3_BUCKET: ${{ vars.COMMERCE_BACKUP_S3_BUCKET }}
       BACKUP_S3_ACCESS_KEY_ID: ${{ secrets.COMMERCE_BACKUP_S3_ACCESS_KEY_ID }}
       BACKUP_S3_SECRET_ACCESS_KEY: ${{ secrets.COMMERCE_BACKUP_S3_SECRET_ACCESS_KEY }}
-      RESTORE_DATABASE_URL: ${{ secrets.COMMERCE_BACKUP_RESTORE_DATABASE_URL }}
-      RESTORE_STORAGE_ENDPOINT: ${{ vars.COMMERCE_BACKUP_RESTORE_STORAGE_S3_ENDPOINT }}
-      RESTORE_STORAGE_REGION: ${{ vars.COMMERCE_BACKUP_RESTORE_STORAGE_REGION }}
-      RESTORE_STORAGE_ACCESS_KEY_ID: ${{ secrets.COMMERCE_BACKUP_RESTORE_STORAGE_S3_ACCESS_KEY_ID }}
-      RESTORE_STORAGE_SECRET_ACCESS_KEY: ${{ secrets.COMMERCE_BACKUP_RESTORE_STORAGE_S3_SECRET_ACCESS_KEY }}
       RESTORE_TARGET_APPROVED: ${{ vars.COMMERCE_BACKUP_RESTORE_TARGET_APPROVED }}
       BACKUP_RUN_ID: ${{ inputs.backup_run_id }}
       RESTORE_TARGET_LABEL: ${{ inputs.restore_target_label }}
@@ -97,7 +91,7 @@ jobs:
         if: ${{ inputs.operation == 'backup' }}
         shell: bash
         env:
-          WORKER_RUN_ID: ${{ github.run_id }}
+          WORKER_RUN_ID: ${{ github.run_id }}-${{ github.run_attempt }}
         run: |
           set -Eeuo pipefail
           WORKDIR="$(mktemp -d)"
@@ -191,6 +185,13 @@ jobs:
       - name: Verify backup by restoring database and media into a separate scratch project
         if: ${{ inputs.operation == 'verify-restore' }}
         shell: bash
+        env:
+          AGE_IDENTITY: ${{ secrets.COMMERCE_BACKUP_AGE_IDENTITY }}
+          RESTORE_DATABASE_URL: ${{ secrets.COMMERCE_BACKUP_RESTORE_DATABASE_URL }}
+          RESTORE_STORAGE_ENDPOINT: ${{ vars.COMMERCE_BACKUP_RESTORE_STORAGE_S3_ENDPOINT }}
+          RESTORE_STORAGE_REGION: ${{ vars.COMMERCE_BACKUP_RESTORE_STORAGE_REGION }}
+          RESTORE_STORAGE_ACCESS_KEY_ID: ${{ secrets.COMMERCE_BACKUP_RESTORE_STORAGE_S3_ACCESS_KEY_ID }}
+          RESTORE_STORAGE_SECRET_ACCESS_KEY: ${{ secrets.COMMERCE_BACKUP_RESTORE_STORAGE_S3_SECRET_ACCESS_KEY }}
         run: |
           set -euo pipefail
           [[ "$RESTORE_TARGET_LABEL" =~ ^[A-Za-z0-9 ._-]{3,100}$ ]] || { echo "Restore target label must be 3–100 safe characters."; exit 1; }
@@ -233,6 +234,14 @@ jobs:
           [[ "$RLS_DISABLED_COUNT" == "0" ]] || { echo "Scratch restore contains Commerce tables without RLS."; exit 1; }
 
           for bucket in commerce-product-media commerce-storefront-media; do
+            AWS_ACCESS_KEY_ID="$RESTORE_STORAGE_ACCESS_KEY_ID" \
+            AWS_SECRET_ACCESS_KEY="$RESTORE_STORAGE_SECRET_ACCESS_KEY" \
+            AWS_DEFAULT_REGION="$RESTORE_STORAGE_REGION" \
+              aws s3 mb "s3://$bucket" --endpoint-url "$RESTORE_STORAGE_ENDPOINT" --region "$RESTORE_STORAGE_REGION" 2>/dev/null || true
+            AWS_ACCESS_KEY_ID="$RESTORE_STORAGE_ACCESS_KEY_ID" \
+            AWS_SECRET_ACCESS_KEY="$RESTORE_STORAGE_SECRET_ACCESS_KEY" \
+            AWS_DEFAULT_REGION="$RESTORE_STORAGE_REGION" \
+              aws s3 rm "s3://$bucket/" --recursive --endpoint-url "$RESTORE_STORAGE_ENDPOINT" --region "$RESTORE_STORAGE_REGION" --only-show-errors
             AWS_ACCESS_KEY_ID="$RESTORE_STORAGE_ACCESS_KEY_ID" \
             AWS_SECRET_ACCESS_KEY="$RESTORE_STORAGE_SECRET_ACCESS_KEY" \
             AWS_DEFAULT_REGION="$RESTORE_STORAGE_REGION" \
