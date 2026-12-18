@@ -19,7 +19,7 @@ export default async function OperationsPage() {
 
   let setupError = '';
   let workers: Array<{worker_name:string;last_seen_at:string;last_success_at:string|null;last_failure_at:string|null;consecutive_failures:number;last_duration_ms:number|null;last_error_code:string|null}> = [];
-  let backups: Array<{id:string;run_id:string;status:string;artifact_uri:string|null;sha256:string|null;size_bytes:number|null;started_at:string;completed_at:string|null;restore_verified_at:string|null;restore_target_label:string|null;error_code:string|null}> = [];
+  let backups: Array<{id:string;run_id:string;status:string;artifact_uri:string|null;sha256:string|null;size_bytes:number|null;storage_object_count:number;storage_bytes:number;storage_buckets:string[];started_at:string;completed_at:string|null;restore_verified_at:string|null;restore_target_label:string|null;error_code:string|null}> = [];
   let queuePending = 0;
   let queueDead = 0;
   let refundReconciliation = 0;
