@@ -1,4 +1,4 @@
-export type MerchantRole = 'owner' | 'admin' | 'manager' | 'staff';
+export type MerchantRole = 'owner' | 'admin' | 'manager' | 'cashier' | 'staff';
 
 export function canManageStores(role: MerchantRole): boolean {
   return role === 'owner' || role === 'admin';
@@ -12,23 +12,17 @@ export function canManageInventory(role: MerchantRole): boolean {
   return role === 'owner' || role === 'admin' || role === 'manager';
 }
 
-/**
- * POS sales remain restricted to merchant operators until the product has
- * a dedicated cashier permission and register/session model.
- */
+/** Cashiers can record a counter sale, but only through the cash-tender flow. */
 export function canOperatePos(role: MerchantRole): boolean {
-  return role === 'owner' || role === 'admin' || role === 'manager';
+  return role === 'owner' || role === 'admin' || role === 'manager' || role === 'cashier';
 }
 
-/**
- * Order state transitions remain restricted to merchant operators until
- * assigned fulfilment roles and permissions are implemented.
- */
+/** Cashiers cannot browse or transition workspace orders. */
 export function canManageOrders(role: MerchantRole): boolean {
   return role === 'owner' || role === 'admin' || role === 'manager';
 }
 
-/** Financial state transitions and gateway setup are operator-only until roles are expanded. */
+/** Cashiers cannot initiate, reconcile, refund or configure payments. */
 export function canManagePayments(role: MerchantRole): boolean {
   return role === 'owner' || role === 'admin' || role === 'manager';
 }

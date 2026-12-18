@@ -35,6 +35,8 @@ type Props = {
   customers: PosCustomerOption[];
   idempotencyKey: string;
   defaultCurrency: string;
+  allowNonCashPayments?: boolean;
+  showCustomerSelection?: boolean;
 };
 
 export default function PosCart({
@@ -43,7 +45,9 @@ export default function PosCart({
   channels,
   customers,
   idempotencyKey,
-  defaultCurrency
+  defaultCurrency,
+  allowNonCashPayments = true,
+  showCustomerSelection = true
 }: Props) {
   const [lines, setLines] = useState<CartLine[]>([
     { variant_id: products[0]?.id ?? '', quantity: 1 }
@@ -141,17 +145,19 @@ export default function PosCart({
       <label>Sales channel
         <select name="channel_id" required>{channels.map((channel) => <option key={channel.id} value={channel.id}>{channel.display_name}</option>)}</select>
       </label>
-      <label>Customer (optional)
-        <select name="customer_id" defaultValue="">
-          <option value="">Walk-in / not recorded</option>
-          {customers.map((customer) => <option key={customer.id} value={customer.id}>{customer.label}</option>)}
-        </select>
-      </label>
+      {showCustomerSelection ? (
+        <label>Customer (optional)
+          <select name="customer_id" defaultValue="">
+            <option value="">Walk-in / not recorded</option>
+            {customers.map((customer) => <option key={customer.id} value={customer.id}>{customer.label}</option>)}
+          </select>
+        </label>
+      ) : null}
       <label>Payment method
         <select name="payment_provider" value={paymentProvider} onChange={(event) => setPaymentProvider(event.target.value)}>
           <option value="cash">Cash collected now</option>
-          <option value="bank_transfer">Bank transfer (pending confirmation)</option>
-          {onlinePaymentSupported ? <>
+          {allowNonCashPayments ? <option value="bank_transfer">Bank transfer (pending confirmation)</option> : null}
+          {allowNonCashPayments && onlinePaymentSupported ? <>
             <option value="paystack">Paystack checkout</option>
             <option value="flutterwave">Flutterwave checkout</option>
           </> : null}
@@ -180,7 +186,7 @@ export default function PosCart({
         <strong>{formatMinorAmount(totalMinor, defaultCurrency)}</strong>
       </div>
       <button className="primary-button" type="submit" disabled={!canSubmit}>Create order</button>
-      {!onlinePaymentSupported ? <p className="fine-print">Online Paystack and Flutterwave checkout is currently available for NGN orders only. Use cash or bank transfer for this currency.</p> : null}
+      {allowNonCashPayments && !onlinePaymentSupported ? <p className="fine-print">Online Paystack and Flutterwave checkout is currently available for NGN orders only. Use cash or bank transfer for this currency.</p> : null}
       <p className="fine-print">Prices are recalculated by the database. Stock is reserved atomically for every item, or the whole order fails.</p>
     </form>
   );

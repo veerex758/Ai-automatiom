@@ -49,6 +49,6 @@ export async function getMerchantContext() {
     workspace,
     accountId: accountResult.data?.account_id ?? null,
     businessId: businessResult.data?.public_id ?? null,
-    role: membership.role as 'owner' | 'admin' | 'manager' | 'staff'
+    role: membership.role as 'owner' | 'admin' | 'manager' | 'cashier' | 'staff'
   };
 }

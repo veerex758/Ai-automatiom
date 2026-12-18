@@ -8,6 +8,21 @@ type Props = { role: MerchantRole; showOperations?: boolean };
 
 export default function MerchantNav({ role, showOperations = false }: Props) {
   const pathname = usePathname();
+  if (role === 'cashier') {
+    const active = pathname === '/pos' || pathname.startsWith('/pos/');
+    return (
+      <nav className="side-nav" aria-label="Main navigation">
+        <div className="nav-section">
+          <p className="navLabel">SELL</p>
+          <Link className={active ? 'navItem navItemActive' : 'navItem'} href="/pos" aria-current={active ? 'page' : undefined}>
+            <span className="navIcon" aria-hidden="true">▣</span>
+            <span>Point of sale</span>
+            {active ? <span className="nav-active-indicator" aria-hidden="true" /> : null}
+          </Link>
+        </div>
+      </nav>
+    );
+  }
   const showTeam = canManageTeam(role);
   const showStoreBuilder = canManageStores(role);
   const sections = [

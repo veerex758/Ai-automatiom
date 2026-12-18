@@ -262,7 +262,8 @@ export async function removeProductMediaAction(formData: FormData) {
 }
 
 export async function createCustomerAction(formData: FormData) {
-  const { supabase, workspace } = await getMerchantContext();
+  const { supabase, workspace, role } = await getMerchantContext();
+  if (role === 'cashier') redirect('/pos?error=permission');
   const fullName = field(formData, 'full_name');
   const email = field(formData, 'email').toLowerCase();
   const rawPhone = field(formData, 'phone');
@@ -901,6 +902,9 @@ export async function placeMultiLineOrderAction(formData: FormData) {
   const channelId = field(formData, 'channel_id');
   const customerId = field(formData, 'customer_id') || null;
   const provider = field(formData, 'payment_provider') || 'cash';
+  if (role === 'cashier' && (provider !== 'cash' || customerId !== null)) {
+    redirect('/pos?error=payment_permission');
+  }
   const idempotencyKey = field(formData, 'idempotency_key');
   const cashTenderedMinor = provider === 'cash'
     ? parseMajorAmount(field(formData, 'cash_tendered'))
