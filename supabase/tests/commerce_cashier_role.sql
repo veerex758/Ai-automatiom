@@ -258,7 +258,7 @@ $$;
 
 reset role;
 
-do $
+do $$
 begin
   if not exists (
     select 1 from public.commerce_products
@@ -284,6 +284,6 @@ begin
       and display_name = 'Counter'
   ) then raise exception 'Cashier modified a sales channel directly'; end if;
 end;
-$;
+$$;
 
 rollback;

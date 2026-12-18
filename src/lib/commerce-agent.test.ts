@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { getCommerceAgentSystemPrompt, validateCommerceAgentResponse } from './commerce-agent';
+import { getCommerceAgentSystemPrompt, makeCommerceAgentIdempotencyKey, validateCommerceAgentResponse } from './commerce-agent';
 
 const variantId = 'fa180000-0000-4000-8000-000000000601';
 const locationId = 'fa180000-0000-4000-8000-000000000401';
@@ -44,6 +44,19 @@ describe('Commerce agent tool proposals', () => {
     expect(validateCommerceAgentResponse({ message: 'Review this.', actions: [action, action] })).toBeNull();
     expect(validateCommerceAgentResponse({ message: 'Review this.', actions: Array.from({ length: 6 }, (_, index) => ({ ...action, arguments: { ...action.arguments, price_minor: 12000 + index } })) })).toBeNull();
     expect(validateCommerceAgentResponse({ message: ' ', actions: [] })).toBeNull();
+  });
+
+  it('creates stable idempotency keys for a retried request and isolates new requests', () => {
+    const proposal = {
+      tool_key: 'variant_price_update' as const,
+      arguments: { variant_id: variantId, price_minor: 12500, reason: 'Supplier cost changed this week' },
+      rationale: 'Update the price to reflect the new documented supplier cost.'
+    };
+    const first = makeCommerceAgentIdempotencyKey('actor-1', 'workspace-1', 'request-1', proposal);
+    expect(first).toHaveLength(64);
+    expect(makeCommerceAgentIdempotencyKey('actor-1', 'workspace-1', 'request-1', proposal)).toBe(first);
+    expect(makeCommerceAgentIdempotencyKey('actor-1', 'workspace-1', 'request-2', proposal)).not.toBe(first);
+    expect(makeCommerceAgentIdempotencyKey('actor-2', 'workspace-1', 'request-1', proposal)).not.toBe(first);
   });
 
   it('clearly instructs the model that actions are proposals and cannot bypass approval', () => {

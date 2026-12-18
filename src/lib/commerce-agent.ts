@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto';
+
 export type CommerceAgentToolKey =
   | 'variant_price_update'
   | 'inventory_adjustment'
@@ -13,6 +15,25 @@ export type CommerceAgentResponse = {
   message: string;
   actions: CommerceAgentProposal[];
 };
+
+/**
+ * Stable idempotency key for one actor's proposal within one workspace request.
+ * The browser reuses requestId when retrying the same prompt after a network failure.
+ */
+export function makeCommerceAgentIdempotencyKey(
+  actorId: string,
+  workspaceId: string,
+  requestId: string,
+  proposal: CommerceAgentProposal
+): string {
+  return createHash('sha256').update(JSON.stringify({
+    actorId,
+    workspaceId,
+    requestId,
+    toolKey: proposal.tool_key,
+    arguments: proposal.arguments
+  })).digest('hex');
+}
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 

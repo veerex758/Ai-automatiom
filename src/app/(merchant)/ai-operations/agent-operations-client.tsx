@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent } from 'react';
 
 export type AgentApprovalView = {
   id: string;
@@ -48,6 +48,7 @@ export default function AgentOperationsClient({ initialApprovals, workspaceName,
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [actingOn, setActingOn] = useState<string | null>(null);
+  const requestRef = useRef<{ prompt: string; id: string } | null>(null);
 
   async function refreshApprovals() {
     const response = await fetch('/api/merchant/agent-approvals', { cache: 'no-store' });
@@ -58,6 +59,11 @@ export default function AgentOperationsClient({ initialApprovals, workspaceName,
 
   async function submitTask(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    const normalizedPrompt = prompt.trim();
+    const requestId = requestRef.current?.prompt === normalizedPrompt
+      ? requestRef.current.id
+      : crypto.randomUUID();
+    requestRef.current = { prompt: normalizedPrompt, id: requestId };
     setBusy(true);
     setError('');
     setMessage('');
@@ -65,12 +71,13 @@ export default function AgentOperationsClient({ initialApprovals, workspaceName,
       const response = await fetch('/api/merchant/agent', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ prompt })
+        body: JSON.stringify({ prompt: normalizedPrompt, request_id: requestId })
       });
       const payload = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(payload.error || 'The Commerce agent could not complete the task.');
       setMessage(typeof payload.message === 'string' ? payload.message : 'The agent completed its review.');
       setPrompt('');
+      requestRef.current = null;
       await refreshApprovals();
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'The Commerce agent could not complete the task.');

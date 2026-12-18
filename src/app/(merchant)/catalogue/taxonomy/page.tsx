@@ -181,7 +181,7 @@ export default async function CatalogueTaxonomyPage({ searchParams }: { searchPa
           </article>;
         })}</div> : <div className="empty-state"><strong>No collections yet</strong><p>Create collections such as New arrivals, Best sellers, Back to school or Seasonal offers.</p></div>}
       </section>
-      <p className="fine-print">Product and category writes are role-checked in database functions. Collections and category membership are workspace-scoped; customer-facing collection publication still needs to be connected to the public storefront renderer.</p>
+      <p className="fine-print">Product and category writes are role-checked in database functions. Only published collections and active, in-stock products are exposed to the customer storefront, where shoppers can filter the live catalogue by collection.</p>
     </>
   );
 }

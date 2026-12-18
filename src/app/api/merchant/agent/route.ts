@@ -2,7 +2,7 @@ import { createHmac, randomUUID } from 'node:crypto';
 import { NextResponse } from 'next/server';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
 import { createCommerceAdminClient } from '@/lib/supabase/admin';
-import { getCommerceAgentSystemPrompt, validateCommerceAgentResponse } from '@/lib/commerce-agent';
+import { getCommerceAgentSystemPrompt, makeCommerceAgentIdempotencyKey, validateCommerceAgentResponse } from '@/lib/commerce-agent';
 import { parseCommerceAiJson } from '@/lib/commerce-ai-drafts';
 import { canManageCatalogue, type MerchantRole } from '@/lib/merchant-permissions';
 
@@ -35,6 +35,11 @@ export async function POST(request: Request) {
   if (!isRecord(body) || typeof body.prompt !== 'string' || body.prompt.trim().length < 5 || body.prompt.trim().length > 2000) {
     return NextResponse.json({ error: 'Describe the operational task in 5 to 2,000 characters.' }, { status: 400 });
   }
+  if (body.request_id !== undefined && (typeof body.request_id !== 'string'
+    || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(body.request_id))) {
+    return NextResponse.json({ error: 'The agent request ID must be a valid UUID.' }, { status: 400 });
+  }
+  const requestId = typeof body.request_id === 'string' ? body.request_id : randomUUID();
 
   let supabase;
   try {
@@ -151,7 +156,7 @@ export async function POST(request: Request) {
         p_tool_key: action.tool_key,
         p_arguments: action.arguments,
         p_rationale: action.rationale,
-        p_idempotency_key: randomUUID()
+        p_idempotency_key: makeCommerceAgentIdempotencyKey(user.id, membership.workspace_id, requestId, action)
       });
       if (error || typeof data !== 'string') {
         return NextResponse.json({ error: 'The agent plan could not be fully recorded for approval. Review the pending approvals before retrying.' }, { status: 503 });
@@ -159,7 +164,7 @@ export async function POST(request: Request) {
       proposals.push({ id: data, tool_key: action.tool_key, rationale: action.rationale, status: 'pending' });
     }
 
-    return NextResponse.json({ message: plan.message, proposals, actions_executed: 0 }, {
+    return NextResponse.json({ message: plan.message, proposals, request_id: requestId, actions_executed: 0 }, {
       headers: { 'Cache-Control': 'no-store' }
     });
   } catch {
