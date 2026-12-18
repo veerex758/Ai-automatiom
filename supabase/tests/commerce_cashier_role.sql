@@ -15,7 +15,9 @@ values
   ('e9900000-0000-4000-8000-000000000101','e9900000-0000-4000-8000-000000000002','cashier');
 
 insert into public.commerce_sales_channels(id,workspace_id,kind,display_name,status)
-values ('e9900000-0000-4000-8000-000000000301','e9900000-0000-4000-8000-000000000101','pos','Counter','active');
+values
+  ('e9900000-0000-4000-8000-000000000301','e9900000-0000-4000-8000-000000000101','pos','Counter','active'),
+  ('e9900000-0000-4000-8000-000000000302','e9900000-0000-4000-8000-000000000101','online_store','Web store','active');
 
 insert into public.commerce_inventory_locations(id,workspace_id,name)
 values ('e9900000-0000-4000-8000-000000000401','e9900000-0000-4000-8000-000000000101','Counter');
@@ -65,6 +67,20 @@ begin
     'bank_transfer'
   );
 
+  insert into public.commerce_order_addresses(
+    workspace_id, order_id, recipient_name, phone, address_line1, city, region, country_code
+  )
+  values (
+    'e9900000-0000-4000-8000-000000000101',
+    v_owner_order,
+    'Private Recipient',
+    '+2348000000000',
+    '1 Private Road',
+    'Lokoja',
+    'Kogi',
+    'NG'
+  );
+
   perform set_config('request.jwt.claim.sub','e9900000-0000-4000-8000-000000000002',true);
   perform set_config('request.jwt.claims','{"sub":"e9900000-0000-4000-8000-000000000002","role":"authenticated","aud":"authenticated"}',true);
 
@@ -109,6 +125,18 @@ begin
 
   select count(*) into v_count from public.commerce_customers;
   if v_count <> 0 then raise exception 'Cashier can read the customer directory'; end if;
+
+  select count(*) into v_count from public.commerce_order_addresses;
+  if v_count <> 0 then raise exception 'Cashier can read delivery addresses'; end if;
+
+  select count(*) into v_count from public.commerce_sales_channels;
+  if v_count <> 1 then raise exception 'Cashier can read non-POS sales channels'; end if;
+
+  select count(*) into v_count from public.commerce_workspace_members;
+  if v_count <> 1 then raise exception 'Cashier can read other team memberships'; end if;
+
+  select count(*) into v_count from public.commerce_stores;
+  if v_count <> 0 then raise exception 'Cashier can read store administration records'; end if;
 
   v_denied := false;
   begin
