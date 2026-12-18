@@ -4,6 +4,7 @@ import { useState, type CSSProperties, type DragEvent, type ChangeEvent } from '
 import Image from 'next/image';
 import StorefrontSectionRenderer from '@/components/storefront/section-renderer';
 import StorefrontProductGrid from '@/components/storefront/product-grid';
+import StorefrontHeader from '@/components/storefront/storefront-header';
 import { publishStorefrontThemeAction, restoreStorefrontThemeRevisionAction, saveStorefrontThemeAction } from '@/app/actions/merchant';
 import {
   createStorefrontSection,
@@ -688,17 +689,17 @@ export default function StoreBuilderEditor({
           </div>
           <div className={viewport === 'mobile' ? 'store-builder-preview-frame is-mobile' : 'store-builder-preview-frame'}>
             <main className={'storefront-shell store-builder-preview-shell ' + previewThemeClass} style={previewStyle}>
-              <header className="storefront-nav">
-                <a className="brand" href="#catalogue">
-                  {theme.brand.logoAssetId ? <Image className="storefront-brand-logo" src={storefrontAssetUrl(theme.brand.logoAssetId)} alt={storeName + ' logo'} width={34} height={34} unoptimized /> : <span className="brandMark">{storeName.slice(0, 1).toUpperCase()}</span>}
-                  <span>{storeName}<span className="brandDot">.</span></span>
-                </a>
-                <nav className="storefront-page-nav" aria-label="Store pages">
-                  {theme.pages.filter((page) => page.enabled).map((page) => <a href={'#page-' + page.slug} key={page.id}>{page.title}</a>)}
-                </nav>
-                <span className="storefront-workspace">Store preview</span>
-                <a className="storefront-cart-link" href="#preview-cart">Your cart · 0</a>
-              </header>
+              <StorefrontHeader
+                storeName={storeName}
+                workspaceName="Store preview"
+                workspaceSlug={workspaceSlug}
+                storeSlug={storeSlug}
+                logoAssetId={theme.brand.logoAssetId}
+                pages={theme.pages.filter((page) => page.enabled).map(({ id, slug, title }) => ({ id, slug, title }))}
+                cartItemCount={0}
+                imageUrlForAsset={storefrontAssetUrl}
+                previewOnly
+              />
               {selectedPreviewPage === 'home'
                 ? <section className="storefront-body">
                     <div className="storefront-page-sections" id="catalogue">
