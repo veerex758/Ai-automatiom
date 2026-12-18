@@ -25,6 +25,13 @@ describe('shared storefront header', () => {
     expect(screen.getByRole('link', { name: 'Your cart · 3' }).getAttribute('href')).toBe('#your-cart');
   });
 
+  it('can render the content-page navigation without a cart link', () => {
+    render(<StorefrontHeader {...props} includeHomeLink showCartLink={false} />);
+    expect(screen.getByRole('link', { name: 'Home' }).getAttribute('href')).toBe('/s/northstar/main');
+    expect(screen.getByRole('link', { name: 'About us' }).getAttribute('href')).toBe('/s/northstar/main/about');
+    expect(screen.queryByRole('link', { name: /Your cart/ })).toBeNull();
+  });
+
   it('uses in-preview anchors and preview copy in Store Builder', () => {
     render(<StorefrontHeader {...props} workspaceName="Store preview" previewOnly />);
     expect(screen.getByRole('link', { name: /Northstar Store/ }).getAttribute('href')).toBe('#catalogue');

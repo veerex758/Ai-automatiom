@@ -6,7 +6,20 @@ import StorefrontClient from './storefront-client';
 import { formatMinorAmount } from '@/lib/money';
 import { DEFAULT_STOREFRONT_THEME } from '@/lib/storefront-theme';
 
-beforeEach(() => window.localStorage.clear());
+const storageData = new Map<string, string>();
+const localStorageMock: Storage = {
+  get length() { return storageData.size; },
+  clear: () => storageData.clear(),
+  getItem: (key) => storageData.get(String(key)) ?? null,
+  key: (index) => Array.from(storageData.keys())[index] ?? null,
+  removeItem: (key) => storageData.delete(String(key)),
+  setItem: (key, value) => storageData.set(String(key), String(value))
+};
+
+beforeEach(() => {
+  storageData.clear();
+  Object.defineProperty(window, 'localStorage', { configurable: true, value: localStorageMock });
+});
 afterEach(() => cleanup());
 
 const catalog = {

@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { canManageStores, canManageTeam, type MerchantRole } from '@/lib/merchant-permissions';
+import { canManageOrders, canManageStores, canManageTeam, type MerchantRole } from '@/lib/merchant-permissions';
 
 type Props = { role: MerchantRole; showOperations?: boolean };
 
@@ -30,6 +30,7 @@ export default function MerchantNav({ role, showOperations = false }: Props) {
       label: 'WORKSPACE',
       items: [
         { href: '/dashboard', label: 'Overview', icon: '◫' },
+        ...(canManageOrders(role) ? [{ href: '/analytics', label: 'Analytics', icon: '▥' }] : []),
         ...(showTeam ? [{ href: '/team', label: 'Team', icon: '♧' }] : []),
         ...(showStoreBuilder ? [{ href: '/developer', label: 'Developer tools', icon: '⌘' }] : []),
         ...(showOperations && (role === 'owner' || role === 'admin') ? [{ href: '/operations', label: 'Platform operations', icon: '◷' }] : [])

@@ -1,9 +1,10 @@
 'use client';
 
-import { useEffect, useMemo, useState, type CSSProperties, type FormEvent } from 'react';
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { formatMinorAmount } from '@/lib/money';
 import { NIGERIAN_STATES } from '@/lib/nigeria-states';
-import { DEFAULT_STOREFRONT_THEME, STOREFRONT_ACCENTS, type StorefrontTheme, type StorefrontSection } from '@/lib/storefront-theme';
+import { DEFAULT_STOREFRONT_THEME, type StorefrontTheme, type StorefrontSection } from '@/lib/storefront-theme';
+import { getStorefrontPresentation } from '@/lib/storefront-presentation';
 import StorefrontSectionRenderer from '@/components/storefront/section-renderer';
 import StorefrontProductGrid from '@/components/storefront/product-grid';
 import StorefrontHeader from '@/components/storefront/storefront-header';
@@ -60,13 +61,8 @@ type Props = {
 
 export default function StorefrontClient({ catalog }: Props) {
   const theme = catalog.theme ?? DEFAULT_STOREFRONT_THEME;
-  const storefrontStyle = {
-    '--storefront-accent': STOREFRONT_ACCENTS[theme.accent],
-    '--storefront-heading-font': theme.brand.headingFont === 'serif' ? 'Georgia, serif' : theme.brand.headingFont === 'rounded' ? 'Trebuchet MS, sans-serif' : 'Manrope, sans-serif',
-    '--storefront-body-font': theme.brand.bodyFont === 'serif' ? 'Georgia, serif' : theme.brand.bodyFont === 'rounded' ? 'Trebuchet MS, sans-serif' : 'Inter, sans-serif'
-  } as CSSProperties;
+  const storefrontPresentation = getStorefrontPresentation(theme);
   const storefrontAssetUrl = (assetId: string) => '/api/storefront/brand-media/' + encodeURIComponent(catalog.workspace.slug) + '/' + encodeURIComponent(catalog.store.slug) + '/' + encodeURIComponent(assetId);
-  const storefrontClass = 'storefront-shell storefront-theme-' + theme.preset + ' storefront-font-heading-' + theme.brand.headingFont + ' storefront-font-body-' + theme.brand.bodyFont + ' storefront-buttons-' + theme.brand.buttonStyle + ' storefront-width-' + theme.brand.contentWidth + ' storefront-background-' + theme.brand.background;
   const [cart, setCart] = useState<Record<string, number>>({});
   const [cartLoaded, setCartLoaded] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
@@ -367,7 +363,7 @@ export default function StorefrontClient({ catalog }: Props) {
   }
 
   return (
-    <main className={storefrontClass} style={storefrontStyle}>
+    <main className={storefrontPresentation.className} style={storefrontPresentation.style}>
       <StorefrontHeader
         storeName={catalog.store.name}
         workspaceName={catalog.workspace.name}
