@@ -19,7 +19,7 @@ import {
   type StorefrontThemeRevision
 } from '@/lib/storefront-theme';
 
-type ProductPreview = { title: string; price?: string; description?: string | null; category?: string | null; tags?: string[]; variants?: Array<{ title: string; price: string }>; imageUrl?: string | null };
+type ProductPreview = { title: string; price?: string; description?: string | null; category?: string | null; tags?: string[]; variants?: Array<{ title: string; price: string; optionValues?: Record<string, string> }>; imageUrl?: string | null };
 type AiStorefrontDraft = {
   heroTitle: string;
   heroSubtitle: string;
@@ -423,6 +423,7 @@ export default function StoreBuilderEditor({
             {(product.variants?.length ? product.variants : [{ title: 'Default', price: product.price ?? 'Price not set' }]).map((variant, variantIndex) => (
               <div className="storefront-variant" key={variant.title + variantIndex}>
                 <div><strong>{variant.title}</strong><b>{variant.price}</b></div>
+                {Object.entries(variant.optionValues ?? {}).length ? <div className="storefront-variant-options">{Object.entries(variant.optionValues ?? {}).map(([name, value]) => <span key={name}>{name}: {value}</span>)}</div> : null}
                 <button type="button" className="secondary-button" disabled>Preview only</button>
               </div>
             ))}
