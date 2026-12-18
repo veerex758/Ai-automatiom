@@ -1,11 +1,11 @@
 import Link from 'next/link';
-import { reconcileCommerceRefundAction, requestCommerceRefundAction, requestCommerceReturnAction, transitionCommerceReturnAction, updateOrderStatusAction } from '@/app/actions/merchant';
+import { confirmCommerceBankTransferAction, reconcileCommerceRefundAction, requestCommerceRefundAction, requestCommerceReturnAction, transitionCommerceReturnAction, updateOrderStatusAction } from '@/app/actions/merchant';
 import { getMerchantContext } from '@/lib/merchant';
 import { canManageOrders, canOperatePos } from '@/lib/merchant-permissions';
 import { formatMinorAmount } from '@/lib/money';
 import { randomUUID } from 'node:crypto';
 
-type Props = { searchParams: Promise<{ error?: string; created?: string; updated?: string; refund?: string; return?: string }> };
+type Props = { searchParams: Promise<{ error?: string; created?: string; updated?: string; refund?: string; return?: string; bank_transfer?: string }> };
 
 type DeliveryAddressRow = {
   recipient_name: string;
@@ -134,6 +134,8 @@ export default async function OrdersPage({ searchParams }: Props) {
       {params.error ? <p className="notice-error">That order action could not be completed. Check the order state and try again.</p> : null}
       {params.created ? <p className="notice-success">Order created successfully.</p> : null}
       {params.updated ? <p className="notice-success">Order status updated.</p> : null}
+      {params.bank_transfer === 'confirmed' ? <p className="notice-success">Bank transfer recorded as received. The order is now marked paid.</p> : null}
+      {params.error?.startsWith('bank_transfer') ? <p className="notice-error">The bank transfer could not be confirmed. Check the order, payment attempt and statement reference; do not mark a transfer paid based only on a customer screenshot or SMS.</p> : null}
       {params.refund === 'completed' ? <p className="notice-success">The payment provider confirmed the refund.</p> : null}
       {params.refund === 'processing' ? <p className="notice-success">Refund submitted. It remains pending until the provider confirms the final outcome.</p> : null}
       {params.refund === 'reconcile' ? <p className="notice-error">The refund outcome is uncertain. Commerce has reserved the amount and requires reconciliation before another request.</p> : null}
@@ -184,6 +186,7 @@ export default async function OrdersPage({ searchParams }: Props) {
                   const pendingGateway = pendingAttempt?.provider === 'paystack' || pendingAttempt?.provider === 'flutterwave'
                     ? pendingAttempt.provider
                     : null;
+                  const pendingBankTransfer = pendingAttempt?.provider === 'bank_transfer' ? pendingAttempt : null;
                   const paidAttempt = [...(order.commerce_payment_attempts ?? [])]
                     .filter((attempt) => attempt.status === 'succeeded' && (attempt.provider === 'paystack' || attempt.provider === 'flutterwave'))
                     .sort((a, b) => b.created_at.localeCompare(a.created_at))[0];
@@ -217,7 +220,18 @@ export default async function OrdersPage({ searchParams }: Props) {
                             </form>
                           : canUpdateOrders && order.payment_status !== 'paid' && pendingGateway
                             ? <Link href={`/orders/${order.id}/checkout?provider=${pendingGateway}`}>Continue {pendingGateway}</Link>
-                            : canUpdateOrders && order.payment_status !== 'paid' && !pendingAttempt
+                            : canUpdateOrders && pendingBankTransfer
+                            ? <form action={confirmCommerceBankTransferAction} className="stack-form order-inline-workflow">
+                                <strong>Confirm bank transfer</strong>
+                                <input type="hidden" name="order_id" value={order.id} />
+                                <input type="hidden" name="payment_attempt_id" value={pendingBankTransfer.id} />
+                                <label>Bank transaction reference
+                                  <input name="bank_reference" minLength={6} maxLength={180} pattern="[A-Za-z0-9][A-Za-z0-9._:/-]{5,179}" autoComplete="off" required placeholder="Reference from your bank statement" />
+                                </label>
+                                <small>Check the incoming credit in your bank app or statement first. A customer screenshot, SMS or claimed transfer is not proof of receipt.</small>
+                                <button className="table-action" type="submit">Record received transfer</button>
+                              </form>
+                          : canUpdateOrders && order.payment_status !== 'paid' && !pendingAttempt
                               ? <Link href={`/orders/${order.id}/checkout?provider=paystack`}>Payment options</Link>
                               : canUpdateOrders && order.payment_status !== 'paid'
                                 ? <span>Awaiting payment confirmation</span>

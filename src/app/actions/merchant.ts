@@ -1204,6 +1204,36 @@ export async function updateDropshipFulfilmentAction(formData: FormData) {
 }
 
 
+export async function confirmCommerceBankTransferAction(formData: FormData) {
+  const { supabase, workspace, role } = await getMerchantContext();
+  if (!canManagePayments(role)) redirect('/orders?error=permission');
+
+  const orderId = field(formData, 'order_id');
+  const paymentAttemptId = field(formData, 'payment_attempt_id');
+  const bankReference = field(formData, 'bank_reference');
+  const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+  if (!uuid.test(orderId) || !uuid.test(paymentAttemptId)
+    || bankReference.length < 6 || bankReference.length > 180
+    || !/^[A-Za-z0-9][A-Za-z0-9._:/-]{5,179}$/.test(bankReference)) {
+    redirect('/orders?error=bank_transfer_invalid');
+  }
+
+  const { data, error } = await supabase.rpc('confirm_commerce_bank_transfer_payment', {
+    p_workspace_id: workspace.id,
+    p_order_id: orderId,
+    p_payment_attempt_id: paymentAttemptId,
+    p_bank_reference: bankReference
+  });
+  if (error || data !== true) redirect('/orders?error=bank_transfer_unconfirmed');
+
+  revalidatePath('/orders');
+  revalidatePath('/inventory');
+  revalidatePath('/dashboard');
+  redirect('/orders?bank_transfer=confirmed');
+}
+
+
 export async function requestCommerceRefundAction(formData: FormData) {
   const { supabase, workspace, role } = await getMerchantContext();
   if (!canManagePayments(role)) redirect('/orders?error=permission');
