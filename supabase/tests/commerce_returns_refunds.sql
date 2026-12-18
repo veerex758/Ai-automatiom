@@ -51,6 +51,7 @@ declare
   v_balance bigint;
   v_status text;
   v_stock integer;
+  v_refund_reference text;
 begin
   v_refund := public.create_commerce_refund_request(
     'd4400000-0000-4000-8000-000000000101',
@@ -69,6 +70,24 @@ begin
     'returns-refund-idem-001'
   );
   if v_refund <> v_duplicate then raise exception 'Refund idempotency key created a duplicate'; end if;
+  select provider_refund_reference into v_refund_reference
+  from public.commerce_refund_requests where id = v_refund;
+  if v_refund_reference is null or v_refund_reference not like 'cmr_%' then
+    raise exception 'Stable provider refund reference was not generated';
+  end if;
+
+  begin
+    perform public.create_commerce_refund_request(
+      'd4400000-0000-4000-8000-000000000101',
+      'd4400000-0000-4000-8000-000000000501',
+      'd4400000-0000-4000-8000-000000000701',
+      2000,
+      'Different amount with same idempotency key',
+      'returns-refund-idem-001'
+    );
+    raise exception 'Idempotency key reuse with a different payload was accepted';
+  exception when unique_violation then null;
+  end;
 
   begin
     perform public.create_commerce_refund_request(

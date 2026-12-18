@@ -6,6 +6,16 @@ The `/operations` merchant route is restricted to owner/admin users whose authen
 
 The dashboard classifies missing worker heartbeat as **not reporting**, stale heartbeats as **stale**, and backup archives without a successful isolated restore as **needs restore test**. It must not display green/healthy merely because an environment variable exists.
 
+Configure `COMMERCE_PLATFORM_OPERATOR_USER_IDS` as a server-only comma-separated allowlist of the exact authenticated user IDs who may view platform-level operations. It is intentionally not a workspace-wide feature flag.
+
+## Worker configuration
+
+- `COMMERCE_WEBHOOK_ENCRYPTION_KEY`: base64-encoded 32-byte AES-256 key used for endpoint secret encryption/decryption.
+- `COMMERCE_OUTBOUND_WEBHOOK_WORKER_SECRET`: independent high-entropy secret required by the outbound worker's `x-commerce-worker-secret` header.
+- `COMMERCE_PLATFORM_OPERATOR_USER_IDS`: server-only exact user ID allowlist for the Operations dashboard.
+
+Store these only in protected Commerce server environments; do not expose them to browser bundles or reuse secrets from ProofPort or Aivanta.
+
 ## Worker heartbeats
 
 - `payment-webhook`: the Supabase Edge Function records a heartbeat after successful or failed batch execution.
