@@ -24,7 +24,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: commerce-backup-\${{ inputs.operation }}
+  group: commerce-backup-${{ inputs.operation }}
   cancel-in-progress: false
 
 jobs:
@@ -34,30 +34,30 @@ jobs:
     environment: commerce-backup
     timeout-minutes: 90
     env:
-      OPERATION: \${{ inputs.operation }}
-      SUPABASE_URL: \${{ vars.COMMERCE_BACKUP_SUPABASE_URL }}
+      OPERATION: ${{ inputs.operation }}
+      SUPABASE_URL: ${{ vars.COMMERCE_BACKUP_SUPABASE_URL }}
       EXPECTED_PROJECT_REF: ooflgfianrnbgtrnispu
-      DATABASE_URL: \${{ secrets.COMMERCE_BACKUP_DATABASE_URL }}
-      SUPABASE_SERVICE_KEY: \${{ secrets.COMMERCE_BACKUP_SERVICE_ROLE_KEY }}
-      AGE_RECIPIENT: \${{ secrets.COMMERCE_BACKUP_AGE_RECIPIENT }}
-      AGE_IDENTITY: \${{ secrets.COMMERCE_BACKUP_AGE_IDENTITY }}
-      SUPABASE_STORAGE_ENDPOINT: \${{ vars.COMMERCE_BACKUP_STORAGE_S3_ENDPOINT }}
-      SUPABASE_STORAGE_REGION: \${{ vars.COMMERCE_BACKUP_STORAGE_REGION }}
-      SUPABASE_STORAGE_ACCESS_KEY_ID: \${{ secrets.COMMERCE_BACKUP_STORAGE_S3_ACCESS_KEY_ID }}
-      SUPABASE_STORAGE_SECRET_ACCESS_KEY: \${{ secrets.COMMERCE_BACKUP_STORAGE_S3_SECRET_ACCESS_KEY }}
-      BACKUP_S3_ENDPOINT: \${{ vars.COMMERCE_BACKUP_S3_ENDPOINT }}
-      BACKUP_S3_REGION: \${{ vars.COMMERCE_BACKUP_S3_REGION }}
-      BACKUP_S3_BUCKET: \${{ vars.COMMERCE_BACKUP_S3_BUCKET }}
-      BACKUP_S3_ACCESS_KEY_ID: \${{ secrets.COMMERCE_BACKUP_S3_ACCESS_KEY_ID }}
-      BACKUP_S3_SECRET_ACCESS_KEY: \${{ secrets.COMMERCE_BACKUP_S3_SECRET_ACCESS_KEY }}
-      RESTORE_DATABASE_URL: \${{ secrets.COMMERCE_BACKUP_RESTORE_DATABASE_URL }}
-      RESTORE_STORAGE_ENDPOINT: \${{ vars.COMMERCE_BACKUP_RESTORE_STORAGE_S3_ENDPOINT }}
-      RESTORE_STORAGE_REGION: \${{ vars.COMMERCE_BACKUP_RESTORE_STORAGE_REGION }}
-      RESTORE_STORAGE_ACCESS_KEY_ID: \${{ secrets.COMMERCE_BACKUP_RESTORE_STORAGE_S3_ACCESS_KEY_ID }}
-      RESTORE_STORAGE_SECRET_ACCESS_KEY: \${{ secrets.COMMERCE_BACKUP_RESTORE_STORAGE_S3_SECRET_ACCESS_KEY }}
-      RESTORE_TARGET_APPROVED: \${{ vars.COMMERCE_BACKUP_RESTORE_TARGET_APPROVED }}
-      BACKUP_RUN_ID: \${{ inputs.backup_run_id }}
-      RESTORE_TARGET_LABEL: \${{ inputs.restore_target_label }}
+      DATABASE_URL: ${{ secrets.COMMERCE_BACKUP_DATABASE_URL }}
+      SUPABASE_SERVICE_KEY: ${{ secrets.COMMERCE_BACKUP_SERVICE_ROLE_KEY }}
+      AGE_RECIPIENT: ${{ secrets.COMMERCE_BACKUP_AGE_RECIPIENT }}
+      AGE_IDENTITY: ${{ secrets.COMMERCE_BACKUP_AGE_IDENTITY }}
+      SUPABASE_STORAGE_ENDPOINT: ${{ vars.COMMERCE_BACKUP_STORAGE_S3_ENDPOINT }}
+      SUPABASE_STORAGE_REGION: ${{ vars.COMMERCE_BACKUP_STORAGE_REGION }}
+      SUPABASE_STORAGE_ACCESS_KEY_ID: ${{ secrets.COMMERCE_BACKUP_STORAGE_S3_ACCESS_KEY_ID }}
+      SUPABASE_STORAGE_SECRET_ACCESS_KEY: ${{ secrets.COMMERCE_BACKUP_STORAGE_S3_SECRET_ACCESS_KEY }}
+      BACKUP_S3_ENDPOINT: ${{ vars.COMMERCE_BACKUP_S3_ENDPOINT }}
+      BACKUP_S3_REGION: ${{ vars.COMMERCE_BACKUP_S3_REGION }}
+      BACKUP_S3_BUCKET: ${{ vars.COMMERCE_BACKUP_S3_BUCKET }}
+      BACKUP_S3_ACCESS_KEY_ID: ${{ secrets.COMMERCE_BACKUP_S3_ACCESS_KEY_ID }}
+      BACKUP_S3_SECRET_ACCESS_KEY: ${{ secrets.COMMERCE_BACKUP_S3_SECRET_ACCESS_KEY }}
+      RESTORE_DATABASE_URL: ${{ secrets.COMMERCE_BACKUP_RESTORE_DATABASE_URL }}
+      RESTORE_STORAGE_ENDPOINT: ${{ vars.COMMERCE_BACKUP_RESTORE_STORAGE_S3_ENDPOINT }}
+      RESTORE_STORAGE_REGION: ${{ vars.COMMERCE_BACKUP_RESTORE_STORAGE_REGION }}
+      RESTORE_STORAGE_ACCESS_KEY_ID: ${{ secrets.COMMERCE_BACKUP_RESTORE_STORAGE_S3_ACCESS_KEY_ID }}
+      RESTORE_STORAGE_SECRET_ACCESS_KEY: ${{ secrets.COMMERCE_BACKUP_RESTORE_STORAGE_S3_SECRET_ACCESS_KEY }}
+      RESTORE_TARGET_APPROVED: ${{ vars.COMMERCE_BACKUP_RESTORE_TARGET_APPROVED }}
+      BACKUP_RUN_ID: ${{ inputs.backup_run_id }}
+      RESTORE_TARGET_LABEL: ${{ inputs.restore_target_label }}
       PGSSLMODE: require
 
     steps:
@@ -94,10 +94,10 @@ jobs:
           fi
 
       - name: Create encrypted database and Storage backup
-        if: \${{ inputs.operation == 'backup' }}
+        if: ${{ inputs.operation == 'backup' }}
         shell: bash
         env:
-          WORKER_RUN_ID: \${{ github.run_id }}
+          WORKER_RUN_ID: ${{ github.run_id }}
         run: |
           set -Eeuo pipefail
           WORKDIR="$(mktemp -d)"
@@ -189,7 +189,7 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Verify backup by restoring database and media into a separate scratch project
-        if: \${{ inputs.operation == 'verify-restore' }}
+        if: ${{ inputs.operation == 'verify-restore' }}
         shell: bash
         run: |
           set -euo pipefail

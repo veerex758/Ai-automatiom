@@ -45,7 +45,8 @@ jobs:
           workers="$(fetch 'commerce_worker_heartbeats?worker_name=in.(payment-webhook,outbound-webhooks)&select=worker_name,last_seen_at,last_success_at,consecutive_failures,last_error_code')"
           stuck_payments="$(fetch "commerce_payment_webhook_events?processed_at=is.null&received_at=lt.${iso_cutoff}&select=id&limit=100")"
           dead_letters="$(fetch 'commerce_outbound_webhook_deliveries?status=eq.dead_letter&select=id&limit=100')"
-          pending_delivery="$(fetch 'commerce_outbound_webhook_deliveries?status=in.(queued,retry,delivering)&created_at=lt.${iso_cutoff}&select=id&limit=100')"
+          pending_scheduled="$(fetch 'commerce_outbound_webhook_deliveries?status=in.(queued,retry)&next_attempt_at=lt.${iso_cutoff}&select=id&limit=100')"
+          pending_leased="$(fetch 'commerce_outbound_webhook_deliveries?status=eq.delivering&lease_expires_at=lt.${iso_cutoff}&select=id&limit=100')"
           refund_exceptions="$(fetch 'commerce_refund_requests?status=in.(needs_attention,needs_reconciliation)&select=id&limit=100')"
           latest_backup="$(fetch 'commerce_backup_runs?select=run_id,status,completed_at,restore_verified_at,sha256,storage_buckets&order=started_at.desc&limit=1')"
 
@@ -70,7 +71,7 @@ jobs:
 
           stuck_count="$(jq 'length' <<<"$stuck_payments")"
           dead_count="$(jq 'length' <<<"$dead_letters")"
-          delivery_count="$(jq 'length' <<<"$pending_delivery")"
+          delivery_count="$(( $(jq 'length' <<<"$pending_scheduled") + $(jq 'length' <<<"$pending_leased") ))"
           refund_count="$(jq 'length' <<<"$refund_exceptions")"
           if (( stuck_count > 0 )); then failures+=("$stuck_count payment webhook event(s) are unprocessed for over ten minutes."); fi
           if (( dead_count > 0 )); then failures+=("$dead_count outbound webhook delivery(ies) are dead-lettered."); fi
