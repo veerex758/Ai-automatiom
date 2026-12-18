@@ -7,7 +7,7 @@ import { canManageCatalogue } from '@/lib/merchant-permissions';
 import { formatMinorAmount } from '@/lib/money';
 
 type Props = { searchParams: Promise<{ error?: string; created?: string; updated?: string; variant?: string; media?: string; cleanup?: string; query?: string; status?: string; category?: string; tag?: string; page?: string }> };
-type ProductVariant = { id: string; sku: string | null; title: string; price_minor: number; currency: string; shipping_weight_kg: number | null };
+type ProductVariant = { id: string; sku: string | null; title: string; price_minor: number; currency: string; shipping_weight_kg: number | null; option_values: Record<string, string> | null };
 type ProductRow = { id: string; title: string; description: string | null; status: string; category: string | null; tags: string[]; created_at: string; media_object_path: string | null; media_url?: string | null; commerce_product_variants?: ProductVariant[] };
 
 export default async function ProductsPage({ searchParams }: Props) {
@@ -25,7 +25,7 @@ export default async function ProductsPage({ searchParams }: Props) {
   const safeSearch = searchTerm.replace(/[\\%_]/g, (character) => '\\' + character);
 
   let productQuery = supabase.from('commerce_products')
-    .select('id,title,description,status,category,tags,created_at,media_object_path,commerce_product_variants(id,sku,title,price_minor,currency,shipping_weight_kg)', { count: 'exact' })
+    .select('id,title,description,status,category,tags,created_at,media_object_path,commerce_product_variants(id,sku,title,price_minor,currency,shipping_weight_kg,option_values)', { count: 'exact' })
     .eq('workspace_id', workspace.id)
     .order('created_at', { ascending: false })
     .order('created_at', { foreignTable: 'commerce_product_variants', ascending: true });
@@ -94,11 +94,12 @@ export default async function ProductsPage({ searchParams }: Props) {
                 <small>{variant?.sku || 'No SKU'} · {variant ? formatMinorAmount(variant.price_minor, variant.currency) : 'No price'}</small>
                 {product.commerce_product_variants?.length ? <div className="variant-summary">{product.commerce_product_variants.map((item: ProductVariant) => (
   <details className="product-edit-details" key={item.id}>
-    <summary>{item.title} · {item.sku || 'No SKU'} · {formatMinorAmount(item.price_minor, item.currency)} · {item.shipping_weight_kg ? `${item.shipping_weight_kg} kg` : 'Shipping weight needed'}</summary>
+    <summary>{item.title} · {item.sku || 'No SKU'} · {formatMinorAmount(item.price_minor, item.currency)} · {Object.entries(item.option_values ?? {}).map(([name, value]) => `${name}: ${value}`).join(' / ') || 'No options'} · {item.shipping_weight_kg ? `${item.shipping_weight_kg} kg` : 'Shipping weight needed'}</summary>
     {canEditCatalogue ? <form action={updateProductVariantAction} className="stack-form product-edit-form">
       <input type="hidden" name="product_id" value={product.id} />
       <input type="hidden" name="variant_id" value={item.id} />
       <label>Variant name<input name="variant_title" defaultValue={item.title} required maxLength={120} /></label>
+      <label>Option values (JSON)<textarea name="option_values" rows={2} maxLength={1200} defaultValue={JSON.stringify(item.option_values ?? {}, null, 2)} placeholder={'{"Colour":"Blue","Size":"Large"}'} /><small>Up to five option pairs, such as Colour, Size or Material.</small></label>
       <div className="form-row">
         <label>SKU<input name="variant_sku" defaultValue={item.sku ?? ''} maxLength={80} /></label>
         <label>Price ({item.currency})<input name="variant_price" inputMode="decimal" defaultValue={(Number(item.price_minor) / 100).toFixed(2)} required /></label>
@@ -136,6 +137,7 @@ export default async function ProductsPage({ searchParams }: Props) {
                   <form action={createProductVariantAction} className="stack-form product-edit-form">
                     <input type="hidden" name="product_id" value={product.id} />
                     <label>Variant name<input name="variant_title" required maxLength={120} placeholder="e.g. Blue / Large" /></label>
+                    <label>Option values (JSON)<textarea name="option_values" rows={2} maxLength={1200} defaultValue="{}" placeholder={'{"Colour":"Blue","Size":"Large"}'} /><small>Up to five option pairs, such as Colour, Size or Material.</small></label>
                     <div className="form-row">
                       <label>SKU<input name="variant_sku" maxLength={80} placeholder="Optional unique stock code" /></label>
                       <label>Price ({workspace.default_currency})<input name="variant_price" inputMode="decimal" required placeholder="e.g. 12500.00" /></label>
