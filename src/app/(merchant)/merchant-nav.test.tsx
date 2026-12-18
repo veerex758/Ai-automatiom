@@ -23,7 +23,7 @@ describe('merchant navigation', () => {
   it('keeps all workspace destinations available', () => {
     render(<MerchantNav role="owner" />);
 
-    for (const label of ['Analytics', 'Products', 'Inventory', 'Customers', 'Point of sale', 'WhatsApp orders', 'Stores & channels', 'Team', 'Developer tools', 'Custom domains']) {
+    for (const label of ['Analytics', 'AI operations', 'Payment recovery', 'Shipping & tracking', 'Products', 'Inventory', 'Customers', 'Point of sale', 'WhatsApp orders', 'Stores & channels', 'Team', 'Developer tools', 'Custom domains']) {
       expect(screen.getByRole('link', { name: label })).toBeTruthy();
     }
   });
@@ -44,10 +44,16 @@ describe('merchant navigation', () => {
 
     const staff = render(<MerchantNav role="staff" />);
     expect(screen.queryByRole('link', { name: 'Analytics' })).toBeNull();
+    expect(screen.queryByRole('link', { name: 'AI operations' })).toBeNull();
+    expect(screen.queryByRole('link', { name: 'Payment recovery' })).toBeNull();
+    expect(screen.queryByRole('link', { name: 'Shipping & tracking' })).toBeNull();
     staff.unmount();
 
     render(<MerchantNav role="cashier" />);
     expect(screen.queryByRole('link', { name: 'Analytics' })).toBeNull();
+    expect(screen.queryByRole('link', { name: 'AI operations' })).toBeNull();
+    expect(screen.queryByRole('link', { name: 'Payment recovery' })).toBeNull();
+    expect(screen.queryByRole('link', { name: 'Shipping & tracking' })).toBeNull();
   });
 
   it('hides team management from managers and staff', () => {

@@ -20,6 +20,7 @@ type StorefrontVariant = {
 
 type StorefrontProduct = {
   id: string;
+  category_id?: string | null;
   title: string;
   description: string | null;
   category: string | null;
@@ -35,10 +36,19 @@ type StorefrontDeliveryRate = {
   estimated_days_max: number;
 };
 
+type StorefrontCollection = {
+  id: string;
+  name: string;
+  slug: string;
+  description: string | null;
+  product_ids: string[];
+};
+
 type StorefrontCatalog = {
   workspace: { slug: string; name: string; currency: string };
   store: { id: string; name: string; slug: string };
   products: StorefrontProduct[];
+  collections?: StorefrontCollection[];
   delivery_rates: StorefrontDeliveryRate[];
   theme?: StorefrontTheme;
 };
@@ -67,6 +77,7 @@ export default function StorefrontClient({ catalog }: Props) {
   const [cartLoaded, setCartLoaded] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
   const [activeCategory, setActiveCategory] = useState('');
+  const [activeCollection, setActiveCollection] = useState('');
   const [customerName, setCustomerName] = useState('');
   const [customerEmail, setCustomerEmail] = useState('');
   const [customerPhone, setCustomerPhone] = useState('');
@@ -133,6 +144,10 @@ export default function StorefrontClient({ catalog }: Props) {
     const query = searchTerm.trim().toLocaleLowerCase();
     return catalog.products.filter((product) => {
       if (activeCategory && product.category !== activeCategory) return false;
+      if (activeCollection) {
+        const selectedCollection = (catalog.collections ?? []).find((collection) => collection.id === activeCollection);
+        if (!selectedCollection?.product_ids.includes(product.id)) return false;
+      }
       if (!query) return true;
       return [
         product.title,
@@ -142,7 +157,7 @@ export default function StorefrontClient({ catalog }: Props) {
         ...product.variants.map((variant) => variant.title)
       ].some((value) => value.toLocaleLowerCase().includes(query));
     });
-  }, [catalog.products, searchTerm, activeCategory]);
+  }, [catalog.products, catalog.collections, searchTerm, activeCategory, activeCollection]);
 
   const cartLines = variants
     .filter(({ variant }) => (cart[variant.id] ?? 0) > 0)
@@ -318,6 +333,10 @@ export default function StorefrontClient({ catalog }: Props) {
         <label className="storefront-search">Search products
           <input type="search" value={searchTerm} onChange={(event) => setSearchTerm(event.target.value)} maxLength={80} placeholder="Search products and variants" aria-label="Search products" />
         </label>
+        {(catalog.collections ?? []).length ? <div className="storefront-collection-filter" role="group" aria-label="Filter by collection">
+          <button type="button" className={activeCollection ? 'secondary-button' : 'primary-button'} aria-pressed={!activeCollection} onClick={() => setActiveCollection('')}>All products</button>
+          {(catalog.collections ?? []).map((collection) => <button type="button" key={collection.id} className={activeCollection === collection.id ? 'primary-button' : 'secondary-button'} aria-pressed={activeCollection === collection.id} onClick={() => { setActiveCollection(collection.id); setActiveCategory(''); }}>{collection.name}</button>)}
+        </div> : null}
         {visibleProducts.length ? <StorefrontProductGrid
           products={visibleProducts.map((product) => ({
             id: product.id,

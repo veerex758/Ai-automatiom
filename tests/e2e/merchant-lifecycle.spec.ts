@@ -769,7 +769,7 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
     const anonymousContext = await browser.newContext();
     try {
       const anonymousPage = await anonymousContext.newPage();
-      for (const path of ['/dashboard', '/products', '/inventory', '/customers', '/orders', '/pos', '/whatsapp', '/stores', '/store-builder', '/team']) {
+      for (const path of ['/dashboard', '/products', '/catalogue/taxonomy', '/inventory', '/customers', '/orders', '/payments/recovery', '/shipping', '/analytics', '/ai-operations', '/pos', '/whatsapp', '/stores', '/store-builder', '/team']) {
         await anonymousPage.goto(new URL(path, baseUrl).toString());
         await expect(anonymousPage).toHaveURL(/\/login(?:\?|$)/);
       }

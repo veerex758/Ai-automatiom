@@ -104,3 +104,25 @@ test('guest payment retry fails closed when server payment credentials are missi
   });
   expect(response.status()).toBe(503);
 });
+
+
+test('developer API and operational agent reject unauthenticated requests', async ({ request }) => {
+  const products = await request.get('/api/v1/products');
+  expect(products.status()).toBe(401);
+
+  const orders = await request.get('/api/v1/orders');
+  expect(orders.status()).toBe(401);
+
+  const invalidBearer = await request.get('/api/v1/products', {
+    headers: { Authorization: 'Bearer commerce_invalid_api_key' }
+  });
+  expect(invalidBearer.status()).toBe(401);
+
+  const agent = await request.post('/api/merchant/agent', {
+    data: { prompt: 'Review current catalogue stock levels.' }
+  });
+  expect(agent.status()).toBe(401);
+
+  const approvals = await request.get('/api/merchant/agent-approvals');
+  expect(approvals.status()).toBe(401);
+});

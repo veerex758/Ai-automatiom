@@ -132,6 +132,30 @@ describe('customer storefront cart', () => {
     expect(screen.queryByRole('heading', { name: 'Everyday Trainers' })).toBeNull();
   });
 
+  it('filters the live catalogue by a published merchant collection', () => {
+    const secondProduct = {
+      id: 'product-2',
+      title: 'Travel Bottle',
+      description: 'Reusable water bottle.',
+      category: 'Accessories',
+      tags: ['Gift', 'Travel'],
+      variants: [{ id: 'variant-2', title: 'Steel', price_minor: 850000, currency: 'NGN', in_stock: true }]
+    };
+    render(<StorefrontClient catalog={{
+      ...catalog,
+      products: [...catalog.products, secondProduct],
+      collections: [{ id: 'collection-1', name: 'New arrivals', slug: 'new-arrivals', description: 'Latest products', product_ids: ['product-2'] }]
+    }} />);
+
+    expect(screen.getByRole('heading', { name: 'Everyday Trainers' })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Travel Bottle' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'New arrivals' }));
+    expect(screen.getByRole('heading', { name: 'Travel Bottle' })).toBeTruthy();
+    expect(screen.queryByRole('heading', { name: 'Everyday Trainers' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'All products' }));
+    expect(screen.getByRole('heading', { name: 'Everyday Trainers' })).toBeTruthy();
+  });
+
   it('renders merchant-edited homepage copy and respects category visibility', () => {
     render(<StorefrontClient catalog={{
       ...catalog,
