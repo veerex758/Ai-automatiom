@@ -13,6 +13,7 @@ type StorefrontVariant = {
   price_minor: number;
   currency: string;
   in_stock: boolean;
+  option_values?: Record<string, string>;
 };
 
 type StorefrontProduct = {
@@ -335,6 +336,7 @@ export default function StorefrontClient({ catalog }: Props) {
                   {product.variants.map((variant) => (
                     <div className="storefront-variant" key={variant.id}>
                       <div><strong>{variant.title}</strong><b>{formatMinorAmount(variant.price_minor, variant.currency)}</b></div>
+                      {Object.entries(variant.option_values ?? {}).length ? <div className="storefront-variant-options">{Object.entries(variant.option_values ?? {}).map(([name, value]) => <span key={name}>{name}: {value}</span>)}</div> : null}
                       <button type="button" className="secondary-button" disabled={!variant.in_stock} onClick={() => changeQuantity(variant.id, 1)}>
                         {variant.in_stock ? 'Add +' : 'Out of stock'}
                       </button>
