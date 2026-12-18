@@ -123,6 +123,7 @@ function safeErrorCode(error: unknown) {
 }
 
 export async function POST(request: Request) {
+  const startedAt = Date.now();
   const expectedSecret = process.env.COMMERCE_OUTBOUND_WEBHOOK_WORKER_SECRET ?? '';
   const providedSecret = request.headers.get('x-commerce-worker-secret') ?? '';
   if (!expectedSecret || !providedSecret || !constantTimeEqual(expectedSecret, providedSecret)) {
@@ -187,6 +188,19 @@ export async function POST(request: Request) {
     });
     const label = finishError ? 'finish_failed' : String(outcome ?? 'unknown');
     outcomes[label] = (outcomes[label] ?? 0) + 1;
+  }
+
+  const heartbeatOk = !outcomes.finish_failed;
+  try {
+    await admin.rpc('report_commerce_worker_heartbeat', {
+      p_worker_name: 'outbound-webhooks',
+      p_success: heartbeatOk,
+      p_duration_ms: Date.now() - startedAt,
+      p_error_code: heartbeatOk ? null : 'delivery_finish_failed',
+      p_metadata: { claimed: deliveries.length, outcomes }
+    });
+  } catch {
+    // Monitoring must never prevent webhook delivery results from being returned.
   }
 
   return Response.json({

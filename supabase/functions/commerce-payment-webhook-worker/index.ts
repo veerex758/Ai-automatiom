@@ -640,6 +640,7 @@ async function reconcilePendingPayments() {
 }
 
 Deno.serve(async (request: Request) => {
+  const workerStartedAt = Date.now();
   if (request.method !== "POST") return new Response("Method not allowed", { status: 405 });
   if (!supabaseUrl || !supabaseKey) return Response.json({ error: "Worker is not configured." }, { status: 503 });
 
@@ -672,16 +673,38 @@ Deno.serve(async (request: Request) => {
     } catch {
       shipmentTracking = { checked: 0, outcomes: { tracking_sync_retry: 1 } };
     }
-    return Response.json({
-      received: true,
+    const workerMetadata = {
       queued_count: messages?.length ?? 0,
       queue_outcomes: counts,
       reconciliation,
       shipment_booking: shipmentBooking,
       shipment_tracking: shipmentTracking
-    });
+    };
+    try {
+      await rpc("report_commerce_worker_heartbeat", {
+        p_worker_name: "payment-webhook",
+        p_success: true,
+        p_duration_ms: Date.now() - workerStartedAt,
+        p_error_code: null,
+        p_metadata: workerMetadata
+      });
+    } catch {
+      // Heartbeat telemetry is best-effort; never acknowledge or reject payments based on it.
+    }
+    return Response.json({ received: true, ...workerMetadata });
   } catch {
     // No queue rows are acknowledged on a batch-level failure; visibility timeout recovers them.
+    try {
+      await rpc("report_commerce_worker_heartbeat", {
+        p_worker_name: "payment-webhook",
+        p_success: false,
+        p_duration_ms: Date.now() - workerStartedAt,
+        p_error_code: "worker_batch_failed",
+        p_metadata: {}
+      });
+    } catch {
+      // A missing monitoring migration must not mask the underlying worker failure.
+    }
     return Response.json({ error: "Commerce worker could not read its queues." }, { status: 503 });
   }
 });
