@@ -174,8 +174,8 @@ begin
 
   reset role;
   set local role authenticated;
-  select set_config('request.jwt.claim.sub','d4400000-0000-4000-8000-000000000001',true);
-  select set_config('request.jwt.claims','{"sub":"d4400000-0000-4000-8000-000000000001","role":"authenticated","aud":"authenticated"}',true);
+  perform set_config('request.jwt.claim.sub','d4400000-0000-4000-8000-000000000001',true);
+  perform set_config('request.jwt.claims','{"sub":"d4400000-0000-4000-8000-000000000001","role":"authenticated","aud":"authenticated"}',true);
   v_full := public.create_commerce_refund_request(
     'd4400000-0000-4000-8000-000000000101',
     'd4400000-0000-4000-8000-000000000501',
