@@ -1425,3 +1425,22 @@ td strong { color: #263b2d; }
 .developer-webhook-link p{margin:5px 0 0}
 @media(min-width:1000px){.webhook-manager-layout{grid-template-columns:minmax(300px,.9fr) minmax(0,1.3fr)}}
 @media(max-width:700px){.developer-webhook-link{align-items:flex-start;flex-direction:column}}
+
+
+/* The visual editor uses the public storefront shell and section renderer. Apply the public mobile composition inside its fixed-width preview frame. */
+.store-builder-preview-frame.is-mobile .storefront-nav{padding:14px 12px;gap:8px}
+.store-builder-preview-frame.is-mobile .storefront-page-nav{display:none}
+.store-builder-preview-frame.is-mobile .storefront-workspace{display:none}
+.store-builder-preview-frame.is-mobile .storefront-body{grid-template-columns:1fr;padding:0 12px 24px;gap:14px}
+.store-builder-preview-frame.is-mobile .storefront-checkout{position:static;padding:14px}
+.store-builder-preview-frame.is-mobile .storefront-hero{padding:42px 16px}
+.store-builder-preview-frame.is-mobile .storefront-hero h1{font-size:38px;letter-spacing:-1.5px}
+.store-builder-preview-frame.is-mobile .storefront-product-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+.store-builder-preview-frame.is-mobile .storefront-product-art{height:115px}
+.store-builder-preview-frame.is-mobile .storefront-catalogue{padding:18px 12px}
+.store-builder-preview-frame.is-mobile .storefront-category-section,
+.store-builder-preview-frame.is-mobile .storefront-promo-section,
+.store-builder-preview-frame.is-mobile .storefront-benefits-section,
+.store-builder-preview-frame.is-mobile .storefront-faq-section,
+.store-builder-preview-frame.is-mobile .storefront-custom-footer{padding:18px 14px}
+.store-builder-preview-shell{min-height:610px}

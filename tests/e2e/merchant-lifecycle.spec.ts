@@ -565,8 +565,8 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
     await page.getByLabel('Email address').fill('customer@example.test');
     await page.getByLabel('Phone number').fill('+2348012345678');
     await page.getByLabel('Street address').fill('12 Test Street');
-    await page.getByLabel('City / town').fill('Abuja');
-    await page.getByLabel('State').fill('FCT');
+    await page.getByLabel('City / LGA').fill('Abuja');
+    await page.getByLabel('Delivery state').selectOption('FCT');
     await page.getByRole('button', { name: 'Continue to payment' }).click();
     await expect(page.locator('.storefront-checkout [role="alert"]')).toContainText(/Paystack checkout is not configured yet/i);
 

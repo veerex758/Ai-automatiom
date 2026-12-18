@@ -2,6 +2,7 @@
 
 import { useState, type CSSProperties, type DragEvent, type ChangeEvent } from 'react';
 import Image from 'next/image';
+import StorefrontSectionRenderer from '@/components/storefront/section-renderer';
 import { publishStorefrontThemeAction, restoreStorefrontThemeRevisionAction, saveStorefrontThemeAction } from '@/app/actions/merchant';
 import {
   createStorefrontSection,
@@ -18,7 +19,7 @@ import {
   type StorefrontThemeRevision
 } from '@/lib/storefront-theme';
 
-type ProductPreview = { title: string; price: string; imageUrl?: string | null };
+type ProductPreview = { title: string; description: string | null; category: string | null; tags: string[]; variants: Array<{ title: string; price: string }>; imageUrl?: string | null };
 type AiStorefrontDraft = {
   heroTitle: string;
   heroSubtitle: string;
@@ -404,83 +405,44 @@ export default function StoreBuilderEditor({
     </article>;
   }
 
-  function renderPreviewSection(section: StorefrontSection) {
-    const blockContent = section.blocks.filter((block) => block.content.trim());
-    if (section.type === 'hero') {
-      return <section className="store-builder-preview-hero" key={section.id}>
-        {section.imageAssetId ? <Image className="store-builder-preview-section-image" src={storefrontAssetUrl(section.imageAssetId)} alt={section.imageAlt || section.title} width={520} height={300} unoptimized /> : null}
-        <small>THE OFFICIAL STORE</small>
-        <h2>{section.title}</h2>
-        <p>{section.body}</p>
-        <span className="store-builder-preview-cta">{section.buttonLabel || 'Explore products'} ↓</span>
-        {blockContent.map((block) => block.type === 'button'
-          ? <span className="store-builder-preview-cta" key={block.id}>{block.content} ↗</span>
-          : block.type === 'badge'
-            ? <span className="store-builder-preview-badge" key={block.id}>{block.content}</span>
-            : <p className="store-builder-preview-block" key={block.id}>{block.content}</p>)}
-      </section>;
-    }
-    if (section.type === 'featured_products') {
-      return <section className="store-builder-preview-products" key={section.id}>
-        {section.imageAssetId ? <Image className="store-builder-preview-section-image" src={storefrontAssetUrl(section.imageAssetId)} alt={section.imageAlt || section.title} width={520} height={300} unoptimized /> : null}
-        <div><small>THE COLLECTION</small><h3>{section.title}</h3><p>{section.body}</p></div>
-        <div className="store-builder-preview-grid">
-          {(products.length ? products.slice(0, 3) : [{ title: 'Your product', price: 'Price will appear here' }, { title: 'Another product', price: 'Connected to your catalogue' }]).map((product, index) => (
-            <article key={product.title + index}>{product.imageUrl
-              ? <Image className="store-builder-product-image" src={product.imageUrl} alt={product.title} width={240} height={180} unoptimized />
-              : <div className="store-builder-product-image">{product.title.slice(0, 1).toUpperCase()}</div>}
-              <strong>{product.title}</strong><small>{product.price}</small></article>
-          ))}
+  const previewCategories = [...new Set(products.map((product) => product.category).filter((category): category is string => Boolean(category)))].sort();
+  const previewFeaturedContent = products.length ? <div className="storefront-product-grid">
+    {products.map((product, index) => (
+      <article className="storefront-product-card" key={product.title + index}>
+        {product.imageUrl
+          ? <div className="storefront-product-art"><Image src={product.imageUrl} alt={product.title + ' product image'} width={640} height={360} unoptimized className="storefront-product-image" /></div>
+          : <div className="storefront-product-art"><span>{product.title.slice(0, 1).toUpperCase()}</span></div>}
+        <div className="storefront-product-copy">
+          <h3>{product.title}</h3>
+          <p>{product.description || 'Quality selected by the store.'}</p>
+          {(product.category || product.tags.length) ? <div className="storefront-taxonomy">
+            {product.category ? <span className="storefront-category-label">{product.category}</span> : null}
+            {product.tags.map((tag) => <span key={tag}>{tag}</span>)}
+          </div> : null}
+          <div className="storefront-variants">
+            {(product.variants.length ? product.variants : [{ title: 'Default', price: 'Price not set' }]).map((variant, variantIndex) => (
+              <div className="storefront-variant" key={variant.title + variantIndex}>
+                <div><strong>{variant.title}</strong><b>{variant.price}</b></div>
+                <button type="button" className="secondary-button" disabled>Preview only</button>
+              </div>
+            ))}
+          </div>
         </div>
-        {blockContent.map((block) => block.type === 'button'
-          ? <span className="store-builder-preview-cta" key={block.id}>{block.content} ↗</span>
-          : block.type === 'badge'
-            ? <span className="store-builder-preview-badge" key={block.id}>{block.content}</span>
-            : <p className="store-builder-preview-block" key={block.id}>{block.content}</p>)}
-      </section>;
-    }
-    if (section.type === 'category_list') {
-      return <section className="store-builder-preview-info" key={section.id}>
-        {section.imageAssetId ? <Image className="store-builder-preview-section-image" src={storefrontAssetUrl(section.imageAssetId)} alt={section.imageAlt || section.title} width={520} height={300} unoptimized /> : null}
-        <h3>{section.title}</h3><p>{section.body}</p>
-        <div className="store-builder-preview-chips"><span>All categories</span><span>New arrivals</span><span>Popular</span></div>
-        {blockContent.map((block) => block.type === 'button'
-          ? <span className="store-builder-preview-cta" key={block.id}>{block.content} ↗</span>
-          : block.type === 'badge'
-            ? <span className="store-builder-preview-badge" key={block.id}>{block.content}</span>
-            : <p className="store-builder-preview-block" key={block.id}>{block.content}</p>)}
-      </section>;
-    }
-    if (section.type === 'promo_banner') {
-      return <section className="store-builder-preview-promo" key={section.id}>
-        {section.imageAssetId ? <Image className="store-builder-preview-section-image" src={storefrontAssetUrl(section.imageAssetId)} alt={section.imageAlt || section.title} width={520} height={300} unoptimized /> : null}
-        <div><h3>{section.title}</h3><p>{section.body}</p></div><span>{section.buttonLabel || 'Explore'} ↗</span>
-        {blockContent.map((block) => block.type === 'button'
-          ? <span className="store-builder-preview-cta" key={block.id}>{block.content} ↗</span>
-          : <p key={block.id}>{block.content}</p>)}
-      </section>;
-    }
-    if (section.type === 'benefits') {
-      return <section className="store-builder-preview-benefits" key={section.id}>
-        {section.imageAssetId ? <Image className="store-builder-preview-section-image" src={storefrontAssetUrl(section.imageAssetId)} alt={section.imageAlt || section.title} width={520} height={300} unoptimized /> : null}
-        <h3>{section.title}</h3><p>{section.body}</p>
-        <div>{blockContent.map((block) => block.type === 'button'
-          ? <span className="store-builder-preview-cta" key={block.id}>{block.content} ↗</span>
-          : <span className="store-builder-preview-badge" key={block.id}>{block.content}</span>)}</div>
-      </section>;
-    }
-    if (section.type === 'faq') {
-      return <section className="store-builder-preview-info" key={section.id}>
-        {section.imageAssetId ? <Image className="store-builder-preview-section-image" src={storefrontAssetUrl(section.imageAssetId)} alt={section.imageAlt || section.title} width={520} height={300} unoptimized /> : null}
-        <h3>{section.title}</h3><p>{section.body}</p>
-        {blockContent.map((block) => block.type === 'button'
-          ? <span className="store-builder-preview-cta" key={block.id}>{block.content} ↗</span>
-          : block.type === 'badge'
-            ? <span className="store-builder-preview-badge" key={block.id}>{block.content}</span>
-            : <p className="store-builder-preview-faq" key={block.id}>{block.content}</p>)}
-      </section>;
-    }
-    return <footer className="store-builder-preview-footer" key={section.id}>{section.imageAssetId ? <Image className="store-builder-preview-section-image" src={storefrontAssetUrl(section.imageAssetId)} alt={section.imageAlt || section.title} width={520} height={300} unoptimized /> : null}<strong>{section.title}</strong><span>{section.body}</span></footer>;
+      </article>
+    ))}
+  </div> : <div className="storefront-empty"><span>◇</span><h3>Your products appear here</h3><p>Activate products and add stock to see the live catalogue design.</p></div>;
+
+  function renderPreviewSection(section: StorefrontSection) {
+    return <StorefrontSectionRenderer
+      key={section.id}
+      section={section}
+      imageUrlForAsset={storefrontAssetUrl}
+      featuredContent={previewFeaturedContent}
+      featuredCountLabel={`${products.length} preview products`}
+      categories={previewCategories}
+      showCategories={theme.showCategories}
+      categoryControlsDisabled
+    />;
   }
 
   return (
@@ -732,19 +694,42 @@ export default function StoreBuilderEditor({
             </div>
           </div>
           <div className={viewport === 'mobile' ? 'store-builder-preview-frame is-mobile' : 'store-builder-preview-frame'}>
-            <div className={'store-builder-preview ' + previewThemeClass} style={previewStyle}>
-              <header className="store-builder-preview-nav">
-                {theme.brand.logoAssetId ? <Image src={storefrontAssetUrl(theme.brand.logoAssetId)} alt={storeName + ' logo'} width={26} height={26} unoptimized /> : <span className="store-builder-preview-mark">{storeName.slice(0, 1).toUpperCase()}</span>}
-                <strong>{storeName}</strong><span>{theme.pages.filter((page) => page.enabled).map((page) => page.title).join('　')}</span>
+            <main className={'storefront-shell store-builder-preview-shell ' + previewThemeClass} style={previewStyle}>
+              <header className="storefront-nav">
+                <a className="brand" href="#catalogue">
+                  {theme.brand.logoAssetId ? <Image className="storefront-brand-logo" src={storefrontAssetUrl(theme.brand.logoAssetId)} alt={storeName + ' logo'} width={34} height={34} unoptimized /> : <span className="brandMark">{storeName.slice(0, 1).toUpperCase()}</span>}
+                  <span>{storeName}<span className="brandDot">.</span></span>
+                </a>
+                <nav className="storefront-page-nav" aria-label="Store pages">
+                  {theme.pages.filter((page) => page.enabled).map((page) => <a href={'#page-' + page.slug} key={page.id}>{page.title}</a>)}
+                </nav>
+                <span className="storefront-workspace">Store preview</span>
+                <a className="storefront-cart-link" href="#preview-cart">Your cart · 0</a>
               </header>
               {selectedPreviewPage === 'home'
-                ? sections.filter((section) => section.enabled).map(renderPreviewSection)
+                ? <section className="storefront-body">
+                    <div className="storefront-page-sections" id="catalogue">
+                      {sections.filter((section) => section.enabled).map(renderPreviewSection)}
+                    </div>
+                    <aside className="storefront-checkout" id="preview-cart">
+                      <div className="storefront-section-heading">
+                        <div><p className="eyebrow">READY WHEN YOU ARE</p><h2>Your cart</h2></div>
+                        <span>0 lines</span>
+                      </div>
+                      <div className="storefront-cart-empty"><span>＋</span><p>Your cart is empty.</p><small>Add a product to begin checkout.</small></div>
+                      <div className="storefront-form">
+                        <h3>Delivery contact</h3>
+                        <label>Your name<input disabled placeholder="Customer name" /></label>
+                        <label>Email address<input disabled placeholder="you@example.com" /></label>
+                        <label>Phone number<input disabled placeholder="0801 234 5678" /></label>
+                        <p className="storefront-field-hint">The checkout form is preview-only. Customers will use the live, validated checkout on your published store.</p>
+                        <button type="button" className="primary-button full-width" disabled>Checkout preview</button>
+                        <p className="storefront-privacy">Your payment is handled by the selected payment provider. This store never receives card details.</p>
+                      </div>
+                    </aside>
+                  </section>
                 : (() => { const page = theme.pages.find((item) => item.slug === selectedPreviewPage && item.enabled); return page ? renderPreviewPage(page) : <p className="store-builder-help">Enable this page to preview it.</p>; })()}
-              {!sections.some((section) => section.enabled && section.type === 'footer')
-                ? <footer className="store-builder-preview-footer">{storeName} · Powered by Commerce</footer>
-                : null}
-            </div>
-          </div>
+            </main>          </div>
           <p className="store-builder-preview-note">The preview shows your section order and copy. Live checkout, inventory and Nigerian delivery stay connected to the same Commerce workspace.</p>
         </section>
       </div>

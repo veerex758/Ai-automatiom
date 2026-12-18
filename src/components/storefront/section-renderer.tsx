@@ -1,0 +1,132 @@
+import Image from 'next/image';
+import type { ReactNode } from 'react';
+import type { StorefrontSection } from '@/lib/storefront-theme';
+
+type Props = {
+  section: StorefrontSection;
+  imageUrlForAsset: (assetId: string) => string;
+  featuredContent?: ReactNode;
+  featuredCountLabel?: string;
+  categories?: string[];
+  showCategories?: boolean;
+  activeCategory?: string;
+  onCategoryChange?: (category: string) => void;
+  categoryControlsDisabled?: boolean;
+};
+
+/**
+ * The canonical storefront section renderer. Both the public storefront and
+ * the merchant's visual editor use this component so design previews cannot
+ * silently drift into a separate, approximate implementation.
+ */
+export default function StorefrontSectionRenderer({
+  section,
+  imageUrlForAsset,
+  featuredContent,
+  featuredCountLabel,
+  categories = [],
+  showCategories = true,
+  activeCategory = '',
+  onCategoryChange,
+  categoryControlsDisabled = false
+}: Props) {
+  const blocks = section.blocks.filter((block) => block.content.trim());
+  const image = (className = 'storefront-section-image') => section.imageAssetId
+    ? <Image className={className} src={imageUrlForAsset(section.imageAssetId)} alt={section.imageAlt || section.title} width={1200} height={500} unoptimized />
+    : null;
+  const blockLink = (block: typeof blocks[number]) =>
+    <a className="storefront-block-link" href={block.href ?? '#catalogue'} key={block.id}>{block.content} ↗</a>;
+
+  if (section.type === 'hero') {
+    return <section className="storefront-hero" key={section.id}>
+      {image('storefront-section-image storefront-hero-image')}
+      <p className="eyebrow">THE OFFICIAL STORE</p>
+      <h1>{section.title}</h1>
+      <p>{section.body}</p>
+      <a className="primary-button" href="#catalogue">{section.buttonLabel || 'Explore the catalogue'} <span>↓</span></a>
+      {blocks.map((block) => block.type === 'button'
+        ? blockLink(block)
+        : block.type === 'badge'
+          ? <span className="storefront-block-badge" key={block.id}>{block.content}</span>
+          : <p className="storefront-section-block" key={block.id}>{block.content}</p>)}
+    </section>;
+  }
+
+  if (section.type === 'featured_products') {
+    return <section className="storefront-catalogue storefront-page-section" key={section.id}>
+      {image()}
+      <div className="storefront-section-heading">
+        <div><p className="eyebrow">THE COLLECTION</p><h2>{section.title}</h2><p className="storefront-section-description">{section.body}</p></div>
+        <span>{featuredCountLabel ?? 'Preview products'}</span>
+      </div>
+      {featuredContent ?? <div className="storefront-empty"><span>◇</span><h3>Products are being prepared</h3><p>This store has not published any in-stock products yet. Please check back soon.</p></div>}
+      {blocks.map((block) => block.type === 'button'
+        ? blockLink(block)
+        : block.type === 'badge'
+          ? <span className="storefront-block-badge" key={block.id}>{block.content}</span>
+          : <p className="storefront-section-block" key={block.id}>{block.content}</p>)}
+    </section>;
+  }
+
+  if (section.type === 'category_list') {
+    if (!showCategories || !categories.length) return null;
+    return <section className="storefront-category-section storefront-page-section" key={section.id}>
+      {image()}
+      <div><p className="eyebrow">BROWSE THE STORE</p><h2>{section.title}</h2><p>{section.body}</p></div>
+      <div className="storefront-category-filter" role="group" aria-label="Filter by category">
+        <button type="button" className={activeCategory ? 'secondary-button' : 'primary-button'} aria-pressed={!activeCategory}
+          disabled={categoryControlsDisabled} onClick={() => onCategoryChange?.('')}>All categories</button>
+        {categories.map((category) => <button type="button" key={category}
+          className={activeCategory === category ? 'primary-button' : 'secondary-button'}
+          aria-pressed={activeCategory === category} disabled={categoryControlsDisabled}
+          onClick={() => onCategoryChange?.(category)}>{category}</button>)}
+      </div>
+      {blocks.map((block) => block.type === 'button'
+        ? blockLink(block)
+        : block.type === 'badge'
+          ? <span className="storefront-block-badge" key={block.id}>{block.content}</span>
+          : <p className="storefront-section-block" key={block.id}>{block.content}</p>)}
+    </section>;
+  }
+
+  if (section.type === 'promo_banner') {
+    return <section className="storefront-promo-section storefront-page-section" key={section.id}>
+      {image()}
+      <div><p className="eyebrow">FROM OUR STORE</p><h2>{section.title}</h2><p>{section.body}</p></div>
+      {section.buttonLabel ? <a className="primary-button" href="#catalogue">{section.buttonLabel} ↗</a> : null}
+      <div className="storefront-promo-blocks">{blocks.map((block) => block.type === 'button'
+        ? blockLink(block)
+        : <span className={block.type === 'badge' ? 'storefront-block-badge' : ''} key={block.id}>{block.content}</span>)}</div>
+    </section>;
+  }
+
+  if (section.type === 'benefits') {
+    return <section className="storefront-benefits-section storefront-page-section" key={section.id}>
+      {image()}
+      <div><h2>{section.title}</h2><p>{section.body}</p></div>
+      <div className="storefront-benefits-list">{blocks.map((block) => block.type === 'button'
+        ? blockLink(block)
+        : <span key={block.id}>{block.content}</span>)}</div>
+    </section>;
+  }
+
+  if (section.type === 'faq') {
+    return <section className="storefront-faq-section storefront-page-section" key={section.id}>
+      {image()}
+      <div><p className="eyebrow">HELP & INFORMATION</p><h2>{section.title}</h2><p>{section.body}</p></div>
+      <div>{blocks.map((block) => block.type === 'text'
+        ? <details key={block.id}><summary>{block.content.split('?')[0].slice(0, 110)}?</summary><p>{block.content.includes('?') ? block.content.slice(block.content.indexOf('?') + 1).trim() : block.content}</p></details>
+        : block.type === 'button'
+          ? blockLink(block)
+          : <span className="storefront-block-badge" key={block.id}>{block.content}</span>)}</div>
+    </section>;
+  }
+
+  return <footer className="storefront-custom-footer" key={section.id}>
+    {image()}
+    <strong>{section.title}</strong><p>{section.body}</p>
+    <div>{blocks.map((block) => block.type === 'button'
+      ? blockLink(block)
+      : <span key={block.id}>{block.content}</span>)}</div>
+  </footer>;
+}

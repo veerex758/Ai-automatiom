@@ -5,6 +5,7 @@ import Image from 'next/image';
 import { formatMinorAmount } from '@/lib/money';
 import { NIGERIAN_STATES } from '@/lib/nigeria-states';
 import { DEFAULT_STOREFRONT_THEME, STOREFRONT_ACCENTS, type StorefrontTheme, type StorefrontSection } from '@/lib/storefront-theme';
+import StorefrontSectionRenderer from '@/components/storefront/section-renderer';
 
 type StorefrontVariant = {
   id: string;
@@ -314,124 +315,60 @@ export default function StorefrontClient({ catalog }: Props) {
   }
 
   function renderPublicSection(section: StorefrontSection) {
-    const blocks = section.blocks.filter((block) => block.content.trim());
-    if (section.type === 'hero') {
-      return <section className="storefront-hero" key={section.id}>
-        {section.imageAssetId ? <Image className="storefront-section-image storefront-hero-image" src={storefrontAssetUrl(section.imageAssetId)} alt={section.imageAlt || section.title} width={1400} height={650} unoptimized /> : null}
-        <p className="eyebrow">THE OFFICIAL STORE</p>
-        <h1>{section.title}</h1>
-        <p>{section.body}</p>
-        <a className="primary-button" href="#catalogue">{section.buttonLabel || 'Explore the catalogue'} <span>↓</span></a>
-        {blocks.map((block) => block.type === 'button'
-          ? <a className="storefront-block-link" href={block.href ?? '#catalogue'} key={block.id}>{block.content} ↗</a>
-          : block.type === 'badge'
-            ? <span className="storefront-block-badge" key={block.id}>{block.content}</span>
-            : <p className="storefront-section-block" key={block.id}>{block.content}</p>)}
-      </section>;
-    }
-
     if (section.type === 'featured_products') {
-      return <section className="storefront-catalogue storefront-page-section" key={section.id}>
-        {section.imageAssetId ? <Image className="storefront-section-image" src={storefrontAssetUrl(section.imageAssetId)} alt={section.imageAlt || section.title} width={1200} height={500} unoptimized /> : null}
-        <div className="storefront-section-heading">
-          <div><p className="eyebrow">THE COLLECTION</p><h2>{section.title}</h2><p className="storefront-section-description">{section.body}</p></div>
-          <span>{visibleProducts.length} of {catalog.products.length} products</span>
-        </div>
-        {catalog.products.length ? <>
-          <label className="storefront-search">Search products
-            <input type="search" value={searchTerm} onChange={(event) => setSearchTerm(event.target.value)} maxLength={80} placeholder="Search products and variants" aria-label="Search products" />
-          </label>
-          {visibleProducts.length ? <div className="storefront-product-grid">
-            {visibleProducts.map((product) => (
-              <article className="storefront-product-card" key={product.id}>
-                {product.image_url ? <div className="storefront-product-art"><Image src={product.image_url} alt={product.title + " product image"} width={640} height={360} unoptimized className="storefront-product-image" /></div> : <div className="storefront-product-art"><span>{product.title.slice(0, 1).toUpperCase()}</span></div>}
-                <div className="storefront-product-copy">
-                  <h3>{product.title}</h3>
-                  <p>{product.description || 'Quality selected by the store.'}</p>
-                  {(product.category || product.tags.length) ? <div className="storefront-taxonomy">
-                    {product.category ? <span className="storefront-category-label">{product.category}</span> : null}
-                    {product.tags.map((tag) => <span key={tag}>{tag}</span>)}
-                  </div> : null}
-                  <div className="storefront-variants">
-                    {product.variants.map((variant) => (
-                      <div className="storefront-variant" key={variant.id}>
-                        <div><strong>{variant.title}</strong><b>{formatMinorAmount(variant.price_minor, variant.currency)}</b></div>
-                        <button type="button" className="secondary-button" disabled={!variant.in_stock} onClick={() => changeQuantity(variant.id, 1)}>
-                          {variant.in_stock ? 'Add +' : 'Out of stock'}
-                        </button>
-                      </div>
-                    ))}
-                  </div>
+      const featuredContent = catalog.products.length ? <>
+        <label className="storefront-search">Search products
+          <input type="search" value={searchTerm} onChange={(event) => setSearchTerm(event.target.value)} maxLength={80} placeholder="Search products and variants" aria-label="Search products" />
+        </label>
+        {visibleProducts.length ? <div className="storefront-product-grid">
+          {visibleProducts.map((product) => (
+            <article className="storefront-product-card" key={product.id}>
+              {product.image_url ? <div className="storefront-product-art"><Image src={product.image_url} alt={product.title + " product image"} width={640} height={360} unoptimized className="storefront-product-image" /></div> : <div className="storefront-product-art"><span>{product.title.slice(0, 1).toUpperCase()}</span></div>}
+              <div className="storefront-product-copy">
+                <h3>{product.title}</h3>
+                <p>{product.description || 'Quality selected by the store.'}</p>
+                {(product.category || product.tags.length) ? <div className="storefront-taxonomy">
+                  {product.category ? <span className="storefront-category-label">{product.category}</span> : null}
+                  {product.tags.map((tag) => <span key={tag}>{tag}</span>)}
+                </div> : null}
+                <div className="storefront-variants">
+                  {product.variants.map((variant) => (
+                    <div className="storefront-variant" key={variant.id}>
+                      <div><strong>{variant.title}</strong><b>{formatMinorAmount(variant.price_minor, variant.currency)}</b></div>
+                      <button type="button" className="secondary-button" disabled={!variant.in_stock} onClick={() => changeQuantity(variant.id, 1)}>
+                        {variant.in_stock ? 'Add +' : 'Out of stock'}
+                      </button>
+                    </div>
+                  ))}
                 </div>
-              </article>
-            ))}
-          </div> : <div className="storefront-empty" role="status"><span>⌕</span><h3>No matching products</h3><p>Try a different product or variant name.</p></div>}
-        </> : <div className="storefront-empty"><span>◇</span><h3>Products are being prepared</h3><p>This store has not published any in-stock products yet. Please check back soon.</p></div>}
-        {blocks.map((block) => block.type === 'button'
-          ? <a className="storefront-block-link" href={block.href ?? '#catalogue'} key={block.id}>{block.content} ↗</a>
-          : block.type === 'badge'
-            ? <span className="storefront-block-badge" key={block.id}>{block.content}</span>
-            : <p className="storefront-section-block" key={block.id}>{block.content}</p>)}
-      </section>;
+              </div>
+            </article>
+          ))}
+        </div> : <div className="storefront-empty" role="status"><span>⌕</span><h3>No matching products</h3><p>Try a different product or variant name.</p></div>}
+      </> : <div className="storefront-empty"><span>◇</span><h3>Products are being prepared</h3><p>This store has not published any in-stock products yet. Please check back soon.</p></div>;
+
+      return <StorefrontSectionRenderer
+        key={section.id}
+        section={section}
+        imageUrlForAsset={storefrontAssetUrl}
+        featuredContent={featuredContent}
+        featuredCountLabel={`${visibleProducts.length} of ${catalog.products.length} products`}
+      />;
     }
 
     if (section.type === 'category_list') {
-      if (!theme.showCategories || !categories.length) return null;
-      return <section className="storefront-category-section storefront-page-section" key={section.id}>
-        {section.imageAssetId ? <Image className="storefront-section-image" src={storefrontAssetUrl(section.imageAssetId)} alt={section.imageAlt || section.title} width={1200} height={500} unoptimized /> : null}
-        <div><p className="eyebrow">BROWSE THE STORE</p><h2>{section.title}</h2><p>{section.body}</p></div>
-        <div className="storefront-category-filter" role="group" aria-label="Filter by category">
-          <button type="button" className={activeCategory ? 'secondary-button' : 'primary-button'} aria-pressed={!activeCategory} onClick={() => setActiveCategory('')}>All categories</button>
-          {categories.map((category) => <button type="button" key={category} className={activeCategory === category ? 'primary-button' : 'secondary-button'} aria-pressed={activeCategory === category} onClick={() => setActiveCategory(category)}>{category}</button>)}
-        </div>
-        {blocks.map((block) => block.type === 'button'
-          ? <a className="storefront-block-link" href={block.href ?? '#catalogue'} key={block.id}>{block.content} ↗</a>
-          : block.type === 'badge'
-            ? <span className="storefront-block-badge" key={block.id}>{block.content}</span>
-            : <p className="storefront-section-block" key={block.id}>{block.content}</p>)}
-      </section>;
+      return <StorefrontSectionRenderer
+        key={section.id}
+        section={section}
+        imageUrlForAsset={storefrontAssetUrl}
+        categories={categories}
+        showCategories={theme.showCategories}
+        activeCategory={activeCategory}
+        onCategoryChange={setActiveCategory}
+      />;
     }
 
-    if (section.type === 'promo_banner') {
-      return <section className="storefront-promo-section storefront-page-section" key={section.id}>
-        {section.imageAssetId ? <Image className="storefront-section-image" src={storefrontAssetUrl(section.imageAssetId)} alt={section.imageAlt || section.title} width={1200} height={500} unoptimized /> : null}
-        <div><p className="eyebrow">FROM OUR STORE</p><h2>{section.title}</h2><p>{section.body}</p></div>
-        {section.buttonLabel ? <a className="primary-button" href="#catalogue">{section.buttonLabel} ↗</a> : null}
-        <div className="storefront-promo-blocks">{blocks.map((block) => block.type === 'button'
-          ? <a className="storefront-block-link" href={block.href ?? '#catalogue'} key={block.id}>{block.content} ↗</a>
-          : <span className={block.type === 'badge' ? 'storefront-block-badge' : ''} key={block.id}>{block.content}</span>)}</div>
-      </section>;
-    }
-
-    if (section.type === 'benefits') {
-      return <section className="storefront-benefits-section storefront-page-section" key={section.id}>
-        {section.imageAssetId ? <Image className="storefront-section-image" src={storefrontAssetUrl(section.imageAssetId)} alt={section.imageAlt || section.title} width={1200} height={500} unoptimized /> : null}
-        <div><h2>{section.title}</h2><p>{section.body}</p></div>
-        <div className="storefront-benefits-list">{blocks.map((block) => block.type === 'button'
-          ? <a className="storefront-block-link" href={block.href ?? '#catalogue'} key={block.id}>{block.content} ↗</a>
-          : <span key={block.id}>{block.content}</span>)}</div>
-      </section>;
-    }
-
-    if (section.type === 'faq') {
-      return <section className="storefront-faq-section storefront-page-section" key={section.id}>
-        {section.imageAssetId ? <Image className="storefront-section-image" src={storefrontAssetUrl(section.imageAssetId)} alt={section.imageAlt || section.title} width={1200} height={500} unoptimized /> : null}
-        <div><p className="eyebrow">HELP & INFORMATION</p><h2>{section.title}</h2><p>{section.body}</p></div>
-        <div>{blocks.map((block) => block.type === 'text'
-          ? <details key={block.id}><summary>{block.content.split('?')[0].slice(0, 110)}?</summary><p>{block.content.includes('?') ? block.content.slice(block.content.indexOf('?') + 1).trim() : block.content}</p></details>
-          : block.type === 'button'
-            ? <a className="storefront-block-link" href={block.href ?? '#catalogue'} key={block.id}>{block.content} ↗</a>
-            : <span className="storefront-block-badge" key={block.id}>{block.content}</span>)}</div>
-      </section>;
-    }
-
-    return <footer className="storefront-custom-footer" key={section.id}>
-      {section.imageAssetId ? <Image className="storefront-section-image" src={storefrontAssetUrl(section.imageAssetId)} alt={section.imageAlt || section.title} width={1200} height={500} unoptimized /> : null}
-      <strong>{section.title}</strong><p>{section.body}</p>
-      <div>{blocks.map((block) => block.type === 'button'
-        ? <a className="storefront-block-link" href={block.href ?? '#catalogue'} key={block.id}>{block.content} ↗</a>
-        : <span key={block.id}>{block.content}</span>)}</div>
-    </footer>;
+    return <StorefrontSectionRenderer key={section.id} section={section} imageUrlForAsset={storefrontAssetUrl} />;
   }
 
   return (
