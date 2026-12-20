@@ -3,10 +3,8 @@
 import { useState, type DragEvent, type ChangeEvent } from 'react';
 import Image from 'next/image';
 import StorefrontSectionRenderer from '@/components/storefront/section-renderer';
-import StorefrontContentPageRenderer from '@/components/storefront/content-page-renderer';
-import { getStorefrontPresentation } from '@/lib/storefront-presentation';
+import StorefrontRenderer from '@/components/storefront/storefront-renderer';
 import StorefrontProductGrid from '@/components/storefront/product-grid';
-import StorefrontHeader from '@/components/storefront/storefront-header';
 import { publishStorefrontThemeAction, restoreStorefrontThemeRevisionAction, saveStorefrontThemeAction } from '@/app/actions/merchant';
 import {
   createStorefrontSection,
@@ -189,7 +187,6 @@ export default function StoreBuilderEditor({
   const [undoStack, setUndoStack] = useState<StorefrontTheme[]>([]);
   const [redoStack, setRedoStack] = useState<StorefrontTheme[]>([]);
 
-  const previewPresentation = getStorefrontPresentation(theme, 'store-builder-preview-shell');
   const storefrontUrl = '/s/' + workspaceSlug + '/' + storeSlug;
   const sections = theme.sections;
   const hasUnsavedChanges = JSON.stringify(theme) !== JSON.stringify(initialTheme);
@@ -267,6 +264,13 @@ export default function StoreBuilderEditor({
   function updatePage(pageId: string, changes: Partial<StorefrontPage>) {
     if (changes.slug !== undefined && theme.pages.some((page) => page.id !== pageId && page.slug === changes.slug)) return;
     if (changes.slug !== undefined && (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(changes.slug) || changes.slug.length > 48 || changes.slug === 'home')) return;
+
+    const selectedPage = theme.pages.find((page) => page.id === pageId);
+    if (selectedPage?.slug === selectedPreviewPage) {
+      if (changes.enabled === false) setSelectedPreviewPage('home');
+      else if (changes.slug && changes.slug !== selectedPage.slug) setSelectedPreviewPage(changes.slug);
+    }
+
     commitTheme((current) => ({ ...current, pages: current.pages.map((page) => page.id === pageId ? { ...page, ...changes } : page) }));
   }
 
@@ -394,15 +398,6 @@ export default function StoreBuilderEditor({
     });
     setAiDraft(null);
     setAiNotice('AI suggestions are now in your editor. Review every section and save when ready.');
-  }
-
-  function renderPreviewPage(page: StorefrontPage) {
-    return <StorefrontContentPageRenderer
-      page={page}
-      storeName={storeName}
-      storeHref={storefrontUrl}
-      previewOnly
-    />;
   }
 
   const previewCategories = [...new Set(products.map((product) => product.category).filter((category): category is string => Boolean(category)))].sort();
@@ -686,44 +681,35 @@ export default function StoreBuilderEditor({
             </div>
           </div>
           <div className={viewport === 'mobile' ? 'store-builder-preview-frame is-mobile' : 'store-builder-preview-frame'}>
-            <main className={previewPresentation.className} style={previewPresentation.style}>
-              <StorefrontHeader
-                storeName={storeName}
-                workspaceName={workspaceName}
-                workspaceSlug={workspaceSlug}
-                storeSlug={storeSlug}
-                logoAssetId={theme.brand.logoAssetId}
-                pages={theme.pages.filter((page) => page.enabled).map(({ id, slug, title }) => ({ id, slug, title }))}
-                cartItemCount={0}
-                imageUrlForAsset={storefrontAssetUrl}
-                previewOnly
-                includeHomeLink={selectedPreviewPage !== 'home'}
-                showCartLink={selectedPreviewPage === 'home'}
-              />
-              {selectedPreviewPage === 'home'
-                ? <section className="storefront-body">
-                    <div className="storefront-page-sections" id="catalogue">
-                      {sections.filter((section) => section.enabled).map(renderPreviewSection)}
-                    </div>
-                    <aside className="storefront-checkout" id="preview-cart">
-                      <div className="storefront-section-heading">
-                        <div><p className="eyebrow">READY WHEN YOU ARE</p><h2>Your cart</h2></div>
-                        <span>0 lines</span>
-                      </div>
-                      <div className="storefront-cart-empty"><span>＋</span><p>Your cart is empty.</p><small>Add a product to begin checkout.</small></div>
-                      <div className="storefront-form">
-                        <h3>Delivery contact</h3>
-                        <label>Your name<input disabled placeholder="Customer name" /></label>
-                        <label>Email address<input disabled placeholder="you@example.com" /></label>
-                        <label>Phone number<input disabled placeholder="0801 234 5678" /></label>
-                        <p className="storefront-field-hint">The checkout form is preview-only. Customers will use the live, validated checkout on your published store.</p>
-                        <button type="button" className="primary-button full-width" disabled>Checkout preview</button>
-                        <p className="storefront-privacy">Your payment is handled by the selected payment provider. This store never receives card details.</p>
-                      </div>
-                    </aside>
-                  </section>
-                : (() => { const page = theme.pages.find((item) => item.slug === selectedPreviewPage && item.enabled); return page ? renderPreviewPage(page) : <p className="store-builder-help">Enable this page to preview it.</p>; })()}
-            </main>          </div>
+            <StorefrontRenderer
+              workspace={{ slug: workspaceSlug, name: workspaceName }}
+              store={{ slug: storeSlug, name: storeName }}
+              theme={theme}
+              cartItemCount={0}
+              previewOnly
+              onPreviewNavigate={setSelectedPreviewPage}
+              contentPage={selectedPreviewPage === 'home' ? undefined : theme.pages.find((item) => item.slug === selectedPreviewPage && item.enabled)}
+              renderSection={renderPreviewSection}
+              checkoutContent={selectedPreviewPage === 'home' ? (
+                <>
+                  <div className="storefront-section-heading">
+                    <div><p className="eyebrow">READY WHEN YOU ARE</p><h2>Your cart</h2></div>
+                    <span>0 lines</span>
+                  </div>
+                  <div className="storefront-cart-empty"><span>＋</span><p>Your cart is empty.</p><small>Add a product to begin checkout.</small></div>
+                  <div className="storefront-form">
+                    <h3>Delivery contact</h3>
+                    <label>Your name<input disabled placeholder="Customer name" /></label>
+                    <label>Email address<input disabled placeholder="you@example.com" /></label>
+                    <label>Phone number<input disabled placeholder="0801 234 5678" /></label>
+                    <p className="storefront-field-hint">The checkout form is preview-only. Customers will use the live, validated checkout on their published store.</p>
+                    <button type="button" className="primary-button full-width" disabled>Checkout preview</button>
+                    <p className="storefront-privacy">Your payment is handled by the selected payment provider. This store never receives card details.</p>
+                  </div>
+                </>
+              ) : undefined}
+            />
+          </div>
           <p className="store-builder-preview-note">The preview shows your section order and copy. Live checkout, inventory and Nigerian delivery stay connected to the same Commerce workspace.</p>
         </section>
       </div>

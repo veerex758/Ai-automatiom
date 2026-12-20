@@ -20,6 +20,14 @@ AI should help merchants create first drafts, enrich catalogues, write product d
 ### 4. Unified selling
 The website, WhatsApp-assisted order capture, inventory, customers, orders and point of sale belong in one workspace and use the same product and stock records. Manual WhatsApp assistance must be described honestly until an official WhatsApp Business API integration is connected.
 
+## Phase 1 — editor architecture, design system and exact renderer
+
+The Phase 1 implementation is tracked in `docs/commerce/store-builder-phase1.md` and the dedicated `feat/store-builder-phase1-foundation` branch.
+
+The merchant editor preview, published homepage and published content pages now share `StorefrontRenderer`. The editor supplies safe preview-only cart/checkout content, while the published storefront retains its real cart and checkout interactions. Both use the same theme shell, navigation, section container, shared section/product/page renderers and typed design tokens. Preview navigation switches pages inside the editor instead of navigating away.
+
+This is branch-only engineering evidence. It has not been merged or deployed. Database-backed merchant lifecycle tests and SQL CI remain outstanding in this workspace.
+
 ## Implemented in the feature branch
 
 ### Visual Store Builder

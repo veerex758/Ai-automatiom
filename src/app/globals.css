@@ -1605,3 +1605,51 @@ td strong { color: #263b2d; }
 .shipment-timeline li small{font-size:9px;color:var(--muted)}
 @media(max-width:800px){.shipment-card-details{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:580px){.shipment-card-heading{flex-direction:column}.shipment-card-details{grid-template-columns:1fr 1fr}}
+
+
+/* Canonical Storefront Design System — shared by editor preview and published stores. */
+.storefront-shell {
+  background: var(--storefront-page-background, #fbfcfa);
+  color: var(--storefront-text, #26352b);
+}
+.storefront-shell .storefront-hero {
+  background: var(--storefront-hero-background, #f4f5f0);
+}
+.storefront-shell .storefront-product-card,
+.storefront-shell .storefront-category-section,
+.storefront-shell .storefront-faq-section,
+.storefront-shell .storefront-content-article {
+  background: var(--storefront-surface, #fff);
+  border-color: var(--storefront-border, #e7ece7);
+  border-radius: var(--storefront-card-radius, 12px);
+  box-shadow: var(--storefront-card-shadow, 0 8px 26px rgba(27, 45, 32, 0.055));
+  color: var(--storefront-text, #26352b);
+}
+.storefront-shell .storefront-section-description,
+.storefront-shell .storefront-content-body,
+.storefront-shell .storefront-section-block {
+  color: var(--storefront-muted, #718078);
+}
+.storefront-shell .storefront-custom-footer {
+  border-color: var(--storefront-border, #e7ece7);
+  color: var(--storefront-muted, #718078);
+}
+.storefront-shell .storefront-page-sections,
+.storefront-shell .storefront-content-article {
+  max-width: var(--storefront-content-max, 1040px);
+}
+.storefront-shell .storefront-content-article {
+  width: calc(100% - 40px);
+}
+.storefront-shell .storefront-section-image,
+.storefront-shell .storefront-product-art {
+  border-radius: calc(var(--storefront-card-radius, 12px) - 2px);
+}
+.storefront-shell .storefront-block-badge,
+.storefront-shell .storefront-category-label {
+  border-color: var(--storefront-border, #e7ece7);
+}
+.storefront-shell .storefront-nav {
+  background: var(--storefront-surface, #fff);
+  border-color: var(--storefront-border, #e7ece7);
+}

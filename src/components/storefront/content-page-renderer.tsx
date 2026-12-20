@@ -6,14 +6,21 @@ type Props = {
   storeName: string;
   storeHref: string;
   previewOnly?: boolean;
+  onPreviewNavigate?: (pageSlug: string) => void;
 };
 
 /** Canonical page body shared by the editor preview and published custom pages. */
 export default function StorefrontContentPageRenderer({
-  page, storeName, storeHref, previewOnly = false
+  page, storeName, storeHref, previewOnly = false, onPreviewNavigate
 }: Props) {
   function keepPreviewInEditor(event: MouseEvent<HTMLAnchorElement>) {
     if (previewOnly) event.preventDefault();
+  }
+
+  function returnToStore(event: MouseEvent<HTMLAnchorElement>) {
+    if (!previewOnly) return;
+    event.preventDefault();
+    onPreviewNavigate?.('home');
   }
 
   return (
@@ -30,7 +37,7 @@ export default function StorefrontContentPageRenderer({
               ? <details key={block.id}><summary>{block.content.split('?')[0].slice(0, 110)}?</summary><p>{block.content.includes('?') ? block.content.slice(block.content.indexOf('?') + 1).trim() : block.content}</p></details>
               : <p key={block.id}>{block.content}</p>)}
       </div>
-      <a className="primary-button" href={storeHref} onClick={keepPreviewInEditor}>Return to {storeName}</a>
+      <a className="primary-button" href={storeHref} onClick={returnToStore}>Return to {storeName}</a>
     </article>
   );
 }
