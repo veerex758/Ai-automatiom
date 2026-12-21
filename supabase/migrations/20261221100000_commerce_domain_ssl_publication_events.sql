@@ -257,5 +257,5 @@ $$;
 
 revoke all on function public.publish_commerce_storefront_theme(uuid,uuid,jsonb,jsonb,uuid)
   from public, anon;
-grant execute on function public.publish_commerce_storefront_theme(uuid,uuid,jsonb,uuid)
+grant execute on function public.publish_commerce_storefront_theme(uuid,uuid,jsonb,jsonb,uuid)
   to authenticated;
