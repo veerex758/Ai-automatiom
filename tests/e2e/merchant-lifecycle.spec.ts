@@ -528,6 +528,11 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
     await expect(page.locator('.store-builder-page-editor').last().getByLabel('Visible')).toBeChecked();
     await expectStoryPageInDraft();
 
+    await page.getByLabel('Name this revision').fill('Northstar launch baseline');
+    await page.getByRole('button', { name: 'Save named revision' }).click();
+    const namedBaseline = page.locator('.store-builder-version-history article').filter({ hasText: 'Northstar launch baseline' });
+    await expect(namedBaseline).toBeVisible();
+
     await page.getByLabel('Store background').selectOption('warm');
     await expect(page.getByRole('button', { name: 'Publish design' })).toBeDisabled();
     // The URL already contains saved=1 from the first save. Wait for the actual
@@ -544,6 +549,10 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
     await expect(page.locator('.store-builder-page-editor').last().getByLabel('Visible')).toBeChecked();
     await expectStoryPageInDraft();
     await expect(page.locator('.store-builder-version-history')).toContainText('Before save');
+    const savedBaseline = page.locator('.store-builder-version-history article').filter({ hasText: 'Northstar launch baseline' });
+    await savedBaseline.getByRole('button', { name: 'Compare' }).click();
+    await expect(savedBaseline.locator('.store-builder-change-summary'))
+      .toContainText('Brand identity, typography or layout changed');
     // Restore the exact persisted snapshot that contains the enabled custom page.
     // Do not rely on presentation order when multiple snapshots share the same label.
     const { data: storeRecord, error: storeLookupError } = await admin!
@@ -612,8 +621,10 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
     await expect(page.locator('.store-builder-page-editor').last().getByLabel('SEO title')).toHaveValue('Our story | Northstar');
     await expect(page.locator('.store-builder-page-editor').last().getByLabel('Allow search engines to index this page')).not.toBeChecked();
 
+    await page.getByLabel('Publication name').fill('Northstar launch baseline');
     await page.getByRole('button', { name: 'Publish design' }).click();
     await expect(page).toHaveURL(/\/store-builder\?.*published=1/);
+    await expect(page.locator('.store-builder-publication-history')).toContainText('Northstar launch baseline');
     const publishedLogoResponse = page.waitForResponse((response) => {
       const responseUrl = new URL(response.url());
       const sourceUrl = responseUrl.searchParams.get('url');
@@ -671,6 +682,25 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
     expect(liveShellStyle).toEqual(editorShellStyle);
     await expect(page.locator('main.storefront-shell .storefront-page-nav').getByRole('link', { name: 'Home' })).toBeVisible();
     await expect(page.locator('main.storefront-shell .storefront-cart-link')).toHaveCount(0);
+
+    // Publish a second version, then roll the live storefront back to the first.
+    await page.goto('/store-builder');
+    await page.getByLabel(/Store title/).fill('Northstar temporary release');
+    await expect(page.locator('.store-builder-save-status'))
+      .toContainText('All changes saved privately', { timeout: 20_000 });
+    await page.getByLabel('Publication name').fill('Temporary storefront release');
+    await page.getByRole('button', { name: 'Publish design' }).click();
+    await expect(page).toHaveURL(/\/store-builder\?.*published=1/);
+    const olderRelease = page.locator('.store-builder-publication-history article')
+      .filter({ hasText: 'Northstar launch baseline' });
+    await expect(olderRelease).toBeVisible();
+    await expect(olderRelease.getByRole('button', { name: 'Rollback live to this version' })).toBeEnabled();
+    await olderRelease.getByRole('button', { name: 'Rollback live to this version' }).click();
+    await expect(page).toHaveURL(/\/store-builder\?.*rolled_back=1/);
+    await expect(page.locator('.store-builder-publication-history')).toContainText('Rollback');
+    await page.goto('/s/' + workspaceSlug + '/main');
+    await expect(page).toHaveTitle('Northstar official store');
+    await expect(page.getByRole('heading', { name: 'Northstar official store' })).toBeVisible();
   });
 
   test('store publication, storefront search, cart persistence, and delivery-gated checkout fail safely', async ({ page }) => {
