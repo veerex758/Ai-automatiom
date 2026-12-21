@@ -1,6 +1,6 @@
 import type { MetadataRoute } from 'next';
 import { createCommerceAdminClient } from '@/lib/supabase/admin';
-import { DEFAULT_STOREFRONT_THEME, getStorefrontTheme } from '@/lib/storefront-theme';
+import { getStorefrontTheme } from '@/lib/storefront-theme';
 import { getCommerceSiteUrl } from '@/lib/site-url';
 
 type StoreRow = { id: string; name: string; slug: string; workspace_id: string; updated_at?: string };
