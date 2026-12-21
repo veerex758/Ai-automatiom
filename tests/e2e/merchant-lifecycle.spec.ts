@@ -392,7 +392,9 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
     await page.getByLabel('Quantity change').fill('-99');
     await page.getByLabel('Reason').fill('E2E oversell prevention check');
     await page.getByRole('button', { name: 'Save adjustment' }).click();
-    await expect(page).toHaveURL(/\/inventory\?error=adjust$/);
+    // The isolated DB-backed server action can take slightly over five seconds
+    // under mobile Chromium load; keep the exact rejection redirect assertion.
+    await expect(page).toHaveURL(/\/inventory\?error=adjust$/, { timeout: 15_000 });
     await expect(page.getByText(/Stock could not be adjusted/)).toBeVisible();
 
     await page.getByLabel('Product variant').selectOption(baseVariantId!);
@@ -400,7 +402,7 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
     await page.getByLabel('Quantity change').fill('2');
     await page.getByLabel('Reason').fill('E2E synthetic goods receipt');
     await page.getByRole('button', { name: 'Save adjustment' }).click();
-    await expect(page).toHaveURL(/\/inventory\?adjusted=1$/);
+    await expect(page).toHaveURL(/\/inventory\?adjusted=1$/, { timeout: 15_000 });
     await expect(page.getByText('Stock adjustment saved.')).toBeVisible();
 
     const { data: adjustedLevel, error: adjustedError } = await admin!
@@ -440,9 +442,9 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
     await page.getByRole('button', { name: '↷ Redo' }).click();
     await expect(headingFont).toHaveValue('serif');
 
-    const tinyPng = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/S1sAAAAASUVORK5CYII=', 'base64');
+    const storefrontTestPng = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAIAAAACACAIAAABMXPacAAAACXBIWXMAAAPoAAAD6AG1e1JrAAABwUlEQVR4nO3VSREDQRADwUUxiAqG+eMwDD06I4SgdH3vF70dhA/9N40gA2JAl1uoATGgeQw1oDkIE9RN+YAY0DyGGtAchAnqpnxADGgeQw1oDsIEdVM+IAY0j6EGNAdhgropHxADmsdQA5qDMEHdlA+IAc1jqAHNQZigbsoHxIDmMdSA5iBMUDflA2JA8xhqQHMQJqib8gExoHkMNaA5CBPUTfmAGNA8hhrQHIQJ6qZ8QAxoHkMNaA7CBHVTPiAGNI+hBjQHYYK6KR8QA5rHUAOagzBB3ZQPiAHNY6gBzUGYoG7KB8SA5jHUgOYgTFA35QNiQPMYakBzECaom/IBMaB5DDWgOQgT1E35gBjQPIYa0ByECeqmfEAMaB5DDWgOwgR1Uz4gBjSPoQY0B2GCuikfEAOax1ADmoMwQd2UD4gBzWOoAc1BmKBuygfEgOYx1IDmIExQN+UDYkDzGGpAcxAmqJvyATGgeQw1oDkIE9RN+YAY0DyGGtAchAnqpnxADGgeQw1oDsIEdVM+IAY0j6EGNAdhgropHxADmsdQA5qDMEHdlA+IAc1jqAHNQZigbsoHxIDmMdSA5iBMUHMWE/0B6XuCpNtELxIAAAAASUVORK5CYII=', 'base64');
     await page.locator('input[type="file"]').first().setInputFiles({
-      name: 'commerce-store-logo.png', mimeType: 'image/png', buffer: tinyPng
+      name: 'commerce-store-logo.png', mimeType: 'image/png', buffer: storefrontTestPng
     });
     const draftLogo = page.getByRole('img', { name: 'Current store logo' });
     await expect(draftLogo).toBeVisible({ timeout: 15_000 });
@@ -459,7 +461,7 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
 
     const heroSection = page.locator('.store-builder-section').first();
     await heroSection.locator('input[type="file"]').setInputFiles({
-      name: 'commerce-hero.png', mimeType: 'image/png', buffer: tinyPng
+      name: 'commerce-hero.png', mimeType: 'image/png', buffer: storefrontTestPng
     });
     await expect(heroSection.locator('.store-builder-section-image-preview')).toBeVisible({ timeout: 15_000 });
 
@@ -622,7 +624,7 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
     await page.goto('/s/' + workspaceSlug + '/main');
     const optimizedLogo = await publishedLogoResponse;
     expect(optimizedLogo.status()).toBe(200);
-    expect(optimizedLogo.headers()['content-type']).toMatch(/^image\//);
+    expect(optimizedLogo.headers()['content-type']).toMatch(/^image\/(?:avif|webp)$/);
     await expect(page.getByRole('img', { name: /logo$/ })).toBeVisible();
     await expect(page).toHaveTitle('Northstar official store');
     await expect(page.locator('meta[name="description"]')).toHaveAttribute('content', 'Thoughtful products from Northstar, made for everyday life.');
