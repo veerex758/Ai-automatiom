@@ -119,7 +119,7 @@ begin
     'd6600000-0000-4000-8000-000000000701',
     'Initial named release'
   );
-  select settings into v_settings from public.commerce_sales_channels
+  select settings into v_settings from public.commerce_storefront_editor_settings
   where id = 'd6600000-0000-4000-8000-000000000301';
   if v_settings #>> '{storefronts,d6600000-0000-4000-8000-000000000202,heroTitle}'
       <> 'Second store theme must be preserved' then
@@ -178,13 +178,13 @@ begin
     raise exception 'Publication did not retain its explicit revision name';
   end if;
   if not exists (
-    select 1 from public.commerce_sales_channels
+    select 1 from public.commerce_storefront_editor_settings
     where id='d6600000-0000-4000-8000-000000000301'
       and settings #>> '{storefronts,d6600000-0000-4000-8000-000000000201,heroTitle}' = 'Published audit snapshot'
       and settings #> '{storefrontDrafts}' = '{}'::jsonb
   ) then raise exception 'Published theme was not saved atomically with the draft removal'; end if;
 
-  select settings into v_current_settings from public.commerce_sales_channels
+  select settings into v_current_settings from public.commerce_storefront_editor_settings
   where id='d6600000-0000-4000-8000-000000000301';
   v_expected_state := jsonb_build_object(
     'published', v_current_settings -> 'storefronts' -> 'd6600000-0000-4000-8000-000000000201',
@@ -233,7 +233,7 @@ begin
   );
 
   -- An outstanding unpublished draft must survive a one-click live rollback.
-  select settings into v_current_settings from public.commerce_sales_channels
+  select settings into v_current_settings from public.commerce_storefront_editor_settings
   where id='d6600000-0000-4000-8000-000000000301';
   v_expected_state := jsonb_build_object(
     'published', v_current_settings -> 'storefronts' -> 'd6600000-0000-4000-8000-000000000201',
@@ -262,7 +262,7 @@ begin
     'd6600000-0000-4000-8000-000000000713',
     jsonb_build_array('Rollback to Initial storefront release')
   );
-  select settings into v_current_settings from public.commerce_sales_channels
+  select settings into v_current_settings from public.commerce_storefront_editor_settings
   where id='d6600000-0000-4000-8000-000000000301';
   if v_current_settings #>> '{storefronts,d6600000-0000-4000-8000-000000000201,heroTitle}'
       <> 'Published audit snapshot' then

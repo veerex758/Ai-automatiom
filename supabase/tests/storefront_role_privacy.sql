@@ -72,7 +72,7 @@ declare
   v_draft jsonb := '{"heroTitle":"Owner private draft"}'::jsonb;
 begin
   select settings into v_current
-  from public.commerce_sales_channels
+  from public.commerce_storefront_editor_settings
   where workspace_id = 'da320000-0000-4000-8000-000000000101'
     and kind = 'online_store';
   v_expected := jsonb_build_object(
@@ -100,7 +100,7 @@ declare
   v_publish_settings jsonb;
 begin
   select settings into v_current
-  from public.commerce_sales_channels
+  from public.commerce_storefront_editor_settings
   where workspace_id = 'da320000-0000-4000-8000-000000000101'
     and kind = 'online_store';
   v_expected := jsonb_build_object(
@@ -116,7 +116,7 @@ begin
   );
 
   select settings into v_current
-  from public.commerce_sales_channels
+  from public.commerce_storefront_editor_settings
   where workspace_id = 'da320000-0000-4000-8000-000000000101'
     and kind = 'online_store';
   v_expected := jsonb_build_object(
@@ -173,6 +173,8 @@ declare
   v_channels_a integer;
   v_channels_b integer;
   v_private_settings jsonb;
+  v_editor_settings_a integer;
+  v_editor_settings_b integer;
   v_workspace_a integer;
   v_workspace_b integer;
 begin
@@ -239,6 +241,24 @@ begin
       end if;
     elsif v_channels_a <> 1 or v_channels_b <> 0 then
       raise exception 'Safe channel metadata visibility mismatch for %', v_case.role_name;
+    end if;
+
+    select count(*) into v_editor_settings_a
+    from public.commerce_storefront_editor_settings
+    where workspace_id = 'da320000-0000-4000-8000-000000000101';
+    select count(*) into v_editor_settings_b
+    from public.commerce_storefront_editor_settings
+    where workspace_id = 'da320000-0000-4000-8000-000000000102';
+    if v_case.role_name in ('owner', 'admin') then
+      if v_editor_settings_a <> 1 or v_editor_settings_b <> 0 then
+        raise exception '% did not get owner/admin-only settings for Workspace A', v_case.role_name;
+      end if;
+    elsif v_case.role_name = 'other-workspace-owner' then
+      if v_editor_settings_a <> 0 or v_editor_settings_b <> 1 then
+        raise exception 'Owner-only settings view crossed workspace boundary';
+      end if;
+    elsif v_editor_settings_a <> 0 or v_editor_settings_b <> 0 then
+      raise exception '% accessed owner/admin-only storefront settings view', v_case.role_name;
     end if;
 
     begin
@@ -419,6 +439,14 @@ begin
       where workspace_id = 'da320000-0000-4000-8000-000000000101'
         and kind = 'online_store');
     raise exception 'Anonymous visitor queried private storefront draft settings';
+  exception when insufficient_privilege then
+    null;
+  end;
+
+  begin
+    perform (select settings from public.commerce_storefront_editor_settings
+      where workspace_id = 'da320000-0000-4000-8000-000000000101');
+    raise exception 'Anonymous visitor queried owner/admin storefront settings';
   exception when insufficient_privilege then
     null;
   end;
