@@ -25,7 +25,7 @@ import {
 describe('storefront theme settings', () => {
   it('saves, duplicates and switches reusable theme styles without changing page content', () => {
     const withVariant = saveStorefrontThemeVariant(DEFAULT_STOREFRONT_THEME, 'Campaign', 'theme-campaign');
-    const duplicated = duplicateStorefrontThemeVariant(withVariant, 'theme-campaign', 'Campaign copy', 'theme-copy');
+    const duplicated = duplicateStorefrontThemeVariant(withVariant, 'theme-campaign', 'Copy of Campaign', 'theme-copy');
     const changed = applyStorefrontThemeVariant({ ...duplicated, pages: [{ ...DEFAULT_STOREFRONT_THEME.pages[0], title: 'Preserved story' }] }, 'theme-copy');
     expect(duplicated.savedThemes).toHaveLength(2);
     const secondCopy = duplicateStorefrontThemeVariant(duplicated, 'theme-campaign', 'Copy of Campaign', 'theme-copy-2');
