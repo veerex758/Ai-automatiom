@@ -13,11 +13,3 @@ export const getPublicStorefrontCatalog = cache(async (workspaceSlug: string, st
     p_store_slug: storeSlug
   });
 });
-
-export const getPublicStoreDeliveryRates = cache(async (workspaceSlug: string, storeSlug: string) => {
-  const supabase = await createSupabaseServerClient();
-  return supabase.rpc('get_commerce_store_delivery_rates', {
-    p_workspace_slug: workspaceSlug,
-    p_store_slug: storeSlug
-  });
-});
