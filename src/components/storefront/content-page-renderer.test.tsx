@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
 
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import StorefrontContentPageRenderer from './content-page-renderer';
+import StorefrontContentPagePreview from './storefront-content-page-preview';
 import { DEFAULT_STOREFRONT_THEME } from '@/lib/storefront-theme';
 import { getStorefrontPresentation } from '@/lib/storefront-presentation';
 
@@ -28,10 +29,23 @@ describe('shared storefront content page renderer', () => {
     expect(screen.getByRole('link', { name: 'Return to Northstar' }).getAttribute('href')).toBe('/s/northstar/main');
   });
 
-  it('keeps links inside the editor when rendering a preview', () => {
-    render(<StorefrontContentPageRenderer page={page} storeName="Northstar" storeHref="/s/northstar/main" previewOnly />);
-    expect(fireEvent.click(screen.getByRole('link', { name: 'Read delivery policy ↗' }))).toBe(false);
-    expect(screen.getByRole('link', { name: 'Read delivery policy ↗' }).getAttribute('href')).toBe('/shipping');
+  it('keeps content links in the editor and routes the return link to the preview home', () => {
+    const onPreviewNavigate = vi.fn();
+    render(
+      <StorefrontContentPagePreview
+        page={page}
+        storeName="Northstar"
+        storeHref="/s/northstar/main"
+        onPreviewNavigate={onPreviewNavigate}
+      />
+    );
+    const contentLink = screen.getByRole('link', { name: 'Read delivery policy ↗' });
+    fireEvent.click(contentLink);
+    expect(onPreviewNavigate).not.toHaveBeenCalled();
+    expect(contentLink.getAttribute('href')).toBe('/shipping');
+
+    fireEvent.click(screen.getByRole('link', { name: 'Return to Northstar' }));
+    expect(onPreviewNavigate).toHaveBeenCalledWith('home');
   });
 
   it('uses one shared presentation contract for editor, homepage and custom page shells', () => {
