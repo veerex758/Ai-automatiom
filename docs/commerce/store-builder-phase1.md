@@ -62,9 +62,9 @@ The same presentation output is applied by `StorefrontRenderer` for editor previ
 | Next.js production build | Passed |
 | npm audit (high severity threshold) | 0 vulnerabilities |
 | git diff --check | Passed |
-| Playwright browser suite | 18 passed; 26 skipped |
+| Playwright browser suite (local workspace) | 18 passed; 26 skipped; full browser acceptance ran in isolated GitHub CI |
 
-The Playwright skips are expected in this workspace because the database-backed merchant lifecycle tests require the disposable local Supabase/Docker environment, which is not available here; two desktop-only checks are also skipped in the mobile project. Public desktop/mobile browser checks ran and passed. Full database-backed merchant lifecycle and SQL verification remain required in repository CI.
+The local workspace does not provide the disposable Supabase/Docker environment, so its database-backed merchant lifecycle tests were skipped; two desktop-only checks are also skipped in the mobile project. The complete Application CI workflow subsequently passed on the Phase 1 implementation commit, including isolated local Supabase startup, Commerce migrations, Chromium installation and Playwright browser acceptance. The Database CI workflow also passed, including clean-database migration application, security advisors, schema/function lint and rollback-based SQL suites (including concurrent webhook/lease recovery). See the PR checks for the exact workflow runs. CI success is engineering validation for this branch; it is not merge approval, production certification or authorization to deploy/apply migrations to the shared Commerce database.
 
 ## Explicitly outside Phase 1
 
