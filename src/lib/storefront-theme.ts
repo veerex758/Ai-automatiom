@@ -577,6 +577,63 @@ export function getStorefrontThemeRevisions(settings: unknown, storeId: string):
   }).slice(0, 20);
 }
 
+export type StorefrontThemeConcurrencyState = {
+  published: StorefrontTheme | null;
+  draft: StorefrontTheme | null;
+  history: unknown[];
+};
+
+/** Only this store's theme heads/history cross the browser boundary. */
+export function getStorefrontThemeConcurrencyState(
+  settings: unknown,
+  storeId: string
+): StorefrontThemeConcurrencyState {
+  if (!isRecord(settings)) return { published: null, draft: null, history: [] };
+  const storefronts = isRecord(settings.storefronts) ? settings.storefronts : {};
+  const drafts = isRecord(settings.storefrontDrafts) ? settings.storefrontDrafts : {};
+  const historyByStore = isRecord(settings.storefrontThemeHistory) ? settings.storefrontThemeHistory : {};
+  const published = parseStorefrontTheme(storefronts[storeId]);
+  const draft = parseStorefrontTheme(drafts[storeId]);
+  const historyValue = historyByStore[storeId];
+  return {
+    published,
+    draft,
+    history: Array.isArray(historyValue) ? historyValue : []
+  };
+}
+
+/** Create a user-named snapshot of the current editor theme. */
+export function createStorefrontThemeRevisionSettings(
+  currentSettings: unknown,
+  storeId: string,
+  theme: StorefrontTheme,
+  revisionId: string,
+  createdAt: string,
+  label: string
+): JsonRecord {
+  const cleanLabel = label.trim().slice(0, 80);
+  if (cleanLabel.length < 1) return isRecord(currentSettings) ? { ...currentSettings } : {};
+  const settings: JsonRecord = isRecord(currentSettings) ? { ...currentSettings } : {};
+  return appendStorefrontRevision(settings, storeId, theme, revisionId, createdAt, cleanLabel);
+}
+
+/** Human-readable, bounded summary used by publication history and rollback audit. */
+export function summarizeStorefrontThemeChanges(
+  previous: StorefrontTheme,
+  next: StorefrontTheme
+): string[] {
+  const changes: string[] = [];
+  if (previous.preset !== next.preset || previous.accent !== next.accent) changes.push('Theme style or colour palette changed');
+  if (previous.heroTitle !== next.heroTitle || previous.heroSubtitle !== next.heroSubtitle) changes.push('Homepage headline or description changed');
+  if (JSON.stringify(previous.brand) !== JSON.stringify(next.brand)) changes.push('Brand identity, typography or layout changed');
+  if (JSON.stringify(previous.sections) !== JSON.stringify(next.sections)) changes.push('Homepage sections or content changed');
+  if (JSON.stringify(previous.pages) !== JSON.stringify(next.pages)) changes.push('Store pages or page visibility changed');
+  if (JSON.stringify(previous.seo) !== JSON.stringify(next.seo)) changes.push('SEO and social sharing settings changed');
+  if (JSON.stringify(previous.redirects) !== JSON.stringify(next.redirects)) changes.push('URL redirects changed');
+  if (JSON.stringify(previous.savedThemes ?? []) !== JSON.stringify(next.savedThemes ?? [])) changes.push('Saved theme library changed');
+  return changes.slice(0, 30);
+}
+
 function appendStorefrontRevision(
   settings: JsonRecord,
   storeId: string,
