@@ -161,7 +161,7 @@ begin
   end if;
 
   update public.commerce_sales_channels
-  set settings = p_settings, updated_at = now()
+  set settings = p_settings
   where id = v_channel_id and workspace_id = p_workspace_id;
 
   insert into public.commerce_storefront_publications (
