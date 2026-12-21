@@ -612,11 +612,17 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
 
     await page.getByRole('button', { name: 'Publish design' }).click();
     await expect(page).toHaveURL(/\/store-builder\?.*published=1/);
-    const publishedLogoResponse = page.waitForResponse((response) =>
-      response.url().includes('/api/storefront/brand-media/') && response.request().method() === 'GET'
-    );
+    const publishedLogoResponse = page.waitForResponse((response) => {
+      const responseUrl = new URL(response.url());
+      const sourceUrl = responseUrl.searchParams.get('url');
+      return response.request().method() === 'GET'
+        && responseUrl.pathname === '/_next/image'
+        && sourceUrl?.includes('/api/storefront/brand-media/') === true;
+    });
     await page.goto('/s/' + workspaceSlug + '/main');
-    expect((await publishedLogoResponse).status()).toBe(200);
+    const optimizedLogo = await publishedLogoResponse;
+    expect(optimizedLogo.status()).toBe(200);
+    expect(optimizedLogo.headers()['content-type']).toMatch(/^image\//);
     await expect(page.getByRole('img', { name: /logo$/ })).toBeVisible();
     await expect(page).toHaveTitle('Northstar official store');
     await expect(page.locator('meta[name="description"]')).toHaveAttribute('content', 'Thoughtful products from Northstar, made for everyday life.');
