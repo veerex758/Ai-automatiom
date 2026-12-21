@@ -118,7 +118,7 @@ set local role authenticated;
 select set_config('request.jwt.claim.sub','d6600000-0000-4000-8000-000000000002',true);
 select set_config('request.jwt.claims','{"sub":"d6600000-0000-4000-8000-000000000002","role":"authenticated","aud":"authenticated"}',true);
 
-do $
+do $$
 begin
   begin
     perform public.publish_commerce_storefront_theme(
