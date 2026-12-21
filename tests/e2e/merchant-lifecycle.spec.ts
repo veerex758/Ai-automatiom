@@ -43,7 +43,7 @@ type TestDatabase = {
       commerce_product_variants: TestTable<{ id: string; workspace_id: string; sku: string | null; price_minor: number; currency: string; option_values: Record<string, string> }>;
       commerce_inventory_levels: TestTable<{ workspace_id: string; variant_id: string; location_id: string; quantity_on_hand: number; quantity_reserved: number }>;
       commerce_orders: TestTable<{ id: string; workspace_id: string; order_number: string; payment_status: string; total_minor: number; currency: string; status: string; created_at: string }>;
-      commerce_payment_attempts: TestTable<{ id: string; workspace_id: string; order_id: string; provider: string; amount_minor: number; currency: string; status: string; verified_at: string | null }>;
+      commerce_payment_attempts: TestTable<{ id: string; workspace_id: string; order_id: string; provider: string; amount_minor: number; currency: string; status: string; verified_at: string | null; cash_tendered_minor: number | null; cash_change_minor: number | null }>;
       commerce_stores: TestTable<{ id: string; workspace_id: string; slug: string }>;
       commerce_sales_channels: TestTable<{ id: string; workspace_id: string; kind: string; settings: Record<string, unknown> }>;
     };
