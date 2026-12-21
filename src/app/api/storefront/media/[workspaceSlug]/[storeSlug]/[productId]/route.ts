@@ -87,7 +87,7 @@ export async function GET(request: Request, context: { params: Promise<RoutePara
         'Content-Type': contentType,
         'Content-Length': String(image.size),
         'Cache-Control': requestedVersion === expectedVersion
-          ? 'public, max-age=31536000, s-maxage=31536000, immutable'
+          ? 'public, max-age=300, s-maxage=3600, stale-while-revalidate=300'
           : 'public, max-age=30, s-maxage=60, stale-while-revalidate=60',
         'X-Content-Type-Options': 'nosniff',
         'Cross-Origin-Resource-Policy': 'same-site'
