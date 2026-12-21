@@ -1744,3 +1744,5 @@ td strong { color: #263b2d; }
     contain-intrinsic-size: auto 460px;
   }
 }
+
+.storefront-header-preview { display: contents; }
