@@ -36,12 +36,11 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       const workspaceSlug = workspaces.get(store.workspace_id);
       if (!workspaceSlug) continue;
       const theme = getStorefrontTheme(channels.get(store.workspace_id), store.id);
-      if (!theme.seo.indexingEnabled) continue;
       const domain = domains.get(store.id);
       const origin = domain ? 'https://' + domain : fallbackOrigin;
       const basePath = domain ? '' : '/s/' + workspaceSlug + '/' + store.slug;
       const homeUrl = theme.seo.canonicalUrl || origin + basePath;
-      entries.push({
+      if (theme.seo.indexingEnabled) entries.push({
         url: homeUrl,
         lastModified: store.updated_at ? new Date(store.updated_at) : undefined,
         changeFrequency: 'weekly',
