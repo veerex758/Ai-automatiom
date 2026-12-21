@@ -26,6 +26,27 @@ describe('custom domain validation and DNS records', () => {
     ]);
   });
 
+  it('maps Vercel recommendedIPv4 values to apex A records', () => {
+    expect(getStoreDomainDnsRecords(
+      { name: 'example.com', apexName: 'example.com' },
+      { recommendedIPv4: [{ rank: '1', value: ['76.76.21.21', '76.76.21.22'] }] }
+    )).toEqual([
+      { type: 'A', name: '@', value: '76.76.21.21' }
+    ]);
+  });
+
+  it('maps Vercel recommendedCNAME values to the subdomain label and honours rank 1', () => {
+    expect(getStoreDomainDnsRecords(
+      { name: 'shop.example.co.uk', apexName: 'example.co.uk' },
+      { recommendedCNAME: [
+        { rank: '2', value: 'secondary.example.net.' },
+        { rank: '1', value: 'project-specific.vercel-dns.com.' }
+      ] }
+    )).toEqual([
+      { type: 'CNAME', name: 'shop', value: 'project-specific.vercel-dns.com.' }
+    ]);
+  });
+
   it('merges dynamic DNS records and ownership challenges without assuming fixed targets', () => {
     const records = getStoreDomainDnsRecords(
       { verification: [{ type: 'TXT', domain: '_vercel.shop.example.com', value: 'verify-me' }] },
