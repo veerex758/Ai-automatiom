@@ -622,7 +622,12 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
     await expect(page.locator('meta[name="description"]')).toHaveAttribute('content', 'Thoughtful products from Northstar, made for everyday life.');
     await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', 'https://northstar.example.test/');
     await expect(page.locator('meta[property="og:image"]')).toHaveAttribute('content', 'https://cdn.example.test/northstar-store.jpg');
-    await expect(page.locator('script[type="application/ld+json"]')).toContainText('Product');
+    const structuredData = JSON.parse(await page.locator('script[type="application/ld+json"]').first().evaluate((node) => node.textContent ?? '')) as {
+      '@type': string;
+      itemListElement: Array<{ item: { '@type': string } }>;
+    };
+    expect(structuredData['@type']).toBe('ItemList');
+    expect(structuredData.itemListElement.some((entry) => entry.item['@type'] === 'Product')).toBe(true);
     const sitemapResponse = await page.request.get(new URL('/sitemap.xml', baseUrl).toString());
     expect(sitemapResponse.status()).toBe(200);
     const sitemapXml = await sitemapResponse.text();
