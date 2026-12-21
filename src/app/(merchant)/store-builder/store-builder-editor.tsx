@@ -1,11 +1,19 @@
 'use client';
 
-import { useState, type DragEvent, type ChangeEvent } from 'react';
+import { useEffect, useRef, useState, type DragEvent, type ChangeEvent } from 'react';
+import { useRouter } from 'next/navigation';
 import Image from 'next/image';
 import StorefrontSectionRenderer from '@/components/storefront/section-renderer';
 import StorefrontRenderer from '@/components/storefront/storefront-renderer';
 import StorefrontProductGrid from '@/components/storefront/product-grid';
-import { publishStorefrontThemeAction, restoreStorefrontThemeRevisionAction, saveStorefrontThemeAction } from '@/app/actions/merchant';
+import {
+  autosaveStorefrontThemeDraftAction,
+  publishStorefrontThemeAction,
+  restoreStorefrontThemeRevisionAction,
+  rollbackStorefrontPublicationAction,
+  saveNamedStorefrontThemeRevisionAction,
+  saveStorefrontThemeAction
+} from '@/app/actions/merchant';
 import {
   createStorefrontSection,
   applyStorefrontThemeVariant,
@@ -23,6 +31,8 @@ import {
   type StorefrontPage,
   type StorefrontPageTemplate,
   type StorefrontThemeRevision,
+  type StorefrontThemeConcurrencyState,
+  summarizeStorefrontThemeChanges,
   type StorefrontSectionLayout,
   type StorefrontSectionSpacing,
   normalizeStorefrontRedirectPath
@@ -38,6 +48,11 @@ type AiStorefrontDraft = {
 type StorefrontPublicationEvent = {
   id: string;
   revisionId: string;
+  revisionName: string;
+  changeSummary: string[];
+  isRollback: boolean;
+  rollbackFromPublicationId: string | null;
+  publishedBy: string;
   environment: string;
   publicationStatus: string;
   deploymentStatus: string;
@@ -53,6 +68,7 @@ type Props = {
   storeStatus: string;
   publishedStoreUrl?: string;
   initialTheme: StorefrontTheme;
+  initialStorefrontState: StorefrontThemeConcurrencyState;
   products: ProductPreview[];
   saved?: boolean;
   published?: boolean;
@@ -189,6 +205,7 @@ export default function StoreBuilderEditor({
   storeStatus,
   publishedStoreUrl,
   initialTheme,
+  initialStorefrontState,
   products,
   saved = false,
   published = false,
@@ -196,7 +213,18 @@ export default function StoreBuilderEditor({
   revisions = [],
   publications = []
 }: Props) {
+  const router = useRouter();
   const [theme, setTheme] = useState<StorefrontTheme>(initialTheme);
+  const [savedThemeJson, setSavedThemeJson] = useState(() => JSON.stringify(initialTheme));
+  const [storefrontState, setStorefrontState] = useState<StorefrontThemeConcurrencyState>(initialStorefrontState);
+  const expectedStateRef = useRef<StorefrontThemeConcurrencyState>(initialStorefrontState);
+  const latestThemeJsonRef = useRef(JSON.stringify(initialTheme));
+  const autosaveInFlightRef = useRef(false);
+  const [saveState, setSaveState] = useState<'saved' | 'saving' | 'conflict' | 'error'>('saved');
+  const [saveError, setSaveError] = useState('');
+  const [revisionName, setRevisionName] = useState('');
+  const [publishRevisionName, setPublishRevisionName] = useState('Storefront release');
+  const [comparisonRevisionId, setComparisonRevisionId] = useState('');
   const [viewport, setViewport] = useState<'desktop' | 'tablet' | 'mobile'>('desktop');
   const [draggedIndex, setDraggedIndex] = useState<number | null>(null);
   const [newSectionType, setNewSectionType] = useState<StorefrontSectionType>('promo_banner');
@@ -222,7 +250,9 @@ export default function StoreBuilderEditor({
 
   const storefrontUrl = publishedStoreUrl || '/s/' + workspaceSlug + '/' + storeSlug;
   const sections = theme.sections;
-  const hasUnsavedChanges = JSON.stringify(theme) !== JSON.stringify(initialTheme);
+  const themeJson = JSON.stringify(theme);
+  latestThemeJsonRef.current = themeJson;
+  const hasUnsavedChanges = themeJson !== savedThemeJson;
   const storefrontAssetUrl = (assetId: string) => '/api/storefront/brand-media/' + encodeURIComponent(workspaceSlug) + '/' + encodeURIComponent(storeSlug) + '/' + encodeURIComponent(assetId);
 
   function commitTheme(update: (current: StorefrontTheme) => StorefrontTheme) {
@@ -230,6 +260,67 @@ export default function StoreBuilderEditor({
     setUndoStack((current) => [...current, theme].slice(-30));
     setRedoStack([]);
     setTheme(next);
+    setSaveState('saving');
+    setSaveError('');
+  }
+
+  useEffect(() => {
+    if (themeJson === savedThemeJson || uploadingAsset || saveState === 'conflict') return;
+    setSaveState('saving');
+    const timeout = window.setTimeout(async () => {
+      if (autosaveInFlightRef.current) return;
+      autosaveInFlightRef.current = true;
+      const snapshot = themeJson;
+      try {
+        const result = await autosaveStorefrontThemeDraftAction({
+          storeId,
+          theme: JSON.parse(snapshot) as StorefrontTheme,
+          expectedState: expectedStateRef.current
+        });
+        if (!result.ok) {
+          setSaveState(result.conflict ? 'conflict' : 'error');
+          setSaveError(result.message);
+          return;
+        }
+        const nextState = result.expectedState as StorefrontThemeConcurrencyState;
+        expectedStateRef.current = nextState;
+        setStorefrontState(nextState);
+        setSavedThemeJson(snapshot);
+        setSaveError('');
+        setSaveState('saved');
+      } catch {
+        setSaveState('error');
+        setSaveError('Autosave could not reach Commerce. Your last published storefront remains unchanged.');
+      } finally {
+        autosaveInFlightRef.current = false;
+      }
+    }, 900);
+    return () => window.clearTimeout(timeout);
+  }, [themeJson, savedThemeJson, storeId, uploadingAsset, saveState]);
+
+  async function saveNamedRevision() {
+    const name = revisionName.trim();
+    if (!name || name.length > 80 || saveState !== 'saved' || hasUnsavedChanges) return;
+    setSaveState('saving');
+    const result = await saveNamedStorefrontThemeRevisionAction({
+      storeId,
+      theme,
+      expectedState: expectedStateRef.current,
+      revisionName: name
+    });
+    if (!result.ok) {
+      setSaveState(result.conflict ? 'conflict' : 'error');
+      setSaveError(result.message);
+      return;
+    }
+    const nextState = result.expectedState as StorefrontThemeConcurrencyState;
+    expectedStateRef.current = nextState;
+    setStorefrontState(nextState);
+    setSavedThemeJson(themeJson);
+    setRevisionName('');
+    setSaveError('');
+    setSaveState('saved');
+    router.refresh();
   }
 
   function saveCurrentThemeVariant() {
@@ -591,7 +682,8 @@ export default function StoreBuilderEditor({
           <div className="section-heading"><div><h2>Design settings</h2><p className="muted">Editing {storeName}</p></div></div>
           <form action={saveStorefrontThemeAction} className="store-builder-form">
             <input type="hidden" name="store_id" value={storeId} />
-            <input type="hidden" name="theme_json" value={JSON.stringify(theme)} />
+            <input type="hidden" name="theme_json" value={themeJson} />
+            <input type="hidden" name="expected_state_json" value={JSON.stringify(storefrontState)} />
 
             <fieldset className="store-builder-fieldset">
               <legend>Starting design</legend>
@@ -879,27 +971,60 @@ export default function StoreBuilderEditor({
             </fieldset>
 
             <div className="store-builder-save-row">
-              <span className="fine-print">Save stores a private draft. Customers continue seeing the published design until you publish this draft.</span>
-              <button className="primary-button" type="submit">Save design draft</button>
+              <div className="store-builder-save-status" role="status" aria-live="polite">
+                <strong>{saveState === 'saving' ? 'Saving draft…' : saveState === 'saved' ? 'All changes saved privately' : saveState === 'conflict' ? 'Editing conflict' : 'Autosave needs attention'}</strong>
+                <small>{saveState === 'conflict' || saveState === 'error' ? saveError : 'Autosave keeps this draft private. Customers continue seeing the published design.'}</small>
+                {saveState === 'conflict' ? <button type="button" className="table-action" onClick={() => window.location.reload()}>Reload latest version</button> : null}
+              </div>
+              <button className="primary-button" type="submit" disabled={saveState === 'saving' || saveState === 'conflict'}>Save design draft</button>
+            </div>
+            <div className="store-builder-named-revision">
+              <label className="store-builder-label">Name this revision
+                <input value={revisionName} onChange={(event) => setRevisionName(event.target.value)} maxLength={80} placeholder="e.g. Holiday campaign launch" />
+              </label>
+              <button type="button" className="secondary-button" onClick={() => void saveNamedRevision()}
+                disabled={!revisionName.trim() || saveState !== 'saved' || hasUnsavedChanges}>
+                Save named revision
+              </button>
+              <small>Named revisions are retained separately from automatic draft saves.</small>
             </div>
           </form>
           <form action={publishStorefrontThemeAction} className="store-builder-publish-form">
             <input type="hidden" name="store_id" value={storeId} />
+            <input type="hidden" name="expected_state_json" value={JSON.stringify(storefrontState)} />
+            <label className="store-builder-label">Publication name
+              <input name="revision_name" value={publishRevisionName} onChange={(event) => setPublishRevisionName(event.target.value)} maxLength={80} />
+            </label>
             {storeStatus === 'active' ? <>
               <div><strong>Publish to your storefront</strong><small>{hasUnsavedChanges ? 'Save your latest edits before publishing.' : hasDraft ? 'The saved draft will replace the current published design.' : 'Save a design draft before publishing your next changes.'}</small></div>
-              <button className="secondary-button" type="submit" disabled={!hasDraft || hasUnsavedChanges}>Publish design</button>
+              <button className="secondary-button" type="submit" disabled={!hasDraft || hasUnsavedChanges || saveState !== 'saved' || saveState === 'conflict'}>Publish design</button>
             </> : <p className="fine-print">This store is still a draft. Activate it under Stores & channels before publishing a customer-facing design.</p>}
           </form>
           <section className="store-builder-version-history">
             <div><strong>Version history</strong><small>Every saved or published design keeps a recoverable snapshot. Restoring creates a new draft; it never publishes automatically.</small></div>
-            {revisions.length ? revisions.map((revision) => <article key={revision.id}>
-              <div><strong>{revision.label}</strong><small>{new Date(revision.createdAt).toLocaleString()}</small></div>
-              <form action={restoreStorefrontThemeRevisionAction}>
-                <input type="hidden" name="store_id" value={storeId} />
-                <input type="hidden" name="revision_id" value={revision.id} />
-                <button className="table-action" type="submit">Restore as draft</button>
-              </form>
-            </article>) : <p className="store-builder-help">Your first saved change will create a version snapshot.</p>}
+            {revisions.length ? revisions.map((revision) => (
+              <article key={revision.id}>
+                <div><strong>{revision.label}</strong><small>{new Date(revision.createdAt).toLocaleString()}</small></div>
+                <div className="store-builder-history-actions">
+                  <button type="button" className="table-action" onClick={() => setComparisonRevisionId(current => current === revision.id ? '' : revision.id)}>
+                    {comparisonRevisionId === revision.id ? 'Hide comparison' : 'Compare'}
+                  </button>
+                  <form action={restoreStorefrontThemeRevisionAction}>
+                    <input type="hidden" name="store_id" value={storeId} />
+                    <input type="hidden" name="revision_id" value={revision.id} />
+                    <input type="hidden" name="expected_state_json" value={JSON.stringify(storefrontState)} />
+                    <button className="table-action" type="submit">Restore as draft</button>
+                  </form>
+                </div>
+                {comparisonRevisionId === revision.id ? (
+                  <ul className="store-builder-change-summary">
+                    {summarizeStorefrontThemeChanges(revision.theme, theme).length
+                      ? summarizeStorefrontThemeChanges(revision.theme, theme).map((change) => <li key={change}>{change}</li>)
+                      : <li>No differences between this revision and the current draft.</li>}
+                  </ul>
+                ) : null}
+              </article>
+            )) : <p className="store-builder-help">Your first named or saved revision will appear here. Draft changes autosave automatically.</p>}
             <small>{revisions.length}/20 saved versions retained.</small>
           </section>
           <section className="store-builder-publication-history">
@@ -910,13 +1035,27 @@ export default function StoreBuilderEditor({
             {publications.length ? publications.map((event) => (
               <article key={event.id}>
                 <div>
-                  <strong>{new Date(event.publishedAt).toLocaleString()}</strong>
-                  <small>Environment: {event.environment} · Revision: {event.revisionId.slice(0, 8)}</small>
+                  <strong>{event.revisionName}</strong>
+                  <small>{new Date(event.publishedAt).toLocaleString()} · {event.isRollback ? 'Rollback' : 'Published'} · Revision {event.revisionId.slice(0, 8)}</small>
                 </div>
+                <ul className="store-builder-change-summary">
+                  {event.changeSummary.map((change) => <li key={change}>{change}</li>)}
+                </ul>
                 <div className="publication-status-details">
+                  <span>Environment: {event.environment}</span>
                   <span>Content: {event.publicationStatus.replaceAll('_', ' ')}</span>
                   <span>Application deployment: {event.deploymentStatus.replaceAll('_', ' ')}</span>
                 </div>
+                {storeStatus === 'active' ? (
+                  <form action={rollbackStorefrontPublicationAction}>
+                    <input type="hidden" name="store_id" value={storeId} />
+                    <input type="hidden" name="publication_id" value={event.id} />
+                    <input type="hidden" name="expected_state_json" value={JSON.stringify(storefrontState)} />
+                    <button className="table-action" type="submit" disabled={saveState !== 'saved' || hasUnsavedChanges}>
+                      Rollback live to this version
+                    </button>
+                  </form>
+                ) : null}
               </article>
             )) : <p className="store-builder-help">No live publications have been recorded for this store yet.</p>}
             <small>Publishing a theme updates storefront data atomically. It does not trigger a Vercel application deployment; the current deployed application serves the newly published content.</small>
