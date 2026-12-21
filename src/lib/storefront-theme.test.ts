@@ -20,7 +20,10 @@ import {
   getStorefrontThemeRevisions,
   saveStorefrontThemeSettings,
   restoreStorefrontThemeRevisionSettings,
-  updateStorefrontThemeSettings
+  updateStorefrontThemeSettings,
+  createStorefrontThemeRevisionSettings,
+  getStorefrontThemeConcurrencyState,
+  summarizeStorefrontThemeChanges
 } from './storefront-theme';
 
 describe('storefront theme settings', () => {
@@ -299,6 +302,74 @@ describe('storefront theme settings', () => {
       settings, 'store-a', 'not-found', 'new-revision', '2026-12-17T12:00:00.000Z'
     )).toBeNull();
     expect(getStorefrontTheme(settings, 'store-a').heroTitle).toBe('Customer-facing version');
+  });
+
+  it('returns raw concurrency state for the selected store without leaking other storefronts', () => {
+    const publishedA = { ...DEFAULT_STOREFRONT_THEME, heroTitle: 'Tenant A live' };
+    const draftA = { ...DEFAULT_STOREFRONT_THEME, heroTitle: 'Tenant A draft' };
+    const publishedB = { ...DEFAULT_STOREFRONT_THEME, heroTitle: 'Tenant B live' };
+    const historyA = [{ id: 'a-revision', label: 'A named release', createdAt: '2026-12-21T10:00:00.000Z', theme: draftA }];
+    const settings = {
+      storefronts: { 'store-a': publishedA, 'store-b': publishedB },
+      storefrontDrafts: { 'store-a': draftA },
+      storefrontThemeHistory: { 'store-a': historyA, 'store-b': [] }
+    };
+
+    expect(getStorefrontThemeConcurrencyState(settings, 'store-a')).toEqual({
+      published: publishedA,
+      draft: draftA,
+      history: historyA
+    });
+    expect(getStorefrontThemeConcurrencyState(settings, 'store-b')).toEqual({
+      published: publishedB,
+      draft: null,
+      history: []
+    });
+    expect(getStorefrontThemeConcurrencyState({}, 'store-a')).toEqual({
+      published: null,
+      draft: null,
+      history: []
+    });
+  });
+
+  it('creates bounded user-named revisions while preserving prior revisions', () => {
+    const first = { ...DEFAULT_STOREFRONT_THEME, heroTitle: 'First named snapshot' };
+    const second = { ...DEFAULT_STOREFRONT_THEME, heroTitle: 'Second named snapshot' };
+    const initial = createStorefrontThemeRevisionSettings(
+      { storefrontThemeHistory: { 'store-a': [] } },
+      'store-a', first, 'named-1', '2026-12-21T10:00:00.000Z', 'Spring launch'
+    );
+    const next = createStorefrontThemeRevisionSettings(
+      initial,
+      'store-a', second, 'named-2', '2026-12-21T11:00:00.000Z', 'Holiday campaign'
+    );
+    expect(getStorefrontThemeRevisions(next, 'store-a').map(item => item.label))
+      .toEqual(['Holiday campaign', 'Spring launch']);
+    expect(getStorefrontThemeRevisions(next, 'store-a')[0].theme.heroTitle).toBe('Second named snapshot');
+    expect(createStorefrontThemeRevisionSettings(next, 'store-a', second, 'named-3', '2026-12-21T12:00:00.000Z', '   '))
+      .toEqual(next);
+    expect(getStorefrontThemeRevisions(next, 'store-b')).toHaveLength(0);
+  });
+
+  it('summarizes meaningful publication changes without claiming unchanged areas changed', () => {
+    const next = {
+      ...DEFAULT_STOREFRONT_THEME,
+      heroTitle: 'A new homepage',
+      accent: 'ocean' as const,
+      pages: [...DEFAULT_STOREFRONT_THEME.pages, {
+        id: 'page-new', slug: 'our-story', title: 'Our story', body: 'Our story',
+        template: 'story' as const, enabled: true, blocks: []
+      }],
+      seo: { ...DEFAULT_STOREFRONT_THEME.seo, title: 'Northstar official store' }
+    };
+    const summary = summarizeStorefrontThemeChanges(DEFAULT_STOREFRONT_THEME, next);
+    expect(summary).toContain('Theme style or colour palette changed');
+    expect(summary).toContain('Homepage headline or description changed');
+    expect(summary).toContain('Store pages or page visibility changed');
+    expect(summary).toContain('SEO and social sharing settings changed');
+    expect(summary).not.toContain('URL redirects changed');
+    expect(summary.length).toBeLessThanOrEqual(30);
+    expect(summarizeStorefrontThemeChanges(next, next)).toEqual([]);
   });
 
   it('rejects malformed or unsafe theme values', () => {
