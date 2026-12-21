@@ -4,10 +4,9 @@ import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { formatMinorAmount } from '@/lib/money';
 import { NIGERIAN_STATES } from '@/lib/nigeria-states';
 import { DEFAULT_STOREFRONT_THEME, type StorefrontTheme, type StorefrontSection } from '@/lib/storefront-theme';
-import { getStorefrontPresentation } from '@/lib/storefront-presentation';
 import StorefrontSectionRenderer from '@/components/storefront/section-renderer';
 import StorefrontProductGrid from '@/components/storefront/product-grid';
-import StorefrontHeader from '@/components/storefront/storefront-header';
+import StorefrontRenderer from '@/components/storefront/storefront-renderer';
 
 type StorefrontVariant = {
   id: string;
@@ -71,7 +70,6 @@ type Props = {
 
 export default function StorefrontClient({ catalog }: Props) {
   const theme = catalog.theme ?? DEFAULT_STOREFRONT_THEME;
-  const storefrontPresentation = getStorefrontPresentation(theme);
   const storefrontAssetUrl = (assetId: string) => '/api/storefront/brand-media/' + encodeURIComponent(catalog.workspace.slug) + '/' + encodeURIComponent(catalog.store.slug) + '/' + encodeURIComponent(assetId);
   const [cart, setCart] = useState<Record<string, number>>({});
   const [cartLoaded, setCartLoaded] = useState(false);
@@ -382,23 +380,14 @@ export default function StorefrontClient({ catalog }: Props) {
   }
 
   return (
-    <main className={storefrontPresentation.className} style={storefrontPresentation.style}>
-      <StorefrontHeader
-        storeName={catalog.store.name}
-        workspaceName={catalog.workspace.name}
-        workspaceSlug={catalog.workspace.slug}
-        storeSlug={catalog.store.slug}
-        logoAssetId={theme.brand.logoAssetId}
-        pages={theme.pages.filter((page) => page.enabled).map(({ id, slug, title }) => ({ id, slug, title }))}
-        cartItemCount={cartLines.reduce((n, line) => n + line.quantity, 0)}
-        imageUrlForAsset={storefrontAssetUrl}
-      />
-      <section className="storefront-body">
-        <div className="storefront-page-sections" id="catalogue">
-          {theme.sections.filter((section) => section.enabled).map(renderPublicSection)}
-        </div>
-
-        <aside className="storefront-checkout" id="your-cart">
+    <StorefrontRenderer
+      workspace={catalog.workspace}
+      store={catalog.store}
+      theme={theme}
+      cartItemCount={cartLines.reduce((n, line) => n + line.quantity, 0)}
+      renderSection={renderPublicSection}
+      checkoutContent={
+        <>
           <div className="storefront-section-heading">
             <div><p className="eyebrow">READY WHEN YOU ARE</p><h2>Your cart</h2></div>
             <span>{cartLines.length} lines</span>
@@ -478,10 +467,8 @@ export default function StorefrontClient({ catalog }: Props) {
             </button>
             <p className="storefront-privacy">Your payment is handled by the selected payment provider. This store never receives your card details.</p>
           </form>
-        </aside>
-      </section>
-
-
-    </main>
+        </>
+      }
+    />
   );
 }

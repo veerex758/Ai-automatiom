@@ -71,9 +71,13 @@ describe('Store Builder editor', () => {
     fireEvent.change(screen.getAllByLabelText('Page template').at(-1)!, { target: { value: 'faq' } });
     fireEvent.click(screen.getAllByLabelText('Visible').at(-1)!);
 
-    fireEvent.change(screen.getByLabelText('Preview page'), { target: { value: 'our-story' } });
+    fireEvent.click(screen.getByRole('link', { name: 'About Northstar' }));
+    expect((screen.getByLabelText('Preview page') as HTMLSelectElement).value).toBe('our-story');
     expect(screen.getAllByText('About Northstar').length).toBeGreaterThanOrEqual(2);
     expect(screen.getAllByText('Made for everyday movement.').length).toBeGreaterThanOrEqual(2);
+
+    fireEvent.click(screen.getAllByLabelText('Visible').at(-1)!);
+    expect((screen.getByLabelText('Preview page') as HTMLSelectElement).value).toBe('home');
   });
 
   it('supports undo and redo for brand edits', () => {
