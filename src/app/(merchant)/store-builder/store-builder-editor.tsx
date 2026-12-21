@@ -218,6 +218,9 @@ export default function StoreBuilderEditor({
   const [savedThemeJson, setSavedThemeJson] = useState(() => JSON.stringify(initialTheme));
   const [storefrontState, setStorefrontState] = useState<StorefrontThemeConcurrencyState>(initialStorefrontState);
   const expectedStateRef = useRef<StorefrontThemeConcurrencyState>(initialStorefrontState);
+  const serverStateJson = JSON.stringify(initialStorefrontState);
+  const serverThemeJson = JSON.stringify(initialTheme);
+  const lastServerStateJsonRef = useRef(serverStateJson);
   const autosaveInFlightRef = useRef(false);
   const [saveState, setSaveState] = useState<'saved' | 'saving' | 'conflict' | 'error'>('saved');
   const [hasSavedDraft, setHasSavedDraft] = useState(hasDraft);
@@ -263,6 +266,23 @@ export default function StoreBuilderEditor({
     setSaveState('saving');
     setSaveError('');
   }
+
+  // A server action redirect or router.refresh can update the authoritative
+  // draft/live state while Next.js preserves this client component instance.
+  // Synchronize the editor and its compare-and-swap token as one unit.
+  useEffect(() => {
+    if (lastServerStateJsonRef.current === serverStateJson) return;
+    lastServerStateJsonRef.current = serverStateJson;
+    expectedStateRef.current = initialStorefrontState;
+    setStorefrontState(initialStorefrontState);
+    setTheme(initialTheme);
+    setSavedThemeJson(serverThemeJson);
+    setHasSavedDraft(hasDraft);
+    setSaveState('saved');
+    setSaveError('');
+    setUndoStack([]);
+    setRedoStack([]);
+  }, [serverStateJson, serverThemeJson, initialStorefrontState, initialTheme, hasDraft]);
 
   useEffect(() => {
     if (themeJson === savedThemeJson || uploadingAsset || saveState === 'conflict') return;
