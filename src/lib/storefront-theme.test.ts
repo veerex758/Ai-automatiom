@@ -339,4 +339,15 @@ describe('storefront theme settings', () => {
     expect(parseStorefrontTheme({ ...theme, redirects: [{ id: 'bad', from: '/old-page', to: '/old-page', permanent: true }] })).toBeNull();
   });
 
+  it('rejects redirect cycles that could trap storefront visitors', () => {
+    const theme = {
+      ...DEFAULT_STOREFRONT_THEME,
+      redirects: [
+        { id: 'redirect-a', from: '/old-a', to: '/old-b', permanent: true },
+        { id: 'redirect-b', from: '/old-b', to: '/old-a', permanent: true }
+      ]
+    };
+    expect(parseStorefrontTheme(theme)).toBeNull();
+  });
+
 });
