@@ -372,7 +372,15 @@ function parseExpectedStorefrontState(value: unknown): Record<string, unknown> |
   if (!isActionRecord(parsed)
     || !Object.prototype.hasOwnProperty.call(parsed, 'published')
     || !Object.prototype.hasOwnProperty.call(parsed, 'draft')
-    || !Array.isArray(parsed.history)) return null;
+    || !Array.isArray(parsed.history)
+    || parsed.history.length > 20
+    || (parsed.published !== null && !isActionRecord(parsed.published))
+    || (parsed.draft !== null && !isActionRecord(parsed.draft))) return null;
+  try {
+    if (JSON.stringify(parsed).length > 300_000) return null;
+  } catch {
+    return null;
+  }
   return parsed;
 }
 
@@ -500,7 +508,7 @@ export async function publishStorefrontThemeAction(formData: FormData) {
 
   const storeId = field(formData, 'store_id');
   const expectedState = parseExpectedStorefrontState(field(formData, 'expected_state_json'));
-  if (!expectedState) redirect('/store-builder?store=' + encodeURIComponent(field(formData, 'store')) + '&error=conflict');
+  if (!expectedState) redirect('/store-builder?store=' + encodeURIComponent(storeId) + '&error=conflict');
   const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
   if (!uuid.test(storeId)) redirect('/store-builder?error=invalid');
 
