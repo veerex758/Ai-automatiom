@@ -696,6 +696,69 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
     await expect(page.getByRole('heading', { name: 'Thoughtful finds. Easy ordering.' })).toBeVisible();
   });
 
+  test('concurrent Store Builder sessions reject stale edits without overwriting the latest draft', async ({ page, browser }) => {
+    expect(admin).toBeDefined();
+    expect(workspaceId).toBeTruthy();
+
+    await page.goto('/store-builder');
+    await expect(page.getByRole('heading', { name: 'Store Builder', exact: true })).toBeVisible();
+    const primaryEditorTitle = page.getByLabel('Store title');
+    const originalTitle = await primaryEditorTitle.inputValue();
+    const primaryRevisionToken = await page.locator('input[name="expected_state_json"]').inputValue();
+
+    const secondContext = await browser.newContext();
+    try {
+      const secondPage = await secondContext.newPage();
+      await signIn(secondPage, ownerEmail);
+      await secondPage.goto('/store-builder');
+      await expect(secondPage.getByRole('heading', { name: 'Store Builder', exact: true })).toBeVisible();
+      const staleEditorTitle = secondPage.getByLabel('Store title');
+      const staleRevisionToken = await secondPage.locator('input[name="expected_state_json"]').inputValue();
+      expect(staleRevisionToken).toBe(primaryRevisionToken);
+
+      await primaryEditorTitle.fill('Concurrent edit accepted from primary session');
+      await expect(page.locator('.store-builder-save-status'))
+        .toContainText('All changes saved privately', { timeout: 20_000 });
+
+      await staleEditorTitle.fill('Stale concurrent edit must not persist');
+      await expect(secondPage.locator('.store-builder-save-status'))
+        .toContainText('Editing conflict', { timeout: 20_000 });
+      await expect(secondPage.locator('.store-builder-save-status'))
+        .toContainText('This storefront changed in another editor');
+
+      const { data: store, error: storeError } = await admin!
+        .from('commerce_stores')
+        .select('id')
+        .eq('workspace_id', workspaceId)
+        .eq('slug', 'main')
+        .single();
+      expect(storeError).toBeNull();
+      expect(store).toBeTruthy();
+      const { data: channel, error: channelError } = await admin!
+        .from('commerce_sales_channels')
+        .select('settings')
+        .eq('workspace_id', workspaceId)
+        .eq('kind', 'online_store')
+        .single();
+      expect(channelError).toBeNull();
+      const settings = channel?.settings as {
+        storefrontDrafts?: Record<string, { seo?: { title?: string } }>;
+      } | undefined;
+      expect(settings?.storefrontDrafts?.[store!.id]?.seo?.title)
+        .toBe('Concurrent edit accepted from primary session');
+      expect(settings?.storefrontDrafts?.[store!.id]?.seo?.title)
+        .not.toBe('Stale concurrent edit must not persist');
+
+      // Restore the editor's previous value so this isolated regression does
+      // not leave synthetic draft content for the following browser scenario.
+      await primaryEditorTitle.fill(originalTitle);
+      await expect(page.locator('.store-builder-save-status'))
+        .toContainText('All changes saved privately', { timeout: 20_000 });
+    } finally {
+      await secondContext.close();
+    }
+  });
+
   test('store publication, storefront search, cart persistence, and delivery-gated checkout fail safely', async ({ page }) => {
     await page.goto('/stores');
     if (await page.getByRole('button', { name: 'Publish', exact: true }).count()) {
