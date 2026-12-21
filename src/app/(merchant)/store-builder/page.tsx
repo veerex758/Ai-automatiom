@@ -5,7 +5,7 @@ import { canManageStores } from '@/lib/merchant-permissions';
 import { getStorefrontDraftTheme, getStorefrontThemeConcurrencyState, getStorefrontThemeRevisions, hasStorefrontThemeDraft } from '@/lib/storefront-theme';
 import { formatMinorAmount } from '@/lib/money';
 
-type Props = { searchParams: Promise<{ store?: string; saved?: string; published?: string; restored?: string; error?: string }> };
+type Props = { searchParams: Promise<{ store?: string; saved?: string; published?: string; restored?: string; rolled_back?: string; error?: string }> };
 type StoreRow = { id: string; name: string; slug: string; status: string };
 type ProductRow = {
   id: string;
