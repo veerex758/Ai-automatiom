@@ -704,7 +704,7 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
     await expect(page.getByRole('heading', { name: 'Store Builder', exact: true })).toBeVisible();
     const primaryEditorTitle = page.getByLabel('Store title');
     const originalTitle = await primaryEditorTitle.inputValue();
-    const primaryRevisionToken = await page.locator('input[name="expected_state_json"]').inputValue();
+    const primaryRevisionToken = await page.locator('form.store-builder-form input[name="expected_state_json"]').inputValue();
 
     const secondContext = await browser.newContext();
     try {
@@ -713,7 +713,7 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
       await secondPage.goto('/store-builder');
       await expect(secondPage.getByRole('heading', { name: 'Store Builder', exact: true })).toBeVisible();
       const staleEditorTitle = secondPage.getByLabel('Store title');
-      const staleRevisionToken = await secondPage.locator('input[name="expected_state_json"]').inputValue();
+      const staleRevisionToken = await secondPage.locator('form.store-builder-form input[name="expected_state_json"]').inputValue();
       expect(staleRevisionToken).toBe(primaryRevisionToken);
 
       await primaryEditorTitle.fill('Concurrent edit accepted from primary session');
