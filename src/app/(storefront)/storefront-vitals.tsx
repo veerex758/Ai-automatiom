@@ -3,13 +3,15 @@
 import { useCallback } from 'react';
 import { useReportWebVitals } from 'next/web-vitals';
 
+type ReportedMetric = Parameters<Parameters<typeof useReportWebVitals>[0]>[0];
+
 type MetricName = 'CLS' | 'FCP' | 'INP' | 'LCP' | 'TTFB';
 
 const ALLOWED_METRICS = new Set<MetricName>(['CLS', 'FCP', 'INP', 'LCP', 'TTFB']);
 const shouldSamplePage = Math.random() < 0.2;
 
 export default function StorefrontVitals({ enabled = true }: { enabled?: boolean }) {
-  const handleMetric = useCallback((metric: Parameters<typeof useReportWebVitals>[0] extends (value: infer T) => void ? T : never) => {
+  const handleMetric = useCallback((metric: ReportedMetric) => {
     if (!enabled || !shouldSamplePage || !ALLOWED_METRICS.has(metric.name as MetricName)) return;
     if (!Number.isFinite(metric.value) || metric.value < 0) return;
 
@@ -19,7 +21,7 @@ export default function StorefrontVitals({ enabled = true }: { enabled?: boolean
       value: metric.value,
       delta: metric.delta,
       rating: metric.rating,
-      navigationType: metric.navigationType,
+      navigationType: metric.navigationType ?? 'navigate',
       path: window.location.pathname
     });
 
