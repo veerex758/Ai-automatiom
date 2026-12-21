@@ -61,8 +61,14 @@ begin
     raise exception 'Anonymous role can read internal DNS verification details';
   exception when insufficient_privilege then null;
   end;
+
+  begin
+    perform id from public.commerce_storefront_publications limit 1;
+    raise exception 'Anonymous role can read private storefront publication history';
+  exception when insufficient_privilege then null;
+  end;
 end;
-$$;
+$;
 
 reset role;
 set local role authenticated;
