@@ -8,11 +8,11 @@ export function resolveStorefrontSeo(
   canonicalFallback: string,
   page?: SeoPage
 ) {
-  const title = page?.seoTitle?.trim() || theme.seo.title.trim()
-    || (page ? page.title + ' | ' + storeName : theme.heroTitle + ' | ' + storeName);
-  const description = page?.seoDescription?.trim() || theme.seo.description.trim()
-    || (page ? '' : theme.heroSubtitle);
-  const canonical = page?.canonicalUrl || theme.seo.canonicalUrl || canonicalFallback;
+  const title = page?.seoTitle?.trim()
+    || (page ? page.title + ' | ' + storeName : theme.seo.title.trim() || theme.heroTitle + ' | ' + storeName);
+  const description = page?.seoDescription?.trim()
+    || (page ? page.body.slice(0, 320) : theme.seo.description.trim() || theme.heroSubtitle);
+  const canonical = page ? page.canonicalUrl || canonicalFallback : theme.seo.canonicalUrl || canonicalFallback;
   const image = page?.openGraphImageUrl || theme.seo.openGraphImageUrl || undefined;
   const index = page?.indexingEnabled ?? theme.seo.indexingEnabled;
   return {
