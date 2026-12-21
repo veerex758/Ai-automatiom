@@ -34,7 +34,7 @@ Phase 2 is tracked in `docs/commerce/store-builder-phase2.md` and branch `feat/s
 
 The current implementation adds six theme systems (Atelier, Studio, Market, Luxe, Bold and Nature), a bounded per-store saved-theme library with duplication and style-only switching, section layout/spacing controls, page-specific background/content-width overrides, image gallery/video/testimonial/split-content sections, and desktop/tablet/mobile preview controls. Theme switching preserves page and section content. Gallery media continues through the authenticated private-media upload route; video embeds are restricted to HTTPS YouTube/Vimeo URLs.
 
-This work is branch-only until the Phase 2 PR receives full CI and review. No production deployment, live migration, payment activation or publish action is included.
+Phase 2 is merged into `feat/commerce-parity-hardening` via PR #35 after Application CI and Database CI passed on the exact reviewed head. No production deployment, live migration, payment activation or live publish action was included.
 
 ## Implemented in the feature branch
 
@@ -108,3 +108,9 @@ The rate limiter requires migration `20261217143000_commerce_ai_assist_rate_limi
 - Preview and Production share the same Commerce Supabase database. The AI rate-limit migration and previously outstanding product-taxonomy/security migrations must only be applied through an explicitly approved database release process.
 - No live store design was changed, no Production deployment was made, no payment worker was enabled and no order, payment, courier booking or shipment was created as part of this work.
 - CI passing is not the same as independent code review, merge approval, production readiness or production-release authorization. Preview and Production share the Commerce Supabase database; any migration or deployment still requires a separately approved release plan.
+
+## Phase 3 — SEO, publishing and revision management
+
+Phase 3 is tracked in `docs/commerce/store-builder-phase3-seo-publishing.md` and branch `feat/store-builder-seo-publishing-revisions`. It extends the theme document with store- and page-level SEO titles/descriptions, HTTPS canonical URL overrides, Open Graph/Twitter sharing images, indexing controls, generated XML sitemap, robots sitemap discovery, product ItemList/Product/Offer structured data, and safe store-relative redirects. SEO and redirect settings follow the existing private-draft → explicit-publish workflow and are included in the existing bounded revision snapshots. No production deployment or live database change is included.
+
+The current catalogue does not yet have dedicated product-detail routes; Product structured data is emitted within the storefront ItemList. Individual product canonical URLs and rich-result pages remain a separate follow-on capability.

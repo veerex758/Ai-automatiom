@@ -309,4 +309,45 @@ describe('storefront theme settings', () => {
       accent: 'url(javascript:alert(1))'
     }))).toBeNull();
   });
+  it('validates SEO metadata, indexing settings and safe store redirects', () => {
+    const theme = {
+      ...DEFAULT_STOREFRONT_THEME,
+      seo: {
+        title: 'Northstar store',
+        description: 'Thoughtful products for everyday life.',
+        canonicalUrl: 'https://shop.example.test/',
+        openGraphImageUrl: 'https://cdn.example.test/social.jpg',
+        indexingEnabled: false
+      },
+      redirects: [{ id: 'redirect-old', from: '/old-page', to: '/about', permanent: true }],
+      pages: [{
+        ...DEFAULT_STOREFRONT_THEME.pages[0],
+        seoTitle: 'Meet Northstar',
+        seoDescription: 'Our story and values.',
+        canonicalUrl: 'https://shop.example.test/our-story',
+        openGraphImageUrl: 'https://cdn.example.test/story.jpg',
+        indexingEnabled: true
+      }]
+    };
+    const parsed = parseStorefrontTheme(theme);
+    expect(parsed?.seo.indexingEnabled).toBe(false);
+    expect(parsed?.redirects[0]).toMatchObject({ from: '/old-page', to: '/about', permanent: true });
+    expect(parsed?.pages[0]).toMatchObject({ seoTitle: 'Meet Northstar', indexingEnabled: true });
+
+    expect(parseStorefrontTheme({ ...theme, seo: { ...theme.seo, canonicalUrl: 'javascript:alert(1)' } })).toBeNull();
+    expect(parseStorefrontTheme({ ...theme, redirects: [{ id: 'bad', from: '//evil.test', to: '/about', permanent: true }] })).toBeNull();
+    expect(parseStorefrontTheme({ ...theme, redirects: [{ id: 'bad', from: '/old-page', to: '/old-page', permanent: true }] })).toBeNull();
+  });
+
+  it('rejects redirect cycles that could trap storefront visitors', () => {
+    const theme = {
+      ...DEFAULT_STOREFRONT_THEME,
+      redirects: [
+        { id: 'redirect-a', from: '/old-a', to: '/old-b', permanent: true },
+        { id: 'redirect-b', from: '/old-b', to: '/old-a', permanent: true }
+      ]
+    };
+    expect(parseStorefrontTheme(theme)).toBeNull();
+  });
+
 });

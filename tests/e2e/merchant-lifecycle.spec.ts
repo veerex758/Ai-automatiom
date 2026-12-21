@@ -392,6 +392,7 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
     await page.getByLabel('Quantity change').fill('-99');
     await page.getByLabel('Reason').fill('E2E oversell prevention check');
     await page.getByRole('button', { name: 'Save adjustment' }).click();
+    await expect(page).toHaveURL(/\/inventory\?error=adjust$/);
     await expect(page.getByText(/Stock could not be adjusted/)).toBeVisible();
 
     await page.getByLabel('Product variant').selectOption(baseVariantId!);
@@ -399,6 +400,7 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
     await page.getByLabel('Quantity change').fill('2');
     await page.getByLabel('Reason').fill('E2E synthetic goods receipt');
     await page.getByRole('button', { name: 'Save adjustment' }).click();
+    await expect(page).toHaveURL(/\/inventory\?adjusted=1$/);
     await expect(page.getByText('Stock adjustment saved.')).toBeVisible();
 
     const { data: adjustedLevel, error: adjustedError } = await admin!
@@ -466,16 +468,46 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
     await page.getByRole('button', { name: '＋ Add page' }).click();
     const pageEditor = page.locator('.store-builder-page-editor').filter({ has: page.locator('input[value="our-story"]') });
     await expect(pageEditor).toBeVisible();
-    await pageEditor.getByRole('checkbox').check();
-    await expect(pageEditor.getByRole('checkbox')).toBeChecked();
+    await pageEditor.getByLabel('Visible').check();
+    await expect(pageEditor.getByLabel('Visible')).toBeChecked();
     const expectStoryPageInDraft = async () => {
       const draft = JSON.parse(await page.locator('input[name="theme_json"]').inputValue()) as {
-        pages: Array<{ slug: string; enabled: boolean }>;
+        pages: Array<{ slug: string; enabled: boolean; seoTitle?: string; indexingEnabled?: boolean }>;
+        seo?: { title: string; description: string; canonicalUrl: string; openGraphImageUrl: string; indexingEnabled: boolean };
+        redirects?: Array<{ from: string; to: string; permanent: boolean }>;
       };
       expect(draft.pages.find((item) => item.slug === 'our-story')?.enabled).toBe(true);
+      expect(draft.pages.find((item) => item.slug === 'our-story')).toMatchObject({
+        seoTitle: 'Our story | Northstar',
+        indexingEnabled: false
+      });
+      expect(draft.seo).toMatchObject({
+        title: 'Northstar official store',
+        description: 'Thoughtful products from Northstar, made for everyday life.',
+        canonicalUrl: 'https://northstar.example.test/',
+        openGraphImageUrl: 'https://cdn.example.test/northstar-store.jpg',
+        indexingEnabled: true
+      });
+      expect(draft.redirects).toContainEqual(expect.objectContaining({
+        from: '/old-story', to: '/our-story', permanent: true
+      }));
     };
-    await expectStoryPageInDraft();
     await pageEditor.getByLabel('Page content').fill('We are a local business serving customers with thoughtful products.');
+    await pageEditor.getByLabel('SEO title').fill('Our story | Northstar');
+    await pageEditor.getByLabel('SEO description').fill('Read the story behind Northstar and our thoughtful products.');
+    await pageEditor.getByLabel('Canonical URL override').fill('https://northstar.example.test/our-story');
+    await pageEditor.getByLabel('Social sharing image URL').fill('https://cdn.example.test/northstar-story.jpg');
+    await pageEditor.getByLabel('Allow search engines to index this page').uncheck();
+
+    const seoSettings = page.locator('fieldset').filter({ has: page.getByText('SEO and discoverability') });
+    await seoSettings.getByLabel(/Store title/).fill('Northstar official store');
+    await seoSettings.getByLabel(/Search description/).fill('Thoughtful products from Northstar, made for everyday life.');
+    await seoSettings.getByLabel(/Canonical URL/).fill('https://northstar.example.test/');
+    await seoSettings.getByLabel(/Social sharing image URL/).fill('https://cdn.example.test/northstar-store.jpg');
+    await page.getByLabel(/Old path/).fill('/old-story');
+    await page.getByLabel(/New path/).fill('/our-story');
+    await page.getByRole('button', { name: '＋ Add redirect' }).click();
+    await expectStoryPageInDraft();
     await page.getByLabel('Preview page').selectOption('our-story');
     const editorContentPage = page.locator('.store-builder-preview-frame .storefront-content-article');
     await expect(editorContentPage.getByRole('heading', { name: 'Our story', exact: true })).toBeVisible();
@@ -491,7 +523,7 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
     const editorContentPageClass = await editorContentPage.getAttribute('class');
     await page.getByRole('button', { name: 'Save design draft' }).click();
     await expect(page).toHaveURL(/\/store-builder\?.*saved=1/);
-    await expect(page.locator('.store-builder-page-editor').last().getByRole('checkbox')).toBeChecked();
+    await expect(page.locator('.store-builder-page-editor').last().getByLabel('Visible')).toBeChecked();
     await expectStoryPageInDraft();
 
     await page.getByLabel('Store background').selectOption('warm');
@@ -507,7 +539,7 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
     expect(secondSaveResponse?.status()).toBeLessThan(400);
     await page.reload();
     await expect(page.getByLabel('Store background')).toHaveValue('warm');
-    await expect(page.locator('.store-builder-page-editor').last().getByRole('checkbox')).toBeChecked();
+    await expect(page.locator('.store-builder-page-editor').last().getByLabel('Visible')).toBeChecked();
     await expectStoryPageInDraft();
     await expect(page.locator('.store-builder-version-history')).toContainText('Before save');
     // Restore the exact persisted snapshot that contains the enabled custom page.
@@ -530,13 +562,23 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
     const settings = channelRecord?.settings as {
       storefrontThemeHistory?: Record<string, Array<{
         id: string;
-        theme?: { pages?: Array<{ slug: string; enabled: boolean }> };
+        theme?: {
+          pages?: Array<{ slug: string; enabled: boolean }>;
+          seo?: { title?: string };
+          redirects?: Array<{ from: string; to: string; permanent: boolean }>;
+        };
       }>>;
-      storefrontDrafts?: Record<string, { pages?: Array<{ slug: string; enabled: boolean }> }>;
+      storefrontDrafts?: Record<string, {
+        pages?: Array<{ slug: string; enabled: boolean }>;
+        seo?: { title?: string };
+        redirects?: Array<{ from: string; to: string; permanent: boolean }>;
+      }>;
     } | undefined;
     const storeHistory = settings?.storefrontThemeHistory?.[storeRecord!.id] ?? [];
     const restorableRevision = storeHistory
-      .find((revision) => revision.theme?.pages?.some((item) => item.slug === 'our-story' && item.enabled));
+      .find((revision) => revision.theme?.pages?.some((item) => item.slug === 'our-story' && item.enabled)
+        && revision.theme?.seo?.title === 'Northstar official store'
+        && revision.theme?.redirects?.some((item) => item.from === '/old-story' && item.to === '/our-story'));
     const draftPages = (settings?.storefrontDrafts?.[storeRecord!.id] as { pages?: Array<{ slug: string; enabled: boolean }> } | undefined)?.pages ?? [];
     expect(
       restorableRevision,
@@ -563,7 +605,10 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
     const restoreResponse = await restoreRequest.response();
     expect(restoreResponse?.status()).toBeLessThan(400);
     await expect(page).toHaveURL(/\/store-builder\?.*restored=1/);
-    await expect(page.locator('.store-builder-page-editor').last().getByRole('checkbox')).toBeChecked();
+    await expect(page.locator('.store-builder-page-editor').last().getByLabel('Visible')).toBeChecked();
+    await expect(page.getByLabel(/Store title/)).toHaveValue('Northstar official store');
+    await expect(page.locator('.store-builder-page-editor').last().getByLabel('SEO title')).toHaveValue('Our story | Northstar');
+    await expect(page.locator('.store-builder-page-editor').last().getByLabel('Allow search engines to index this page')).not.toBeChecked();
 
     await page.getByRole('button', { name: 'Publish design' }).click();
     await expect(page).toHaveURL(/\/store-builder\?.*published=1/);
@@ -573,6 +618,24 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
     await page.goto('/s/' + workspaceSlug + '/main');
     expect((await publishedLogoResponse).status()).toBe(200);
     await expect(page.getByRole('img', { name: /logo$/ })).toBeVisible();
+    await expect(page).toHaveTitle('Northstar official store');
+    await expect(page.locator('meta[name="description"]')).toHaveAttribute('content', 'Thoughtful products from Northstar, made for everyday life.');
+    await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', 'https://northstar.example.test/');
+    await expect(page.locator('meta[property="og:image"]')).toHaveAttribute('content', 'https://cdn.example.test/northstar-store.jpg');
+    const structuredData = JSON.parse(await page.locator('script[type="application/ld+json"]').first().evaluate((node) => node.textContent ?? '')) as {
+      '@type': string;
+      itemListElement: Array<{ item: { '@type': string } }>;
+    };
+    expect(structuredData['@type']).toBe('ItemList');
+    expect(structuredData.itemListElement.some((entry) => entry.item['@type'] === 'Product')).toBe(true);
+    const sitemapResponse = await page.request.get(new URL('/sitemap.xml', baseUrl).toString());
+    expect(sitemapResponse.status()).toBe(200);
+    const sitemapXml = await sitemapResponse.text();
+    expect(sitemapXml).toContain('https://northstar.example.test/');
+    expect(sitemapXml).not.toContain('https://northstar.example.test/our-story');
+    const robotsResponse = await page.request.get(new URL('/robots.txt', baseUrl).toString());
+    expect(robotsResponse.status()).toBe(200);
+    expect(await robotsResponse.text()).toContain('/sitemap.xml');
     const heroImageSrc = await page.locator('.storefront-hero-image').getAttribute('src');
     expect(heroImageSrc).toBeTruthy();
     expect((await page.request.get(new URL(heroImageSrc!, baseUrl).toString())).status()).toBe(200);
@@ -580,6 +643,13 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
     await expect(page).toHaveURL(/\/s\/[^/]+\/main\/our-story$/);
     await expect(page.getByRole('heading', { name: 'Our story', exact: true })).toBeVisible();
     await expect(page.getByText('We are a local business serving customers with thoughtful products.')).toBeVisible();
+    await expect(page).toHaveTitle('Our story | Northstar');
+    await expect(page.locator('meta[name="description"]')).toHaveAttribute('content', 'Read the story behind Northstar and our thoughtful products.');
+    await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', 'https://northstar.example.test/our-story');
+    await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content', 'noindex, nofollow');
+    await expect(page.locator('meta[property="og:image"]')).toHaveAttribute('content', 'https://cdn.example.test/northstar-story.jpg');
+    await page.goto('/s/' + workspaceSlug + '/main/old-story');
+    await expect(page).toHaveURL(/\/s\/[^/]+\/main\/our-story$/);
     const liveContentPage = page.locator('main.storefront-shell .storefront-content-article');
     await expect(liveContentPage).toHaveClass(editorContentPageClass!);
     const liveShellClass = await page.locator('main.storefront-shell').getAttribute('class');

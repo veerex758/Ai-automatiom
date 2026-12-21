@@ -175,5 +175,25 @@ describe('Store Builder editor', () => {
     expect(screen.getByText('Before save')).toBeTruthy();
     expect(document.querySelector('.store-builder-version-history')?.textContent).toContain('Restore as draft');
   });
+  it('edits storefront SEO, page indexing and redirects in the saved draft payload', () => {
+    render(<StoreBuilderEditor {...baseProps} />);
+    fireEvent.change(screen.getByLabelText(/Store title/), { target: { value: 'Northstar official store' } });
+    fireEvent.change(screen.getByLabelText(/Search description/), { target: { value: 'Everyday products from Northstar.' } });
+    fireEvent.click(screen.getByLabelText('Allow search engines to index this storefront'));
+    fireEvent.change(screen.getByLabelText('Old path'), { target: { value: '/old-about' } });
+    fireEvent.change(screen.getByLabelText('New path'), { target: { value: '/about' } });
+    fireEvent.click(screen.getByRole('button', { name: '＋ Add redirect' }));
+
+    const payload = JSON.parse((document.querySelector('input[name="theme_json"]') as HTMLInputElement).value);
+    expect(payload.seo).toMatchObject({
+      title: 'Northstar official store',
+      description: 'Everyday products from Northstar.',
+      indexingEnabled: false
+    });
+    expect(payload.redirects).toContainEqual(expect.objectContaining({
+      from: '/old-about', to: '/about', permanent: true
+    }));
+  });
+
 });
 

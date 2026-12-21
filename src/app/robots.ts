@@ -1,4 +1,5 @@
 import type { MetadataRoute } from 'next';
+import { getCommerceSiteUrl } from '@/lib/site-url';
 
 /**
  * API routes and auth callbacks are non-page endpoints and are excluded.
@@ -11,6 +12,7 @@ export default function robots(): MetadataRoute.Robots {
       userAgent: '*',
       allow: ['/','/s/'],
       disallow: ['/api/','/auth/']
-    }
+    },
+    sitemap: getCommerceSiteUrl() + '/sitemap.xml'
   };
 }
