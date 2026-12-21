@@ -375,6 +375,7 @@ export default function StorefrontClient({ catalog }: Props) {
         showCategories={theme.showCategories}
         activeCategory={activeCategory}
         onCategoryChange={setActiveCategory}
+        optimizeImages
       />;
     }
 
