@@ -33,6 +33,8 @@ export async function getStorefrontRedirectUrl(
         .select('domain')
         .eq('store_id', storeId)
         .eq('status', 'active')
+        .order('created_at', { ascending: false })
+        .limit(1)
         .maybeSingle();
       if (data?.domain) return 'https://' + data.domain + (destinationPath === '/' ? '' : destinationPath);
     } catch {
