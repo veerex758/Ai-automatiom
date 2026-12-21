@@ -46,7 +46,7 @@ export default function StorefrontHeader({
     <header className="storefront-nav">
       <a className="brand" href={homeHref} onClick={(event) => navigatePreview(event, 'home')}>
         {logoAssetId
-          ? <Image className="storefront-brand-logo" src={imageUrlForAsset(logoAssetId)} alt={storeName + ' logo'} width={34} height={34} unoptimized />
+          ? <Image className="storefront-brand-logo" src={imageUrlForAsset(logoAssetId)} alt={storeName + ' logo'} width={34} height={34} sizes="34px" quality={80} unoptimized={previewOnly} />
           : <span className="brandMark">{storeName.slice(0, 1).toUpperCase()}</span>}
         <span>{storeName}<span className="brandDot">.</span></span>
       </a>
