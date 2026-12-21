@@ -190,6 +190,19 @@ describe('Store Builder editor', () => {
     expect(screen.getByText('Before save')).toBeTruthy();
     expect(document.querySelector('.store-builder-version-history')?.textContent).toContain('Restore as draft');
   });
+  it('automatically saves editor changes and reports the persisted draft state', async () => {
+    render(<StoreBuilderEditor {...baseProps} />);
+    fireEvent.change(screen.getByLabelText('Heading font'), { target: { value: 'serif' } });
+    await waitFor(() => {
+      expect(autosaveStorefrontThemeDraftAction).toHaveBeenCalled();
+      expect(screen.getByText('All changes saved privately')).toBeTruthy();
+    }, { timeout: 3_000 });
+    const payload = vi.mocked(autosaveStorefrontThemeDraftAction).mock.calls.at(-1)?.[0];
+    expect(payload?.storeId).toBe(baseProps.storeId);
+    expect(payload?.expectedState).toEqual({ published: null, draft: null, history: [] });
+    expect(JSON.stringify(payload?.theme)).toContain('"headingFont":"serif"');
+  });
+
   it('shows named revision comparison against the current editor draft', () => {
     const oldTheme = { ...DEFAULT_STOREFRONT_THEME, heroTitle: 'Earlier live heading' };
     const revisionList = [{
