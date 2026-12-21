@@ -1,4 +1,4 @@
-@import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap');
+/* Use platform fonts: avoid a render-blocking third-party font request on mobile. */
 
 :root{--ink:#17231d;--muted:#718078;--line:#e5ebe6;--paper:#f7f9f7;--white:#fff;--forest:#1d6548;--forest-dark:#164a36;--mint:#eaf3ed;--sage:#91ae99;--gold:#d6a46b;--danger:#a33e35;--shadow:0 24px 70px rgba(23,45,33,.09)}
 *{box-sizing:border-box}
@@ -1731,4 +1731,16 @@ td strong { color: #263b2d; }
   .storefront-shell .storefront-image-gallery{grid-template-columns:repeat(2,minmax(0,1fr))}
   .storefront-shell .storefront-testimonial-grid{grid-template-columns:1fr}
   .storefront-shell .storefront-section-layout-split,.storefront-shell .storefront-split-section{grid-template-columns:1fr}
+}
+
+
+/* Defer paint/layout work for image-heavy storefront sections below the fold. */
+.storefront-page-sections > .storefront-page-section {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 560px;
+}
+@media (max-width: 600px) {
+  .storefront-page-sections > .storefront-page-section {
+    contain-intrinsic-size: auto 460px;
+  }
 }
