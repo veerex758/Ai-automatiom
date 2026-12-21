@@ -13,7 +13,17 @@ import { randomUUID } from 'node:crypto';
 import { inspectProductImage, sanitizeProductImage, MAX_PRODUCT_IMAGE_BYTES, PRODUCT_MEDIA_BUCKET } from '@/lib/product-media';
 import { makeCatalogueSlug, normalizeProductCategory, parseProductTags } from '@/lib/catalogue-taxonomy';
 import { parseProductVariantOptions } from '@/lib/catalogue-options';
-import { parseStorefrontThemeJson, publishStorefrontThemeSettings, saveStorefrontThemeSettings, restoreStorefrontThemeRevisionSettings } from '@/lib/storefront-theme';
+import {
+  createStorefrontThemeRevisionSettings,
+  getStorefrontTheme,
+  getStorefrontThemeConcurrencyState,
+  parseStorefrontThemeJson,
+  publishStorefrontThemeSettings,
+  restoreStorefrontThemeRevisionSettings,
+  saveStorefrontThemeSettings,
+  summarizeStorefrontThemeChanges,
+  updateStorefrontThemeSettings
+} from '@/lib/storefront-theme';
 
 function field(formData: FormData, name: string) {
   return String(formData.get(name) ?? '').trim();
@@ -337,15 +347,52 @@ export async function adjustInventoryAction(formData: FormData) {
   redirect('/inventory?adjusted=1');
 }
 
-export async function saveStorefrontThemeAction(formData: FormData) {
+type StorefrontDraftInput = {
+  storeId: string;
+  theme: unknown;
+  expectedState: unknown;
+  revisionName?: string | null;
+  revisionId?: string | null;
+};
+
+type StorefrontDraftResult =
+  | { ok: true; expectedState: unknown; savedAt: string }
+  | { ok: false; conflict?: boolean; message: string };
+
+function isActionRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function parseExpectedStorefrontState(value: unknown): Record<string, unknown> | null {
+  let parsed = value;
+  if (typeof value === 'string') {
+    if (value.length > 300_000) return null;
+    try { parsed = JSON.parse(value); } catch { return null; }
+  }
+  if (!isActionRecord(parsed)
+    || !Object.prototype.hasOwnProperty.call(parsed, 'published')
+    || !Object.prototype.hasOwnProperty.call(parsed, 'draft')
+    || !Array.isArray(parsed.history)) return null;
+  return parsed;
+}
+
+async function persistStorefrontThemeDraft(input: StorefrontDraftInput): Promise<StorefrontDraftResult> {
   const { supabase, workspace, role } = await getMerchantContext();
-  if (!canManageStores(role)) redirect('/store-builder?error=permission');
+  if (!canManageStores(role)) return { ok: false, message: 'Only workspace owners and admins can edit storefronts.' };
 
-  const storeId = field(formData, 'store_id');
-  const theme = parseStorefrontThemeJson(field(formData, 'theme_json'));
+  const storeId = input.storeId.trim();
   const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  if (!uuid.test(storeId)) return { ok: false, message: 'A valid store is required.' };
+  const themeJson = typeof input.theme === 'string' ? input.theme : JSON.stringify(input.theme);
+  const theme = parseStorefrontThemeJson(themeJson);
+  const expectedState = parseExpectedStorefrontState(input.expectedState);
+  if (!theme || !expectedState) return { ok: false, message: 'The draft or its revision token is invalid.' };
 
-  if (!uuid.test(storeId) || !theme) redirect('/store-builder?error=invalid');
+  const revisionName = input.revisionName?.trim() || null;
+  const revisionId = revisionName ? (input.revisionId?.trim() || randomUUID()) : null;
+  if (revisionName && (revisionName.length > 80 || revisionName.length < 1)) {
+    return { ok: false, message: 'Revision names must be between 1 and 80 characters.' };
+  }
 
   const { data: store, error: storeError } = await supabase
     .from('commerce_stores')
@@ -353,8 +400,7 @@ export async function saveStorefrontThemeAction(formData: FormData) {
     .eq('id', storeId)
     .eq('workspace_id', workspace.id)
     .maybeSingle();
-
-  if (storeError || !store) redirect('/store-builder?error=invalid');
+  if (storeError || !store) return { ok: false, message: 'The store was not found in this workspace.' };
 
   const { data: channel, error: channelError } = await supabase
     .from('commerce_sales_channels')
@@ -362,18 +408,86 @@ export async function saveStorefrontThemeAction(formData: FormData) {
     .eq('workspace_id', workspace.id)
     .eq('kind', 'online_store')
     .maybeSingle();
+  if (channelError || !channel) return { ok: false, message: 'The storefront settings could not be loaded.' };
 
-  if (channelError || !channel) redirect('/store-builder?error=save');
+  const now = new Date().toISOString();
+  let settings = updateStorefrontThemeSettings(channel.settings, store.id, theme);
+  if (revisionName && revisionId) {
+    settings = createStorefrontThemeRevisionSettings(
+      settings, store.id, theme, revisionId, now, revisionName
+    );
+  }
 
-  const settings = saveStorefrontThemeSettings(channel.settings, store.id, theme, randomUUID(), new Date().toISOString());
-  const { error: saveError } = await supabase.rpc('save_commerce_storefront_theme_draft', {
+  const { data: nextState, error } = await supabase.rpc('save_commerce_storefront_theme_draft', {
     p_workspace_id: workspace.id,
     p_store_id: store.id,
     p_settings: settings,
-    p_expected_settings: channel.settings
+    p_expected_state: expectedState,
+    p_revision_id: revisionId,
+    p_revision_name: revisionName
   });
 
-  if (saveError) redirect('/store-builder?store=' + encodeURIComponent(store.slug) + '&error=save');
+  if (error) {
+    if (error.code === '40001' || /changed in another editor/i.test(error.message)) {
+      return { ok: false, conflict: true, message: 'This storefront changed in another editor. Reload to review the latest version before continuing.' };
+    }
+    if (error.code === '42501') return { ok: false, message: 'Only workspace owners and admins can edit storefronts.' };
+    return { ok: false, message: 'The storefront draft could not be saved. Your last published design is unchanged.' };
+  }
+
+  revalidatePath('/store-builder');
+  revalidatePath('/s/' + workspace.slug + '/' + store.slug);
+  return {
+    ok: true,
+    expectedState: nextState ?? getStorefrontThemeConcurrencyState(settings, store.id),
+    savedAt: now
+  };
+}
+
+export async function autosaveStorefrontThemeDraftAction(input: StorefrontDraftInput): Promise<StorefrontDraftResult> {
+  return persistStorefrontThemeDraft(input);
+}
+
+export async function saveNamedStorefrontThemeRevisionAction(input: StorefrontDraftInput): Promise<StorefrontDraftResult> {
+  if (!input.revisionName?.trim()) {
+    return { ok: false, message: 'Enter a name for this revision.' };
+  }
+  return persistStorefrontThemeDraft(input);
+}
+
+export async function saveStorefrontThemeAction(formData: FormData) {
+  const storeId = field(formData, 'store_id');
+  const theme = parseStorefrontThemeJson(field(formData, 'theme_json'));
+  const expectedState = parseExpectedStorefrontState(field(formData, 'expected_state_json'));
+  if (!theme || !expectedState) redirect('/store-builder?error=invalid');
+
+  const { supabase, workspace, role } = await getMerchantContext();
+  if (!canManageStores(role)) redirect('/store-builder?error=permission');
+  const { data: store } = await supabase.from('commerce_stores')
+    .select('id,slug').eq('id', storeId).eq('workspace_id', workspace.id).maybeSingle();
+  if (!store) redirect('/store-builder?error=invalid');
+  const { data: channel, error: channelError } = await supabase.from('commerce_sales_channels')
+    .select('id,settings').eq('workspace_id', workspace.id).eq('kind', 'online_store').maybeSingle();
+  if (channelError || !channel) redirect('/store-builder?error=save');
+
+  const revisionId = randomUUID();
+  const revisionName = 'Before save';
+  const now = new Date().toISOString();
+  const previous = getStorefrontTheme(channel.settings, store.id);
+  let settings = createStorefrontThemeRevisionSettings(channel.settings, store.id, previous, revisionId, now, revisionName);
+  settings = updateStorefrontThemeSettings(settings, store.id, theme);
+  const { error } = await supabase.rpc('save_commerce_storefront_theme_draft', {
+    p_workspace_id: workspace.id,
+    p_store_id: store.id,
+    p_settings: settings,
+    p_expected_state: expectedState,
+    p_revision_id: revisionId,
+    p_revision_name: revisionName
+  });
+  if (error) {
+    if (error.code === '40001') redirect('/store-builder?store=' + encodeURIComponent(store.slug) + '&error=conflict');
+    redirect('/store-builder?store=' + encodeURIComponent(store.slug) + '&error=save');
+  }
 
   revalidatePath('/store-builder');
   revalidatePath('/s/' + workspace.slug + '/' + store.slug);
@@ -385,46 +499,45 @@ export async function publishStorefrontThemeAction(formData: FormData) {
   if (!canManageStores(role)) redirect('/store-builder?error=permission');
 
   const storeId = field(formData, 'store_id');
+  const expectedState = parseExpectedStorefrontState(field(formData, 'expected_state_json'));
+  if (!expectedState) redirect('/store-builder?store=' + encodeURIComponent(field(formData, 'store')) + '&error=conflict');
   const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
   if (!uuid.test(storeId)) redirect('/store-builder?error=invalid');
 
-  const { data: store, error: storeError } = await supabase
-    .from('commerce_stores')
-    .select('id,slug,status')
-    .eq('id', storeId)
-    .eq('workspace_id', workspace.id)
-    .maybeSingle();
-
+  const { data: store, error: storeError } = await supabase.from('commerce_stores')
+    .select('id,slug,status').eq('id', storeId).eq('workspace_id', workspace.id).maybeSingle();
   if (storeError || !store) redirect('/store-builder?error=invalid');
-  if (store.status !== 'active') {
-    redirect('/store-builder?store=' + encodeURIComponent(store.slug) + '&error=store_draft');
-  }
+  if (store.status !== 'active') redirect('/store-builder?store=' + encodeURIComponent(store.slug) + '&error=store_draft');
 
-  const { data: channel, error: channelError } = await supabase
-    .from('commerce_sales_channels')
-    .select('id,settings')
-    .eq('workspace_id', workspace.id)
-    .eq('kind', 'online_store')
-    .maybeSingle();
-
+  const { data: channel, error: channelError } = await supabase.from('commerce_sales_channels')
+    .select('id,settings').eq('workspace_id', workspace.id).eq('kind', 'online_store').maybeSingle();
   if (channelError || !channel) redirect('/store-builder?store=' + encodeURIComponent(store.slug) + '&error=publish');
   const publicationRevisionId = randomUUID();
   const settings = publishStorefrontThemeSettings(channel.settings, store.id, publicationRevisionId, new Date().toISOString());
   if (!settings) redirect('/store-builder?store=' + encodeURIComponent(store.slug) + '&error=no_draft');
 
-  // Publish the saved theme and append its audit event in one database
-  // transaction. The storefront content is data-backed; this does not deploy
-  // a new Vercel application build.
+  const draftValue = isActionRecord(channel.settings) && isActionRecord(channel.settings.storefrontDrafts)
+    ? channel.settings.storefrontDrafts[store.id] : null;
+  const draftTheme = parseStorefrontThemeJson(JSON.stringify(draftValue));
+  const changeSummary = draftTheme
+    ? summarizeStorefrontThemeChanges(getStorefrontTheme(channel.settings, store.id), draftTheme)
+    : [];
+  const revisionName = field(formData, 'revision_name').slice(0, 80) || ('Published ' + new Date().toISOString().slice(0, 16).replace('T', ' '));
+
   const { error: publishError } = await supabase.rpc('publish_commerce_storefront_theme', {
     p_workspace_id: workspace.id,
     p_store_id: store.id,
     p_settings: settings,
-    p_expected_settings: channel.settings,
-    p_revision_id: publicationRevisionId
+    p_expected_state: expectedState,
+    p_revision_id: publicationRevisionId,
+    p_revision_name: revisionName,
+    p_change_summary: changeSummary.length ? changeSummary : ['No material visual changes detected']
   });
 
-  if (publishError) redirect('/store-builder?store=' + encodeURIComponent(store.slug) + '&error=publish');
-
+  if (publishError) {
+    if (publishError.code === '40001') redirect('/store-builder?store=' + encodeURIComponent(store.slug) + '&error=conflict');
+    redirect('/store-builder?store=' + encodeURIComponent(store.slug) + '&error=publish');
+  }
   revalidatePath('/store-builder');
   revalidatePath('/s/' + workspace.slug + '/' + store.slug);
   redirect('/store-builder?store=' + encodeURIComponent(store.slug) + '&published=1');
@@ -436,8 +549,9 @@ export async function restoreStorefrontThemeRevisionAction(formData: FormData) {
 
   const storeId = field(formData, 'store_id');
   const revisionId = field(formData, 'revision_id');
+  const expectedState = parseExpectedStorefrontState(field(formData, 'expected_state_json'));
   const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-  if (!uuid.test(storeId) || !uuid.test(revisionId)) redirect('/store-builder?error=invalid');
+  if (!uuid.test(storeId) || !uuid.test(revisionId) || !expectedState) redirect('/store-builder?error=invalid');
 
   const { data: store } = await supabase.from('commerce_stores')
     .select('id,slug').eq('id', storeId).eq('workspace_id', workspace.id).maybeSingle();
@@ -447,17 +561,75 @@ export async function restoreStorefrontThemeRevisionAction(formData: FormData) {
     .select('id,settings').eq('workspace_id', workspace.id).eq('kind', 'online_store').maybeSingle();
   if (error || !channel) redirect('/store-builder?error=save');
 
-  const settings = restoreStorefrontThemeRevisionSettings(
+  const restored = restoreStorefrontThemeRevisionSettings(
     channel.settings, store.id, revisionId, randomUUID(), new Date().toISOString()
   );
-  if (!settings) redirect('/store-builder?store=' + encodeURIComponent(store.slug) + '&error=revision');
+  if (!restored) redirect('/store-builder?store=' + encodeURIComponent(store.slug) + '&error=revision');
+  const restoredTheme = parseStorefrontThemeJson(JSON.stringify(
+    isActionRecord(restored.storefrontDrafts) ? restored.storefrontDrafts[store.id] : null
+  ));
+  if (!restoredTheme) redirect('/store-builder?store=' + encodeURIComponent(store.slug) + '&error=revision');
 
-  const { error: saveError } = await supabase.from('commerce_sales_channels')
-    .update({ settings }).eq('id', channel.id).eq('workspace_id', workspace.id);
-  if (saveError) redirect('/store-builder?store=' + encodeURIComponent(store.slug) + '&error=save');
+  const newRevisionId = randomUUID();
+  const now = new Date().toISOString();
+  const settings = createStorefrontThemeRevisionSettings(channel.settings, store.id, restoredTheme, newRevisionId, now, 'Restored draft');
+  const mergedSettings = updateStorefrontThemeSettings(settings, store.id, restoredTheme);
+  const { error: saveError } = await supabase.rpc('save_commerce_storefront_theme_draft', {
+    p_workspace_id: workspace.id,
+    p_store_id: store.id,
+    p_settings: mergedSettings,
+    p_expected_state: expectedState,
+    p_revision_id: newRevisionId,
+    p_revision_name: 'Restored draft'
+  });
+  if (saveError) {
+    if (saveError.code === '40001') redirect('/store-builder?store=' + encodeURIComponent(store.slug) + '&error=conflict');
+    redirect('/store-builder?store=' + encodeURIComponent(store.slug) + '&error=save');
+  }
 
   revalidatePath('/store-builder');
   redirect('/store-builder?store=' + encodeURIComponent(store.slug) + '&restored=1');
+}
+
+export async function rollbackStorefrontPublicationAction(formData: FormData) {
+  const { supabase, workspace, role } = await getMerchantContext();
+  if (!canManageStores(role)) redirect('/store-builder?error=permission');
+  const storeId = field(formData, 'store_id');
+  const publicationId = field(formData, 'publication_id');
+  const expectedState = parseExpectedStorefrontState(field(formData, 'expected_state_json'));
+  const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  if (!uuid.test(storeId) || !uuid.test(publicationId) || !expectedState) redirect('/store-builder?error=invalid');
+
+  const { data: store } = await supabase.from('commerce_stores')
+    .select('id,slug,status').eq('id', storeId).eq('workspace_id', workspace.id).maybeSingle();
+  if (!store || store.status !== 'active') redirect('/store-builder?store=' + '&error=store_draft');
+
+  const { data: channel, error: channelError } = await supabase.from('commerce_sales_channels')
+    .select('settings').eq('workspace_id', workspace.id).eq('kind', 'online_store').maybeSingle();
+  if (channelError || !channel) redirect('/store-builder?error=save');
+
+  const { data: source, error: sourceError } = await supabase.from('commerce_storefront_publications')
+    .select('id,published_theme,revision_name')
+    .eq('id', publicationId).eq('workspace_id', workspace.id).eq('store_id', store.id).maybeSingle();
+  const sourceTheme = source ? parseStorefrontThemeJson(JSON.stringify(source.published_theme)) : null;
+  if (sourceError || !source || !sourceTheme) redirect('/store-builder?store=' + encodeURIComponent(store.slug) + '&error=revision');
+
+  const summary = summarizeStorefrontThemeChanges(getStorefrontTheme(channel.settings, store.id), sourceTheme);
+  const { error } = await supabase.rpc('rollback_commerce_storefront_publication', {
+    p_workspace_id: workspace.id,
+    p_store_id: store.id,
+    p_publication_id: source.id,
+    p_expected_state: expectedState,
+    p_revision_id: randomUUID(),
+    p_change_summary: summary.length ? summary : ['No material visual changes detected']
+  });
+  if (error) {
+    if (error.code === '40001') redirect('/store-builder?store=' + encodeURIComponent(store.slug) + '&error=conflict');
+    redirect('/store-builder?store=' + encodeURIComponent(store.slug) + '&error=rollback');
+  }
+  revalidatePath('/store-builder');
+  revalidatePath('/s/' + workspace.slug + '/' + store.slug);
+  redirect('/store-builder?store=' + encodeURIComponent(store.slug) + '&rolled_back=1');
 }
 
 export async function createStoreAction(formData: FormData) {
