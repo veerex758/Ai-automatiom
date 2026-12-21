@@ -22,7 +22,7 @@ Give merchants a reusable theme system and richer page composition while keeping
 
 - Existing drag/drop section and block ordering remains available with keyboard/touch up/down alternatives.
 - Section layout options: standard, full-width, split and contained.
-- Section spacing options: compact, normal and spacious.
+- Section spacing options: compact, normal and spacious, plus independent 0–120 px top/bottom margin and padding controls validated on the server.
 - Added reusable section types: image gallery, video, testimonials and split image/text.
 - Image galleries support up to eight images per section, uploaded through the existing authenticated server-side media route and private storage flow.
 - Video embeds accept only HTTPS YouTube/Vimeo URLs and are normalized to privacy-enhanced embed hosts; arbitrary iframe URLs are rejected.
