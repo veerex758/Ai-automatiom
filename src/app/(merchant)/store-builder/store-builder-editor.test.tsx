@@ -177,8 +177,8 @@ describe('Store Builder editor', () => {
   });
   it('edits storefront SEO, page indexing and redirects in the saved draft payload', () => {
     render(<StoreBuilderEditor {...baseProps} />);
-    fireEvent.change(screen.getByLabelText('Store title'), { target: { value: 'Northstar official store' } });
-    fireEvent.change(screen.getByLabelText('Search description'), { target: { value: 'Everyday products from Northstar.' } });
+    fireEvent.change(screen.getByLabelText(/Store title/), { target: { value: 'Northstar official store' } });
+    fireEvent.change(screen.getByLabelText(/Search description/), { target: { value: 'Everyday products from Northstar.' } });
     fireEvent.click(screen.getByLabelText('Allow search engines to index this storefront'));
     fireEvent.change(screen.getByLabelText('Old path'), { target: { value: '/old-about' } });
     fireEvent.change(screen.getByLabelText('New path'), { target: { value: '/about' } });
