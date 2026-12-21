@@ -4,6 +4,7 @@ import {
   createStorefrontSection,
   saveStorefrontThemeVariant,
   duplicateStorefrontThemeVariant,
+  removeStorefrontThemeVariant,
   applyStorefrontThemeVariant,
   normalizeStorefrontVideoUrl,
   getStorefrontDraftTheme,
@@ -27,6 +28,9 @@ describe('storefront theme settings', () => {
     const duplicated = duplicateStorefrontThemeVariant(withVariant, 'theme-campaign', 'Campaign copy', 'theme-copy');
     const changed = applyStorefrontThemeVariant({ ...duplicated, pages: [{ ...DEFAULT_STOREFRONT_THEME.pages[0], title: 'Preserved story' }] }, 'theme-copy');
     expect(duplicated.savedThemes).toHaveLength(2);
+    const secondCopy = duplicateStorefrontThemeVariant(duplicated, 'theme-campaign', 'Copy of Campaign', 'theme-copy-2');
+    expect(secondCopy.savedThemes?.[2].name).toBe('Copy of Campaign (2)');
+    expect(removeStorefrontThemeVariant(secondCopy, 'theme-copy').savedThemes).toHaveLength(2);
     expect(changed.preset).toBe('atelier');
     expect(changed.pages[0].title).toBe('Preserved story');
     expect(changed.sections).toEqual(DEFAULT_STOREFRONT_THEME.sections);
