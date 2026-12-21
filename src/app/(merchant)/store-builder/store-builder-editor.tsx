@@ -323,26 +323,31 @@ export default function StoreBuilderEditor({
     const name = revisionName.trim();
     if (!name || name.length > 80 || saveState !== 'saved' || hasUnsavedChanges) return;
     setSaveState('saving');
-    const result = await saveNamedStorefrontThemeRevisionAction({
-      storeId,
-      theme,
-      expectedState: expectedStateRef.current,
-      revisionName: name
-    });
-    if (!result.ok) {
-      setSaveState(result.conflict ? 'conflict' : 'error');
-      setSaveError(result.message);
-      return;
+    try {
+      const result = await saveNamedStorefrontThemeRevisionAction({
+        storeId,
+        theme,
+        expectedState: expectedStateRef.current,
+        revisionName: name
+      });
+      if (!result.ok) {
+        setSaveState(result.conflict ? 'conflict' : 'error');
+        setSaveError(result.message);
+        return;
+      }
+      const nextState = result.expectedState as StorefrontThemeConcurrencyState;
+      expectedStateRef.current = nextState;
+      setStorefrontState(nextState);
+      setSavedThemeJson(themeJson);
+      setHasSavedDraft(true);
+      setRevisionName('');
+      setSaveError('');
+      setSaveState('saved');
+      router.refresh();
+    } catch {
+      setSaveState('error');
+      setSaveError('The named revision could not be saved. Your existing draft and published storefront are unchanged.');
     }
-    const nextState = result.expectedState as StorefrontThemeConcurrencyState;
-    expectedStateRef.current = nextState;
-    setStorefrontState(nextState);
-    setSavedThemeJson(themeJson);
-    setHasSavedDraft(true);
-    setRevisionName('');
-    setSaveError('');
-    setSaveState('saved');
-    router.refresh();
   }
 
   function saveCurrentThemeVariant() {
