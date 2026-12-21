@@ -194,7 +194,7 @@ export function normalizeStorefrontRedirectPath(value: unknown): string | null {
     || value.startsWith('//') || value.includes('\\\\') || /[?#\\s\\u0000-\\u001f]/.test(value)
     || value.includes('..')) return null;
   if (value === '/') return value;
-  return /^\\/[a-z0-9]+(?:-[a-z0-9]+)*(?:\\/[a-z0-9]+(?:-[a-z0-9]+)*)?$/i.test(value) ? value : null;
+  return /^\\/[a-z0-9]+(?:-[a-z0-9]+)*$/i.test(value) ? value : null;
 }
 
 function parseStorefrontSeo(value: unknown): StorefrontSeoSettings | null {
