@@ -27,6 +27,17 @@ values ('d6600000-0000-4000-8000-000000000601','d6600000-0000-4000-8000-00000000
 insert into public.commerce_inventory_levels(workspace_id,variant_id,location_id,quantity_on_hand,quantity_reserved)
 values ('d6600000-0000-4000-8000-000000000101','d6600000-0000-4000-8000-000000000601','d6600000-0000-4000-8000-000000000401',0,0);
 
+-- Store B has a separate live theme in the same workspace/channel. Saving
+-- Store A must not replace or clear Store B's theme JSON.
+update public.commerce_sales_channels
+set settings = jsonb_build_object(
+  'storefronts', jsonb_build_object(
+    'd6600000-0000-4000-8000-000000000202',
+    jsonb_build_object('heroTitle', 'Second store theme must be preserved')
+  )
+)
+where id = 'd6600000-0000-4000-8000-000000000301';
+
 set local role authenticated;
 select set_config('request.jwt.claim.sub','d6600000-0000-4000-8000-000000000001',true);
 select set_config('request.jwt.claims','{"sub":"d6600000-0000-4000-8000-000000000001","role":"authenticated","aud":"authenticated"}',true);
@@ -108,6 +119,12 @@ begin
     'd6600000-0000-4000-8000-000000000701',
     'Initial named release'
   );
+  select settings into v_settings from public.commerce_sales_channels
+  where id = 'd6600000-0000-4000-8000-000000000301';
+  if v_settings #>> '{storefronts,d6600000-0000-4000-8000-000000000202,heroTitle}'
+      <> 'Second store theme must be preserved' then
+    raise exception 'Saving Store A overwrote Store B theme settings in the same workspace';
+  end if;
   if v_expected_state ->> 'draft' is null
     or v_expected_state #>> '{draft,heroTitle}' <> 'Published audit snapshot' then
     raise exception 'Named draft save did not return the current scoped state';
