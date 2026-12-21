@@ -41,14 +41,20 @@ export default async function StoreBuilderPage({ searchParams }: Props) {
     );
   }
 
-  const [channelResult, productResult] = await Promise.all([
+  const [channelResult, productResult, publicationResult] = await Promise.all([
     supabase.from('commerce_sales_channels').select('settings').eq('workspace_id', workspace.id).eq('kind', 'online_store').maybeSingle(),
     supabase.from('commerce_products')
       .select('id,title,description,category,tags,media_object_path,commerce_product_variants(title,option_values,price_minor,currency)')
       .eq('workspace_id', workspace.id)
       .eq('status', 'active')
       .order('created_at', { ascending: false })
-      .limit(6)
+      .limit(6),
+    supabase.from('commerce_storefront_publications')
+      .select('id,revision_id,environment,publication_status,deployment_status,published_at')
+      .eq('workspace_id', workspace.id)
+      .eq('store_id', store.id)
+      .order('published_at', { ascending: false })
+      .limit(20)
   ]);
 
   const theme = getStorefrontDraftTheme(channelResult.data?.settings, store.id);
@@ -98,6 +104,11 @@ export default async function StoreBuilderPage({ searchParams }: Props) {
         published={params.published === '1'}
         hasDraft={hasDraft}
         revisions={revisions}
+        publications={(publicationResult.data ?? []).map((item) => ({
+          id: item.id, revisionId: item.revision_id, environment: item.environment,
+          publicationStatus: item.publication_status, deploymentStatus: item.deployment_status,
+          publishedAt: item.published_at
+        }))}
       />
     </>
   );
