@@ -49,6 +49,36 @@ describe('Store Builder editor', () => {
     expect(screen.getByText('Everyday Trainers')).toBeTruthy();
   });
 
+  it('switches among desktop, tablet and mobile live preview sizes', () => {
+    const { container } = render(<StoreBuilderEditor {...baseProps} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Tablet' }));
+    expect(container.querySelector('.store-builder-preview-frame.is-tablet')).not.toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Mobile' }));
+    expect(container.querySelector('.store-builder-preview-frame.is-mobile')).not.toBeNull();
+  });
+
+  it('saves and duplicates reusable themes without dropping page content', () => {
+    render(<StoreBuilderEditor {...baseProps} />);
+    fireEvent.change(screen.getByLabelText('Name current styling'), { target: { value: 'Campaign' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save current theme' }));
+    expect(screen.getByRole('option', { name: 'Campaign' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Duplicate selected' }));
+    expect(screen.getByRole('option', { name: 'Copy of Campaign' })).toBeTruthy();
+    expect(screen.getByText('Thoughtful finds. Easy ordering.')).toBeTruthy();
+  });
+
+  it('exposes section layout and spacing controls and page-specific style controls', () => {
+    render(<StoreBuilderEditor {...baseProps} />);
+    expect(screen.getByLabelText('Layout for Thoughtful finds. Easy ordering.')).toBeTruthy();
+    expect(screen.getByLabelText('Spacing for Thoughtful finds. Easy ordering.')).toBeTruthy();
+    const margin = screen.getByLabelText('Top margin for Thoughtful finds. Easy ordering.') as HTMLInputElement;
+    fireEvent.change(margin, { target: { value: '24' } });
+    expect(margin.value).toBe('24');
+    expect(screen.getByLabelText('Bottom padding for Thoughtful finds. Easy ordering.')).toBeTruthy();
+    fireEvent.change(screen.getByLabelText('Background for About us'), { target: { value: 'warm' } });
+    expect((screen.getByLabelText('Background for About us') as HTMLSelectElement).value).toBe('warm');
+  });
+
   it('changes the preview viewport without changing the design', () => {
     const { container } = render(<StoreBuilderEditor {...baseProps} />);
     fireEvent.click(screen.getByRole('button', { name: 'Mobile' }));

@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
 import { createCommerceAdminClient } from '@/lib/supabase/admin';
 import { canManageStores } from '@/lib/merchant-permissions';
-import { getStorefrontTheme } from '@/lib/storefront-theme';
+import { getStorefrontTheme, storefrontThemeReferencesAsset } from '@/lib/storefront-theme';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -12,11 +12,6 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
 type Params = { workspaceSlug: string; storeSlug: string; assetId: string };
-
-function referencesAsset(theme: ReturnType<typeof getStorefrontTheme>, assetId: string): boolean {
-  return theme.brand.logoAssetId === assetId
-    || theme.sections.some((section) => section.imageAssetId === assetId);
-}
 
 export async function GET(_request: Request, context: { params: Promise<Params> }) {
   const { workspaceSlug, storeSlug, assetId } = await context.params;
@@ -37,7 +32,7 @@ export async function GET(_request: Request, context: { params: Promise<Params> 
       .select('settings').eq('workspace_id', workspace.id).eq('kind', 'online_store').maybeSingle();
     const settings = channel?.settings;
     const publishedTheme = getStorefrontTheme(settings, store.id);
-    const isPublishedAsset = referencesAsset(publishedTheme, assetId);
+    const isPublishedAsset = storefrontThemeReferencesAsset(publishedTheme, assetId);
     let isDraftAsset = !isPublishedAsset;
 
     if (isPublishedAsset) {

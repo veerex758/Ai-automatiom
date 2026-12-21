@@ -24,7 +24,7 @@ export default function StorefrontContentPageRenderer({
   }
 
   return (
-    <article className={'storefront-content-article storefront-page-template-' + page.template}>
+    <article className={['storefront-content-article storefront-page-template-' + page.template, page.background ? 'storefront-page-background-' + page.background : '', page.contentWidth ? 'storefront-page-width-' + page.contentWidth : ''].filter(Boolean).join(' ')}>
       <p className="eyebrow">{page.template === 'policy' ? 'CUSTOMER INFORMATION' : page.template === 'contact' ? 'GET IN TOUCH' : page.template === 'faq' ? 'HELP & INFORMATION' : 'OUR STORY'}</p>
       <h1>{page.title}</h1>
       <p className="storefront-content-body">{page.body}</p>

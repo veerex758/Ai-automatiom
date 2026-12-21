@@ -1,4 +1,4 @@
-export type StorefrontThemePreset = 'atelier' | 'studio' | 'market';
+export type StorefrontThemePreset = 'atelier' | 'studio' | 'market' | 'luxe' | 'bold' | 'nature';
 
 export const STOREFRONT_ACCENTS = {
   forest: '#1d6548',
@@ -9,13 +9,15 @@ export const STOREFRONT_ACCENTS = {
 } as const;
 
 export type StorefrontAccent = keyof typeof STOREFRONT_ACCENTS;
-export type StorefrontSectionType = 'hero' | 'featured_products' | 'category_list' | 'promo_banner' | 'benefits' | 'faq' | 'footer';
+export type StorefrontSectionType = 'hero' | 'featured_products' | 'category_list' | 'promo_banner' | 'benefits' | 'faq' | 'footer' | 'image_gallery' | 'video' | 'testimonials' | 'split_content';
 export type StorefrontBlockType = 'text' | 'button' | 'badge';
 export type StorefrontPageTemplate = 'story' | 'contact' | 'faq' | 'policy';
 export type StorefrontFont = 'sans' | 'serif' | 'rounded';
 export type StorefrontButtonStyle = 'solid' | 'outline' | 'pill';
 export type StorefrontContentWidth = 'standard' | 'wide' | 'narrow';
 export type StorefrontBackground = 'white' | 'paper' | 'warm' | 'cool';
+export type StorefrontSectionLayout = 'standard' | 'wide' | 'split' | 'contained';
+export type StorefrontSectionSpacing = 'compact' | 'normal' | 'spacious';
 
 export type StorefrontBrand = {
   logoAssetId: string | null;
@@ -34,6 +36,8 @@ export type StorefrontPage = {
   template: StorefrontPageTemplate;
   enabled: boolean;
   blocks: StorefrontBlock[];
+  background?: StorefrontBackground;
+  contentWidth?: StorefrontContentWidth;
 };
 
 export type StorefrontThemeRevision = {
@@ -60,6 +64,22 @@ export type StorefrontSection = {
   blocks: StorefrontBlock[];
   imageAssetId?: string | null;
   imageAlt?: string;
+  layout?: StorefrontSectionLayout;
+  spacing?: StorefrontSectionSpacing;
+  galleryAssetIds?: string[];
+  videoUrl?: string;
+  marginTop?: number;
+  marginBottom?: number;
+  paddingTop?: number;
+  paddingBottom?: number;
+};
+
+export type StorefrontThemeVariant = {
+  id: string;
+  name: string;
+  preset: StorefrontThemePreset;
+  accent: StorefrontAccent;
+  brand: StorefrontBrand;
 };
 
 export type StorefrontTheme = {
@@ -71,6 +91,7 @@ export type StorefrontTheme = {
   brand: StorefrontBrand;
   pages: StorefrontPage[];
   sections: StorefrontSection[];
+  savedThemes?: StorefrontThemeVariant[];
 };
 
 export const DEFAULT_STOREFRONT_SECTIONS: StorefrontSection[] = [
@@ -110,7 +131,8 @@ export const DEFAULT_STOREFRONT_THEME: StorefrontTheme = {
 type JsonRecord = Record<string, unknown>;
 
 const SECTION_TYPES: StorefrontSectionType[] = [
-  'hero', 'featured_products', 'category_list', 'promo_banner', 'benefits', 'faq', 'footer'
+  'hero', 'featured_products', 'category_list', 'promo_banner', 'benefits', 'faq', 'footer',
+  'image_gallery', 'video', 'testimonials', 'split_content'
 ];
 const BLOCK_TYPES: StorefrontBlockType[] = ['text', 'button', 'badge'];
 
@@ -141,6 +163,9 @@ const FONT_OPTIONS: StorefrontFont[] = ['sans', 'serif', 'rounded'];
 const BUTTON_STYLES: StorefrontButtonStyle[] = ['solid', 'outline', 'pill'];
 const CONTENT_WIDTHS: StorefrontContentWidth[] = ['standard', 'wide', 'narrow'];
 const BACKGROUNDS: StorefrontBackground[] = ['white', 'paper', 'warm', 'cool'];
+const SECTION_LAYOUTS: StorefrontSectionLayout[] = ['standard', 'wide', 'split', 'contained'];
+const SECTION_SPACING: StorefrontSectionSpacing[] = ['compact', 'normal', 'spacious'];
+const THEME_PRESETS: StorefrontThemePreset[] = ['atelier', 'studio', 'market', 'luxe', 'bold', 'nature'];
 const ASSET_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 function parseBrand(value: unknown): StorefrontBrand | null {
@@ -178,6 +203,8 @@ export function parseStorefrontPages(value: unknown): StorefrontPage[] | null {
       || typeof entry.body !== 'string' || entry.body.trim().length > 3000
       || !PAGE_TEMPLATES.includes(entry.template as StorefrontPageTemplate)
       || typeof entry.enabled !== 'boolean'
+      || (entry.background !== undefined && !BACKGROUNDS.includes(entry.background as StorefrontBackground))
+      || (entry.contentWidth !== undefined && !CONTENT_WIDTHS.includes(entry.contentWidth as StorefrontContentWidth))
       || !Array.isArray(entry.blocks) || entry.blocks.length > 12) return null;
     const blocks: StorefrontBlock[] = [];
     const blockIds = new Set<string>();
@@ -196,7 +223,9 @@ export function parseStorefrontPages(value: unknown): StorefrontPage[] | null {
     slugs.add(entry.slug);
     pages.push({
       id: entry.id, slug: entry.slug, title: entry.title.trim(), body: entry.body.trim(),
-      template: entry.template as StorefrontPageTemplate, enabled: entry.enabled, blocks
+      template: entry.template as StorefrontPageTemplate, enabled: entry.enabled, blocks,
+      ...(entry.background ? { background: entry.background as StorefrontBackground } : {}),
+      ...(entry.contentWidth ? { contentWidth: entry.contentWidth as StorefrontContentWidth } : {})
     });
   }
   return pages;
@@ -218,7 +247,12 @@ export function parseStorefrontSections(value: unknown): StorefrontSection[] | n
       || typeof entry.buttonLabel !== 'string' || entry.buttonLabel.trim().length > 40
       || !Array.isArray(entry.blocks) || entry.blocks.length > 8
       || (entry.imageAssetId !== undefined && entry.imageAssetId !== null && (typeof entry.imageAssetId !== 'string' || !ASSET_ID.test(entry.imageAssetId)))
-      || (entry.imageAlt !== undefined && typeof entry.imageAlt !== 'string')) return null;
+      || (entry.imageAlt !== undefined && typeof entry.imageAlt !== 'string')
+      || (entry.layout !== undefined && !SECTION_LAYOUTS.includes(entry.layout as StorefrontSectionLayout))
+      || (entry.spacing !== undefined && !SECTION_SPACING.includes(entry.spacing as StorefrontSectionSpacing))
+      || (entry.galleryAssetIds !== undefined && (!Array.isArray(entry.galleryAssetIds) || entry.galleryAssetIds.length > 8 || entry.galleryAssetIds.some((id) => typeof id !== 'string' || !ASSET_ID.test(id))))
+      || (entry.videoUrl !== undefined && (typeof entry.videoUrl !== 'string' || entry.videoUrl.length > 500 || (entry.videoUrl !== '' && !normalizeStorefrontVideoUrl(entry.videoUrl))))
+      || ['marginTop', 'marginBottom', 'paddingTop', 'paddingBottom'].some((key) => entry[key] !== undefined && (typeof entry[key] !== 'number' || !Number.isInteger(entry[key]) || (entry[key] as number) < 0 || (entry[key] as number) > 120))) return null;
 
     sectionIds.add(entry.id);
     const blockIds = new Set<string>();
@@ -254,12 +288,45 @@ export function parseStorefrontSections(value: unknown): StorefrontSection[] | n
       imageAssetId: entry.imageAssetId === null || entry.imageAssetId === undefined
         ? null
         : typeof entry.imageAssetId === 'string' && ASSET_ID.test(entry.imageAssetId) ? entry.imageAssetId : null,
-      imageAlt: typeof entry.imageAlt === 'string' ? entry.imageAlt.trim().slice(0, 160) : ''
+      imageAlt: typeof entry.imageAlt === 'string' ? entry.imageAlt.trim().slice(0, 160) : '',
+      layout: entry.layout === undefined ? 'standard' : entry.layout as StorefrontSectionLayout,
+      spacing: entry.spacing === undefined ? 'normal' : entry.spacing as StorefrontSectionSpacing,
+      galleryAssetIds: Array.isArray(entry.galleryAssetIds) ? entry.galleryAssetIds as string[] : [],
+      videoUrl: typeof entry.videoUrl === 'string' ? entry.videoUrl.trim() : '',
+      ...(typeof entry.marginTop === 'number' ? { marginTop: entry.marginTop } : {}),
+      ...(typeof entry.marginBottom === 'number' ? { marginBottom: entry.marginBottom } : {}),
+      ...(typeof entry.paddingTop === 'number' ? { paddingTop: entry.paddingTop } : {}),
+      ...(typeof entry.paddingBottom === 'number' ? { paddingBottom: entry.paddingBottom } : {})
     });
   }
 
   if (!parsed.some((section) => section.type === 'featured_products' && section.enabled)) return null;
   return parsed;
+}
+
+export function storefrontThemeReferencesAsset(theme: StorefrontTheme, assetId: string): boolean {
+  return theme.brand.logoAssetId === assetId
+    || theme.sections.some((section) => section.imageAssetId === assetId || (section.galleryAssetIds ?? []).includes(assetId));
+}
+
+export function normalizeStorefrontVideoUrl(value: string): string | null {
+  try {
+    const url = new URL(value.trim());
+    if (url.protocol !== 'https:' || url.username || url.password) return null;
+    if (url.hostname === 'youtu.be') {
+      const id = url.pathname.slice(1).split('/')[0];
+      return /^[A-Za-z0-9_-]{11}$/.test(id) ? `https://www.youtube-nocookie.com/embed/${id}` : null;
+    }
+    if (url.hostname === 'www.youtube.com' || url.hostname === 'youtube.com' || url.hostname === 'm.youtube.com') {
+      const id = url.pathname === '/watch' ? url.searchParams.get('v') : url.pathname.startsWith('/embed/') ? url.pathname.split('/')[2] : '';
+      return id && /^[A-Za-z0-9_-]{11}$/.test(id) ? `https://www.youtube-nocookie.com/embed/${id}` : null;
+    }
+    if (url.hostname === 'vimeo.com' || url.hostname === 'www.vimeo.com' || url.hostname === 'player.vimeo.com') {
+      const id = url.pathname.split('/').filter(Boolean).pop() ?? '';
+      return /^\d{6,12}$/.test(id) ? `https://player.vimeo.com/video/${id}` : null;
+    }
+  } catch { return null; }
+  return null;
 }
 
 export function createStorefrontSection(type: StorefrontSectionType, id: string): StorefrontSection {
@@ -275,9 +342,53 @@ export function createStorefrontSection(type: StorefrontSectionType, id: string)
     faq: { type: 'faq', enabled: true, title: 'Questions and answers', body: 'Helpful information for shoppers.', buttonLabel: '', blocks: [
       { id: id + '-faq-1', type: 'text', content: 'How do I order? Add products to your cart and continue to checkout.' }
     ] },
-    footer: { type: 'footer', enabled: true, title: 'Thank you for visiting', body: 'We appreciate your business.', buttonLabel: '', blocks: [] }
+    footer: { type: 'footer', enabled: true, title: 'Thank you for visiting', body: 'We appreciate your business.', buttonLabel: '', blocks: [] },
+    image_gallery: { type: 'image_gallery', enabled: true, title: 'A closer look', body: 'Explore more views from our collection.', buttonLabel: '', blocks: [], galleryAssetIds: [] },
+    video: { type: 'video', enabled: true, title: 'See it in action', body: 'A short introduction to our brand.', buttonLabel: '', blocks: [], videoUrl: '' },
+    testimonials: { type: 'testimonials', enabled: true, title: 'What customers say', body: 'Real feedback from our community.', buttonLabel: '', blocks: [{ id: id + '-quote-1', type: 'text', content: '“Excellent service and a lovely experience.” — Customer' }] },
+    split_content: { type: 'split_content', enabled: true, title: 'Made with care', body: 'Tell customers what makes your products different.', buttonLabel: 'Explore products', blocks: [] }
   };
   return { id, ...defaults[type] };
+}
+
+export function saveStorefrontThemeVariant(theme: StorefrontTheme, name: string, id: string): StorefrontTheme {
+  const cleanName = name.trim().slice(0, 60);
+  const variants = theme.savedThemes ?? [];
+  if (!cleanName || variants.length >= 8 || variants.some((variant) => variant.name.toLowerCase() === cleanName.toLowerCase())) return theme;
+  return {
+    ...theme,
+    savedThemes: [...variants, { id, name: cleanName, preset: theme.preset, accent: theme.accent, brand: { ...theme.brand } }]
+  };
+}
+
+export function duplicateStorefrontThemeVariant(theme: StorefrontTheme, sourceId: string, name: string, id: string): StorefrontTheme {
+  const source = (theme.savedThemes ?? []).find((variant) => variant.id === sourceId);
+  if (!source || (theme.savedThemes ?? []).length >= 8) return theme;
+  const existingNames = new Set((theme.savedThemes ?? []).map((variant) => variant.name.toLowerCase()));
+  const baseName = name.trim().slice(0, 52);
+  if (!baseName) return theme;
+  let uniqueName = baseName;
+  let suffix = 2;
+  while (existingNames.has(uniqueName.toLowerCase())) {
+    uniqueName = (baseName.slice(0, 54 - String(suffix).length) + ' (' + suffix + ')').slice(0, 60);
+    suffix += 1;
+  }
+  return {
+    ...theme,
+    savedThemes: [...(theme.savedThemes ?? []), { ...source, id, name: uniqueName, brand: { ...source.brand } }]
+  };
+}
+
+export function removeStorefrontThemeVariant(theme: StorefrontTheme, id: string): StorefrontTheme {
+  const variants = theme.savedThemes ?? [];
+  if (!variants.some((variant) => variant.id === id)) return theme;
+  return { ...theme, savedThemes: variants.filter((variant) => variant.id !== id) };
+}
+
+export function applyStorefrontThemeVariant(theme: StorefrontTheme, id: string): StorefrontTheme {
+  const variant = (theme.savedThemes ?? []).find((item) => item.id === id);
+  if (!variant) return theme;
+  return { ...theme, preset: variant.preset, accent: variant.accent, brand: { ...variant.brand }, pages: theme.pages, sections: theme.sections };
 }
 
 export function moveStorefrontSection(sections: StorefrontSection[], from: number, to: number): StorefrontSection[] {
@@ -302,12 +413,29 @@ export function parseStorefrontTheme(value: unknown): StorefrontTheme | null {
   const brand = parseBrand(value.brand);
   const pages = value.pages === undefined ? DEFAULT_STOREFRONT_THEME.pages : parseStorefrontPages(value.pages);
 
-  if (preset !== 'atelier' && preset !== 'studio' && preset !== 'market') return null;
+  if (typeof preset !== 'string' || !THEME_PRESETS.includes(preset as StorefrontThemePreset)) return null;
   if (typeof accent !== 'string' || !Object.prototype.hasOwnProperty.call(STOREFRONT_ACCENTS, accent)) return null;
   if (heroTitle.length < 4 || heroTitle.length > 90 || heroSubtitle.length < 10 || heroSubtitle.length > 220) return null;
   if (typeof value.showCategories !== 'boolean' || !sections || !brand || !pages) return null;
 
-  return { preset, accent: accent as StorefrontAccent, heroTitle, heroSubtitle, showCategories: value.showCategories, brand, pages, sections };
+  const savedThemesValue = value.savedThemes === undefined ? [] : value.savedThemes;
+  if (!Array.isArray(savedThemesValue) || savedThemesValue.length > 8) return null;
+  const savedThemes: StorefrontThemeVariant[] = [];
+  const savedThemeIds = new Set<string>();
+  const savedThemeNames = new Set<string>();
+  for (const entry of savedThemesValue) {
+    if (!isRecord(entry) || typeof entry.id !== 'string' || !/^[a-zA-Z0-9_-]{1,64}$/.test(entry.id)
+      || savedThemeIds.has(entry.id) || !boundedString(entry.name, 1, 60)
+      || savedThemeNames.has(entry.name.trim().toLowerCase())
+      || typeof entry.preset !== 'string' || !THEME_PRESETS.includes(entry.preset as StorefrontThemePreset)
+      || typeof entry.accent !== 'string' || !Object.prototype.hasOwnProperty.call(STOREFRONT_ACCENTS, entry.accent)) return null;
+    const variantBrand = parseBrand(entry.brand);
+    if (!variantBrand) return null;
+    savedThemeIds.add(entry.id);
+    savedThemeNames.add(entry.name.trim().toLowerCase());
+    savedThemes.push({ id: entry.id, name: entry.name.trim(), preset: entry.preset as StorefrontThemePreset, accent: entry.accent as StorefrontAccent, brand: variantBrand });
+  }
+  return { preset: preset as StorefrontThemePreset, accent: accent as StorefrontAccent, heroTitle, heroSubtitle, showCategories: value.showCategories, brand, pages, sections, savedThemes };
 }
 
 export function parseStorefrontThemeJson(value: string): StorefrontTheme | null {

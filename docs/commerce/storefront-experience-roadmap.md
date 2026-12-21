@@ -26,7 +26,15 @@ The Phase 1 implementation is tracked in `docs/commerce/store-builder-phase1.md`
 
 The merchant editor preview, published homepage and published content pages now share `StorefrontRenderer`. The editor supplies safe preview-only cart/checkout content, while the published storefront retains its real cart and checkout interactions. Both use the same theme shell, navigation, section container, shared section/product/page renderers and typed design tokens. Preview navigation switches pages inside the editor instead of navigating away.
 
-This is branch-only engineering evidence. The full Application CI and Database CI workflows passed on the implementation commit, including isolated database-backed merchant lifecycle/browser acceptance and SQL verification. The Phase 1 branch remains unmerged and undeployed; passing CI does not authorize a merge, production deployment or shared-database migration.
+This is merged engineering work on `feat/commerce-parity-hardening` via PR #34. The full Application CI and Database CI workflows passed on the exact implementation head, including isolated database-backed merchant lifecycle/browser acceptance and SQL verification. The merge did not deploy the change or authorize a shared-database migration.
+
+## Phase 2 — advanced themes, sections and page composition
+
+Phase 2 is tracked in `docs/commerce/store-builder-phase2.md` and branch `feat/store-builder-phase2-themes-composition`. It builds on the canonical Phase 1 renderer.
+
+The current implementation adds six theme systems (Atelier, Studio, Market, Luxe, Bold and Nature), a bounded per-store saved-theme library with duplication and style-only switching, section layout/spacing controls, page-specific background/content-width overrides, image gallery/video/testimonial/split-content sections, and desktop/tablet/mobile preview controls. Theme switching preserves page and section content. Gallery media continues through the authenticated private-media upload route; video embeds are restricted to HTTPS YouTube/Vimeo URLs.
+
+This work is branch-only until the Phase 2 PR receives full CI and review. No production deployment, live migration, payment activation or publish action is included.
 
 ## Implemented in the feature branch
 
@@ -92,7 +100,7 @@ The rate limiter requires migration `20261217143000_commerce_ai_assist_rate_limi
 
 ## Validation and release boundaries
 
-- Phase 1 is committed to `feat/store-builder-phase1-foundation`, stacked on `feat/commerce-parity-hardening`, and tracked in PR #34. It remains unmerged and undeployed.
+- Phase 1 was implemented on `feat/store-builder-phase1-foundation` and merged by PR #34 into `feat/commerce-parity-hardening`; it remains undeployed.
 - The implementation commit's Application CI passed: dependency/security checks, Deno type check, ESLint, TypeScript, unit tests, Next.js build, isolated Supabase startup, Commerce migrations and Playwright browser acceptance.
 - The implementation commit's Database CI passed: clean-database migration application, security advisors, schema/function lint and rollback-based SQL suites, including concurrent webhook/lease recovery.
 - The local workspace reported 18 Playwright passes and 26 skips because its disposable database environment was unavailable and two desktop-only checks are excluded from the mobile project. The complete CI workflow supplied the isolated database/browser coverage. The corrected documentation commit must receive its own fresh CI run before merge.

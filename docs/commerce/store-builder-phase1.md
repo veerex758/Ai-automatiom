@@ -3,7 +3,7 @@
 **Scope:** editor architecture, design system and exact renderer
 **Engineering branch:** `feat/store-builder-phase1-foundation`
 **Base:** `feat/commerce-parity-hardening`
-**Release state:** branch-only; not merged, deployed or production-certified.
+**Release state:** merged into `feat/commerce-parity-hardening` by PR #34; not deployed or production-certified.
 
 ## Objective
 
