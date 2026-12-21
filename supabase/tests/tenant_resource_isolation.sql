@@ -356,7 +356,7 @@ select set_config(
   true
 );
 
-do $
+do $staff$
 declare
   v_count integer;
 begin
@@ -380,7 +380,7 @@ begin
   exception when insufficient_privilege then null;
   end;
 end;
-$;
+$staff$;
 
 reset role;
 rollback;
