@@ -366,11 +366,12 @@ export async function saveStorefrontThemeAction(formData: FormData) {
   if (channelError || !channel) redirect('/store-builder?error=save');
 
   const settings = saveStorefrontThemeSettings(channel.settings, store.id, theme, randomUUID(), new Date().toISOString());
-  const { error: saveError } = await supabase
-    .from('commerce_sales_channels')
-    .update({ settings })
-    .eq('id', channel.id)
-    .eq('workspace_id', workspace.id);
+  const { error: saveError } = await supabase.rpc('save_commerce_storefront_theme_draft', {
+    p_workspace_id: workspace.id,
+    p_store_id: store.id,
+    p_settings: settings,
+    p_expected_settings: channel.settings
+  });
 
   if (saveError) redirect('/store-builder?store=' + encodeURIComponent(store.slug) + '&error=save');
 
