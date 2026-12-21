@@ -49,6 +49,11 @@ describe('storefront theme settings', () => {
       ? { ...section, layout: 'split', spacing: 'spacious' }
       : section);
     expect(parseStorefrontSections(styledSections)?.[0]).toMatchObject({ layout: 'split', spacing: 'spacious' });
+    const withSpacing = styledSections.map((section) => section.type === 'hero'
+      ? { ...section, marginTop: 24, marginBottom: 32, paddingTop: 40, paddingBottom: 44 }
+      : section);
+    expect(parseStorefrontSections(withSpacing)?.[0]).toMatchObject({ marginTop: 24, marginBottom: 32, paddingTop: 40, paddingBottom: 44 });
+    expect(parseStorefrontSections(withSpacing.map((section) => section.type === 'hero' ? { ...section, paddingTop: 121 } : section))).toBeNull();
     expect(normalizeStorefrontVideoUrl('https://youtu.be/dQw4w9WgXcQ')).toBe('https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ');
     expect(normalizeStorefrontVideoUrl('https://youtube.com.evil.test/watch?v=dQw4w9WgXcQ')).toBeNull();
     expect(normalizeStorefrontVideoUrl('javascript:alert(1)')).toBeNull();
