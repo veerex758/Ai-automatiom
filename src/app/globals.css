@@ -1716,7 +1716,7 @@ td strong { color: #263b2d; }
 }
 @container store-preview (max-width: 600px){
   .storefront-shell .storefront-nav{padding:14px 12px;gap:8px}
-  .storefront-shell .storefront-page-nav{display:none}
+  .storefront-shell .storefront-page-nav{display:flex;flex-basis:100%;order:3;padding-left:12px;gap:8px 12px}
   .storefront-shell .storefront-workspace{display:none}
   .storefront-shell .storefront-body{grid-template-columns:1fr;padding:0 12px 24px;gap:14px}
   .storefront-shell .storefront-checkout{position:static;padding:14px}
