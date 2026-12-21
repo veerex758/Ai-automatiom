@@ -14,3 +14,8 @@ grant select (
   status,
   created_at
 ) on public.commerce_sales_channels to authenticated;
+
+-- Preserve the existing owner/admin-only metadata update path. The cashier
+-- role's UPDATE policy still filters their rows, while settings stays unwritable
+-- through PostgREST for every browser role.
+grant update (display_name, status) on public.commerce_sales_channels to authenticated;
