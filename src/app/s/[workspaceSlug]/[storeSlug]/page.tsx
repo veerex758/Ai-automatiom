@@ -5,7 +5,7 @@ import StorefrontClient from '@/app/(storefront)/storefront-client';
 import { createCommerceAdminClient } from '@/lib/supabase/admin';
 import { DEFAULT_STOREFRONT_THEME, getStorefrontTheme, type StorefrontTheme } from '@/lib/storefront-theme';
 import { buildStorefrontProductStructuredData, findStorefrontRedirect, resolveStorefrontSeo, serializeJsonLd } from '@/lib/storefront-seo';
-import { getStorefrontCanonicalOrigin } from '@/lib/storefront-seo-server';
+import { getStorefrontCanonicalOrigin, getStorefrontRedirectUrl } from '@/lib/storefront-seo-server';
 
 export const dynamic = 'force-dynamic';
 
@@ -198,7 +198,7 @@ export default async function PublicStorefrontPage({ params }: Props) {
 
   const redirectRule = findStorefrontRedirect(storefrontTheme.redirects, '/');
   if (redirectRule) {
-    const destination = '/s/' + workspaceSlug + '/' + storeSlug + (redirectRule.to === '/' ? '' : redirectRule.to);
+    const destination = await getStorefrontRedirectUrl(catalog.store.id, workspaceSlug, storeSlug, redirectRule.to);
     if (redirectRule.permanent) permanentRedirect(destination);
     redirect(destination);
   }
