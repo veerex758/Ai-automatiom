@@ -677,6 +677,20 @@ export default function StoreBuilderEditor({
                         <option value="compact">Compact</option><option value="normal">Normal</option><option value="spacious">Spacious</option>
                       </select>
                     </label>
+                    <div className="store-builder-spacing-grid">
+                      <label className="store-builder-label">Top margin · {section.marginTop ?? 0}px
+                        <input aria-label={'Top margin for ' + section.title} type="range" min="0" max="120" step="4" value={section.marginTop ?? 0} onChange={(event) => updateSection(section.id, { marginTop: Number(event.target.value) })} />
+                      </label>
+                      <label className="store-builder-label">Bottom margin · {section.marginBottom ?? 0}px
+                        <input aria-label={'Bottom margin for ' + section.title} type="range" min="0" max="120" step="4" value={section.marginBottom ?? 0} onChange={(event) => updateSection(section.id, { marginBottom: Number(event.target.value) })} />
+                      </label>
+                      <label className="store-builder-label">Top padding · {section.paddingTop ?? 0}px
+                        <input aria-label={'Top padding for ' + section.title} type="range" min="0" max="120" step="4" value={section.paddingTop ?? 0} onChange={(event) => updateSection(section.id, { paddingTop: Number(event.target.value) })} />
+                      </label>
+                      <label className="store-builder-label">Bottom padding · {section.paddingBottom ?? 0}px
+                        <input aria-label={'Bottom padding for ' + section.title} type="range" min="0" max="120" step="4" value={section.paddingBottom ?? 0} onChange={(event) => updateSection(section.id, { paddingBottom: Number(event.target.value) })} />
+                      </label>
+                    </div>
                     <label className="store-builder-label">Section heading
                       <input value={section.title} maxLength={90} onChange={(event) => updateSection(section.id, { title: event.target.value })} required />
                     </label>
