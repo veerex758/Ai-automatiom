@@ -693,7 +693,7 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
     await expect(page.locator('.store-builder-publication-history')).toContainText('Rollback');
     await page.goto('/s/' + workspaceSlug + '/main');
     await expect(page).toHaveTitle('Northstar official store');
-    await expect(page.getByRole('heading', { name: 'Northstar official store' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Thoughtful finds. Easy ordering.' })).toBeVisible();
   });
 
   test('store publication, storefront search, cart persistence, and delivery-gated checkout fail safely', async ({ page }) => {
