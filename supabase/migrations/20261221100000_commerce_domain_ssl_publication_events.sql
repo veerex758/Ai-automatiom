@@ -105,6 +105,70 @@ create policy commerce_storefront_publications_owner_read
   for select to authenticated
   using (commerce_private.has_workspace_role(workspace_id, array['owner','admin']));
 
+-- Draft writes use the same optimistic concurrency rule as live publish,
+-- preventing an old editor tab from replacing newer channel settings.
+create or replace function public.save_commerce_storefront_theme_draft(
+  p_workspace_id uuid,
+  p_store_id uuid,
+  p_settings jsonb,
+  p_expected_settings jsonb
+)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $
+declare
+  v_user_id uuid := auth.uid();
+  v_channel_id uuid;
+  v_current_settings jsonb;
+  v_draft jsonb;
+begin
+  if v_user_id is null
+    or not commerce_private.has_workspace_role(p_workspace_id, array['owner','admin']) then
+    raise exception 'Only workspace owners and admins can save storefront drafts'
+      using errcode = '42501';
+  end if;
+
+  if p_settings is null or jsonb_typeof(p_settings) <> 'object'
+    or jsonb_typeof(p_settings -> 'storefrontDrafts') <> 'object' then
+    raise exception 'Invalid storefront draft payload' using errcode = '22023';
+  end if;
+  v_draft := p_settings -> 'storefrontDrafts' -> (p_store_id::text);
+  if v_draft is null or jsonb_typeof(v_draft) <> 'object' then
+    raise exception 'Storefront draft is missing' using errcode = '22023';
+  end if;
+
+  if not exists (
+    select 1 from public.commerce_stores
+    where id = p_store_id and workspace_id = p_workspace_id
+  ) then
+    raise exception 'Store was not found in this workspace' using errcode = 'P0002';
+  end if;
+
+  select id, settings into v_channel_id, v_current_settings
+  from public.commerce_sales_channels
+  where workspace_id = p_workspace_id and kind = 'online_store'
+  for update;
+  if v_channel_id is null then
+    raise exception 'Online store channel was not found' using errcode = 'P0002';
+  end if;
+  if v_current_settings is distinct from p_expected_settings then
+    raise exception 'Storefront settings changed while saving. Reload the editor and try again.'
+      using errcode = '40001';
+  end if;
+
+  update public.commerce_sales_channels
+  set settings = p_settings
+  where id = v_channel_id and workspace_id = p_workspace_id;
+end;
+$;
+
+revoke all on function public.save_commerce_storefront_theme_draft(uuid,uuid,jsonb,jsonb)
+  from public, anon;
+grant execute on function public.save_commerce_storefront_theme_draft(uuid,uuid,jsonb,jsonb)
+  to authenticated;
+
 -- Store design publishing is a data publication, not a Vercel application
 -- deployment. Keep the theme update and publication event in one transaction.
 create or replace function public.publish_commerce_storefront_theme(
