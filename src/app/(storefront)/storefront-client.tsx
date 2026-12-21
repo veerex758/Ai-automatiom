@@ -29,13 +29,6 @@ type StorefrontProduct = {
   image_url?: string | null;
 };
 
-type StorefrontDeliveryRate = {
-  state: string;
-  delivery_fee_minor: number;
-  estimated_days_min: number;
-  estimated_days_max: number;
-};
-
 type StorefrontCollection = {
   id: string;
   name: string;
@@ -49,7 +42,6 @@ type StorefrontCatalog = {
   store: { id: string; name: string; slug: string };
   products: StorefrontProduct[];
   collections?: StorefrontCollection[];
-  delivery_rates: StorefrontDeliveryRate[];
   theme?: StorefrontTheme;
 };
 
