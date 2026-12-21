@@ -204,7 +204,8 @@ begin
     raise exception 'Only workspace owners and admins can publish storefront designs'
       using errcode = '42501';
   end if;
-  if p_revision_id is null or char_length(btrim(p_revision_name)) not between 1 and 80
+  if p_revision_id is null or p_revision_name is null
+    or char_length(btrim(p_revision_name)) not between 1 and 80
     or p_change_summary is null or jsonb_typeof(p_change_summary) <> 'array'
     or jsonb_array_length(p_change_summary) > 30 then
     raise exception 'Invalid storefront publication metadata' using errcode = '22023';
