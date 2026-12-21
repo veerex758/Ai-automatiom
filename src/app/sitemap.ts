@@ -52,7 +52,6 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
         if (!page.enabled || !(page.indexingEnabled ?? theme.seo.indexingEnabled)) continue;
         entries.push({
           url: page.canonicalUrl || origin + basePath + '/' + page.slug,
-          lastModified: store.updated_at ? new Date(store.updated_at) : undefined,
           changeFrequency: 'monthly',
           priority: 0.6
         });
