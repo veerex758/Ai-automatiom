@@ -41,8 +41,8 @@ export async function GET(request: Request) {
   }
 
   const results: Array<{ id: string; status: string; error?: string }> = [];
-  for (let index = 0; index < (domains ?? []).length; index += 25) {
-    const batch = (domains ?? []).slice(index, index + 25);
+  for (let index = 0; index < (domains ?? []).length; index += 50) {
+    const batch = (domains ?? []).slice(index, index + 50);
     const batchResults = await Promise.all(batch.map(async domain => {
       const ssl = await inspectStoreDomainSsl(domain.domain);
       const { error: updateError } = await admin.from('commerce_store_domains').update({
