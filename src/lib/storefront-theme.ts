@@ -227,6 +227,16 @@ function parseStorefrontRedirects(value: unknown): StorefrontRedirect[] | null {
     sources.add(from);
     redirects.push({ id: entry.id, from, to, permanent: entry.permanent });
   }
+  const destinations = new Map(redirects.map((item) => [item.from, item.to]));
+  for (const item of redirects) {
+    const visited = new Set<string>([item.from]);
+    let target: string | undefined = item.to;
+    while (target && destinations.has(target)) {
+      if (visited.has(target)) return null;
+      visited.add(target);
+      target = destinations.get(target);
+    }
+  }
   return redirects;
 }
 
