@@ -407,15 +407,13 @@ export async function publishStorefrontThemeAction(formData: FormData) {
     .maybeSingle();
 
   if (channelError || !channel) redirect('/store-builder?store=' + encodeURIComponent(store.slug) + '&error=publish');
-  const settings = publishStorefrontThemeSettings(channel.settings, store.id, randomUUID(), new Date().toISOString());
+  const publicationRevisionId = randomUUID();
+  const settings = publishStorefrontThemeSettings(channel.settings, store.id, publicationRevisionId, new Date().toISOString());
   if (!settings) redirect('/store-builder?store=' + encodeURIComponent(store.slug) + '&error=no_draft');
 
   // Publish the saved theme and append its audit event in one database
   // transaction. The storefront content is data-backed; this does not deploy
   // a new Vercel application build.
-  const publicationRevisionId = settings && typeof settings === 'object'
-    ? randomUUID()
-    : randomUUID();
   const { error: publishError } = await supabase.rpc('publish_commerce_storefront_theme', {
     p_workspace_id: workspace.id,
     p_store_id: store.id,
