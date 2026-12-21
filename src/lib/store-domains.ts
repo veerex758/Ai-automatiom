@@ -29,7 +29,7 @@ export function parseStoreDomainDnsRecords(value: unknown): StoreDomainDnsRecord
     if (!item || typeof item !== 'object' || Array.isArray(item)) return [];
     const row = item as Record<string, unknown>;
     if (typeof row.type !== 'string' || typeof row.name !== 'string' || typeof row.value !== 'string') return [];
-    if (!/^(A|AAAA|CNAME|TXT|MX|NS)$/i.test(row.type) || row.name.length > 253 || row.value.length > 1024) return [];
+    if (!/^(A|AAAA|CNAME|TXT|MX|NS|CAA|ALIAS|HTTPS|SRV)$/i.test(row.type) || row.name.length > 253 || row.value.length > 1024) return [];
     return [{ type: row.type.toUpperCase(), name: row.name, value: row.value, ...(typeof row.ttl === 'number' ? { ttl: row.ttl } : {}) }];
   }).slice(0, 20);
 }
