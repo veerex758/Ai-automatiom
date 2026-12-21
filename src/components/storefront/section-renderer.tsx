@@ -49,7 +49,7 @@ export default function StorefrontSectionRenderer({
         height={500}
         sizes={className.includes('hero') ? '100vw' : '(max-width: 760px) calc(100vw - 28px), (max-width: 1200px) 90vw, 1200px'}
         quality={75}
-        priority={optimizeImages && section.type === 'hero'}
+        priority={optimizeImages && section.type === 'hero' ? true : undefined}
         loading={optimizeImages && section.type === 'hero' ? undefined : 'lazy'}
         unoptimized={!optimizeImages}
       />
