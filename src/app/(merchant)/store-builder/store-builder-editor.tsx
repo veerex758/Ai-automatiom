@@ -10,6 +10,7 @@ import {
   createStorefrontSection,
   applyStorefrontThemeVariant,
   duplicateStorefrontThemeVariant,
+  removeStorefrontThemeVariant,
   saveStorefrontThemeVariant,
   STOREFRONT_ACCENTS,
   type StorefrontTheme,
@@ -247,6 +248,13 @@ export default function StoreBuilderEditor({
     setSelectedSavedThemeId(id);
     commitTheme((current) => applyStorefrontThemeVariant(current, id));
     setThemeLibraryNotice('Theme styling switched. Your pages, sections, copy and product merchandising remain unchanged.');
+  }
+
+  function removeSelectedThemeVariant() {
+    if (!selectedSavedThemeId) return;
+    commitTheme((current) => removeStorefrontThemeVariant(current, selectedSavedThemeId));
+    setSelectedSavedThemeId('');
+    setThemeLibraryNotice('Saved theme removed. Your current design and storefront content are unchanged.');
   }
 
   async function uploadStorefrontGalleryAssets(sectionId: string, files: FileList) {
@@ -586,6 +594,7 @@ export default function StoreBuilderEditor({
               <div className="store-builder-theme-actions">
                 <button type="button" className="secondary-button" onClick={saveCurrentThemeVariant} disabled={!newThemeName.trim() || (theme.savedThemes ?? []).length >= 8}>Save current theme</button>
                 <button type="button" className="table-action" onClick={duplicateSelectedThemeVariant} disabled={!selectedSavedThemeId || (theme.savedThemes ?? []).length >= 8}>Duplicate selected</button>
+                <button type="button" className="table-action" onClick={removeSelectedThemeVariant} disabled={!selectedSavedThemeId}>Remove selected</button>
               </div>
               {themeLibraryNotice ? <p className="store-builder-help" role="status">{themeLibraryNotice}</p> : null}
               <small>{(theme.savedThemes ?? []).length}/8 saved themes. Switching themes changes visual tokens only; content is preserved.</small>
