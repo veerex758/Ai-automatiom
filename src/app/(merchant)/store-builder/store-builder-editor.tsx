@@ -51,6 +51,7 @@ type Props = {
   workspaceSlug: string;
   workspaceName: string;
   storeStatus: string;
+  publishedStoreUrl: string;
   initialTheme: StorefrontTheme;
   products: ProductPreview[];
   saved?: boolean;
@@ -186,6 +187,7 @@ export default function StoreBuilderEditor({
   workspaceSlug,
   workspaceName,
   storeStatus,
+  publishedStoreUrl,
   initialTheme,
   products,
   saved = false,
@@ -218,7 +220,7 @@ export default function StoreBuilderEditor({
   const [undoStack, setUndoStack] = useState<StorefrontTheme[]>([]);
   const [redoStack, setRedoStack] = useState<StorefrontTheme[]>([]);
 
-  const storefrontUrl = '/s/' + workspaceSlug + '/' + storeSlug;
+  const storefrontUrl = publishedStoreUrl;
   const sections = theme.sections;
   const hasUnsavedChanges = JSON.stringify(theme) !== JSON.stringify(initialTheme);
   const storefrontAssetUrl = (assetId: string) => '/api/storefront/brand-media/' + encodeURIComponent(workspaceSlug) + '/' + encodeURIComponent(storeSlug) + '/' + encodeURIComponent(assetId);
