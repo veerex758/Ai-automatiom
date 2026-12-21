@@ -410,7 +410,8 @@ async function persistStorefrontThemeDraft(input: StorefrontDraftInput): Promise
     .maybeSingle();
   if (storeError || !store) return { ok: false, message: 'The store was not found in this workspace.' };
 
-  const { data: channel, error: channelError } = await supabase
+  const commerceAdmin = createCommerceAdminClient();
+  const { data: channel, error: channelError } = await commerceAdmin
     .from('commerce_sales_channels')
     .select('id,settings')
     .eq('workspace_id', workspace.id)
@@ -476,7 +477,8 @@ export async function saveStorefrontThemeAction(formData: FormData) {
   const { data: store } = await supabase.from('commerce_stores')
     .select('id,slug').eq('id', storeId).eq('workspace_id', workspace.id).maybeSingle();
   if (!store) redirect('/store-builder?error=invalid');
-  const { data: channel, error: channelError } = await supabase.from('commerce_sales_channels')
+  const commerceAdmin = createCommerceAdminClient();
+  const { data: channel, error: channelError } = await commerceAdmin.from('commerce_sales_channels')
     .select('id,settings').eq('workspace_id', workspace.id).eq('kind', 'online_store').maybeSingle();
   if (channelError || !channel) redirect('/store-builder?error=save');
 
@@ -519,7 +521,8 @@ export async function publishStorefrontThemeAction(formData: FormData) {
   if (storeError || !store) redirect('/store-builder?error=invalid');
   if (store.status !== 'active') redirect('/store-builder?store=' + encodeURIComponent(store.slug) + '&error=store_draft');
 
-  const { data: channel, error: channelError } = await supabase.from('commerce_sales_channels')
+  const commerceAdmin = createCommerceAdminClient();
+  const { data: channel, error: channelError } = await commerceAdmin.from('commerce_sales_channels')
     .select('id,settings').eq('workspace_id', workspace.id).eq('kind', 'online_store').maybeSingle();
   if (channelError || !channel) redirect('/store-builder?store=' + encodeURIComponent(store.slug) + '&error=publish');
   const publicationRevisionId = randomUUID();
@@ -567,7 +570,8 @@ export async function restoreStorefrontThemeRevisionAction(formData: FormData) {
     .select('id,slug').eq('id', storeId).eq('workspace_id', workspace.id).maybeSingle();
   if (!store) redirect('/store-builder?error=invalid');
 
-  const { data: channel, error } = await supabase.from('commerce_sales_channels')
+  const commerceAdmin = createCommerceAdminClient();
+  const { data: channel, error } = await commerceAdmin.from('commerce_sales_channels')
     .select('id,settings').eq('workspace_id', workspace.id).eq('kind', 'online_store').maybeSingle();
   if (error || !channel) redirect('/store-builder?error=save');
 
@@ -615,7 +619,8 @@ export async function rollbackStorefrontPublicationAction(formData: FormData) {
   if (!store) redirect('/store-builder?error=invalid');
   if (store.status !== 'active') redirect('/store-builder?store=' + encodeURIComponent(store.slug) + '&error=store_draft');
 
-  const { data: channel, error: channelError } = await supabase.from('commerce_sales_channels')
+  const commerceAdmin = createCommerceAdminClient();
+  const { data: channel, error: channelError } = await commerceAdmin.from('commerce_sales_channels')
     .select('settings').eq('workspace_id', workspace.id).eq('kind', 'online_store').maybeSingle();
   if (channelError || !channel) redirect('/store-builder?error=save');
 

@@ -4,6 +4,7 @@ import { getMerchantContext } from '@/lib/merchant';
 import { canManageStores } from '@/lib/merchant-permissions';
 import { getStorefrontDraftTheme, getStorefrontThemeConcurrencyState, getStorefrontThemeRevisions, hasStorefrontThemeDraft } from '@/lib/storefront-theme';
 import { formatMinorAmount } from '@/lib/money';
+import { createCommerceAdminClient } from '@/lib/supabase/admin';
 
 type Props = { searchParams: Promise<{ store?: string; saved?: string; published?: string; restored?: string; rolled_back?: string; error?: string }> };
 type StoreRow = { id: string; name: string; slug: string; status: string };
@@ -41,8 +42,9 @@ export default async function StoreBuilderPage({ searchParams }: Props) {
     );
   }
 
+  const commerceAdmin = createCommerceAdminClient();
   const [channelResult, productResult, publicationResult, domainResult] = await Promise.all([
-    supabase.from('commerce_sales_channels').select('settings').eq('workspace_id', workspace.id).eq('kind', 'online_store').maybeSingle(),
+    commerceAdmin.from('commerce_sales_channels').select('settings').eq('workspace_id', workspace.id).eq('kind', 'online_store').maybeSingle(),
     supabase.from('commerce_products')
       .select('id,title,description,category,tags,media_object_path,commerce_product_variants(title,option_values,price_minor,currency)')
       .eq('workspace_id', workspace.id)
