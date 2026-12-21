@@ -2,7 +2,7 @@ import Image from 'next/image';
 
 export type StorefrontHeaderPage = { id: string; slug: string; title: string };
 
-type Props = {
+export type StorefrontHeaderProps = {
   storeName: string;
   workspaceName: string;
   workspaceSlug: string;
@@ -29,7 +29,7 @@ export default function StorefrontHeader({
   previewOnly = false,
   includeHomeLink = false,
   showCartLink = true
-}: Props) {
+}: StorefrontHeaderProps) {
   const homeHref = previewOnly ? '#catalogue' : '/s/' + workspaceSlug + '/' + storeSlug;
   const cartHref = previewOnly ? '#preview-cart' : '#your-cart';
 
