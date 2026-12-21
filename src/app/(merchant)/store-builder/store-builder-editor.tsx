@@ -35,6 +35,15 @@ type AiStorefrontDraft = {
   sections: Array<{ type: StorefrontSectionType; title: string; body: string; buttonLabel?: string; blocks?: string[] }>;
 };
 
+type StorefrontPublicationEvent = {
+  id: string;
+  revisionId: string;
+  environment: string;
+  publicationStatus: string;
+  deploymentStatus: string;
+  publishedAt: string;
+};
+
 type Props = {
   storeId: string;
   storeName: string;
@@ -48,6 +57,7 @@ type Props = {
   published?: boolean;
   hasDraft?: boolean;
   revisions?: StorefrontThemeRevision[];
+  publications?: StorefrontPublicationEvent[];
 };
 
 const PRESETS: { id: StorefrontThemePreset; name: string; description: string }[] = [
@@ -181,7 +191,8 @@ export default function StoreBuilderEditor({
   saved = false,
   published = false,
   hasDraft = false,
-  revisions = []
+  revisions = [],
+  publications = []
 }: Props) {
   const [theme, setTheme] = useState<StorefrontTheme>(initialTheme);
   const [viewport, setViewport] = useState<'desktop' | 'tablet' | 'mobile'>('desktop');
@@ -888,6 +899,25 @@ export default function StoreBuilderEditor({
               </form>
             </article>) : <p className="store-builder-help">Your first saved change will create a version snapshot.</p>}
             <small>{revisions.length}/20 saved versions retained.</small>
+          </section>
+          <section className="store-builder-publication-history">
+            <div>
+              <strong>Publishing history &amp; deployment status</strong>
+              <small>Saved drafts remain private. These entries record each design explicitly published to the customer-facing live storefront.</small>
+            </div>
+            {publications.length ? publications.map((event) => (
+              <article key={event.id}>
+                <div>
+                  <strong>{new Date(event.publishedAt).toLocaleString()}</strong>
+                  <small>Environment: {event.environment} · Revision: {event.revisionId.slice(0, 8)}</small>
+                </div>
+                <div className="publication-status-details">
+                  <span>Content: {event.publicationStatus.replaceAll('_', ' ')}</span>
+                  <span>Application deployment: {event.deploymentStatus.replaceAll('_', ' ')}</span>
+                </div>
+              </article>
+            )) : <p className="store-builder-help">No live publications have been recorded for this store yet.</p>}
+            <small>Publishing a theme updates storefront data atomically. It does not trigger a Vercel application deployment; the current deployed application serves the newly published content.</small>
           </section>
         </section>
 
