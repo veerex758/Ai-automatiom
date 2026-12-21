@@ -2,7 +2,6 @@ import type { CSSProperties } from 'react';
 import { STOREFRONT_ACCENTS, type StorefrontTheme } from '@/lib/storefront-theme';
 
 export type StorefrontDesignTokens = {
-  pageBackground: string;
   surface: string;
   text: string;
   muted: string;
@@ -10,7 +9,6 @@ export type StorefrontDesignTokens = {
   heroBackground: string;
   cardRadius: string;
   cardShadow: string;
-  contentMaxWidth: string;
 };
 
 export type StorefrontPresentation = {
@@ -21,7 +19,6 @@ export type StorefrontPresentation = {
 
 const PRESET_TOKENS: Record<StorefrontTheme['preset'], StorefrontDesignTokens> = {
   atelier: {
-    pageBackground: '#fbfcfa',
     surface: '#ffffff',
     text: '#26352b',
     muted: '#718078',
@@ -29,10 +26,8 @@ const PRESET_TOKENS: Record<StorefrontTheme['preset'], StorefrontDesignTokens> =
     heroBackground: '#f4f5f0',
     cardRadius: '12px',
     cardShadow: '0 8px 26px rgba(27, 45, 32, 0.055)',
-    contentMaxWidth: '1040px'
   },
   studio: {
-    pageBackground: '#f5f7f8',
     surface: '#ffffff',
     text: '#25313a',
     muted: '#71808a',
@@ -43,7 +38,6 @@ const PRESET_TOKENS: Record<StorefrontTheme['preset'], StorefrontDesignTokens> =
     contentMaxWidth: '1120px'
   },
   market: {
-    pageBackground: '#fff9f4',
     surface: '#fffdfa',
     text: '#3b3029',
     muted: '#83756b',
@@ -51,7 +45,6 @@ const PRESET_TOKENS: Record<StorefrontTheme['preset'], StorefrontDesignTokens> =
     heroBackground: '#f7e9df',
     cardRadius: '14px',
     cardShadow: '0 8px 26px rgba(91, 54, 30, 0.07)',
-    contentMaxWidth: '1080px'
   }
 };
 
