@@ -1704,3 +1704,31 @@ td strong { color: #263b2d; }
 .store-builder-spacing-grid input[type=range]{width:100%;accent-color:var(--forest);min-height:24px;padding:0}
 .store-builder-spacing-grid .store-builder-label{margin-top:2px}
 @media(max-width:580px){.store-builder-spacing-grid{grid-template-columns:1fr}}
+
+/* Container-based breakpoints make the preview respond to its simulated device width, not the merchant's browser width. */
+.store-builder-preview-frame{container-type:inline-size;container-name:store-preview}
+.store-builder-preview-frame.is-tablet{width:768px;max-width:100%;margin:0 auto}
+.store-builder-preview-frame.is-mobile{width:390px;max-width:100%;margin:0 auto}
+@container store-preview (max-width: 900px){
+  .storefront-shell .storefront-body{grid-template-columns:minmax(0,1fr)}
+  .storefront-shell .storefront-checkout{position:static}
+  .storefront-shell .storefront-nav{padding-left:20px;padding-right:20px}
+}
+@container store-preview (max-width: 600px){
+  .storefront-shell .storefront-nav{padding:14px 12px;gap:8px}
+  .storefront-shell .storefront-page-nav{display:none}
+  .storefront-shell .storefront-workspace{display:none}
+  .storefront-shell .storefront-body{grid-template-columns:1fr;padding:0 12px 24px;gap:14px}
+  .storefront-shell .storefront-checkout{position:static;padding:14px}
+  .storefront-shell .storefront-hero{padding:42px 16px}
+  .storefront-shell .storefront-hero h1{font-size:38px;letter-spacing:-1.5px}
+  .storefront-shell .storefront-product-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .storefront-shell .storefront-product-art{height:115px}
+  .storefront-shell .storefront-catalogue{padding:18px 12px}
+  .storefront-shell .storefront-category-section,.storefront-shell .storefront-promo-section,
+  .storefront-shell .storefront-benefits-section,.storefront-shell .storefront-faq-section,
+  .storefront-shell .storefront-custom-footer{padding:18px 14px}
+  .storefront-shell .storefront-image-gallery{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .storefront-shell .storefront-testimonial-grid{grid-template-columns:1fr}
+  .storefront-shell .storefront-section-layout-split,.storefront-shell .storefront-split-section{grid-template-columns:1fr}
+}
