@@ -466,8 +466,8 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
     await page.getByRole('button', { name: '＋ Add page' }).click();
     const pageEditor = page.locator('.store-builder-page-editor').filter({ has: page.locator('input[value="our-story"]') });
     await expect(pageEditor).toBeVisible();
-    await pageEditor.getByRole('checkbox').check();
-    await expect(pageEditor.getByRole('checkbox')).toBeChecked();
+    await pageEditor.getByLabel('Visible').check();
+    await expect(pageEditor.getByLabel('Visible')).toBeChecked();
     const expectStoryPageInDraft = async () => {
       const draft = JSON.parse(await page.locator('input[name="theme_json"]').inputValue()) as {
         pages: Array<{ slug: string; enabled: boolean }>;
@@ -491,7 +491,7 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
     const editorContentPageClass = await editorContentPage.getAttribute('class');
     await page.getByRole('button', { name: 'Save design draft' }).click();
     await expect(page).toHaveURL(/\/store-builder\?.*saved=1/);
-    await expect(page.locator('.store-builder-page-editor').last().getByRole('checkbox')).toBeChecked();
+    await expect(page.locator('.store-builder-page-editor').last().getByLabel('Visible')).toBeChecked();
     await expectStoryPageInDraft();
 
     await page.getByLabel('Store background').selectOption('warm');
