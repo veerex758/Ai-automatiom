@@ -28,7 +28,12 @@ export async function middleware(request: NextRequest) {
     process.env.VERCEL_URL
   );
 
-  if (platformHost) return updateSupabaseSession(request);
+  if (platformHost) {
+    if (request.nextUrl.pathname === '/robots.txt' || request.nextUrl.pathname === '/sitemap.xml') {
+      return NextResponse.next({ request });
+    }
+    return updateSupabaseSession(request);
+  }
 
   const config = getCommerceSupabasePublicConfig();
   if (!config || !isRoutableCustomHostname(hostname)) return notFound();
@@ -65,9 +70,12 @@ export async function middleware(request: NextRequest) {
   const rewriteUrl = request.nextUrl.clone();
   rewriteUrl.pathname = resolution.pathname;
   const createResponse = () => NextResponse.rewrite(rewriteUrl, { request });
+  if (request.nextUrl.pathname === '/robots.txt' || request.nextUrl.pathname === '/sitemap.xml') {
+    return createResponse();
+  }
   return updateSupabaseSession(request, createResponse);
 }
 
 export const config = {
-  matcher: ['/((?!_next/static|_next/image|favicon.ico|api/monitoring/storefront-vitals).*)']
+  matcher: ['/((?!_next/static|_next/image|favicon.ico|\\.well-known/acme-challenge|api/monitoring/storefront-vitals).*)']
 };
