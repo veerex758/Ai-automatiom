@@ -140,8 +140,39 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
     if (ownerUserId) await admin.auth.admin.deleteUser(ownerUserId);
   });
 
+  const diagnosticsByPage = new WeakMap<Page, string[]>();
+
   test.beforeEach(async ({ page }) => {
+    const diagnostics: string[] = [];
+    diagnosticsByPage.set(page, diagnostics);
+    page.on('requestfailed', (request) => {
+      const url = new URL(request.url());
+      diagnostics.push(`requestfailed ${request.method()} ${url.pathname}: ${request.failure()?.errorText ?? 'unknown'}`);
+    });
+    page.on('response', (response) => {
+      if (response.status() >= 400) {
+        const request = response.request();
+        const url = new URL(response.url());
+        diagnostics.push(`http ${response.status()} ${request.method()} ${url.pathname}`);
+      }
+    });
+    page.on('console', (message) => {
+      if (message.type() === 'error') diagnostics.push(`console.error ${message.text().slice(0, 500)}`);
+    });
+    page.on('pageerror', (error) => diagnostics.push(`pageerror ${error.message.slice(0, 500)}`));
     await signIn(page, ownerEmail);
+  });
+
+  test.afterEach(async ({ page }, testInfo) => {
+    const diagnostics = diagnosticsByPage.get(page) ?? [];
+    const url = new URL(page.url());
+    diagnostics.push(`final-url ${url.pathname} search-keys=${[...url.searchParams.keys()].join(',')}`);
+    if (diagnostics.length) {
+      await testInfo.attach('browser-diagnostics', {
+        body: diagnostics.join('\\n'),
+        contentType: 'text/plain'
+      });
+    }
   });
 
   test('merchant completes first-time onboarding and receives an owner workspace', async ({ page }) => {
