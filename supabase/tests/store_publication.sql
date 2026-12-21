@@ -37,6 +37,7 @@ declare
   v_catalog jsonb;
   v_publication_id uuid;
   v_deployment_status text;
+  v_settings jsonb;
 begin
   begin
     perform public.set_commerce_store_publication(
@@ -71,13 +72,38 @@ begin
   where id='d6600000-0000-4000-8000-000000000301';
   if v_channel_status <> 'active' then raise exception 'Online channel did not activate'; end if;
 
+  v_settings := jsonb_build_object(
+    'storefronts', jsonb_build_object(
+      'd6600000-0000-4000-8000-000000000201', jsonb_build_object('heroTitle', 'Published audit snapshot')
+    ),
+    'storefrontDrafts', jsonb_build_object(
+      'd6600000-0000-4000-8000-000000000201', jsonb_build_object('heroTitle', 'Published audit snapshot')
+    )
+  );
+  perform public.save_commerce_storefront_theme_draft(
+    'd6600000-0000-4000-8000-000000000101',
+    'd6600000-0000-4000-8000-000000000201',
+    v_settings,
+    '{}'::jsonb
+  );
+  begin
+    perform public.save_commerce_storefront_theme_draft(
+      'd6600000-0000-4000-8000-000000000101',
+      'd6600000-0000-4000-8000-000000000201',
+      jsonb_build_object('storefrontDrafts', jsonb_build_object(
+        'd6600000-0000-4000-8000-000000000201', jsonb_build_object('heroTitle', 'Stale draft')
+      )),
+      '{}'::jsonb
+    );
+    raise exception 'Stale editor settings were allowed to overwrite a newer draft';
+  exception when serialization_failure then null;
+  end;
+
   v_publication_id := public.publish_commerce_storefront_theme(
     'd6600000-0000-4000-8000-000000000101',
     'd6600000-0000-4000-8000-000000000201',
-    jsonb_build_object('storefronts', jsonb_build_object(
-      'd6600000-0000-4000-8000-000000000201', jsonb_build_object('heroTitle', 'Published audit snapshot')
-    )),
-    '{}'::jsonb,
+    v_settings,
+    v_settings,
     'd6600000-0000-4000-8000-000000000701'
   );
   select deployment_status into v_deployment_status
