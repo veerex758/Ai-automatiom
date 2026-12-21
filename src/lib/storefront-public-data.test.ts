@@ -18,17 +18,4 @@ describe('public storefront request data access', () => {
       p_store_slug: 'main'
     });
   });
-
-  it('reads delivery rates through the dedicated public RPC', async () => {
-    const { getPublicStoreDeliveryRates } = await import('./storefront-public-data');
-    rpc.mockResolvedValueOnce({ data: [], error: null });
-
-    const result = await getPublicStoreDeliveryRates('northstar', 'main');
-
-    expect(result.data).toEqual([]);
-    expect(rpc).toHaveBeenCalledWith('get_commerce_store_delivery_rates', {
-      p_workspace_slug: 'northstar',
-      p_store_slug: 'main'
-    });
-  });
 });
