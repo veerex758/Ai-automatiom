@@ -44,6 +44,33 @@ const PRESET_TOKENS: Record<StorefrontTheme['preset'], StorefrontDesignTokens> =
     heroBackground: '#f7e9df',
     cardRadius: '14px',
     cardShadow: '0 8px 26px rgba(91, 54, 30, 0.07)',
+  },
+  luxe: {
+    surface: '#fffdf8',
+    text: '#30291f',
+    muted: '#837968',
+    border: '#e8dfcf',
+    heroBackground: '#eee5d4',
+    cardRadius: '2px',
+    cardShadow: '0 14px 34px rgba(48, 41, 31, 0.09)',
+  },
+  bold: {
+    surface: '#ffffff',
+    text: '#171717',
+    muted: '#626262',
+    border: '#dedede',
+    heroBackground: '#f0f0f0',
+    cardRadius: '0px',
+    cardShadow: '0 10px 24px rgba(0, 0, 0, 0.08)',
+  },
+  nature: {
+    surface: '#fbfdf9',
+    text: '#263b2c',
+    muted: '#718174',
+    border: '#dce8dc',
+    heroBackground: '#e9f1e8',
+    cardRadius: '18px',
+    cardShadow: '0 8px 24px rgba(38, 59, 44, 0.07)',
   }
 };
 
