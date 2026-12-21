@@ -15,12 +15,12 @@ import { makeCatalogueSlug, normalizeProductCategory, parseProductTags } from '@
 import { parseProductVariantOptions } from '@/lib/catalogue-options';
 import {
   createStorefrontThemeRevisionSettings,
+  getStorefrontDraftTheme,
   getStorefrontTheme,
   getStorefrontThemeConcurrencyState,
   parseStorefrontThemeJson,
   publishStorefrontThemeSettings,
   restoreStorefrontThemeRevisionSettings,
-  saveStorefrontThemeSettings,
   summarizeStorefrontThemeChanges,
   updateStorefrontThemeSettings
 } from '@/lib/storefront-theme';
@@ -383,7 +383,7 @@ async function persistStorefrontThemeDraft(input: StorefrontDraftInput): Promise
   const storeId = input.storeId.trim();
   const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
   if (!uuid.test(storeId)) return { ok: false, message: 'A valid store is required.' };
-  const themeJson = typeof input.theme === 'string' ? input.theme : JSON.stringify(input.theme);
+  const themeJson = typeof input.theme === 'string' ? input.theme : JSON.stringify(input.theme ?? null);
   const theme = parseStorefrontThemeJson(themeJson);
   const expectedState = parseExpectedStorefrontState(input.expectedState);
   if (!theme || !expectedState) return { ok: false, message: 'The draft or its revision token is invalid.' };
@@ -473,7 +473,7 @@ export async function saveStorefrontThemeAction(formData: FormData) {
   const revisionId = randomUUID();
   const revisionName = 'Before save';
   const now = new Date().toISOString();
-  const previous = getStorefrontTheme(channel.settings, store.id);
+  const previous = getStorefrontDraftTheme(channel.settings, store.id);
   let settings = createStorefrontThemeRevisionSettings(channel.settings, store.id, previous, revisionId, now, revisionName);
   settings = updateStorefrontThemeSettings(settings, store.id, theme);
   const { error } = await supabase.rpc('save_commerce_storefront_theme_draft', {
@@ -572,7 +572,7 @@ export async function restoreStorefrontThemeRevisionAction(formData: FormData) {
 
   const newRevisionId = randomUUID();
   const now = new Date().toISOString();
-  const settings = createStorefrontThemeRevisionSettings(channel.settings, store.id, restoredTheme, newRevisionId, now, 'Restored draft');
+  const settings = createStorefrontThemeRevisionSettings(restored, store.id, restoredTheme, newRevisionId, now, 'Restored draft');
   const mergedSettings = updateStorefrontThemeSettings(settings, store.id, restoredTheme);
   const { error: saveError } = await supabase.rpc('save_commerce_storefront_theme_draft', {
     p_workspace_id: workspace.id,
@@ -602,7 +602,8 @@ export async function rollbackStorefrontPublicationAction(formData: FormData) {
 
   const { data: store } = await supabase.from('commerce_stores')
     .select('id,slug,status').eq('id', storeId).eq('workspace_id', workspace.id).maybeSingle();
-  if (!store || store.status !== 'active') redirect('/store-builder?store=' + '&error=store_draft');
+  if (!store) redirect('/store-builder?error=invalid');
+  if (store.status !== 'active') redirect('/store-builder?store=' + encodeURIComponent(store.slug) + '&error=store_draft');
 
   const { data: channel, error: channelError } = await supabase.from('commerce_sales_channels')
     .select('settings').eq('workspace_id', workspace.id).eq('kind', 'online_store').maybeSingle();
