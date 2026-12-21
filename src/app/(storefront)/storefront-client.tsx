@@ -7,6 +7,7 @@ import { DEFAULT_STOREFRONT_THEME, type StorefrontTheme, type StorefrontSection 
 import StorefrontSectionRenderer from '@/components/storefront/section-renderer';
 import StorefrontProductGrid from '@/components/storefront/product-grid';
 import StorefrontRenderer from '@/components/storefront/storefront-renderer';
+import StorefrontVitals from '@/app/(storefront)/storefront-vitals';
 
 type StorefrontVariant = {
   id: string;
@@ -28,13 +29,6 @@ type StorefrontProduct = {
   image_url?: string | null;
 };
 
-type StorefrontDeliveryRate = {
-  state: string;
-  delivery_fee_minor: number;
-  estimated_days_min: number;
-  estimated_days_max: number;
-};
-
 type StorefrontCollection = {
   id: string;
   name: string;
@@ -48,7 +42,6 @@ type StorefrontCatalog = {
   store: { id: string; name: string; slug: string };
   products: StorefrontProduct[];
   collections?: StorefrontCollection[];
-  delivery_rates: StorefrontDeliveryRate[];
   theme?: StorefrontTheme;
 };
 
@@ -361,6 +354,7 @@ export default function StorefrontClient({ catalog }: Props) {
         imageUrlForAsset={storefrontAssetUrl}
         featuredContent={featuredContent}
         featuredCountLabel={`${visibleProducts.length} of ${catalog.products.length} products`}
+        optimizeImages
       />;
     }
 
@@ -373,13 +367,16 @@ export default function StorefrontClient({ catalog }: Props) {
         showCategories={theme.showCategories}
         activeCategory={activeCategory}
         onCategoryChange={setActiveCategory}
+        optimizeImages
       />;
     }
 
-    return <StorefrontSectionRenderer key={section.id} section={section} imageUrlForAsset={storefrontAssetUrl} />;
+    return <StorefrontSectionRenderer key={section.id} section={section} imageUrlForAsset={storefrontAssetUrl} optimizeImages />;
   }
 
   return (
+    <>
+    <StorefrontVitals />
     <StorefrontRenderer
       workspace={catalog.workspace}
       store={catalog.store}
@@ -470,5 +467,6 @@ export default function StorefrontClient({ catalog }: Props) {
         </>
       }
     />
+    </>
   );
 }

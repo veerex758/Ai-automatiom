@@ -63,7 +63,7 @@ export async function GET(_request: Request, context: { params: Promise<Params> 
       headers: {
         'Content-Type': contentType,
         'Content-Length': String(image.size),
-        'Cache-Control': isPublishedAsset ? 'public, max-age=300, stale-while-revalidate=600' : 'private, no-store',
+        'Cache-Control': isPublishedAsset ? 'public, max-age=300, s-maxage=3600, stale-while-revalidate=300' : 'private, no-store',
         'X-Content-Type-Options': 'nosniff',
         'Cross-Origin-Resource-Policy': 'same-site'
       }

@@ -90,8 +90,8 @@ The rate limiter requires migration `20261217143000_commerce_ai_assist_rate_limi
 ## Still to build
 
 - Expand interactive preview coverage at additional real-world desktop/mobile breakpoints and accessibility scenarios; the canonical shared renderer is implemented and covered by Application CI.
-- More advanced gallery/section layouts, spacing controls, favicon and page-specific SEO metadata.
-- Custom page creation and templates for home, product, category/collection, About, Contact, FAQ, shipping/returns/policies and blog.
+- Favicon configuration and dedicated product-detail/category routes with individual rich-result metadata.
+- Blog publishing and additional advanced storefront content modules.
 - Autosave, revision diff/labels, publish confirmation with change summary and one-click rollback.
 - Custom-domain connection, DNS verification, SSL and domain lifecycle.
 - AI-assisted editing of existing products in addition to the new-product draft workflow; merchant-approved bulk catalogue enrichment and deduplication.
@@ -114,3 +114,12 @@ The rate limiter requires migration `20261217143000_commerce_ai_assist_rate_limi
 Phase 3 is tracked in `docs/commerce/store-builder-phase3-seo-publishing.md` and branch `feat/store-builder-seo-publishing-revisions`. It extends the theme document with store- and page-level SEO titles/descriptions, HTTPS canonical URL overrides, Open Graph/Twitter sharing images, indexing controls, generated XML sitemap, robots sitemap discovery, product ItemList/Product/Offer structured data, and safe store-relative redirects. SEO and redirect settings follow the existing private-draft → explicit-publish workflow and are included in the existing bounded revision snapshots. No production deployment or live database change is included.
 
 The current catalogue does not yet have dedicated product-detail routes; Product structured data is emitted within the storefront ItemList. Individual product canonical URLs and rich-result pages remain a separate follow-on capability.
+
+
+## Phase 4 — media optimization, caching and performance
+
+Phase 4 is tracked in `docs/commerce/store-builder-phase4-media-performance.md` and branch `feat/storefront-media-performance-observability`. Published storefront images now use responsive Next.js image optimization with AVIF/WebP delivery, sensible source sizes, lazy loading and hero priority. Merchant preview imagery remains on the authenticated direct-media path. Product images use opaque versioned URLs so replacements change the cache key; published media receives bounded CDN caching while draft media stays private and uncached.
+
+The storefront page deduplicates its public catalogue read per request, loads settings/media metadata in parallel, and avoids an unused delivery-rate query on initial load. Published content pages are server-rendered without the shopping cart's full client JavaScript; the live homepage retains its necessary cart and checkout interactions. The external render-blocking font import was removed, and below-the-fold sections use browser content-visibility hints.
+
+A 20%-sampled Core Web Vitals reporter sends CLS, FCP, INP, LCP and TTFB to a validated, privacy-minimal endpoint. Events are recorded as structured application logs, not a separate analytics database. A percentile dashboard or external log drain remains dependent on an observability destination being configured. No production deployment or live database migration is included in Phase 4.

@@ -2,7 +2,9 @@ import type { ReactNode } from 'react';
 import { getStorefrontPresentation } from '@/lib/storefront-presentation';
 import type { StorefrontPage, StorefrontSection, StorefrontTheme } from '@/lib/storefront-theme';
 import StorefrontContentPageRenderer from '@/components/storefront/content-page-renderer';
+import StorefrontContentPagePreview from '@/components/storefront/storefront-content-page-preview';
 import StorefrontHeader from '@/components/storefront/storefront-header';
+import StorefrontHeaderPreview from '@/components/storefront/storefront-header-preview';
 
 type WorkspaceIdentity = { slug: string; name: string };
 type StoreIdentity = { slug: string; name: string };
@@ -58,29 +60,48 @@ export default function StorefrontRenderer({
       data-renderer-mode={previewOnly ? 'preview' : 'published'}
       data-storefront-preset={theme.preset}
     >
-      <StorefrontHeader
-        storeName={store.name}
-        workspaceName={workspace.name}
-        workspaceSlug={workspace.slug}
-        storeSlug={store.slug}
-        logoAssetId={theme.brand.logoAssetId}
-        pages={pages}
-        cartItemCount={cartItemCount}
-        imageUrlForAsset={imageUrlForAsset}
-        previewOnly={previewOnly}
-        includeHomeLink={Boolean(contentPage)}
-        showCartLink={!contentPage}
-        onPreviewNavigate={onPreviewNavigate}
-      />
-
-      {contentPage ? (
-        <StorefrontContentPageRenderer
-          page={contentPage}
+      {previewOnly && onPreviewNavigate ? (
+        <StorefrontHeaderPreview
           storeName={store.name}
-          storeHref={storeHref}
+          workspaceName={workspace.name}
+          workspaceSlug={workspace.slug}
+          storeSlug={store.slug}
+          logoAssetId={theme.brand.logoAssetId}
+          pages={pages}
+          cartItemCount={cartItemCount}
+          imageUrlForAsset={imageUrlForAsset}
           previewOnly={previewOnly}
+          includeHomeLink={Boolean(contentPage)}
+          showCartLink={!contentPage}
           onPreviewNavigate={onPreviewNavigate}
         />
+      ) : (
+        <StorefrontHeader
+          storeName={store.name}
+          workspaceName={workspace.name}
+          workspaceSlug={workspace.slug}
+          storeSlug={store.slug}
+          logoAssetId={theme.brand.logoAssetId}
+          pages={pages}
+          cartItemCount={cartItemCount}
+          imageUrlForAsset={imageUrlForAsset}
+          previewOnly={previewOnly}
+          includeHomeLink={Boolean(contentPage)}
+          showCartLink={!contentPage}
+        />
+      )}
+
+      {contentPage ? (
+        previewOnly && onPreviewNavigate ? (
+          <StorefrontContentPagePreview
+            page={contentPage}
+            storeName={store.name}
+            storeHref={storeHref}
+            onPreviewNavigate={onPreviewNavigate}
+          />
+        ) : (
+          <StorefrontContentPageRenderer page={contentPage} storeName={store.name} storeHref={storeHref} />
+        )
       ) : (
         <section className="storefront-body">
           <div className="storefront-page-sections" id="catalogue">
