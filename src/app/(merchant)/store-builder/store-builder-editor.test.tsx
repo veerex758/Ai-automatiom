@@ -71,6 +71,10 @@ describe('Store Builder editor', () => {
     render(<StoreBuilderEditor {...baseProps} />);
     expect(screen.getByLabelText('Layout for Thoughtful finds. Easy ordering.')).toBeTruthy();
     expect(screen.getByLabelText('Spacing for Thoughtful finds. Easy ordering.')).toBeTruthy();
+    const margin = screen.getByLabelText('Top margin for Thoughtful finds. Easy ordering.') as HTMLInputElement;
+    fireEvent.change(margin, { target: { value: '24' } });
+    expect(margin.value).toBe('24');
+    expect(screen.getByLabelText('Bottom padding for Thoughtful finds. Easy ordering.')).toBeTruthy();
     fireEvent.change(screen.getByLabelText('Background for About us'), { target: { value: 'warm' } });
     expect((screen.getByLabelText('Background for About us') as HTMLSelectElement).value).toBe('warm');
   });
