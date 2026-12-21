@@ -41,7 +41,7 @@ export default async function StoreBuilderPage({ searchParams }: Props) {
     );
   }
 
-  const [channelResult, productResult, publicationResult] = await Promise.all([
+  const [channelResult, productResult, publicationResult, domainResult] = await Promise.all([
     supabase.from('commerce_sales_channels').select('settings').eq('workspace_id', workspace.id).eq('kind', 'online_store').maybeSingle(),
     supabase.from('commerce_products')
       .select('id,title,description,category,tags,media_object_path,commerce_product_variants(title,option_values,price_minor,currency)')
@@ -54,7 +54,17 @@ export default async function StoreBuilderPage({ searchParams }: Props) {
       .eq('workspace_id', workspace.id)
       .eq('store_id', store.id)
       .order('published_at', { ascending: false })
-      .limit(20)
+      .limit(20),
+    supabase.from('commerce_store_domains')
+      .select('domain')
+      .eq('workspace_id', workspace.id)
+      .eq('store_id', store.id)
+      .eq('status', 'active')
+      .eq('vercel_verified', true)
+      .eq('dns_verified', true)
+      .order('created_at', { ascending: false })
+      .limit(1)
+      .maybeSingle()
   ]);
 
   const theme = getStorefrontDraftTheme(channelResult.data?.settings, store.id);
@@ -98,6 +108,7 @@ export default async function StoreBuilderPage({ searchParams }: Props) {
         workspaceSlug={workspace.slug}
         workspaceName={workspace.name}
         storeStatus={store.status}
+        publishedStoreUrl={domainResult.data?.domain ? 'https://' + domainResult.data.domain : '/s/' + workspace.slug + '/' + store.slug}
         initialTheme={theme}
         products={products}
         saved={params.saved === '1'}
