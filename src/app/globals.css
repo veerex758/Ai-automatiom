@@ -1748,3 +1748,18 @@ td strong { color: #263b2d; }
 .storefront-header-preview { display: contents; }
 
 .storefront-content-page-preview { display: contents; }
+
+/* Custom-domain certificate and publication health details */
+.domain-ssl-state{display:grid;gap:4px;padding:11px 13px;border:1px solid var(--line);border-radius:9px;background:var(--surface-muted,#f6f8f6)}
+.domain-ssl-state strong{font-size:12px}
+.domain-ssl-state span,.domain-ssl-state small{font-size:11px;color:var(--muted);overflow-wrap:anywhere}
+.store-builder-publication-history{display:grid;gap:10px;margin-top:14px;padding-top:14px;border-top:1px solid var(--line)}
+.store-builder-publication-history>div:first-child{display:grid;gap:4px}
+.store-builder-publication-history>div:first-child strong{font-size:12px}
+.store-builder-publication-history>div:first-child small,.store-builder-publication-history>small{font-size:10px;color:var(--muted);line-height:1.55}
+.store-builder-publication-history article{display:grid;gap:7px;padding:10px 0;border-bottom:1px solid var(--line)}
+.store-builder-publication-history article>div:first-child{display:grid;gap:4px}
+.store-builder-publication-history article strong{font-size:11px}
+.store-builder-publication-history article small,.publication-status-details span{font-size:10px;color:var(--muted);overflow-wrap:anywhere}
+.publication-status-details{display:flex;gap:7px;flex-wrap:wrap}
+.publication-status-details span{padding:4px 7px;border:1px solid var(--line);border-radius:999px}
