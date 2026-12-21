@@ -69,6 +69,7 @@ export default function StorefrontRenderer({
           pages={pages}
           cartItemCount={cartItemCount}
           imageUrlForAsset={imageUrlForAsset}
+          previewOnly={previewOnly}
           includeHomeLink={Boolean(contentPage)}
           showCartLink={!contentPage}
           onPreviewNavigate={onPreviewNavigate}
