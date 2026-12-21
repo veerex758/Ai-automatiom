@@ -5,7 +5,7 @@ import StorefrontClient from '@/app/(storefront)/storefront-client';
 import { createCommerceAdminClient } from '@/lib/supabase/admin';
 import { DEFAULT_STOREFRONT_THEME, getStorefrontTheme, type StorefrontTheme } from '@/lib/storefront-theme';
 import { buildStorefrontProductStructuredData, findStorefrontRedirect, resolveStorefrontSeo, serializeJsonLd } from '@/lib/storefront-seo';
-import { getStorefrontCanonicalOrigin, getStorefrontRedirectUrl } from '@/lib/storefront-seo-server';
+import { getStorefrontCanonicalBaseUrl, getStorefrontRedirectUrl } from '@/lib/storefront-seo-server';
 
 export const dynamic = 'force-dynamic';
 
@@ -83,9 +83,8 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
       return { robots: { index: false, follow: false } };
     }
   }
-  const origin = await getStorefrontCanonicalOrigin(catalog.store.id);
-  const canonicalFallback = origin + '/s/' + workspaceSlug + '/' + storeSlug;
-  const seo = resolveStorefrontSeo(theme, catalog.store.name, canonicalFallback);
+  const canonicalBase = await getStorefrontCanonicalBaseUrl(catalog.store.id, workspaceSlug, storeSlug);
+  const seo = resolveStorefrontSeo(theme, catalog.store.name, canonicalBase.baseUrl);
   return {
     title: seo.title,
     description: seo.description,
@@ -203,7 +202,7 @@ export default async function PublicStorefrontPage({ params }: Props) {
     redirect(destination);
   }
 
-  const canonicalOrigin = await getStorefrontCanonicalOrigin(catalog.store.id);
+  const { origin: canonicalOrigin } = await getStorefrontCanonicalBaseUrl(catalog.store.id, workspaceSlug, storeSlug);
   const structuredData = buildStorefrontProductStructuredData(catalog.store.name, productsWithMedia.map((product) => ({
     id: product.id,
     title: product.title,
