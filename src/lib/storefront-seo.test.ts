@@ -35,7 +35,7 @@ describe('storefront SEO', () => {
       seo: { ...DEFAULT_STOREFRONT_THEME.seo, title: 'Store title', indexingEnabled: true }
     };
     const result = resolveStorefrontSeo(theme, 'Northstar', 'https://shop.example.test/page', {
-      title: 'Our story', seoTitle: 'Meet Northstar', seoDescription: 'How we started.',
+      title: 'Our story', body: 'Our story and values.', seoTitle: 'Meet Northstar', seoDescription: 'How we started.',
       canonicalUrl: '', openGraphImageUrl: '', indexingEnabled: false
     });
     expect(result.title).toBe('Meet Northstar');
