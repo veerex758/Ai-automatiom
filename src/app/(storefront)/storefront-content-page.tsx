@@ -1,5 +1,3 @@
-'use client';
-
 import type { StorefrontPage, StorefrontTheme } from '@/lib/storefront-theme';
 import StorefrontRenderer from '@/components/storefront/storefront-renderer';
 import StorefrontVitals from '@/app/(storefront)/storefront-vitals';
