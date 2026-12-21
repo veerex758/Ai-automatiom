@@ -49,10 +49,12 @@ export function classifyStoreDomainCertificate(
 ): StoreDomainSslStatus {
   const validFrom = Date.parse(facts.validFrom);
   const expiresAt = Date.parse(facts.expiresAt);
-  if (!facts.authorized || !facts.identityValid || !facts.fingerprint
-    || !Number.isFinite(validFrom) || !Number.isFinite(expiresAt)
-    || validFrom > now.getTime() || expiresAt <= validFrom) return 'error';
+  if (!Number.isFinite(validFrom) || !Number.isFinite(expiresAt)
+    || expiresAt <= validFrom || validFrom > now.getTime()) return 'error';
+  // An expired certificate is an expiry incident even though TLS authorization
+  // necessarily fails once the certificate validity window has closed.
   if (expiresAt <= now.getTime()) return 'expired';
+  if (!facts.authorized || !facts.identityValid || !facts.fingerprint) return 'error';
   if (expiresAt - now.getTime() <= warningDays * 24 * 60 * 60 * 1000) return 'expiring';
   return 'active';
 }
