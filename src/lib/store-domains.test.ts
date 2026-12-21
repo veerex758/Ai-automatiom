@@ -14,11 +14,15 @@ describe('custom domain validation and DNS records', () => {
     expect(parseStoreDomainDnsRecords([
       { type: 'TXT', name: '_vercel.shop.example.com', value: 'verify-me' },
       { type: 'CNAME', name: 'shop.example.com', value: 'cname.example.net' },
-      { type: 'SRV', name: 'bad', value: 'ignored' },
+      { type: 'CAA', name: 'example.com', value: '0 issue letsencrypt.org' },
+      { type: 'HTTPS', name: 'shop.example.com', value: '1 . alpn=h2' },
+      { type: 'TYPE', name: 'bad', value: 'ignored' },
       null
     ])).toEqual([
       { type: 'TXT', name: '_vercel.shop.example.com', value: 'verify-me' },
-      { type: 'CNAME', name: 'shop.example.com', value: 'cname.example.net' }
+      { type: 'CNAME', name: 'shop.example.com', value: 'cname.example.net' },
+      { type: 'CAA', name: 'example.com', value: '0 issue letsencrypt.org' },
+      { type: 'HTTPS', name: 'shop.example.com', value: '1 . alpn=h2' }
     ]);
   });
 
