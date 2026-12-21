@@ -202,8 +202,10 @@ begin
     from public.commerce_storefront_publications
     where workspace_id = 'da320000-0000-4000-8000-000000000102';
 
-    if v_case.role_name in ('owner', 'admin') and v_publications_a <> 1 then
-      raise exception '% should read its workspace publication history; got %', v_case.role_name, v_publications_a;
+    if v_case.role_name in ('owner', 'admin') then
+      if v_publications_a <> 1 then
+        raise exception '% should read its workspace publication history; got %', v_case.role_name, v_publications_a;
+      end if;
     elsif v_publications_a <> 0 then
       raise exception '% unexpectedly read Workspace A owner/admin publication history; got %', v_case.role_name, v_publications_a;
     end if;
