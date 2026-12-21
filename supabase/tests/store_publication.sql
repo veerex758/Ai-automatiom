@@ -77,6 +77,7 @@ begin
     jsonb_build_object('storefronts', jsonb_build_object(
       'd6600000-0000-4000-8000-000000000201', jsonb_build_object('heroTitle', 'Published audit snapshot')
     )),
+    '{}'::jsonb,
     'd6600000-0000-4000-8000-000000000701'
   );
   select deployment_status into v_deployment_status
@@ -127,6 +128,7 @@ begin
       jsonb_build_object('storefronts', jsonb_build_object(
         'd6600000-0000-4000-8000-000000000201', jsonb_build_object('heroTitle', 'Unauthorized publish')
       )),
+      '{}'::jsonb,
       'd6600000-0000-4000-8000-000000000702'
     );
     raise exception 'Staff member was able to publish a storefront';
