@@ -58,7 +58,7 @@ export function buildStorefrontProductStructuredData(
         description: product.description || undefined,
         image: product.imageUrl || undefined,
         brand: { '@type': 'Brand', name: storeName },
-        offers: offers.length === 1 ? offers[0] : offers
+        offers
       }
     }];
   });
