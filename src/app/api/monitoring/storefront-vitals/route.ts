@@ -14,7 +14,7 @@ const NAVIGATION_TYPES = new Set([
   'restore'
 ]);
 const METRIC_ID = /^[a-zA-Z0-9._-]{1,100}$/;
-const STOREFRONT_PATH = /^(?:\/|\/s\/[a-z0-9-]{1,80}\/[a-z0-9-]{1,80}(?:\/[a-z0-9-]{1,80})?)$/;
+const STOREFRONT_PATH = /^(?:\\/|\\/(?:s\\/[a-z0-9-]{1,80}\\/[a-z0-9-]{1,80}|[a-z0-9-]{1,80})(?:\\/[a-z0-9-]{1,80})?)$/;
 
 type VitalPayload = {
   id?: unknown;
