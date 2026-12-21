@@ -241,6 +241,9 @@ export async function POST(request: Request) {
     .eq('workspace_id', workspace.id)
     .maybeSingle();
   if (rowError || !row) return NextResponse.json({ error: 'Domain record was not found in this workspace.' }, { status: 404 });
+  if (row.status === 'removed' && action !== 'reconnect') {
+    return NextResponse.json({ error: 'A removed domain must be explicitly reconnected before it can be verified or changed.' }, { status: 409 });
+  }
 
   if (action === 'remove') {
     try {
