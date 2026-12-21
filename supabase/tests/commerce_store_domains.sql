@@ -68,7 +68,7 @@ begin
   exception when insufficient_privilege then null;
   end;
 end;
-$;
+$$;
 
 reset role;
 set local role authenticated;
