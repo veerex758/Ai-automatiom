@@ -978,7 +978,7 @@ export default function StoreBuilderEditor({
                 <small>{saveState === 'conflict' || saveState === 'error' ? saveError : 'Autosave keeps this draft private. Customers continue seeing the published design.'}</small>
                 {saveState === 'conflict' ? <button type="button" className="table-action" onClick={() => window.location.reload()}>Reload latest version</button> : null}
               </div>
-              <button className="primary-button" type="submit" disabled={saveState === 'saving' || saveState === 'conflict'}>Save design draft</button>
+              <button className="primary-button" type="submit" disabled={saveState === 'saving' || saveState === 'conflict'}>Save draft snapshot</button>
             </div>
             <div className="store-builder-named-revision">
               <label className="store-builder-label">Name this revision
