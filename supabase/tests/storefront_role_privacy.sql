@@ -247,8 +247,15 @@ begin
       if v_channels_a <> 0 or v_channels_b <> 1 then
         raise exception 'Safe channel metadata crossed workspace boundary for %', v_case.role_name;
       end if;
+    elsif v_case.role_name = 'cashier' then
+      -- The existing sales-channel RLS policy does not expose channel rows to
+      -- cashiers. Column grants permit safe metadata only where row policy
+      -- already allows a role; they do not broaden row visibility.
+      if v_channels_a <> 0 or v_channels_b <> 0 then
+        raise exception 'Cashier unexpectedly read sales-channel metadata (A %, B %)', v_channels_a, v_channels_b;
+      end if;
     elsif v_channels_a <> 1 or v_channels_b <> 0 then
-      raise exception 'Safe channel metadata visibility mismatch for %', v_case.role_name;
+      raise exception 'Safe channel metadata visibility mismatch for % (A %, B %)', v_case.role_name, v_channels_a, v_channels_b;
     end if;
 
     select count(*) into v_editor_settings_a
