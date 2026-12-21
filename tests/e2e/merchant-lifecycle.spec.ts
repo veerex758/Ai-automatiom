@@ -392,6 +392,7 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
     await page.getByLabel('Quantity change').fill('-99');
     await page.getByLabel('Reason').fill('E2E oversell prevention check');
     await page.getByRole('button', { name: 'Save adjustment' }).click();
+    await expect(page).toHaveURL(/\\/inventory\\?error=adjust$/);
     await expect(page.getByText(/Stock could not be adjusted/)).toBeVisible();
 
     await page.getByLabel('Product variant').selectOption(baseVariantId!);
@@ -399,6 +400,7 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
     await page.getByLabel('Quantity change').fill('2');
     await page.getByLabel('Reason').fill('E2E synthetic goods receipt');
     await page.getByRole('button', { name: 'Save adjustment' }).click();
+    await expect(page).toHaveURL(/\\/inventory\\?adjusted=1$/);
     await expect(page.getByText('Stock adjustment saved.')).toBeVisible();
 
     const { data: adjustedLevel, error: adjustedError } = await admin!
