@@ -64,7 +64,7 @@ export function getStoreDomainDnsRecords(addResponse: unknown, configResponse: u
         if (String(row.rank) !== '1') continue;
         const values = Array.isArray(row.value) ? row.value : [row.value];
         const value = values.find((entry): entry is string =>
-          typeof entry === 'string' && /^(?:\\d{1,3}\\.){3}\\d{1,3}$/.test(entry)
+          typeof entry === 'string' && /^(?:\d{1,3}\.){3}\d{1,3}$/.test(entry)
         );
         if (value) records.push({ type: 'A', name: '@', value });
       }
