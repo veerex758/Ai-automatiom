@@ -92,7 +92,10 @@ export default async function StoreBuilderPage({ searchParams }: Props) {
       {params.error === 'no_draft' ? <p className="notice-error">Save a design draft before publishing it.</p> : null}
       {params.error === 'publish' ? <p className="notice-error">The storefront design could not be published. Your current published design is unchanged.</p> : null}
       {params.error === 'revision' ? <p className="notice-error">That design version is no longer available.</p> : null}
+      {params.error === 'conflict' ? <p className="notice-error">This storefront changed in another editor. Reload the latest version before continuing; the published design has not been changed.</p> : null}
+      {params.error === 'rollback' ? <p className="notice-error">The published theme could not be rolled back. The current live design was left unchanged.</p> : null}
       {params.restored === '1' ? <p className="notice-success">Version restored to a new draft. Review it and publish when ready.</p> : null}
+      {params.rolled_back === '1' ? <p className="notice-success">The selected previous version is now live. Your private draft was preserved.</p> : null}
       <form className="store-builder-store-switcher" action="/store-builder" method="get">
         <label>Store to customise
           <select name="store" defaultValue={store.slug}>
