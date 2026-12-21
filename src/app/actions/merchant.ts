@@ -479,7 +479,7 @@ export async function saveStorefrontThemeAction(formData: FormData) {
   if (channelError || !channel) redirect('/store-builder?error=save');
 
   const revisionId = randomUUID();
-  const revisionName = 'Before save';
+  const revisionName = 'Saved draft snapshot';
   const now = new Date().toISOString();
   const previous = getStorefrontDraftTheme(channel.settings, store.id);
   let settings = createStorefrontThemeRevisionSettings(channel.settings, store.id, previous, revisionId, now, revisionName);
