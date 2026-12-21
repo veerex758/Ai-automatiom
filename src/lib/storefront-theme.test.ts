@@ -7,6 +7,7 @@ import {
   removeStorefrontThemeVariant,
   applyStorefrontThemeVariant,
   normalizeStorefrontVideoUrl,
+  storefrontThemeReferencesAsset,
   getStorefrontDraftTheme,
   getStorefrontTheme,
   hasStorefrontThemeDraft,
@@ -63,6 +64,18 @@ describe('storefront theme settings', () => {
     expect(normalizeStorefrontVideoUrl('javascript:alert(1)')).toBeNull();
   });
 
+
+  it('recognizes gallery assets as published storefront media references', () => {
+    const galleryAssetId = '12345678-1234-4234-8234-123456789abc';
+    const theme = {
+      ...DEFAULT_STOREFRONT_THEME,
+      sections: DEFAULT_STOREFRONT_THEME.sections.map((section) => section.type === 'featured_products'
+        ? { ...section, galleryAssetIds: [galleryAssetId] }
+        : section)
+    };
+    expect(storefrontThemeReferencesAsset(theme, galleryAssetId)).toBe(true);
+    expect(storefrontThemeReferencesAsset(theme, '12345678-1234-4234-8234-123456789abd')).toBe(false);
+  });
 
   it('returns the default for a store without a saved design', () => {
     expect(getStorefrontTheme({}, 'store-a')).toEqual(DEFAULT_STOREFRONT_THEME);
