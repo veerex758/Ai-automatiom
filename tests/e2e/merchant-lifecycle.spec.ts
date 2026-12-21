@@ -417,7 +417,7 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
     expect(adjustedLevel?.quantity_reserved).toBe(0);
   });
 
-  test('store builder edits branding, uploads a logo, manages pages, restores versions and publishes', async ({ page, browser }) => {
+  test('store builder edits branding, uploads a logo, manages pages, restores versions and publishes', async ({ page, browser }, testInfo) => {
     await page.goto('/stores');
     if (await page.getByRole('button', { name: 'Publish', exact: true }).count()) {
       await page.getByRole('button', { name: 'Publish', exact: true }).click();
@@ -434,6 +434,34 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
     await page.setViewportSize({ width: 390, height: 844 });
     await expect(page.locator('.store-builder-preview-frame')).toBeVisible();
     await page.setViewportSize({ width: 1280, height: 800 });
+
+    // Capture the canonical renderer at both supported viewport sizes for every preset.
+    // Attach the actual PNGs to the E2E report and assert that each preset produces
+    // a distinct render. This avoids inventing golden baselines before the isolated
+    // Supabase-backed browser suite can be run to establish them.
+    const visualPresets = ['Atelier', 'Studio', 'Market', 'Luxe', 'Bold', 'Nature'];
+    const desktopRenderHashes = new Set<string>();
+    const mobileRenderHashes = new Set<string>();
+    const previewRenderer = page.locator('.store-builder-preview-frame > main[data-storefront-renderer="true"]');
+    for (const preset of visualPresets) {
+      await page.getByRole('radio', { name: new RegExp('^' + preset) }).check();
+      await expect(previewRenderer).toBeVisible();
+      await page.getByRole('button', { name: 'Desktop', exact: true }).click();
+      const desktopRender = await previewRenderer.screenshot({ animations: 'disabled' });
+      desktopRenderHashes.add(createHash('sha256').update(desktopRender).digest('hex'));
+      await testInfo.attach(`storefront-${preset.toLowerCase()}-desktop`, {
+        body: desktopRender, contentType: 'image/png'
+      });
+      await page.getByRole('button', { name: 'Mobile', exact: true }).click();
+      const mobileRender = await previewRenderer.screenshot({ animations: 'disabled' });
+      mobileRenderHashes.add(createHash('sha256').update(mobileRender).digest('hex'));
+      await testInfo.attach(`storefront-${preset.toLowerCase()}-mobile`, {
+        body: mobileRender, contentType: 'image/png'
+      });
+    }
+    expect(desktopRenderHashes.size, 'all six desktop presets should render distinctly').toBe(visualPresets.length);
+    expect(mobileRenderHashes.size, 'all six mobile presets should render distinctly').toBe(visualPresets.length);
+    await page.getByRole('button', { name: 'Desktop', exact: true }).click();
 
     const headingFont = page.getByLabel('Heading font');
     await headingFont.selectOption('serif');
