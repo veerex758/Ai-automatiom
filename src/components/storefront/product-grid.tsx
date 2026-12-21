@@ -39,7 +39,7 @@ export default function StorefrontProductGrid({
       {products.map((product) => (
         <article className="storefront-product-card" key={product.id}>
           {product.imageUrl
-            ? <div className="storefront-product-art"><Image src={product.imageUrl} alt={product.title + ' product image'} width={640} height={360} unoptimized className="storefront-product-image" /></div>
+            ? <div className="storefront-product-art"><Image src={product.imageUrl} alt={product.title + ' product image'} width={640} height={360} sizes="(max-width: 600px) calc(100vw - 56px), (max-width: 900px) 50vw, 33vw" quality={75} loading="lazy" unoptimized={previewOnly} className="storefront-product-image" /></div>
             : <div className="storefront-product-art"><span>{product.title.slice(0, 1).toUpperCase()}</span></div>}
           <div className="storefront-product-copy">
             <h3>{product.title}</h3>
