@@ -923,7 +923,7 @@ export default function StoreBuilderEditor({
 
         <section className="store-builder-preview-column">
           <div className="store-builder-preview-toolbar">
-            <div><strong>Live preview</strong><small>{selectedPreviewPage === 'home' ? 'Home page' : 'Page: /' + selectedPreviewPage} · {storeName}</small></div>
+            <div><strong>Draft preview</strong><small>Unpublished edits · {selectedPreviewPage === 'home' ? 'Home page' : 'Page: /' + selectedPreviewPage} · {storeName}</small></div>
             <div className="store-builder-preview-tools">
               <label className="store-builder-preview-page-select">Preview page
                 <select value={selectedPreviewPage} onChange={(event) => setSelectedPreviewPage(event.target.value)}>
