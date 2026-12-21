@@ -443,8 +443,10 @@ async function persistStorefrontThemeDraft(input: StorefrontDraftInput): Promise
     return { ok: false, message: 'The storefront draft could not be saved. Your last published design is unchanged.' };
   }
 
-  revalidatePath('/store-builder');
-  revalidatePath('/s/' + workspace.slug + '/' + store.slug);
+  // Draft-only writes must not revalidate the editor route while the merchant
+  // is still typing. Revalidation can replace newer local input with this
+  // earlier autosave snapshot. Named-revision creation refreshes deliberately
+  // from the client after the snapshot has been saved.
   return {
     ok: true,
     expectedState: nextState ?? getStorefrontThemeConcurrencyState(settings, store.id),
