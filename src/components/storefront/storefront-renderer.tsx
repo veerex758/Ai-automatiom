@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { getStorefrontPresentation } from '@/lib/storefront-presentation';
 import type { StorefrontPage, StorefrontSection, StorefrontTheme } from '@/lib/storefront-theme';
 import StorefrontContentPageRenderer from '@/components/storefront/content-page-renderer';
+import StorefrontContentPagePreview from '@/components/storefront/storefront-content-page-preview';
 import StorefrontHeader from '@/components/storefront/storefront-header';
 import StorefrontHeaderPreview from '@/components/storefront/storefront-header-preview';
 
@@ -91,13 +92,16 @@ export default function StorefrontRenderer({
       )}
 
       {contentPage ? (
-        <StorefrontContentPageRenderer
-          page={contentPage}
-          storeName={store.name}
-          storeHref={storeHref}
-          previewOnly={previewOnly}
-          onPreviewNavigate={onPreviewNavigate}
-        />
+        previewOnly && onPreviewNavigate ? (
+          <StorefrontContentPagePreview
+            page={contentPage}
+            storeName={store.name}
+            storeHref={storeHref}
+            onPreviewNavigate={onPreviewNavigate}
+          />
+        ) : (
+          <StorefrontContentPageRenderer page={contentPage} storeName={store.name} storeHref={storeHref} />
+        )
       ) : (
         <section className="storefront-body">
           <div className="storefront-page-sections" id="catalogue">
