@@ -24,11 +24,14 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     const [workspaceResult, channelResult, domainResult] = await Promise.all([
       admin.from('commerce_workspaces').select('id,slug').in('id', workspaceIds),
       admin.from('commerce_sales_channels').select('workspace_id,settings').eq('kind', 'online_store').in('workspace_id', workspaceIds),
-      admin.from('commerce_store_domains').select('store_id,domain').eq('status', 'active').in('store_id', storeIds)
+      admin.from('commerce_store_domains').select('store_id,domain').eq('status', 'active').in('store_id', storeIds).order('created_at', { ascending: false })
     ]);
     const workspaces = new Map(((workspaceResult.data ?? []) as WorkspaceRow[]).map((row) => [row.id, row.slug]));
     const channels = new Map(((channelResult.data ?? []) as ChannelRow[]).map((row) => [row.workspace_id, row.settings]));
-    const domains = new Map(((domainResult.data ?? []) as DomainRow[]).map((row) => [row.store_id, row.domain]));
+    const domains = new Map<string, string>();
+    for (const row of (domainResult.data ?? []) as DomainRow[]) {
+      if (!domains.has(row.store_id)) domains.set(row.store_id, row.domain);
+    }
     const fallbackOrigin = getCommerceSiteUrl();
     const entries: MetadataRoute.Sitemap = [];
 
