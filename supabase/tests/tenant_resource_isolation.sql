@@ -221,7 +221,11 @@ begin
     'commerce_storefront_publications'
   ] loop
     execute format('select count(*) from public.%I', v_table) into v_count;
-    if v_count <> 1 then
+    if v_table = 'commerce_workspace_members' then
+      if v_count <> 2 then
+        raise exception 'Tenant A sees % workspace memberships, expected its owner and staff rows', v_count;
+      end if;
+    elsif v_count <> 1 then
       raise exception 'Tenant A sees % rows in %, expected exactly its own 1 row', v_count, v_table;
     end if;
   end loop;
