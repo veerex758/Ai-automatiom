@@ -50,7 +50,8 @@ export function resolveCustomDomainRequestPath(
     return { kind: 'pass' };
   }
   if (pathname.startsWith('/api/storefront/') || pathname === '/api/monitoring/storefront-vitals'
-    || pathname.startsWith('/order-status/') || pathname === '/payments/return') {
+    || pathname.startsWith('/order-status/') || pathname === '/payments/return'
+    || pathname === '/payments/guest-return') {
     return { kind: 'pass' };
   }
   if (pathname.startsWith('/api/') || pathname === '/login' || pathname.startsWith('/login/')
