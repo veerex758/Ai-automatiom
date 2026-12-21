@@ -2,6 +2,10 @@ import { describe, expect, it } from 'vitest';
 import {
   DEFAULT_STOREFRONT_THEME,
   createStorefrontSection,
+  saveStorefrontThemeVariant,
+  duplicateStorefrontThemeVariant,
+  applyStorefrontThemeVariant,
+  normalizeStorefrontVideoUrl,
   getStorefrontDraftTheme,
   getStorefrontTheme,
   hasStorefrontThemeDraft,
@@ -18,6 +22,39 @@ import {
 } from './storefront-theme';
 
 describe('storefront theme settings', () => {
+  it('saves, duplicates and switches reusable theme styles without changing page content', () => {
+    const withVariant = saveStorefrontThemeVariant(DEFAULT_STOREFRONT_THEME, 'Campaign', 'theme-campaign');
+    const duplicated = duplicateStorefrontThemeVariant(withVariant, 'theme-campaign', 'Campaign copy', 'theme-copy');
+    const changed = applyStorefrontThemeVariant({ ...duplicated, pages: [{ ...DEFAULT_STOREFRONT_THEME.pages[0], title: 'Preserved story' }] }, 'theme-copy');
+    expect(duplicated.savedThemes).toHaveLength(2);
+    expect(changed.preset).toBe('atelier');
+    expect(changed.pages[0].title).toBe('Preserved story');
+    expect(changed.sections).toEqual(DEFAULT_STOREFRONT_THEME.sections);
+  });
+
+  it('limits saved theme variants and rejects duplicate names', () => {
+    const variants = Array.from({ length: 8 }, (_, index) => ({
+      id: 'theme-' + index, name: 'Theme ' + index, preset: 'atelier' as const,
+      accent: 'forest' as const, brand: DEFAULT_STOREFRONT_THEME.brand
+    }));
+    const full = { ...DEFAULT_STOREFRONT_THEME, savedThemes: variants };
+    expect(saveStorefrontThemeVariant(full, 'Ninth', 'theme-9')).toBe(full);
+    expect(saveStorefrontThemeVariant(full, 'Theme 0', 'theme-10')).toBe(full);
+  });
+
+  it('validates page and section composition settings and safe video embeds', () => {
+    const styledPage = { ...DEFAULT_STOREFRONT_THEME.pages[0], background: 'warm', contentWidth: 'narrow' };
+    expect(parseStorefrontPages([styledPage])?.[0]).toMatchObject({ background: 'warm', contentWidth: 'narrow' });
+    const styledSections = DEFAULT_STOREFRONT_THEME.sections.map((section) => section.type === 'hero'
+      ? { ...section, layout: 'split', spacing: 'spacious' }
+      : section);
+    expect(parseStorefrontSections(styledSections)?.[0]).toMatchObject({ layout: 'split', spacing: 'spacious' });
+    expect(normalizeStorefrontVideoUrl('https://youtu.be/dQw4w9WgXcQ')).toBe('https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ');
+    expect(normalizeStorefrontVideoUrl('https://youtube.com.evil.test/watch?v=dQw4w9WgXcQ')).toBeNull();
+    expect(normalizeStorefrontVideoUrl('javascript:alert(1)')).toBeNull();
+  });
+
+
   it('returns the default for a store without a saved design', () => {
     expect(getStorefrontTheme({}, 'store-a')).toEqual(DEFAULT_STOREFRONT_THEME);
   });
