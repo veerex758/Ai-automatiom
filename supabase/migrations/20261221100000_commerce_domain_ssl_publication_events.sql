@@ -117,7 +117,7 @@ returns void
 language plpgsql
 security definer
 set search_path = ''
-as $
+as $draft$
 declare
   v_user_id uuid := auth.uid();
   v_channel_id uuid;
@@ -162,7 +162,7 @@ begin
   set settings = p_settings
   where id = v_channel_id and workspace_id = p_workspace_id;
 end;
-$;
+$draft$;
 
 revoke all on function public.save_commerce_storefront_theme_draft(uuid,uuid,jsonb,jsonb)
   from public, anon;
