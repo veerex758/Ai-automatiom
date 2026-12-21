@@ -202,8 +202,9 @@ export async function POST(request: Request) {
       vercel_project_domain_id: typeof added?.id === 'string' ? added.id : null,
       last_checked_at: new Date().toISOString(),
       last_error_code: status === 'active' ? null : snapshot ? 'dns_or_ownership_pending' : 'provider_check_pending',
-      removed_at: null,
-      removed_by: null,
+      ssl_status: 'pending', ssl_valid_from: null, ssl_expires_at: null,
+      ssl_fingerprint: null, ssl_last_checked_at: null, ssl_error_code: null,
+      removed_at: null, removed_by: null,
       updated_at: new Date().toISOString()
     };
     const persistence = existing
@@ -279,6 +280,8 @@ export async function POST(request: Request) {
       vercel_project_domain_id: typeof added?.id === 'string' ? added.id : null,
       last_checked_at: new Date().toISOString(),
       last_error_code: status === 'active' ? null : 'dns_or_ownership_pending',
+      ssl_status: 'pending', ssl_valid_from: null, ssl_expires_at: null,
+      ssl_fingerprint: null, ssl_last_checked_at: null, ssl_error_code: null,
       removed_at: null, removed_by: null, updated_at: new Date().toISOString()
     }).eq('id', id).eq('workspace_id', workspace.id)
       .select('id,domain,store_id,status,vercel_verified,dns_verified,required_dns_records,last_checked_at,last_error_code,ssl_status,ssl_valid_from,ssl_expires_at,ssl_fingerprint,ssl_last_checked_at,ssl_error_code,removed_at,created_at').single();
