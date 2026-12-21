@@ -15,6 +15,11 @@ describe('shared storefront design tokens', () => {
     expect(studio.className).toContain('storefront-theme-studio');
     expect(market.className).toContain('storefront-theme-market');
     expect((atelier.style as Record<string, string>)['--storefront-accent']).toBe('#1d6548');
+    expect((atelier.style as Record<string, string>)['--storefront-page-background']).toBe('#ffffff');
+    expect((studio.style as Record<string, string>)['--storefront-page-background']).toBe('#ffffff');
+    expect((market.style as Record<string, string>)['--storefront-content-max']).toBe('1040px');
+    expect('pageBackground' in atelier.tokens).toBe(false);
+    expect('contentMaxWidth' in atelier.tokens).toBe(false);
   });
 
   it('maps brand width, background, typography and button settings into shared CSS variables', () => {
@@ -33,6 +38,7 @@ describe('shared storefront design tokens', () => {
 
     expect(style['--storefront-content-max']).toBe('760px');
     expect(style['--storefront-page-background']).toBe('#fff8f0');
+    expect(style['--storefront-content-max']).toBe('760px');
     expect(style['--storefront-heading-font']).toBe('Georgia, serif');
     expect(style['--storefront-body-font']).toBe('Trebuchet MS, sans-serif');
     expect(presentation.className).toContain('storefront-buttons-pill');
