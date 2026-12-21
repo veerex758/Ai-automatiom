@@ -223,6 +223,12 @@ begin
       if v_members_a <> 0 or v_members_b <> 1 then
         raise exception 'Cross-workspace membership leak for % (A %, B %)', v_case.role_name, v_members_a, v_members_b;
       end if;
+    elsif v_case.role_name = 'cashier' then
+      -- Cashiers can see only their own membership row; this is intentional
+      -- minimisation in the cashier-role migration, not a workspace leak.
+      if v_members_a <> 1 or v_members_b <> 0 then
+        raise exception 'Cashier membership visibility mismatch (A %, B %)', v_members_a, v_members_b;
+      end if;
     elsif v_members_a <> 5 or v_members_b <> 0 then
       raise exception 'Membership visibility mismatch for % (A %, B %)', v_case.role_name, v_members_a, v_members_b;
     end if;
