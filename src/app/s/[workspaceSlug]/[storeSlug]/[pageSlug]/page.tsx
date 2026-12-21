@@ -4,7 +4,7 @@ import { createSupabaseServerClient } from '@/lib/supabase/server';
 import { createCommerceAdminClient } from '@/lib/supabase/admin';
 import { DEFAULT_STOREFRONT_THEME, getStorefrontTheme } from '@/lib/storefront-theme';
 import { findStorefrontRedirect, resolveStorefrontSeo } from '@/lib/storefront-seo';
-import { getStorefrontCanonicalOrigin, getStorefrontRedirectUrl } from '@/lib/storefront-seo-server';
+import { getStorefrontCanonicalBaseUrl, getStorefrontRedirectUrl } from '@/lib/storefront-seo-server';
 import StorefrontContentPage from '@/app/(storefront)/storefront-content-page';
 
 export const dynamic = 'force-dynamic';
@@ -39,8 +39,8 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   }
   const page = theme.pages.find((item) => item.slug === pageSlug && item.enabled);
   if (!page) return { robots: { index: false, follow: false } };
-  const origin = await getStorefrontCanonicalOrigin(catalog.store.id);
-  const fallback = origin + '/s/' + workspaceSlug + '/' + storeSlug + '/' + pageSlug;
+  const canonicalBase = await getStorefrontCanonicalBaseUrl(catalog.store.id, workspaceSlug, storeSlug);
+  const fallback = canonicalBase.baseUrl + '/' + pageSlug;
   const seo = resolveStorefrontSeo(theme, catalog.store.name, fallback, page);
   return {
     title: seo.title,
