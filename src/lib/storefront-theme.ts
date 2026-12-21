@@ -578,8 +578,8 @@ export function getStorefrontThemeRevisions(settings: unknown, storeId: string):
 }
 
 export type StorefrontThemeConcurrencyState = {
-  published: StorefrontTheme | null;
-  draft: StorefrontTheme | null;
+  published: unknown;
+  draft: unknown;
   history: unknown[];
 };
 
@@ -592,8 +592,8 @@ export function getStorefrontThemeConcurrencyState(
   const storefronts = isRecord(settings.storefronts) ? settings.storefronts : {};
   const drafts = isRecord(settings.storefrontDrafts) ? settings.storefrontDrafts : {};
   const historyByStore = isRecord(settings.storefrontThemeHistory) ? settings.storefrontThemeHistory : {};
-  const published = parseStorefrontTheme(storefronts[storeId]);
-  const draft = parseStorefrontTheme(drafts[storeId]);
+  const published = storefronts[storeId] ?? null;
+  const draft = drafts[storeId] ?? null;
   const historyValue = historyByStore[storeId];
   return {
     published,
