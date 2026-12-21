@@ -392,7 +392,9 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
     await page.getByLabel('Quantity change').fill('-99');
     await page.getByLabel('Reason').fill('E2E oversell prevention check');
     await page.getByRole('button', { name: 'Save adjustment' }).click();
-    await expect(page).toHaveURL(/\/inventory\?error=adjust$/);
+    // The isolated DB-backed server action can take slightly over five seconds
+    // under mobile Chromium load; keep the exact rejection redirect assertion.
+    await expect(page).toHaveURL(/\/inventory\?error=adjust$/, { timeout: 15_000 });
     await expect(page.getByText(/Stock could not be adjusted/)).toBeVisible();
 
     await page.getByLabel('Product variant').selectOption(baseVariantId!);
@@ -400,7 +402,7 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
     await page.getByLabel('Quantity change').fill('2');
     await page.getByLabel('Reason').fill('E2E synthetic goods receipt');
     await page.getByRole('button', { name: 'Save adjustment' }).click();
-    await expect(page).toHaveURL(/\/inventory\?adjusted=1$/);
+    await expect(page).toHaveURL(/\/inventory\?adjusted=1$/, { timeout: 15_000 });
     await expect(page.getByText('Stock adjustment saved.')).toBeVisible();
 
     const { data: adjustedLevel, error: adjustedError } = await admin!
@@ -622,7 +624,7 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
     await page.goto('/s/' + workspaceSlug + '/main');
     const optimizedLogo = await publishedLogoResponse;
     expect(optimizedLogo.status()).toBe(200);
-    expect(optimizedLogo.headers()['content-type']).toMatch(/^image\//);
+    expect(optimizedLogo.headers()['content-type']).toMatch(/^image\/(?:avif|webp)$/);
     await expect(page.getByRole('img', { name: /logo$/ })).toBeVisible();
     await expect(page).toHaveTitle('Northstar official store');
     await expect(page.locator('meta[name="description"]')).toHaveAttribute('content', 'Thoughtful products from Northstar, made for everyday life.');
