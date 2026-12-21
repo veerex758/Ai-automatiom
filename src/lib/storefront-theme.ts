@@ -9,7 +9,7 @@ export const STOREFRONT_ACCENTS = {
 } as const;
 
 export type StorefrontAccent = keyof typeof STOREFRONT_ACCENTS;
-export type StorefrontSectionType = 'hero' | 'featured_products' | 'category_list' | 'promo_banner' | 'benefits' | 'faq' | 'footer';
+export type StorefrontSectionType = 'hero' | 'featured_products' | 'category_list' | 'promo_banner' | 'benefits' | 'faq' | 'footer' | 'image_gallery' | 'video' | 'testimonials' | 'split_content';
 export type StorefrontBlockType = 'text' | 'button' | 'badge';
 export type StorefrontPageTemplate = 'story' | 'contact' | 'faq' | 'policy';
 export type StorefrontFont = 'sans' | 'serif' | 'rounded';
@@ -335,6 +335,31 @@ export function createStorefrontSection(type: StorefrontSectionType, id: string)
     split_content: { type: 'split_content', enabled: true, title: 'Made with care', body: 'Tell customers what makes your products different.', buttonLabel: 'Explore products', blocks: [] }
   };
   return { id, ...defaults[type] };
+}
+
+export function saveStorefrontThemeVariant(theme: StorefrontTheme, name: string, id: string): StorefrontTheme {
+  const cleanName = name.trim().slice(0, 60);
+  const variants = theme.savedThemes ?? [];
+  if (!cleanName || variants.length >= 8 || variants.some((variant) => variant.name.toLowerCase() === cleanName.toLowerCase())) return theme;
+  return {
+    ...theme,
+    savedThemes: [...variants, { id, name: cleanName, preset: theme.preset, accent: theme.accent, brand: { ...theme.brand } }]
+  };
+}
+
+export function duplicateStorefrontThemeVariant(theme: StorefrontTheme, sourceId: string, name: string, id: string): StorefrontTheme {
+  const source = (theme.savedThemes ?? []).find((variant) => variant.id === sourceId);
+  if (!source || (theme.savedThemes ?? []).length >= 8) return theme;
+  return {
+    ...theme,
+    savedThemes: [...(theme.savedThemes ?? []), { ...source, id, name: name.trim().slice(0, 60), brand: { ...source.brand } }]
+  };
+}
+
+export function applyStorefrontThemeVariant(theme: StorefrontTheme, id: string): StorefrontTheme {
+  const variant = (theme.savedThemes ?? []).find((item) => item.id === id);
+  if (!variant) return theme;
+  return { ...theme, preset: variant.preset, accent: variant.accent, brand: { ...variant.brand }, pages: theme.pages, sections: theme.sections };
 }
 
 export function moveStorefrontSection(sections: StorefrontSection[], from: number, to: number): StorefrontSection[] {
