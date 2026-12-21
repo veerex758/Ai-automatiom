@@ -10,6 +10,8 @@ export async function getStorefrontCanonicalOrigin(storeId: string): Promise<str
       .select('domain')
       .eq('store_id', storeId)
       .eq('status', 'active')
+      .order('created_at', { ascending: false })
+      .limit(1)
       .maybeSingle();
     return data?.domain ? 'https://' + data.domain : fallback;
   } catch {
