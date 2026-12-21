@@ -16,6 +16,8 @@ describe('custom domain host routing', () => {
     expect(resolveCustomDomainRequestPath('/robots.txt', 'my-shop', 'main')).toEqual({ kind: 'rewrite', pathname: '/api/storefront/domain-meta/robots' });
     expect(resolveCustomDomainRequestPath('/sitemap.xml', 'my-shop', 'main')).toEqual({ kind: 'rewrite', pathname: '/api/storefront/domain-meta/sitemap' });
     expect(resolveCustomDomainRequestPath('/api/storefront/checkout', 'my-shop', 'main')).toEqual({ kind: 'pass' });
+    expect(resolveCustomDomainRequestPath('/payments/guest-return', 'my-shop', 'main')).toEqual({ kind: 'pass' });
+    expect(resolveCustomDomainRequestPath('/payments/return', 'my-shop', 'main')).toEqual({ kind: 'pass' });
     expect(resolveCustomDomainRequestPath('/.well-known/acme-challenge/test', 'my-shop', 'main')).toEqual({ kind: 'pass' });
     expect(resolveCustomDomainRequestPath('/dashboard', 'my-shop', 'main')).toEqual({ kind: 'deny' });
     expect(resolveCustomDomainRequestPath('/api/private', 'my-shop', 'main')).toEqual({ kind: 'deny' });
