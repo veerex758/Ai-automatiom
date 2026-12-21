@@ -13,7 +13,7 @@ Give merchants a reusable theme system and richer page composition while keeping
 
 - Six professional theme systems: Atelier, Studio, Market, Luxe, Bold and Nature.
 - Existing brand controls remain available: accent, logo, heading/body typography, button treatment, content width and background.
-- A store can save up to eight named theme styles and duplicate a saved style.
+- A store can save up to eight named theme styles, duplicate them with collision-safe names, and remove saved variants.
 - Applying a saved style changes only preset and brand tokens. It does not replace section order, page content, images, product connections or checkout behaviour.
 - Older saved themes remain valid: missing theme-library, page-style and section-layout fields are defaulted during parsing.
 - Server-side theme parsing validates preset names, variant IDs/names, brand tokens and bounded library size.
@@ -33,7 +33,7 @@ Give merchants a reusable theme system and richer page composition while keeping
 
 - Editor and published storefront continue using the Phase 1 canonical `StorefrontRenderer` and shared section renderer.
 - Live preview updates from the same theme/section data used by the public storefront.
-- Preview viewport options include desktop, tablet and mobile; the preview controls do not mutate saved content.
+- Preview viewport options include desktop, tablet and mobile. Container-based breakpoints make the storefront respond to the simulated frame width instead of the merchant's browser width; the preview controls do not mutate saved content.
 - Preview-only cart/checkout slots remain inert. The editor never creates orders or invokes payment providers.
 
 ## Validation and release boundaries
