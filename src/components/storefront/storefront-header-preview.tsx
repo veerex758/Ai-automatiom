@@ -25,7 +25,7 @@ export default function StorefrontHeaderPreview({ onPreviewNavigate, ...headerPr
   }
 
   return (
-    <div onClick={handlePreviewClick}>
+    <div className="storefront-header-preview" onClick={handlePreviewClick}>
       <StorefrontHeader {...headerProps} previewOnly />
     </div>
   );
