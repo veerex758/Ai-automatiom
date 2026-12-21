@@ -6,7 +6,7 @@ import { DEFAULT_STOREFRONT_THEME, getStorefrontTheme, type StorefrontTheme } fr
 import { buildStorefrontProductStructuredData, findStorefrontRedirect, resolveStorefrontSeo, serializeJsonLd } from '@/lib/storefront-seo';
 import { getStorefrontCanonicalBaseUrl, getStorefrontRedirectUrl } from '@/lib/storefront-seo-server';
 import { getStorefrontProductMediaVersion } from '@/lib/storefront-media-version';
-import { getPublicStorefrontCatalog, getPublicStoreDeliveryRates } from '@/lib/storefront-public-data';
+import { getPublicStorefrontCatalog } from '@/lib/storefront-public-data';
 
 export const dynamic = 'force-dynamic';
 
@@ -38,19 +38,11 @@ type StorefrontCollection = {
   product_ids: string[];
 };
 
-type StorefrontDeliveryRate = {
-  state: string;
-  delivery_fee_minor: number;
-  estimated_days_min: number;
-  estimated_days_max: number;
-};
-
 type StorefrontCatalog = {
   workspace: { slug: string; name: string; currency: string };
   store: { id: string; name: string; slug: string };
   products: StorefrontProduct[];
   collections?: StorefrontCollection[];
-  delivery_rates: StorefrontDeliveryRate[];
   theme?: StorefrontTheme;
 };
 
@@ -120,20 +112,13 @@ export default async function PublicStorefrontPage({ params }: Props) {
     );
   }
 
-  const [{ data, error }, { data: deliveryRateData }] = await Promise.all([
-    getPublicStorefrontCatalog(workspaceSlug, storeSlug),
-    getPublicStoreDeliveryRates(workspaceSlug, storeSlug)
-  ]);
+  const { data, error } = await getPublicStorefrontCatalog(workspaceSlug, storeSlug);
 
   if (error || !data) notFound();
 
   const catalog = data as StorefrontCatalog;
   catalog.collections = Array.isArray(catalog.collections) ? catalog.collections : [];
   if (!catalog.store || !catalog.workspace || !Array.isArray(catalog.products)) notFound();
-
-  const deliveryRates = Array.isArray(deliveryRateData)
-    ? deliveryRateData as StorefrontDeliveryRate[]
-    : [];
 
   let storefrontTheme = DEFAULT_STOREFRONT_THEME;
   let productsWithMedia = catalog.products.map((product) => ({
@@ -210,7 +195,7 @@ export default async function PublicStorefrontPage({ params }: Props) {
   return (
     <>
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: serializeJsonLd(structuredData) }} />
-      <StorefrontClient catalog={{ ...catalog, products: productsWithMedia, delivery_rates: deliveryRates, theme: storefrontTheme }} />
+      <StorefrontClient catalog={{ ...catalog, products: productsWithMedia, theme: storefrontTheme }} />
     </>
   );
 }
