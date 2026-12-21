@@ -67,9 +67,14 @@ async function getContext() {
 }
 
 function sameOrigin(request: Request) {
+  const expected = new URL(request.url).origin;
   const origin = request.headers.get('origin');
-  if (!origin) return true;
-  try { return new URL(origin).origin === new URL(request.url).origin; } catch { return false; }
+  if (origin) {
+    try { return new URL(origin).origin === expected; } catch { return false; }
+  }
+  const referer = request.headers.get('referer');
+  if (!referer) return false;
+  try { return new URL(referer).origin === expected; } catch { return false; }
 }
 
 function resultDomainStatus(verified: boolean, config: Record<string, unknown> | null) {
@@ -336,7 +341,7 @@ export async function POST(request: Request) {
     last_error_code: nextStatus === 'active' ? null : verifyStore?.status !== 'active' ? 'store_not_active' : snapshot.dnsVerified ? 'ownership_verification_pending' : 'dns_configuration_pending',
     updated_at: new Date().toISOString()
   }).eq('id', id).eq('workspace_id', workspace.id)
-    .select('id,domain,store_id,status,vercel_verified,dns_verified,required_dns_records,last_checked_at,last_error_code,created_at').single();
+    .select('id,domain,store_id,status,vercel_verified,dns_verified,required_dns_records,last_checked_at,last_error_code,ssl_status,ssl_valid_from,ssl_expires_at,ssl_fingerprint,ssl_last_checked_at,ssl_error_code,removed_at,created_at').single();
   if (error || !data) return NextResponse.json({ error: 'Verified domain status could not be saved.' }, { status: 503 });
   return NextResponse.json({
     data,
