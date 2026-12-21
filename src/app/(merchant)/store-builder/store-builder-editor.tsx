@@ -789,7 +789,7 @@ export default function StoreBuilderEditor({
               {theme.redirects.map((item) => <article className="store-builder-page-editor" key={item.id}>
                 <div className="store-builder-page-editor-heading">
                   <strong>{item.from} → {item.to}</strong>
-                  <span>{item.permanent ? 'Permanent (301)' : 'Temporary (302)'}</span>
+                  <span>{item.permanent ? 'Permanent (308)' : 'Temporary (307)'}</span>
                   <button type="button" className="table-action" onClick={() => commitTheme((current) => ({ ...current, redirects: current.redirects.filter((entry) => entry.id !== item.id) }))}>Remove</button>
                 </div>
               </article>)}
