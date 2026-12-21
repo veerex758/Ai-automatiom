@@ -19,9 +19,9 @@ function isStorefrontPath(path: string): boolean {
   if (!path.startsWith('/') || path.includes('?') || path.includes('#')) return false;
   const segments = path.slice(1).split('/');
   if (segments.some((segment) => !/^[a-z0-9-]{1,80}$/.test(segment))) return false;
-  return segments[0] === 's'
-    ? segments.length === 3 || segments.length === 4
-    : segments.length === 1 || segments.length === 2;
+  if (segments[0] === 's') return segments.length === 3 || segments.length === 4;
+  const reserved = new Set(['dashboard', 'api', 'auth', 'login', 'signup', 'admin']);
+  return !reserved.has(segments[0]) && (segments.length === 1 || segments.length === 2);
 }
 
 type VitalPayload = {
