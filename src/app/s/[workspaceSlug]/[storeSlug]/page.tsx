@@ -57,6 +57,8 @@ type Props = { params: Promise<{ workspaceSlug: string; storeSlug: string }> };
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { workspaceSlug, storeSlug } = await params;
+  if (!process.env.NEXT_PUBLIC_COMMERCE_SUPABASE_URL
+    || !process.env.NEXT_PUBLIC_COMMERCE_SUPABASE_PUBLISHABLE_KEY) return { robots: { index: false, follow: false } };
   const supabase = await createSupabaseServerClient();
   const { data, error } = await supabase.rpc('get_commerce_storefront', {
     p_workspace_slug: workspaceSlug,
