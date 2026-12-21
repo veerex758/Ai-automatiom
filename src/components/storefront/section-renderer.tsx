@@ -12,6 +12,7 @@ type Props = {
   activeCategory?: string;
   onCategoryChange?: (category: string) => void;
   categoryControlsDisabled?: boolean;
+  optimizeImages?: boolean;
 };
 
 /**
@@ -28,7 +29,8 @@ export default function StorefrontSectionRenderer({
   showCategories = true,
   activeCategory = '',
   onCategoryChange,
-  categoryControlsDisabled = false
+  categoryControlsDisabled = false,
+  optimizeImages = false
 }: Props) {
   const blocks = section.blocks.filter((block) => block.content.trim());
   const sectionClass = (base: string) => [base, 'storefront-section-layout-' + (section.layout ?? 'standard'), 'storefront-section-spacing-' + (section.spacing ?? 'normal')].join(' ');
@@ -39,7 +41,18 @@ export default function StorefrontSectionRenderer({
     ...(section.paddingBottom !== undefined ? { paddingBottom: section.paddingBottom } : {})
   };
   const image = (className = 'storefront-section-image') => section.imageAssetId
-    ? <Image className={className} src={imageUrlForAsset(section.imageAssetId)} alt={section.imageAlt || section.title} width={1200} height={500} unoptimized />
+    ? <Image
+        className={className}
+        src={imageUrlForAsset(section.imageAssetId)}
+        alt={section.imageAlt || section.title}
+        width={1200}
+        height={500}
+        sizes={className.includes('hero') ? '100vw' : '(max-width: 760px) calc(100vw - 28px), (max-width: 1200px) 90vw, 1200px'}
+        quality={75}
+        priority={optimizeImages && section.type === 'hero'}
+        loading={optimizeImages && section.type === 'hero' ? undefined : 'lazy'}
+        unoptimized={!optimizeImages}
+      />
     : null;
   const blockLink = (block: typeof blocks[number]) =>
     <a className="storefront-block-link" href={block.href ?? '#catalogue'} key={block.id}>{block.content} ↗</a>;
@@ -133,7 +146,7 @@ export default function StorefrontSectionRenderer({
     return <section className={sectionClass('storefront-gallery-section storefront-page-section')} key={section.id} style={sectionStyle}>
       <div><p className="eyebrow">GALLERY</p><h2>{section.title}</h2><p>{section.body}</p></div>
       <div className="storefront-image-gallery">
-        {(section.galleryAssetIds ?? []).map((assetId) => <Image key={assetId} src={imageUrlForAsset(assetId)} alt={section.imageAlt || section.title} width={800} height={600} unoptimized />)}
+        {(section.galleryAssetIds ?? []).map((assetId) => <Image key={assetId} src={imageUrlForAsset(assetId)} alt={section.imageAlt || section.title} width={800} height={600} sizes="(max-width: 760px) 50vw, 33vw" quality={75} loading="lazy" unoptimized={!optimizeImages} />)}
         {!(section.galleryAssetIds ?? []).length && image()}
       </div>
     </section>;
