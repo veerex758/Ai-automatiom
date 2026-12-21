@@ -63,7 +63,19 @@ jobs:
             printf 'COMMERCE_SUPABASE_SECRET_KEY=%s\n' "$SERVICE_ROLE_KEY"
           } >> "$GITHUB_ENV"
       - name: Install Playwright Chromium
-        run: npx playwright install --with-deps chromium
+        shell: bash
+        run: |
+          set -euo pipefail
+          # The hosted Ubuntu image may contain an unrelated Microsoft apt feed
+          # that returns 403 in restricted runners. Disable only that feed for
+          # this disposable job so Playwright can install its Linux libraries.
+          shopt -s nullglob
+          for source in /etc/apt/sources.list.d/*; do
+            if grep -qi 'packages.microsoft.com' "$source"; then
+              sudo mv "$source" "$source.playwright-disabled"
+            fi
+          done
+          npx playwright install --with-deps chromium
       - name: Run public and merchant-lifecycle browser acceptance tests
         run: npm run test:e2e
       - name: Upload Playwright failure diagnostics
