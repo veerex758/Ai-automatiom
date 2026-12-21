@@ -68,6 +68,10 @@ export type StorefrontSection = {
   spacing?: StorefrontSectionSpacing;
   galleryAssetIds?: string[];
   videoUrl?: string;
+  marginTop?: number;
+  marginBottom?: number;
+  paddingTop?: number;
+  paddingBottom?: number;
 };
 
 export type StorefrontThemeVariant = {
@@ -247,7 +251,8 @@ export function parseStorefrontSections(value: unknown): StorefrontSection[] | n
       || (entry.layout !== undefined && !SECTION_LAYOUTS.includes(entry.layout as StorefrontSectionLayout))
       || (entry.spacing !== undefined && !SECTION_SPACING.includes(entry.spacing as StorefrontSectionSpacing))
       || (entry.galleryAssetIds !== undefined && (!Array.isArray(entry.galleryAssetIds) || entry.galleryAssetIds.length > 8 || entry.galleryAssetIds.some((id) => typeof id !== 'string' || !ASSET_ID.test(id))))
-      || (entry.videoUrl !== undefined && (typeof entry.videoUrl !== 'string' || entry.videoUrl.length > 500 || (entry.videoUrl !== '' && !normalizeStorefrontVideoUrl(entry.videoUrl))))) return null;
+      || (entry.videoUrl !== undefined && (typeof entry.videoUrl !== 'string' || entry.videoUrl.length > 500 || (entry.videoUrl !== '' && !normalizeStorefrontVideoUrl(entry.videoUrl))))
+      || ['marginTop', 'marginBottom', 'paddingTop', 'paddingBottom'].some((key) => entry[key] !== undefined && (typeof entry[key] !== 'number' || !Number.isInteger(entry[key]) || (entry[key] as number) < 0 || (entry[key] as number) > 120))) return null;
 
     sectionIds.add(entry.id);
     const blockIds = new Set<string>();
@@ -287,7 +292,11 @@ export function parseStorefrontSections(value: unknown): StorefrontSection[] | n
       layout: entry.layout === undefined ? 'standard' : entry.layout as StorefrontSectionLayout,
       spacing: entry.spacing === undefined ? 'normal' : entry.spacing as StorefrontSectionSpacing,
       galleryAssetIds: Array.isArray(entry.galleryAssetIds) ? entry.galleryAssetIds as string[] : [],
-      videoUrl: typeof entry.videoUrl === 'string' ? entry.videoUrl.trim() : ''
+      videoUrl: typeof entry.videoUrl === 'string' ? entry.videoUrl.trim() : '',
+      ...(typeof entry.marginTop === 'number' ? { marginTop: entry.marginTop } : {}),
+      ...(typeof entry.marginBottom === 'number' ? { marginBottom: entry.marginBottom } : {}),
+      ...(typeof entry.paddingTop === 'number' ? { paddingTop: entry.paddingTop } : {}),
+      ...(typeof entry.paddingBottom === 'number' ? { paddingBottom: entry.paddingBottom } : {})
     });
   }
 
