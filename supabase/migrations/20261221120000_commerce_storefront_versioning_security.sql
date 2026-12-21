@@ -16,8 +16,10 @@ alter table public.commerce_storefront_publications
     check (jsonb_typeof(change_summary) = 'array' and jsonb_array_length(change_summary) <= 30);
 
 -- Audit metadata can contain deployment/revision details, so only workspace
--- owners and admins may read it. Writes happen only through trusted RPCs.
+-- owners and admins may read it. Remove both historical member-read policies;
+-- the cashier migration recreated a second permissive policy after the original.
 drop policy if exists "members read audit logs" on public.commerce_audit_logs;
+drop policy if exists "non-cashier members read audit logs" on public.commerce_audit_logs;
 create policy commerce_audit_logs_owner_admin_read
   on public.commerce_audit_logs
   for select to authenticated
