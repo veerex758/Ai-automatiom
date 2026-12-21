@@ -507,7 +507,7 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
     expect(secondSaveResponse?.status()).toBeLessThan(400);
     await page.reload();
     await expect(page.getByLabel('Store background')).toHaveValue('warm');
-    await expect(page.locator('.store-builder-page-editor').last().getByRole('checkbox')).toBeChecked();
+    await expect(page.locator('.store-builder-page-editor').last().getByLabel('Visible')).toBeChecked();
     await expectStoryPageInDraft();
     await expect(page.locator('.store-builder-version-history')).toContainText('Before save');
     // Restore the exact persisted snapshot that contains the enabled custom page.
@@ -563,7 +563,7 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
     const restoreResponse = await restoreRequest.response();
     expect(restoreResponse?.status()).toBeLessThan(400);
     await expect(page).toHaveURL(/\/store-builder\?.*restored=1/);
-    await expect(page.locator('.store-builder-page-editor').last().getByRole('checkbox')).toBeChecked();
+    await expect(page.locator('.store-builder-page-editor').last().getByLabel('Visible')).toBeChecked();
 
     await page.getByRole('button', { name: 'Publish design' }).click();
     await expect(page).toHaveURL(/\/store-builder\?.*published=1/);
