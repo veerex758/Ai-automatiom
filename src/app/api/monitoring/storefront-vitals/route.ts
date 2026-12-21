@@ -52,7 +52,7 @@ export async function POST(request: Request) {
     || typeof delta !== 'number' || !Number.isFinite(delta) || delta < 0 || delta > 600000
     || typeof payload.rating !== 'string' || !RATINGS.has(payload.rating)
     || typeof payload.navigationType !== 'string' || !NAVIGATION_TYPES.has(payload.navigationType)
-    || !STOREFRONT_PATH.test(path)) {
+    || !isStorefrontPath(path)) {
     return NextResponse.json({ accepted: false }, { status: 400, headers: { 'Cache-Control': 'no-store' } });
   }
 
