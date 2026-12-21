@@ -492,7 +492,6 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
         from: '/old-story', to: '/our-story', permanent: true
       }));
     };
-    await expectStoryPageInDraft();
     await pageEditor.getByLabel('Page content').fill('We are a local business serving customers with thoughtful products.');
     await pageEditor.getByLabel('SEO title').fill('Our story | Northstar');
     await pageEditor.getByLabel('SEO description').fill('Read the story behind Northstar and our thoughtful products.');
@@ -500,13 +499,15 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
     await pageEditor.getByLabel('Social sharing image URL').fill('https://cdn.example.test/northstar-story.jpg');
     await pageEditor.getByLabel('Allow search engines to index this page').uncheck();
 
-    await page.getByLabel(/Store title/).fill('Northstar official store');
-    await page.getByLabel(/Search description/).fill('Thoughtful products from Northstar, made for everyday life.');
-    await page.getByLabel(/Canonical URL/).fill('https://northstar.example.test/');
-    await page.getByLabel(/Social sharing image URL/).fill('https://cdn.example.test/northstar-store.jpg');
+    const seoSettings = page.locator('fieldset').filter({ has: page.getByText('SEO and discoverability') });
+    await seoSettings.getByLabel(/Store title/).fill('Northstar official store');
+    await seoSettings.getByLabel(/Search description/).fill('Thoughtful products from Northstar, made for everyday life.');
+    await seoSettings.getByLabel(/Canonical URL/).fill('https://northstar.example.test/');
+    await seoSettings.getByLabel(/Social sharing image URL/).fill('https://cdn.example.test/northstar-store.jpg');
     await page.getByLabel(/Old path/).fill('/old-story');
     await page.getByLabel(/New path/).fill('/our-story');
     await page.getByRole('button', { name: '＋ Add redirect' }).click();
+    await expectStoryPageInDraft();
     await page.getByLabel('Preview page').selectOption('our-story');
     const editorContentPage = page.locator('.store-builder-preview-frame .storefront-content-article');
     await expect(editorContentPage.getByRole('heading', { name: 'Our story', exact: true })).toBeVisible();
