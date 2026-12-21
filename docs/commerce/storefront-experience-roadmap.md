@@ -26,7 +26,7 @@ The Phase 1 implementation is tracked in `docs/commerce/store-builder-phase1.md`
 
 The merchant editor preview, published homepage and published content pages now share `StorefrontRenderer`. The editor supplies safe preview-only cart/checkout content, while the published storefront retains its real cart and checkout interactions. Both use the same theme shell, navigation, section container, shared section/product/page renderers and typed design tokens. Preview navigation switches pages inside the editor instead of navigating away.
 
-This is branch-only engineering evidence. It has not been merged or deployed. Database-backed merchant lifecycle tests and SQL CI remain outstanding in this workspace.
+This is branch-only engineering evidence. The full Application CI and Database CI workflows passed on the implementation commit, including isolated database-backed merchant lifecycle/browser acceptance and SQL verification. The Phase 1 branch remains unmerged and undeployed; passing CI does not authorize a merge, production deployment or shared-database migration.
 
 ## Implemented in the feature branch
 
@@ -81,7 +81,7 @@ The rate limiter requires migration `20261217143000_commerce_ai_assist_rate_limi
 
 ## Still to build
 
-- Replace the editor-side preview representation with the exact shared storefront renderer and add interactive preview coverage at actual desktop/mobile breakpoints.
+- Expand interactive preview coverage at additional real-world desktop/mobile breakpoints and accessibility scenarios; the canonical shared renderer is implemented and covered by Application CI.
 - More advanced gallery/section layouts, spacing controls, favicon and page-specific SEO metadata.
 - Custom page creation and templates for home, product, category/collection, About, Contact, FAQ, shipping/returns/policies and blog.
 - Autosave, revision diff/labels, publish confirmation with change summary and one-click rollback.
@@ -92,8 +92,11 @@ The rate limiter requires migration `20261217143000_commerce_ai_assist_rate_limi
 
 ## Validation and release boundaries
 
-- This work is committed to `feat/commerce-foundation`; it has not been deployed.
-- Unit, SQL and Playwright acceptance tests have been added for branding uploads, page templates, version restore and public rendering. Tests, typecheck, lint and build have not been run for the current branch head. Do not treat CI as green.
+- Phase 1 is committed to `feat/store-builder-phase1-foundation`, stacked on `feat/commerce-parity-hardening`, and tracked in PR #34. It remains unmerged and undeployed.
+- The implementation commit's Application CI passed: dependency/security checks, Deno type check, ESLint, TypeScript, unit tests, Next.js build, isolated Supabase startup, Commerce migrations and Playwright browser acceptance.
+- The implementation commit's Database CI passed: clean-database migration application, security advisors, schema/function lint and rollback-based SQL suites, including concurrent webhook/lease recovery.
+- The local workspace reported 18 Playwright passes and 26 skips because its disposable database environment was unavailable and two desktop-only checks are excluded from the mobile project. The complete CI workflow supplied the isolated database/browser coverage. The corrected documentation commit must receive its own fresh CI run before merge.
 - The existing Preview hostname has a reported Chrome **“Deceptive site ahead”** warning and remains a release blocker. Do not ask testers to bypass it or submit credentials.
 - Preview and Production share the same Commerce Supabase database. The AI rate-limit migration and previously outstanding product-taxonomy/security migrations must only be applied through an explicitly approved database release process.
 - No live store design was changed, no Production deployment was made, no payment worker was enabled and no order, payment, courier booking or shipment was created as part of this work.
+- CI passing is not the same as independent code review, merge approval, production readiness or production-release authorization. Preview and Production share the Commerce Supabase database; any migration or deployment still requires a separately approved release plan.
