@@ -35,7 +35,6 @@ const PRESET_TOKENS: Record<StorefrontTheme['preset'], StorefrontDesignTokens> =
     heroBackground: '#edf1f4',
     cardRadius: '5px',
     cardShadow: 'none',
-    contentMaxWidth: '1120px'
   },
   market: {
     surface: '#fffdfa',
@@ -64,7 +63,7 @@ const WIDTH_TOKENS: Record<StorefrontTheme['brand']['contentWidth'], string> = {
 function cssVariables(tokens: StorefrontDesignTokens, theme: StorefrontTheme): CSSProperties {
   return {
     '--storefront-accent': STOREFRONT_ACCENTS[theme.accent],
-    '--storefront-page-background': BACKGROUND_OVERRIDES[theme.brand.background] ?? tokens.pageBackground,
+    '--storefront-page-background': BACKGROUND_OVERRIDES[theme.brand.background],
     '--storefront-surface': tokens.surface,
     '--storefront-text': tokens.text,
     '--storefront-muted': tokens.muted,
