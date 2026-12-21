@@ -418,6 +418,7 @@ export async function publishStorefrontThemeAction(formData: FormData) {
     p_workspace_id: workspace.id,
     p_store_id: store.id,
     p_settings: settings,
+    p_expected_settings: channel.settings,
     p_revision_id: publicationRevisionId
   });
 
