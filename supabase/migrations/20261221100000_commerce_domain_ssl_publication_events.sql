@@ -111,6 +111,7 @@ create or replace function public.publish_commerce_storefront_theme(
   p_workspace_id uuid,
   p_store_id uuid,
   p_settings jsonb,
+  p_expected_settings jsonb,
   p_revision_id uuid
 )
 returns uuid
@@ -122,6 +123,7 @@ declare
   v_user_id uuid := auth.uid();
   v_store_status text;
   v_channel_id uuid;
+  v_current_settings jsonb;
   v_theme jsonb;
   v_publication_id uuid;
 begin
@@ -152,12 +154,16 @@ begin
       using errcode = '23514';
   end if;
 
-  select id into v_channel_id
+  select id, settings into v_channel_id, v_current_settings
   from public.commerce_sales_channels
   where workspace_id = p_workspace_id and kind = 'online_store'
   for update;
   if v_channel_id is null then
     raise exception 'Online store channel was not found' using errcode = 'P0002';
+  end if;
+  if v_current_settings is distinct from p_expected_settings then
+    raise exception 'Storefront settings changed while publishing. Reload the editor and try again.'
+      using errcode = '40001';
   end if;
 
   update public.commerce_sales_channels
@@ -185,7 +191,7 @@ begin
 end;
 $$;
 
-revoke all on function public.publish_commerce_storefront_theme(uuid,uuid,jsonb,uuid)
+revoke all on function public.publish_commerce_storefront_theme(uuid,uuid,jsonb,jsonb,uuid)
   from public, anon;
 grant execute on function public.publish_commerce_storefront_theme(uuid,uuid,jsonb,uuid)
   to authenticated;
