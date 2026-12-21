@@ -3,7 +3,7 @@ import { createCommerceAdminClient } from '@/lib/supabase/admin';
 import { getStorefrontTheme } from '@/lib/storefront-theme';
 import { getCommerceSiteUrl } from '@/lib/site-url';
 
-type StoreRow = { id: string; name: string; slug: string; workspace_id: string; updated_at?: string };
+type StoreRow = { id: string; name: string; slug: string; workspace_id: string; created_at?: string };
 type WorkspaceRow = { id: string; slug: string };
 type ChannelRow = { workspace_id: string; settings: unknown };
 type DomainRow = { store_id: string; domain: string };
@@ -15,7 +15,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   try {
     const admin = createCommerceAdminClient();
     const { data: storeData, error: storeError } = await admin.from('commerce_stores')
-      .select('id,name,slug,workspace_id,updated_at')
+      .select('id,name,slug,workspace_id,created_at')
       .eq('status', 'active');
     if (storeError || !storeData?.length) return [];
     const stores = storeData as StoreRow[];
@@ -45,7 +45,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       const homeUrl = theme.seo.canonicalUrl || origin + basePath;
       if (theme.seo.indexingEnabled) entries.push({
         url: homeUrl,
-        lastModified: store.updated_at ? new Date(store.updated_at) : undefined,
+        lastModified: store.created_at ? new Date(store.created_at) : undefined,
         changeFrequency: 'weekly',
         priority: 0.8
       });
