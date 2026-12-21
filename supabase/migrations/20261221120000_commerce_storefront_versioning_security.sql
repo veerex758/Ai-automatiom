@@ -127,11 +127,11 @@ begin
     if jsonb_typeof(v_incoming_history) <> 'array' then
       raise exception 'Named revision snapshot is missing' using errcode = '22023';
     end if;
-    select item into v_revision
-    from jsonb_array_elements(v_incoming_history) item
-    where item ->> 'id' = p_revision_id::text
-      and item ->> 'label' = btrim(p_revision_name)
-      and item -> 'theme' = v_draft
+    select revision.value into v_revision
+    from jsonb_array_elements(v_incoming_history) as revision(value)
+    where revision.value ->> 'id' = p_revision_id::text
+      and revision.value ->> 'label' = btrim(p_revision_name)
+      and jsonb_typeof(revision.value -> 'theme') = 'object'
     limit 1;
     if v_revision is null then
       raise exception 'Named revision does not match the saved draft'
