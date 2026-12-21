@@ -19,7 +19,7 @@ Never expose the Vercel token or cron secret through a `NEXT_PUBLIC_*` variable 
 
 1. An owner/admin selects an active store and enters a domain or subdomain they control.
 2. Commerce normalizes and validates the hostname, checks it is not already registered, and asks Vercel to attach it to the configured project.
-3. Commerce reads the project-domain details and provider-recommended DNS records. The manager displays the returned ownership TXT challenge and the actual A/AAAA/CNAME/CAA/other supported records; it does not hardcode a provider target.
+3. Commerce reads the project-domain details and Vercel's `/v6/domains/{domain}/config` response. For an apex domain it displays the rank-1 `recommendedIPv4` value as an `A @` record; for a subdomain it displays the rank-1 `recommendedCNAME` value under the relative host label. Any ownership TXT challenge is displayed separately. These values are project-specific and are never hardcoded.
 4. The merchant changes DNS at their registrar and selects **Check DNS again**.
 5. Commerce marks the host active only after Vercel reports ownership verified and DNS not misconfigured. The database also requires the parent store to remain active.
 6. Middleware resolves the incoming host through a restricted database RPC and rewrites only customer-facing paths to the matching published storefront. Unknown hosts, pending domains and merchant/private routes return 404.
@@ -28,7 +28,7 @@ Commerce does not buy domains or edit registrar DNS. Wildcards are not supported
 
 ## SSL issuance and renewal monitoring
 
-Vercel provisions and renews the edge certificate after domain and DNS configuration are valid. Commerce does not request or upload a separate certificate. The daily `/api/cron/store-domain-health` job checks the certificate actually presented by the custom host over HTTPS and stores its validity window, fingerprint, last-check time and state:
+Vercel provisions and renews the edge certificate after domain and DNS configuration are valid. Commerce does not request or upload a separate certificate. Vercel uses Let's Encrypt by default and can fail over to Google Trust Services and ZeroSSL. When a domain has a restrictive CAA policy, it must permit the certificate authorities Vercel may use (including `letsencrypt.org`, `pki.goog`, and `sectigo.com`). The daily `/api/cron/store-domain-health` job checks the certificate actually presented by the custom host over HTTPS and stores its validity window, fingerprint, last-check time and state:
 
 - `active`: hostname and certificate chain are valid, with more than 30 days before expiry.
 - `expiring`: the certificate is valid but expires within 30 days.
@@ -38,7 +38,7 @@ Vercel provisions and renews the edge certificate after domain and DNS configura
 
 The manager also provides **Check SSL** for an immediate observation. The cron endpoint requires the configured `CRON_SECRET`. The schedule is checked into Vercel configuration, but it will not execute until this branch is deployed to the intended project and the secret is configured. A failed observation is an alert condition; it does not silently mark an invalid host healthy.
 
-The TLS monitor pins the outbound connection to a resolved public IPv4 address and rejects private/reserved destinations to avoid turning health checks into arbitrary private-network requests.
+The TLS monitor pins the outbound connection to a resolved public IPv4 address and rejects private/reserved destinations to avoid turning health checks into arbitrary private-network requests. The `/.well-known/acme-challenge` path is excluded from middleware rewrites so Vercel's HTTP certificate challenge remains reachable.
 
 ## Removal and recovery
 
