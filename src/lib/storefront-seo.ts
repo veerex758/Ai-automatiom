@@ -1,6 +1,6 @@
 import type { StorefrontPage, StorefrontTheme, StorefrontRedirect } from '@/lib/storefront-theme';
 
-type SeoPage = Pick<StorefrontPage, 'title' | 'seoTitle' | 'seoDescription' | 'canonicalUrl' | 'openGraphImageUrl' | 'indexingEnabled'>;
+type SeoPage = Pick<StorefrontPage, 'title' | 'body' | 'seoTitle' | 'seoDescription' | 'canonicalUrl' | 'openGraphImageUrl' | 'indexingEnabled'>;
 
 export function resolveStorefrontSeo(
   theme: StorefrontTheme,
