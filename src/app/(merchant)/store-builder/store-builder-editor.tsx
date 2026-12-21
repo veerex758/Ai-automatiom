@@ -221,6 +221,7 @@ export default function StoreBuilderEditor({
   const latestThemeJsonRef = useRef(JSON.stringify(initialTheme));
   const autosaveInFlightRef = useRef(false);
   const [saveState, setSaveState] = useState<'saved' | 'saving' | 'conflict' | 'error'>('saved');
+  const [hasSavedDraft, setHasSavedDraft] = useState(hasDraft);
   const [saveError, setSaveError] = useState('');
   const [revisionName, setRevisionName] = useState('');
   const [publishRevisionName, setPublishRevisionName] = useState('Storefront release');
@@ -286,6 +287,7 @@ export default function StoreBuilderEditor({
         expectedStateRef.current = nextState;
         setStorefrontState(nextState);
         setSavedThemeJson(snapshot);
+        setHasSavedDraft(true);
         setSaveError('');
         setSaveState('saved');
       } catch {
@@ -296,7 +298,7 @@ export default function StoreBuilderEditor({
       }
     }, 900);
     return () => window.clearTimeout(timeout);
-  }, [themeJson, savedThemeJson, storeId, uploadingAsset, saveState]);
+  }, [themeJson, savedThemeJson, storeId, uploadingAsset]);
 
   async function saveNamedRevision() {
     const name = revisionName.trim();
@@ -317,6 +319,7 @@ export default function StoreBuilderEditor({
     expectedStateRef.current = nextState;
     setStorefrontState(nextState);
     setSavedThemeJson(themeJson);
+    setHasSavedDraft(true);
     setRevisionName('');
     setSaveError('');
     setSaveState('saved');
@@ -996,8 +999,8 @@ export default function StoreBuilderEditor({
               <input name="revision_name" value={publishRevisionName} onChange={(event) => setPublishRevisionName(event.target.value)} maxLength={80} />
             </label>
             {storeStatus === 'active' ? <>
-              <div><strong>Publish to your storefront</strong><small>{hasUnsavedChanges ? 'Save your latest edits before publishing.' : hasDraft ? 'The saved draft will replace the current published design.' : 'Save a design draft before publishing your next changes.'}</small></div>
-              <button className="secondary-button" type="submit" disabled={!hasDraft || hasUnsavedChanges || saveState !== 'saved' || saveState === 'conflict'}>Publish design</button>
+              <div><strong>Publish to your storefront</strong><small>{hasUnsavedChanges ? 'Save your latest edits before publishing.' : hasSavedDraft ? 'The saved draft will replace the current published design.' : 'Save a design draft before publishing your next changes.'}</small></div>
+              <button className="secondary-button" type="submit" disabled={!hasSavedDraft || hasUnsavedChanges || saveState !== 'saved'}>Publish design</button>
             </> : <p className="fine-print">This store is still a draft. Activate it under Stores & channels before publishing a customer-facing design.</p>}
           </form>
           <section className="store-builder-version-history">
