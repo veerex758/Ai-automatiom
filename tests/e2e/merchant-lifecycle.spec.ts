@@ -36,12 +36,14 @@ type TestDatabase = {
       commerce_workspaces: TestTable<{ id: string; slug: string }>;
       commerce_workspace_members: TestTable<{ workspace_id: string; user_id: string; role: string }>;
       commerce_customers: TestTable<{ id: string; workspace_id: string; full_name: string | null; email: string | null; phone: string | null }>;
+      commerce_products: TestTable<{ id: string; workspace_id: string; title: string; description: string | null; status: string }>;
+      commerce_order_items: TestTable<{ id: string; workspace_id: string; order_id: string; variant_id: string; location_id: string; title_snapshot: string; sku_snapshot: string | null; quantity: number; unit_price_minor: number }>;
       commerce_workspace_invitations: TestTable<{ id: string; workspace_id: string; email: string; role: string; token_hash: string; status: string; expires_at: string; accepted_at: string | null; accepted_by: string | null }>;
       commerce_inventory_locations: TestTable<{ id: string; workspace_id: string; name: string }>;
       commerce_product_variants: TestTable<{ id: string; workspace_id: string; sku: string | null; price_minor: number; currency: string; option_values: Record<string, string> }>;
       commerce_inventory_levels: TestTable<{ workspace_id: string; variant_id: string; location_id: string; quantity_on_hand: number; quantity_reserved: number }>;
       commerce_orders: TestTable<{ id: string; workspace_id: string; order_number: string; payment_status: string; total_minor: number; currency: string; status: string; created_at: string }>;
-      commerce_payment_attempts: TestTable<{ order_id: string; provider: string; status: string; cash_tendered_minor: number | null; cash_change_minor: number | null }>;
+      commerce_payment_attempts: TestTable<{ id: string; workspace_id: string; order_id: string; provider: string; amount_minor: number; currency: string; status: string; verified_at: string | null }>;
       commerce_stores: TestTable<{ id: string; workspace_id: string; slug: string }>;
       commerce_sales_channels: TestTable<{ id: string; workspace_id: string; kind: string; settings: Record<string, unknown> }>;
     };
@@ -428,6 +430,23 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
 
     await page.goto('/store-builder');
     await expect(page.getByRole('heading', { name: 'Store Builder', exact: true })).toBeVisible();
+
+    // A theme is presentation-only. Snapshot the commerce records before editing
+    // and publishing so visual changes cannot silently rewrite business data.
+    const readCommerceState = async () => {
+      const queries = await Promise.all([
+        admin!.from('commerce_products').select('id,title,description,status').eq('workspace_id', workspaceId).order('id'),
+        admin!.from('commerce_product_variants').select('id,product_id,sku,title,price_minor,currency,option_values').eq('workspace_id', workspaceId).order('id'),
+        admin!.from('commerce_inventory_levels').select('id,variant_id,location_id,quantity_on_hand,quantity_reserved').eq('workspace_id', workspaceId).order('id'),
+        admin!.from('commerce_customers').select('id,full_name,email,phone').eq('workspace_id', workspaceId).order('id'),
+        admin!.from('commerce_orders').select('id,order_number,status,payment_status,currency,subtotal_minor,total_minor,created_at').eq('workspace_id', workspaceId).order('id'),
+        admin!.from('commerce_order_items').select('id,order_id,variant_id,location_id,title_snapshot,sku_snapshot,quantity,unit_price_minor').eq('workspace_id', workspaceId).order('id'),
+        admin!.from('commerce_payment_attempts').select('id,order_id,provider,amount_minor,currency,status,verified_at').eq('workspace_id', workspaceId).order('id')
+      ]);
+      for (const result of queries) expect(result.error, 'commerce state snapshot query should succeed').toBeNull();
+      return queries.map((result) => result.data);
+    };
+    const commerceStateBeforeThemeChanges = await readCommerceState();
     await page.getByRole('button', { name: 'Mobile', exact: true }).click();
     await expect(page.locator('.store-builder-preview-frame')).toHaveClass(/is-mobile/);
     await page.getByRole('button', { name: 'Desktop', exact: true }).click();
@@ -646,6 +665,7 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
     await page.getByRole('button', { name: 'Publish design' }).click();
     await expect(page).toHaveURL(/\/store-builder\?.*published=1/);
     await expect(page.locator('.store-builder-publication-history')).toContainText('Northstar launch baseline');
+    expect(await readCommerceState(), 'theme edits and publication must not mutate catalogue, inventory, customers, orders, or payments').toEqual(commerceStateBeforeThemeChanges);
     const publishedLogoResponse = page.waitForResponse((response) => {
       const responseUrl = new URL(response.url());
       const sourceUrl = responseUrl.searchParams.get('url');
@@ -654,6 +674,7 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
         && sourceUrl?.includes('/api/storefront/brand-media/') === true;
     });
     await page.goto('/s/' + workspaceSlug + '/main');
+    expect(await readCommerceState(), 'loading the published storefront must leave commerce records unchanged').toEqual(commerceStateBeforeThemeChanges);
     const optimizedLogo = await publishedLogoResponse;
     expect(optimizedLogo.status()).toBe(200);
     expect(optimizedLogo.headers()['content-type']).toMatch(/^image\/(?:avif|webp)$/);
