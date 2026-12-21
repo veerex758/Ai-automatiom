@@ -304,6 +304,11 @@ export function parseStorefrontSections(value: unknown): StorefrontSection[] | n
   return parsed;
 }
 
+export function storefrontThemeReferencesAsset(theme: StorefrontTheme, assetId: string): boolean {
+  return theme.brand.logoAssetId === assetId
+    || theme.sections.some((section) => section.imageAssetId === assetId || (section.galleryAssetIds ?? []).includes(assetId));
+}
+
 export function normalizeStorefrontVideoUrl(value: string): string | null {
   try {
     const url = new URL(value.trim());
