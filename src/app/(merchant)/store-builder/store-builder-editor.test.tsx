@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createElement } from 'react';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import StoreBuilderEditor from './store-builder-editor';
+import { autosaveStorefrontThemeDraftAction, saveNamedStorefrontThemeRevisionAction } from '@/app/actions/merchant';
 import { DEFAULT_STOREFRONT_THEME } from '@/lib/storefront-theme';
 
 vi.mock('next/navigation', () => ({
@@ -41,6 +42,12 @@ const baseProps = {
 
 beforeEach(() => {
   vi.stubGlobal('fetch', vi.fn());
+  vi.mocked(autosaveStorefrontThemeDraftAction).mockResolvedValue({
+    ok: true, expectedState: { published: null, draft: DEFAULT_STOREFRONT_THEME, history: [] }, savedAt: '2026-12-21T12:00:00.000Z'
+  });
+  vi.mocked(saveNamedStorefrontThemeRevisionAction).mockResolvedValue({
+    ok: true, expectedState: { published: null, draft: DEFAULT_STOREFRONT_THEME, history: [] }, savedAt: '2026-12-21T12:00:00.000Z'
+  });
 });
 afterEach(() => {
   cleanup();
