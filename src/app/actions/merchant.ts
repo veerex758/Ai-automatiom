@@ -586,6 +586,10 @@ export async function updateStorePublicationAction(formData: FormData) {
   });
 
   if (error) {
+    console.error('[commerce-action] store publication RPC failed', {
+      code: error.code,
+      message: error.message
+    });
     redirect('/stores?error=' + (publish ? 'publish' : 'unpublish'));
   }
 
@@ -871,7 +875,13 @@ export async function captureWhatsAppOrderAction(formData: FormData) {
     .eq('status', 'active')
     .limit(1)
     .maybeSingle();
-  if (channelError || !channel) redirect('/whatsapp?error=channel');
+  if (channelError || !channel) {
+    console.error('[commerce-action] WhatsApp channel lookup failed', {
+      code: channelError?.code ?? 'CHANNEL_NOT_FOUND',
+      message: channelError?.message ?? 'No active WhatsApp sales channel'
+    });
+    redirect('/whatsapp?error=channel');
+  }
 
   // Unique workspace+phone matching makes concurrent staff submissions race-safe.
   const { data: customerId, error: customerError } = await supabase.rpc('get_or_create_commerce_customer', {
@@ -880,7 +890,13 @@ export async function captureWhatsAppOrderAction(formData: FormData) {
     p_email: email || null,
     p_phone: phone
   });
-  if (customerError || !customerId) redirect('/whatsapp?error=customer');
+  if (customerError || !customerId) {
+    console.error('[commerce-action] WhatsApp customer upsert failed', {
+      code: customerError?.code ?? 'CUSTOMER_NOT_CREATED',
+      message: customerError?.message ?? 'Customer RPC returned no identifier'
+    });
+    redirect('/whatsapp?error=customer');
+  }
 
   const { data: orderId, error: orderError } = await supabase.rpc('place_commerce_order', {
     p_workspace_id: workspace.id,
@@ -892,7 +908,13 @@ export async function captureWhatsAppOrderAction(formData: FormData) {
     p_idempotency_key: idempotencyKey,
     p_payment_provider: provider
   });
-  if (orderError || !orderId) redirect('/whatsapp?error=order');
+  if (orderError || !orderId) {
+    console.error('[commerce-action] WhatsApp order RPC failed', {
+      code: orderError?.code ?? 'ORDER_NOT_CREATED',
+      message: orderError?.message ?? 'Order RPC returned no identifier'
+    });
+    redirect('/whatsapp?error=order');
+  }
 
   revalidatePath('/whatsapp');
   revalidatePath('/orders');
