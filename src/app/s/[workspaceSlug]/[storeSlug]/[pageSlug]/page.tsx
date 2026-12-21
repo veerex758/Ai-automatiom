@@ -43,7 +43,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const fallback = canonicalBase.baseUrl + '/' + pageSlug;
   const seo = resolveStorefrontSeo(theme, catalog.store.name, fallback, page);
   return {
-    title: seo.title,
+    title: { absolute: seo.title },
     description: seo.description,
     alternates: { canonical: seo.canonical },
     robots: seo.robots,
