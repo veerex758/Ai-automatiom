@@ -7,6 +7,7 @@ import { DEFAULT_STOREFRONT_THEME, type StorefrontTheme, type StorefrontSection 
 import StorefrontSectionRenderer from '@/components/storefront/section-renderer';
 import StorefrontProductGrid from '@/components/storefront/product-grid';
 import StorefrontRenderer from '@/components/storefront/storefront-renderer';
+import StorefrontVitals from '@/app/(storefront)/storefront-vitals';
 
 type StorefrontVariant = {
   id: string;
@@ -361,6 +362,7 @@ export default function StorefrontClient({ catalog }: Props) {
         imageUrlForAsset={storefrontAssetUrl}
         featuredContent={featuredContent}
         featuredCountLabel={`${visibleProducts.length} of ${catalog.products.length} products`}
+        optimizeImages
       />;
     }
 
@@ -376,10 +378,12 @@ export default function StorefrontClient({ catalog }: Props) {
       />;
     }
 
-    return <StorefrontSectionRenderer key={section.id} section={section} imageUrlForAsset={storefrontAssetUrl} />;
+    return <StorefrontSectionRenderer key={section.id} section={section} imageUrlForAsset={storefrontAssetUrl} optimizeImages />;
   }
 
   return (
+    <>
+    <StorefrontVitals />
     <StorefrontRenderer
       workspace={catalog.workspace}
       store={catalog.store}
@@ -470,5 +474,6 @@ export default function StorefrontClient({ catalog }: Props) {
         </>
       }
     />
+    </>
   );
 }
