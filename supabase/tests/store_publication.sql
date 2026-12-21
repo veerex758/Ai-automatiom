@@ -36,6 +36,8 @@ declare
   v_channel_status text;
   v_catalog jsonb;
   v_settings jsonb;
+  v_is_rollback boolean;
+  v_rollback_from uuid;
   v_current_settings jsonb;
   v_expected_state jsonb;
   v_first_theme jsonb := jsonb_build_object('heroTitle','Published audit snapshot');
@@ -172,7 +174,7 @@ begin
     'draft', null,
     'history', coalesce(v_current_settings -> 'storefrontThemeHistory' -> 'd6600000-0000-4000-8000-000000000201','[]'::jsonb)
   );
-  v_second_history := jsonb_build_array(jsonb_build_object(
+  v_second_history := v_first_history || jsonb_build_array(jsonb_build_object(
     'id','d6600000-0000-4000-8000-000000000702',
     'createdAt','2026-12-21T10:05:00.000Z',
     'label','Second named release',
@@ -254,12 +256,12 @@ begin
     raise exception 'Rollback overwrote the newer unpublished draft';
   end if;
   select is_rollback, rollback_from_publication_id, revision_name
-    into v_catalog, v_summary, v_revision_name
+    into v_is_rollback, v_rollback_from, v_revision_name
   from public.commerce_storefront_publications where id = v_rollback_publication_id;
-  if v_catalog <> 'true'::jsonb::boolean then
+  if v_is_rollback is distinct from true then
     raise exception 'Rollback publication was not marked as a rollback';
   end if;
-  if v_summary #>> '{}' <> v_first_publication_id::text then
+  if v_rollback_from is distinct from v_first_publication_id then
     raise exception 'Rollback source publication link was not retained';
   end if;
   if v_revision_name <> 'Rollback: Initial storefront release' then
