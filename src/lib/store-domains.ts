@@ -39,6 +39,12 @@ export function parseStoreDomainDnsRecords(value: unknown): StoreDomainDnsRecord
  * and TXT ownership challenge; never invent fallback records when the API
  * does not return them.
  */
+/**
+ * Vercel's current /v6/domains/{domain}/config response exposes
+ * recommendedIPv4 and recommendedCNAME rather than a generic record list.
+ * Its v9 project-domain response provides name/apexName so we can label the
+ * record correctly for the registrar without guessing a hostname target.
+ */
 export function getStoreDomainDnsRecords(addResponse: unknown, configResponse: unknown): StoreDomainDnsRecord[] {
   const add = addResponse && typeof addResponse === 'object' ? addResponse as Record<string, unknown> : {};
   const config = configResponse && typeof configResponse === 'object' ? configResponse as Record<string, unknown> : {};
@@ -46,6 +52,31 @@ export function getStoreDomainDnsRecords(addResponse: unknown, configResponse: u
     ...parseStoreDomainDnsRecords(config.recommendedRecords),
     ...parseStoreDomainDnsRecords(config.records)
   ];
+
+  const domain = typeof add.name === 'string' ? normalizeStoreDomain(add.name) : null;
+  const apexName = typeof add.apexName === 'string' ? normalizeStoreDomain(add.apexName) : null;
+  if (domain && apexName && (domain === apexName || domain.endsWith('.' + apexName))) {
+    if (domain === apexName) {
+      const ipv4 = Array.isArray(config.recommendedIPv4) ? config.recommendedIPv4 : [];
+      for (const item of ipv4) {
+        if (!item || typeof item !== 'object' || Array.isArray(item)) continue;
+        const row = item as Record<string, unknown>;
+        if (String(row.rank) !== '1') continue;
+        const values = Array.isArray(row.value) ? row.value : [row.value];
+        const value = values.find((entry): entry is string =>
+          typeof entry === 'string' && /^(?:\\d{1,3}\\.){3}\\d{1,3}$/.test(entry)
+        );
+        if (value) records.push({ type: 'A', name: '@', value });
+      }
+    } else {
+      const cname = Array.isArray(config.recommendedCNAME) ? config.recommendedCNAME : [];
+      const row = cname.find((item) => item && typeof item === 'object'
+        && !Array.isArray(item) && String((item as Record<string, unknown>).rank) === '1') as Record<string, unknown> | undefined;
+      if (typeof row?.value === 'string' && row.value.length <= 1024) {
+        records.push({ type: 'CNAME', name: domain.slice(0, -(apexName.length + 1)), value: row.value });
+      }
+    }
+  }
 
   const verification = Array.isArray(add.verification) ? add.verification : [];
   for (const item of verification) {
