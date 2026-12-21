@@ -1,9 +1,8 @@
 import { createCommerceAdminClient } from '@/lib/supabase/admin';
 import { getCommerceSiteUrl } from '@/lib/site-url';
 
-export async function getStorefrontCanonicalOrigin(storeId: string): Promise<string> {
-  const fallback = getCommerceSiteUrl();
-  if (!process.env.COMMERCE_SUPABASE_SECRET_KEY) return fallback;
+async function getVerifiedStoreDomain(storeId: string): Promise<string | null> {
+  if (!process.env.COMMERCE_SUPABASE_SECRET_KEY) return null;
   try {
     const admin = createCommerceAdminClient();
     const { data } = await admin.from('commerce_store_domains')
@@ -13,10 +12,29 @@ export async function getStorefrontCanonicalOrigin(storeId: string): Promise<str
       .order('created_at', { ascending: false })
       .limit(1)
       .maybeSingle();
-    return data?.domain ? 'https://' + data.domain : fallback;
+    return data?.domain ?? null;
   } catch {
-    return fallback;
+    return null;
   }
+}
+
+export async function getStorefrontCanonicalOrigin(storeId: string): Promise<string> {
+  const domain = await getVerifiedStoreDomain(storeId);
+  return domain ? 'https://' + domain : getCommerceSiteUrl();
+}
+
+export async function getStorefrontCanonicalBaseUrl(
+  storeId: string,
+  workspaceSlug: string,
+  storeSlug: string
+): Promise<{ origin: string; baseUrl: string }> {
+  const domain = await getVerifiedStoreDomain(storeId);
+  if (domain) {
+    const origin = 'https://' + domain;
+    return { origin, baseUrl: origin };
+  }
+  const origin = getCommerceSiteUrl();
+  return { origin, baseUrl: origin + '/s/' + workspaceSlug + '/' + storeSlug };
 }
 
 export async function getStorefrontRedirectUrl(
@@ -25,21 +43,7 @@ export async function getStorefrontRedirectUrl(
   storeSlug: string,
   destinationPath: string
 ): Promise<string> {
-  const fallback = getCommerceSiteUrl();
-  if (process.env.COMMERCE_SUPABASE_SECRET_KEY) {
-    try {
-      const admin = createCommerceAdminClient();
-      const { data } = await admin.from('commerce_store_domains')
-        .select('domain')
-        .eq('store_id', storeId)
-        .eq('status', 'active')
-        .order('created_at', { ascending: false })
-        .limit(1)
-        .maybeSingle();
-      if (data?.domain) return 'https://' + data.domain + (destinationPath === '/' ? '' : destinationPath);
-    } catch {
-      // Use the platform storefront route when custom-domain lookup is unavailable.
-    }
-  }
-  return fallback + '/s/' + workspaceSlug + '/' + storeSlug + (destinationPath === '/' ? '' : destinationPath);
+  const domain = await getVerifiedStoreDomain(storeId);
+  if (domain) return 'https://' + domain + (destinationPath === '/' ? '' : destinationPath);
+  return getCommerceSiteUrl() + '/s/' + workspaceSlug + '/' + storeSlug + (destinationPath === '/' ? '' : destinationPath);
 }
