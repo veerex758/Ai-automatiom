@@ -24,7 +24,8 @@ import {
   type StorefrontPageTemplate,
   type StorefrontThemeRevision,
   type StorefrontSectionLayout,
-  type StorefrontSectionSpacing
+  type StorefrontSectionSpacing,
+  normalizeStorefrontRedirectPath
 } from '@/lib/storefront-theme';
 
 type ProductPreview = { title: string; price?: string; description?: string | null; category?: string | null; tags?: string[]; variants?: Array<{ title: string; price: string; optionValues?: Record<string, string> }>; imageUrl?: string | null };
@@ -200,6 +201,9 @@ export default function StoreBuilderEditor({
   const [newThemeName, setNewThemeName] = useState('');
   const [selectedSavedThemeId, setSelectedSavedThemeId] = useState('');
   const [themeLibraryNotice, setThemeLibraryNotice] = useState('');
+  const [redirectFrom, setRedirectFrom] = useState('');
+  const [redirectTo, setRedirectTo] = useState('');
+  const [redirectPermanent, setRedirectPermanent] = useState(true);
   const [undoStack, setUndoStack] = useState<StorefrontTheme[]>([]);
   const [redoStack, setRedoStack] = useState<StorefrontTheme[]>([]);
 
@@ -287,6 +291,15 @@ export default function StoreBuilderEditor({
     } finally {
       setUploadingAsset(false);
     }
+  }
+
+  function addStorefrontRedirect() {
+    const from = normalizeStorefrontRedirectPath(redirectFrom.trim());
+    const to = normalizeStorefrontRedirectPath(redirectTo.trim());
+    if (!from || !to || from === to || theme.redirects.some((item) => item.from === from) || theme.redirects.length >= 100) return;
+    commitTheme((current) => ({ ...current, redirects: [...current.redirects, { id: newId('redirect'), from, to, permanent: redirectPermanent }] }));
+    setRedirectFrom('');
+    setRedirectTo('');
   }
 
   function undoTheme() {
@@ -749,6 +762,51 @@ export default function StoreBuilderEditor({
             </fieldset>
 
             <fieldset className="store-builder-fieldset">
+              <legend>SEO and discoverability</legend>
+              <p className="store-builder-help">Control how your published storefront appears in search results and social previews. Changes are saved with the draft and go live only when published.</p>
+              <label className="store-builder-label">Store title
+                <input value={theme.seo.title} maxLength={70} placeholder={storeName + ' | Official Store'} onChange={(event) => commitTheme((current) => ({ ...current, seo: { ...current.seo, title: event.target.value } }))} />
+                <small>{theme.seo.title.length}/70 characters. Leave blank to use your store name and homepage heading.</small>
+              </label>
+              <label className="store-builder-label">Search description
+                <textarea value={theme.seo.description} maxLength={320} rows={3} placeholder="Describe your store clearly for search visitors." onChange={(event) => commitTheme((current) => ({ ...current, seo: { ...current.seo, description: event.target.value } }))} />
+                <small>{theme.seo.description.length}/320 characters.</small>
+              </label>
+              <label className="store-builder-label">Canonical URL
+                <input type="url" value={theme.seo.canonicalUrl} maxLength={2048} placeholder="https://your-domain.com/" onChange={(event) => commitTheme((current) => ({ ...current, seo: { ...current.seo, canonicalUrl: event.target.value } }))} />
+                <small>Optional HTTPS URL. Leave blank to use the current published storefront URL.</small>
+              </label>
+              <label className="store-builder-label">Social sharing image URL
+                <input type="url" value={theme.seo.openGraphImageUrl} maxLength={2048} placeholder="https://cdn.example.com/social-image.jpg" onChange={(event) => commitTheme((current) => ({ ...current, seo: { ...current.seo, openGraphImageUrl: event.target.value } }))} />
+                <small>Use a public HTTPS image, ideally 1200 × 630 pixels.</small>
+              </label>
+              <label className="store-builder-label"><span><input type="checkbox" checked={theme.seo.indexingEnabled} onChange={(event) => commitTheme((current) => ({ ...current, seo: { ...current.seo, indexingEnabled: event.target.checked } }))} /> Allow search engines to index this storefront</span></label>
+            </fieldset>
+
+            <fieldset className="store-builder-fieldset">
+              <legend>URL redirects</legend>
+              <p className="store-builder-help">Redirect old storefront paths to current pages. Destinations stay inside this store; external redirect targets are not accepted.</p>
+              {theme.redirects.map((item) => <article className="store-builder-page-editor" key={item.id}>
+                <div className="store-builder-page-editor-heading">
+                  <strong>{item.from} → {item.to}</strong>
+                  <span>{item.permanent ? 'Permanent (301)' : 'Temporary (302)'}</span>
+                  <button type="button" className="table-action" onClick={() => commitTheme((current) => ({ ...current, redirects: current.redirects.filter((entry) => entry.id !== item.id) }))}>Remove</button>
+                </div>
+              </article>)}
+              <div className="store-builder-new-page">
+                <label className="store-builder-label">Old path
+                  <input value={redirectFrom} maxLength={180} placeholder="/old-page" onChange={(event) => setRedirectFrom(event.target.value)} />
+                </label>
+                <label className="store-builder-label">New path
+                  <input value={redirectTo} maxLength={180} placeholder="/new-page" onChange={(event) => setRedirectTo(event.target.value)} />
+                </label>
+                <label className="store-builder-label"><span><input type="checkbox" checked={redirectPermanent} onChange={(event) => setRedirectPermanent(event.target.checked)} /> Permanent redirect</span></label>
+                <button type="button" className="secondary-button" onClick={addStorefrontRedirect} disabled={!normalizeStorefrontRedirectPath(redirectFrom) || !normalizeStorefrontRedirectPath(redirectTo) || redirectFrom.trim() === redirectTo.trim() || theme.redirects.length >= 100 || theme.redirects.some((item) => item.from === redirectFrom.trim())}>＋ Add redirect</button>
+                <small>{theme.redirects.length}/100 redirects. Use a store path such as /old-page or /about.</small>
+              </div>
+            </fieldset>
+
+            <fieldset className="store-builder-fieldset">
               <legend>Pages and page templates</legend>
               <p className="store-builder-help">Create customer-facing pages with story, contact, FAQ or policy layouts. Pages remain hidden until enabled and the design is published.</p>
               {theme.pages.map((page) => <article className="store-builder-page-editor" key={page.id}>
@@ -771,6 +829,19 @@ export default function StoreBuilderEditor({
                 <label className="store-builder-label">Page content
                   <textarea value={page.body} maxLength={3000} rows={4} onChange={(event) => updatePage(page.id, { body: event.target.value })} />
                 </label>
+                <label className="store-builder-label">SEO title
+                  <input value={page.seoTitle ?? ''} maxLength={70} placeholder={page.title + ' | ' + storeName} onChange={(event) => updatePage(page.id, { seoTitle: event.target.value })} />
+                </label>
+                <label className="store-builder-label">SEO description
+                  <textarea value={page.seoDescription ?? ''} maxLength={320} rows={2} placeholder="A concise description for search results." onChange={(event) => updatePage(page.id, { seoDescription: event.target.value })} />
+                </label>
+                <label className="store-builder-label">Canonical URL override
+                  <input type="url" value={page.canonicalUrl ?? ''} maxLength={2048} placeholder="https://your-domain.com/page" onChange={(event) => updatePage(page.id, { canonicalUrl: event.target.value })} />
+                </label>
+                <label className="store-builder-label">Social sharing image URL
+                  <input type="url" value={page.openGraphImageUrl ?? ''} maxLength={2048} placeholder="https://cdn.example.com/page-image.jpg" onChange={(event) => updatePage(page.id, { openGraphImageUrl: event.target.value })} />
+                </label>
+                <label className="store-builder-label"><span><input type="checkbox" checked={page.indexingEnabled ?? theme.seo.indexingEnabled} onChange={(event) => updatePage(page.id, { indexingEnabled: event.target.checked })} /> Allow search engines to index this page</span></label>
                 <label className="store-builder-label">Page background
                   <select aria-label={'Background for ' + page.title} value={page.background ?? 'inherit'} onChange={(event) => updatePage(page.id, { background: event.target.value === 'inherit' ? undefined : event.target.value as StorefrontTheme['brand']['background'] })}>
                     <option value="inherit">Inherit theme</option><option value="white">White</option><option value="paper">Soft paper</option><option value="warm">Warm cream</option><option value="cool">Cool grey</option>
