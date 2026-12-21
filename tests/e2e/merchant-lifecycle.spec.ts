@@ -644,7 +644,7 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
     await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content', 'noindex, nofollow');
     await expect(page.locator('meta[property="og:image"]')).toHaveAttribute('content', 'https://cdn.example.test/northstar-story.jpg');
     await page.goto('/s/' + workspaceSlug + '/main/old-story');
-    await expect(page).toHaveURL(/\\/s\\/[^/]+\\/main\\/our-story$/);
+    await expect(page).toHaveURL(/\/s\/[^/]+\/main\/our-story$/);
     const liveContentPage = page.locator('main.storefront-shell .storefront-content-article');
     await expect(liveContentPage).toHaveClass(editorContentPageClass!);
     const liveShellClass = await page.locator('main.storefront-shell').getAttribute('class');
