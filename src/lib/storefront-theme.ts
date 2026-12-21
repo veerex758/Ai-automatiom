@@ -359,10 +359,25 @@ export function saveStorefrontThemeVariant(theme: StorefrontTheme, name: string,
 export function duplicateStorefrontThemeVariant(theme: StorefrontTheme, sourceId: string, name: string, id: string): StorefrontTheme {
   const source = (theme.savedThemes ?? []).find((variant) => variant.id === sourceId);
   if (!source || (theme.savedThemes ?? []).length >= 8) return theme;
+  const existingNames = new Set((theme.savedThemes ?? []).map((variant) => variant.name.toLowerCase()));
+  const baseName = name.trim().slice(0, 52);
+  if (!baseName) return theme;
+  let uniqueName = baseName;
+  let suffix = 2;
+  while (existingNames.has(uniqueName.toLowerCase())) {
+    uniqueName = (baseName.slice(0, 54 - String(suffix).length) + ' (' + suffix + ')').slice(0, 60);
+    suffix += 1;
+  }
   return {
     ...theme,
-    savedThemes: [...(theme.savedThemes ?? []), { ...source, id, name: name.trim().slice(0, 60), brand: { ...source.brand } }]
+    savedThemes: [...(theme.savedThemes ?? []), { ...source, id, name: uniqueName, brand: { ...source.brand } }]
   };
+}
+
+export function removeStorefrontThemeVariant(theme: StorefrontTheme, id: string): StorefrontTheme {
+  const variants = theme.savedThemes ?? [];
+  if (!variants.some((variant) => variant.id === id)) return theme;
+  return { ...theme, savedThemes: variants.filter((variant) => variant.id !== id) };
 }
 
 export function applyStorefrontThemeVariant(theme: StorefrontTheme, id: string): StorefrontTheme {
@@ -402,14 +417,17 @@ export function parseStorefrontTheme(value: unknown): StorefrontTheme | null {
   if (!Array.isArray(savedThemesValue) || savedThemesValue.length > 8) return null;
   const savedThemes: StorefrontThemeVariant[] = [];
   const savedThemeIds = new Set<string>();
+  const savedThemeNames = new Set<string>();
   for (const entry of savedThemesValue) {
     if (!isRecord(entry) || typeof entry.id !== 'string' || !/^[a-zA-Z0-9_-]{1,64}$/.test(entry.id)
       || savedThemeIds.has(entry.id) || !boundedString(entry.name, 1, 60)
+      || savedThemeNames.has(entry.name.trim().toLowerCase())
       || typeof entry.preset !== 'string' || !THEME_PRESETS.includes(entry.preset as StorefrontThemePreset)
       || typeof entry.accent !== 'string' || !Object.prototype.hasOwnProperty.call(STOREFRONT_ACCENTS, entry.accent)) return null;
     const variantBrand = parseBrand(entry.brand);
     if (!variantBrand) return null;
     savedThemeIds.add(entry.id);
+    savedThemeNames.add(entry.name.trim().toLowerCase());
     savedThemes.push({ id: entry.id, name: entry.name.trim(), preset: entry.preset as StorefrontThemePreset, accent: entry.accent as StorefrontAccent, brand: variantBrand });
   }
   return { preset: preset as StorefrontThemePreset, accent: accent as StorefrontAccent, heroTitle, heroSubtitle, showCategories: value.showCategories, brand, pages, sections, savedThemes };
