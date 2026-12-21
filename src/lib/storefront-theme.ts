@@ -38,6 +38,26 @@ export type StorefrontPage = {
   blocks: StorefrontBlock[];
   background?: StorefrontBackground;
   contentWidth?: StorefrontContentWidth;
+  seoTitle?: string;
+  seoDescription?: string;
+  canonicalUrl?: string;
+  openGraphImageUrl?: string;
+  indexingEnabled?: boolean;
+};
+
+export type StorefrontSeoSettings = {
+  title: string;
+  description: string;
+  canonicalUrl: string;
+  openGraphImageUrl: string;
+  indexingEnabled: boolean;
+};
+
+export type StorefrontRedirect = {
+  id: string;
+  from: string;
+  to: string;
+  permanent: boolean;
 };
 
 export type StorefrontThemeRevision = {
@@ -91,6 +111,8 @@ export type StorefrontTheme = {
   brand: StorefrontBrand;
   pages: StorefrontPage[];
   sections: StorefrontSection[];
+  seo: StorefrontSeoSettings;
+  redirects: StorefrontRedirect[];
   savedThemes?: StorefrontThemeVariant[];
 };
 
@@ -125,7 +147,9 @@ export const DEFAULT_STOREFRONT_THEME: StorefrontTheme = {
     { id: 'page-returns', slug: 'returns', title: 'Returns and refunds', body: 'Explain your returns, exchanges and refund policy clearly.', template: 'policy', enabled: false, blocks: [] },
     { id: 'page-faq', slug: 'faq', title: 'Frequently asked questions', body: 'Answer common questions about products, ordering and delivery.', template: 'faq', enabled: false, blocks: [] }
   ],
-  sections: DEFAULT_STOREFRONT_SECTIONS
+  sections: DEFAULT_STOREFRONT_SECTIONS,
+  seo: { title: '', description: '', canonicalUrl: '', openGraphImageUrl: '', indexingEnabled: true },
+  redirects: []
 };
 
 type JsonRecord = Record<string, unknown>;
@@ -152,6 +176,58 @@ export function normalizeStorefrontHref(value: string): string | null {
     return null;
   }
   return null;
+}
+
+function safeSeoUrl(value: unknown): value is string {
+  if (typeof value !== 'string' || value.length > 2048) return false;
+  if (!value) return true;
+  try {
+    const url = new URL(value);
+    return url.protocol === 'https:' && !url.username && !url.password;
+  } catch {
+    return false;
+  }
+}
+
+export function normalizeStorefrontRedirectPath(value: unknown): string | null {
+  if (typeof value !== 'string' || value.length > 180 || !value.startsWith('/')
+    || value.startsWith('//') || value.includes('\\\\') || /[?#\\s\\u0000-\\u001f]/.test(value)
+    || value.includes('..')) return null;
+  if (value === '/') return value;
+  return /^\\/[a-z0-9]+(?:-[a-z0-9]+)*(?:\\/[a-z0-9]+(?:-[a-z0-9]+)*)?$/i.test(value) ? value : null;
+}
+
+function parseStorefrontSeo(value: unknown): StorefrontSeoSettings | null {
+  if (value === undefined) return DEFAULT_STOREFRONT_THEME.seo;
+  if (!isRecord(value)) return null;
+  const title = typeof value.title === 'string' ? value.title.trim() : '';
+  const description = typeof value.description === 'string' ? value.description.trim() : '';
+  const canonicalUrl = value.canonicalUrl === undefined ? '' : value.canonicalUrl;
+  const openGraphImageUrl = value.openGraphImageUrl === undefined ? '' : value.openGraphImageUrl;
+  if (title.length > 70 || description.length > 320
+    || !safeSeoUrl(canonicalUrl) || !safeSeoUrl(openGraphImageUrl)
+    || typeof value.indexingEnabled !== 'boolean') return null;
+  return { title, description, canonicalUrl, openGraphImageUrl, indexingEnabled: value.indexingEnabled };
+}
+
+function parseStorefrontRedirects(value: unknown): StorefrontRedirect[] | null {
+  if (value === undefined) return [];
+  if (!Array.isArray(value) || value.length > 100) return null;
+  const ids = new Set<string>();
+  const sources = new Set<string>();
+  const redirects: StorefrontRedirect[] = [];
+  for (const entry of value) {
+    if (!isRecord(entry) || typeof entry.id !== 'string'
+      || !/^[a-zA-Z0-9_-]{1,64}$/.test(entry.id) || ids.has(entry.id)
+      || typeof entry.permanent !== 'boolean') return null;
+    const from = normalizeStorefrontRedirectPath(entry.from);
+    const to = normalizeStorefrontRedirectPath(entry.to);
+    if (!from || !to || from === to || sources.has(from)) return null;
+    ids.add(entry.id);
+    sources.add(from);
+    redirects.push({ id: entry.id, from, to, permanent: entry.permanent });
+  }
+  return redirects;
 }
 
 function boundedString(value: unknown, min: number, max: number): value is string {
@@ -205,6 +281,11 @@ export function parseStorefrontPages(value: unknown): StorefrontPage[] | null {
       || typeof entry.enabled !== 'boolean'
       || (entry.background !== undefined && !BACKGROUNDS.includes(entry.background as StorefrontBackground))
       || (entry.contentWidth !== undefined && !CONTENT_WIDTHS.includes(entry.contentWidth as StorefrontContentWidth))
+      || (entry.seoTitle !== undefined && (typeof entry.seoTitle !== 'string' || entry.seoTitle.trim().length > 70))
+      || (entry.seoDescription !== undefined && (typeof entry.seoDescription !== 'string' || entry.seoDescription.trim().length > 320))
+      || (entry.canonicalUrl !== undefined && !safeSeoUrl(entry.canonicalUrl))
+      || (entry.openGraphImageUrl !== undefined && !safeSeoUrl(entry.openGraphImageUrl))
+      || (entry.indexingEnabled !== undefined && typeof entry.indexingEnabled !== 'boolean')
       || !Array.isArray(entry.blocks) || entry.blocks.length > 12) return null;
     const blocks: StorefrontBlock[] = [];
     const blockIds = new Set<string>();
@@ -225,7 +306,12 @@ export function parseStorefrontPages(value: unknown): StorefrontPage[] | null {
       id: entry.id, slug: entry.slug, title: entry.title.trim(), body: entry.body.trim(),
       template: entry.template as StorefrontPageTemplate, enabled: entry.enabled, blocks,
       ...(entry.background ? { background: entry.background as StorefrontBackground } : {}),
-      ...(entry.contentWidth ? { contentWidth: entry.contentWidth as StorefrontContentWidth } : {})
+      ...(entry.contentWidth ? { contentWidth: entry.contentWidth as StorefrontContentWidth } : {}),
+      ...(typeof entry.seoTitle === 'string' ? { seoTitle: entry.seoTitle.trim() } : {}),
+      ...(typeof entry.seoDescription === 'string' ? { seoDescription: entry.seoDescription.trim() } : {}),
+      ...(typeof entry.canonicalUrl === 'string' ? { canonicalUrl: entry.canonicalUrl } : {}),
+      ...(typeof entry.openGraphImageUrl === 'string' ? { openGraphImageUrl: entry.openGraphImageUrl } : {}),
+      ...(typeof entry.indexingEnabled === 'boolean' ? { indexingEnabled: entry.indexingEnabled } : {})
     });
   }
   return pages;
@@ -412,11 +498,13 @@ export function parseStorefrontTheme(value: unknown): StorefrontTheme | null {
     : parseStorefrontSections(value.sections);
   const brand = parseBrand(value.brand);
   const pages = value.pages === undefined ? DEFAULT_STOREFRONT_THEME.pages : parseStorefrontPages(value.pages);
+  const seo = parseStorefrontSeo(value.seo);
+  const redirects = parseStorefrontRedirects(value.redirects);
 
   if (typeof preset !== 'string' || !THEME_PRESETS.includes(preset as StorefrontThemePreset)) return null;
   if (typeof accent !== 'string' || !Object.prototype.hasOwnProperty.call(STOREFRONT_ACCENTS, accent)) return null;
   if (heroTitle.length < 4 || heroTitle.length > 90 || heroSubtitle.length < 10 || heroSubtitle.length > 220) return null;
-  if (typeof value.showCategories !== 'boolean' || !sections || !brand || !pages) return null;
+  if (typeof value.showCategories !== 'boolean' || !sections || !brand || !pages || !seo || !redirects) return null;
 
   const savedThemesValue = value.savedThemes === undefined ? [] : value.savedThemes;
   if (!Array.isArray(savedThemesValue) || savedThemesValue.length > 8) return null;
@@ -435,7 +523,7 @@ export function parseStorefrontTheme(value: unknown): StorefrontTheme | null {
     savedThemeNames.add(entry.name.trim().toLowerCase());
     savedThemes.push({ id: entry.id, name: entry.name.trim(), preset: entry.preset as StorefrontThemePreset, accent: entry.accent as StorefrontAccent, brand: variantBrand });
   }
-  return { preset: preset as StorefrontThemePreset, accent: accent as StorefrontAccent, heroTitle, heroSubtitle, showCategories: value.showCategories, brand, pages, sections, savedThemes };
+  return { preset: preset as StorefrontThemePreset, accent: accent as StorefrontAccent, heroTitle, heroSubtitle, showCategories: value.showCategories, brand, pages, sections, seo, redirects, savedThemes };
 }
 
 export function parseStorefrontThemeJson(value: string): StorefrontTheme | null {
