@@ -218,7 +218,6 @@ export default function StoreBuilderEditor({
   const [savedThemeJson, setSavedThemeJson] = useState(() => JSON.stringify(initialTheme));
   const [storefrontState, setStorefrontState] = useState<StorefrontThemeConcurrencyState>(initialStorefrontState);
   const expectedStateRef = useRef<StorefrontThemeConcurrencyState>(initialStorefrontState);
-  const latestThemeJsonRef = useRef(JSON.stringify(initialTheme));
   const autosaveInFlightRef = useRef(false);
   const [saveState, setSaveState] = useState<'saved' | 'saving' | 'conflict' | 'error'>('saved');
   const [hasSavedDraft, setHasSavedDraft] = useState(hasDraft);
@@ -252,7 +251,7 @@ export default function StoreBuilderEditor({
   const storefrontUrl = publishedStoreUrl || '/s/' + workspaceSlug + '/' + storeSlug;
   const sections = theme.sections;
   const themeJson = JSON.stringify(theme);
-  latestThemeJsonRef.current = themeJson;
+  const currentPublicationId = publications[0]?.id ?? null;
   const hasUnsavedChanges = themeJson !== savedThemeJson;
   const storefrontAssetUrl = (assetId: string) => '/api/storefront/brand-media/' + encodeURIComponent(workspaceSlug) + '/' + encodeURIComponent(storeSlug) + '/' + encodeURIComponent(assetId);
 
@@ -1039,7 +1038,7 @@ export default function StoreBuilderEditor({
               <article key={event.id}>
                 <div>
                   <strong>{event.revisionName}</strong>
-                  <small>{new Date(event.publishedAt).toLocaleString()} · {event.isRollback ? 'Rollback' : 'Published'} · Revision {event.revisionId.slice(0, 8)}</small>
+                  <small>{new Date(event.publishedAt).toLocaleString()} · {event.isRollback ? 'Rollback' : 'Published'} · Revision {event.revisionId.slice(0, 8)}{event.id === currentPublicationId ? ' · Currently live' : ''}</small>
                 </div>
                 <ul className="store-builder-change-summary">
                   {event.changeSummary.map((change) => <li key={change}>{change}</li>)}
@@ -1054,8 +1053,8 @@ export default function StoreBuilderEditor({
                     <input type="hidden" name="store_id" value={storeId} />
                     <input type="hidden" name="publication_id" value={event.id} />
                     <input type="hidden" name="expected_state_json" value={JSON.stringify(storefrontState)} />
-                    <button className="table-action" type="submit" disabled={saveState !== 'saved' || hasUnsavedChanges}>
-                      Rollback live to this version
+                    <button className="table-action" type="submit" disabled={event.id === currentPublicationId || saveState !== 'saved' || hasUnsavedChanges}>
+                      {event.id === currentPublicationId ? 'Currently live' : 'Rollback live to this version'}
                     </button>
                   </form>
                 ) : null}
