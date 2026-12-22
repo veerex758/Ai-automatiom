@@ -421,11 +421,13 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
 
   test('store builder edits branding, uploads a logo, manages pages, restores versions and publishes', async ({ page, browser }, testInfo) => {
     await page.goto('/stores');
-    if (await page.getByRole('button', { name: 'Publish', exact: true }).count()) {
-      await page.getByRole('button', { name: 'Publish', exact: true }).click();
+    await expect(page.getByRole('link', { name: 'Customise store' }).first()).toBeVisible();
+    await expect(page.getByText('Edit details').first()).toBeVisible();
+    if (await page.getByRole('button', { name: 'Activate storefront', exact: true }).count()) {
+      await page.getByRole('button', { name: 'Activate storefront', exact: true }).click();
       await expect(page.getByText('Your storefront is live.')).toBeVisible();
     } else {
-      await expect(page.getByRole('button', { name: 'Unpublish', exact: true })).toBeVisible();
+      await expect(page.getByRole('button', { name: 'Pause storefront', exact: true })).toBeVisible();
     }
 
     await page.goto('/store-builder');
@@ -824,11 +826,11 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
 
   test('store publication, storefront search, cart persistence, and delivery-gated checkout fail safely', async ({ page }) => {
     await page.goto('/stores');
-    if (await page.getByRole('button', { name: 'Publish', exact: true }).count()) {
-      await page.getByRole('button', { name: 'Publish', exact: true }).click();
+    if (await page.getByRole('button', { name: 'Activate storefront', exact: true }).count()) {
+      await page.getByRole('button', { name: 'Activate storefront', exact: true }).click();
       await expect(page.getByText('Your storefront is live.')).toBeVisible();
     } else {
-      await expect(page.getByRole('button', { name: 'Unpublish', exact: true })).toBeVisible();
+      await expect(page.getByRole('button', { name: 'Pause storefront', exact: true })).toBeVisible();
     }
 
     await page.goto('/s/' + workspaceSlug + '/main');
