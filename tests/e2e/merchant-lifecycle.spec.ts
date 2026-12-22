@@ -482,13 +482,13 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
       await page.getByRole('button', { name: 'Desktop', exact: true }).click();
       const desktopRender = await previewRenderer.screenshot({ animations: 'disabled' });
       desktopRenderHashes.add(createHash('sha256').update(desktopRender).digest('hex'));
-      await testInfo.attach(`storefront-${preset.toLowerCase()}-desktop`, {
+      await testInfo.attach(`storefront-${preset.id}-desktop`, {
         body: desktopRender, contentType: 'image/png'
       });
       await page.getByRole('button', { name: 'Mobile', exact: true }).click();
       const mobileRender = await previewRenderer.screenshot({ animations: 'disabled' });
       mobileRenderHashes.add(createHash('sha256').update(mobileRender).digest('hex'));
-      await testInfo.attach(`storefront-${preset.toLowerCase()}-mobile`, {
+      await testInfo.attach(`storefront-${preset.id}-mobile`, {
         body: mobileRender, contentType: 'image/png'
       });
     }
