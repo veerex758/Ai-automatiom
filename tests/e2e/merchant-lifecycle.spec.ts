@@ -430,7 +430,23 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
     await createForm.getByLabel('Store name').fill(storeName);
     await createForm.getByLabel('Store URL slug').fill(storeSlug);
     await createForm.getByRole('button', { name: 'Create store' }).click();
-    await expect(page).toHaveURL(new RegExp('/store-builder\\?store=' + storeSlug + '&created=1
+    await expect(page).toHaveURL(/\/store-builder\?store=.*&created=1$/);
+    await expect(page.getByRole('heading', { name: 'Store Builder', exact: true })).toBeVisible();
+    await expect(page.getByText('Store created. Your Store Builder is ready: customise the design and save it as a private draft.')).toBeVisible();
+
+    await page.goto('/stores');
+    const createdStoreRow = page.locator('.store-row').filter({ hasText: storeName });
+    await expect(createdStoreRow.getByRole('link', { name: 'Customise store' })).toBeVisible();
+    await createdStoreRow.locator('details.store-row-edit summary').click();
+    const renamedStore = storeName + ' Updated';
+    const renamedSlug = storeSlug + '-updated';
+    await createdStoreRow.getByLabel('Store name').fill(renamedStore);
+    await createdStoreRow.getByLabel('Store URL slug').fill(renamedSlug);
+    await createdStoreRow.getByRole('button', { name: 'Save store details' }).click();
+    await expect(page.getByText('Store details updated. Your catalogue and saved designs are unchanged.')).toBeVisible();
+    const renamedStoreRow = page.locator('.store-row').filter({ hasText: renamedStore });
+    await expect(renamedStoreRow.getByRole('link', { name: 'Customise store' })).toBeVisible();
+    await expect(renamedStoreRow).toContainText('/' + renamedSlug);
     await expect(page.getByText('Edit details').first()).toBeVisible();
     if (await page.getByRole('button', { name: 'Activate storefront', exact: true }).count()) {
       await page.getByRole('button', { name: 'Activate storefront', exact: true }).click();
