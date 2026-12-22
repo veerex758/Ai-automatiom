@@ -458,15 +458,26 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
     // Attach the actual PNGs to the E2E report and assert that each preset produces
     // a distinct render. This avoids inventing golden baselines before the isolated
     // Supabase-backed browser suite can be run to establish them.
-    const visualPresets = ['Atelier', 'Studio', 'Market', 'Luxe', 'Bold', 'Nature'];
+    const visualPresets = [
+      { id: 'atelier', name: 'Atelier' },
+      { id: 'studio', name: 'Studio' },
+      { id: 'market', name: 'Market' },
+      { id: 'luxe', name: 'Luxe' },
+      { id: 'bold', name: 'Bold' },
+      { id: 'nature', name: 'Nature' }
+    ];
     const desktopRenderHashes = new Set<string>();
     const mobileRenderHashes = new Set<string>();
     const previewRenderer = page.locator('.store-builder-preview-frame > main[data-storefront-renderer="true"]');
     for (const preset of visualPresets) {
-      const presetCard = page.locator('label.store-builder-preset').filter({ hasText: new RegExp('^' + preset + '\\b') });
+      // Select by the stable preset ID used by the Store Builder's radio input.
+      // Matching visible label text is brittle because the card contains nested
+      // artwork and descriptive text before the preset name.
+      const presetRadio = page.locator('input[name="design-preview"][value="' + preset.id + '"]');
+      const presetCard = page.locator('label.store-builder-preset').filter({ has: presetRadio });
       await expect(presetCard).toHaveCount(1);
       await presetCard.click();
-      await expect(page.getByRole('radio', { name: new RegExp('^' + preset) })).toBeChecked();
+      await expect(presetRadio).toBeChecked();
       await expect(previewRenderer).toBeVisible();
       await page.getByRole('button', { name: 'Desktop', exact: true }).click();
       const desktopRender = await previewRenderer.screenshot({ animations: 'disabled' });
