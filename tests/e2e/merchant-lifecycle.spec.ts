@@ -389,21 +389,24 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
     expect(initialLevel?.quantity_on_hand).toBe(10);
     expect(initialLevel?.quantity_reserved).toBe(0);
 
-    await page.getByLabel('Product variant').selectOption(baseVariantId!);
-    await page.locator('select[name="location_id"]').selectOption(locationId!);
-    await page.getByLabel('Quantity change').fill('-99');
-    await page.getByLabel('Reason').fill('E2E oversell prevention check');
-    await page.getByRole('button', { name: 'Save adjustment' }).click();
+    const adjustmentForm = page.locator('section.surface-card')
+      .filter({ has: page.getByRole('heading', { name: 'Adjust stock', exact: true }) })
+      .locator('form');
+    await adjustmentForm.getByLabel('Product variant').selectOption(baseVariantId!);
+    await adjustmentForm.getByLabel('Location').selectOption(locationId!);
+    await adjustmentForm.getByLabel('Quantity change').fill('-99');
+    await adjustmentForm.getByLabel('Reason').fill('E2E oversell prevention check');
+    await adjustmentForm.getByRole('button', { name: 'Save adjustment' }).click();
     // The isolated DB-backed server action can take slightly over five seconds
     // under mobile Chromium load; keep the exact rejection redirect assertion.
     await expect(page).toHaveURL(/\/inventory\?error=adjust$/, { timeout: 15_000 });
     await expect(page.getByText(/Stock could not be adjusted/)).toBeVisible({ timeout: 15_000 });
 
-    await page.getByLabel('Product variant').selectOption(baseVariantId!);
-    await page.locator('select[name="location_id"]').selectOption(locationId!);
-    await page.getByLabel('Quantity change').fill('2');
-    await page.getByLabel('Reason').fill('E2E synthetic goods receipt');
-    await page.getByRole('button', { name: 'Save adjustment' }).click();
+    await adjustmentForm.getByLabel('Product variant').selectOption(baseVariantId!);
+    await adjustmentForm.getByLabel('Location').selectOption(locationId!);
+    await adjustmentForm.getByLabel('Quantity change').fill('2');
+    await adjustmentForm.getByLabel('Reason').fill('E2E synthetic goods receipt');
+    await adjustmentForm.getByRole('button', { name: 'Save adjustment' }).click();
     await expect(page).toHaveURL(/\/inventory\?adjusted=1$/, { timeout: 15_000 });
     await expect(page.getByText('Stock adjustment saved.')).toBeVisible();
 
