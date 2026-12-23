@@ -50,8 +50,6 @@ declare
   v_reserved integer;
   v_recommendation integer;
   v_attempt uuid;
-  v_recovery_debug jsonb;
-  v_recovery_candidate boolean;
 begin
   -- A transfer removes stock only on dispatch and adds it only on receipt.
   v_transfer := public.create_commerce_inventory_transfer(
@@ -202,36 +200,6 @@ begin
   update public.commerce_orders
   set reservation_expires_at=now()-interval '1 minute'
   where id in (v_order,v_pending_order);
-
-  select jsonb_build_object(
-    'status',o.status,
-    'payment_status',o.payment_status,
-    'reservation_expires_at',o.reservation_expires_at,
-    'recovery_status',o.reservation_recovery_status,
-    'attempts',coalesce((
-      select jsonb_agg(jsonb_build_object('status',pa.status,'provider_reference',pa.provider_reference))
-      from public.commerce_payment_attempts pa
-      where pa.workspace_id=o.workspace_id and pa.order_id=o.id
-    ),'[]'::jsonb)
-  ) into v_recovery_debug
-  from public.commerce_orders o
-  where o.id=v_order and o.workspace_id='d9900000-0000-4000-8000-000000000101';
-
-  select exists (
-    select 1 from public.commerce_orders o
-    where o.id=v_order and o.workspace_id='d9900000-0000-4000-8000-000000000101'
-      and o.status='pending'
-      and o.payment_status='failed'
-      and o.reservation_recovery_status='active'
-      and o.reservation_expires_at is not null
-      and o.reservation_expires_at <= now()
-      and not exists (
-        select 1 from public.commerce_payment_attempts pa
-        where pa.workspace_id=o.workspace_id and pa.order_id=o.id
-          and pa.status in ('pending','succeeded')
-      )
-  ) into v_recovery_candidate;
-  raise notice 'Reservation recovery fixture: candidate=%, details=%',v_recovery_candidate,v_recovery_debug;
 
   set local role service_role;
   select * into v_result from public.release_expired_commerce_inventory_reservations(50);
