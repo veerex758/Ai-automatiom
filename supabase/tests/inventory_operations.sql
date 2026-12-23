@@ -45,6 +45,7 @@ declare
   v_pending_order uuid;
   v_result record;
   v_status text;
+  v_recovery_status text;
   v_on_hand integer;
   v_reserved integer;
   v_recommendation integer;
@@ -209,10 +210,10 @@ begin
       v_result.released_count,v_result.review_count;
   end if;
 
-  select status,reservation_recovery_status into v_status,v_status
+  select status,reservation_recovery_status into v_status,v_recovery_status
   from public.commerce_orders where id=v_order;
-  if v_status <> 'released' then
-    raise exception 'Expired failed order reservation was not marked released';
+  if v_status <> 'cancelled' or v_recovery_status <> 'released' then
+    raise exception 'Expired failed order was not cancelled with a released reservation';
   end if;
   if (select status from public.commerce_orders where id=v_order) <> 'cancelled' then
     raise exception 'Expired failed order was not cancelled';
