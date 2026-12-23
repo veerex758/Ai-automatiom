@@ -48,7 +48,9 @@ declare
   v_reconciliation uuid;
   v_bank_account uuid;
   v_journal uuid;
+  v_reversal uuid;
   v_expense uuid;
+  v_reports jsonb;
   v_custom_role uuid;
   v_inventory integer;
   v_denied boolean;
@@ -101,6 +103,18 @@ begin
     and variant_id='e1200000-0000-4000-8000-000000000302'
     and location_id='e1200000-0000-4000-8000-000000000201';
   if v_inventory<>5 then raise exception 'Goods receipt did not post five units to inventory'; end if;
+  perform public.adjust_commerce_inventory(
+    'e1200000-0000-4000-8000-000000000101',
+    'e1200000-0000-4000-8000-000000000302',
+    'e1200000-0000-4000-8000-000000000201',
+    -1,
+    'Damage reconciliation'
+  );
+  if not exists (
+    select 1 from public.commerce_journal_entries
+    where workspace_id='e1200000-0000-4000-8000-000000000101'
+      and source_type='inventory_adjustment'
+  ) then raise exception 'Inventory correction did not post its valuation journal'; end if;
   if (select status from public.commerce_purchase_orders where id=v_po)<>'received' then
     raise exception 'Fully received purchase order did not reach received status';
   end if;
@@ -184,6 +198,10 @@ begin
   ) bad;
   if v_unbalanced<>0 then raise exception 'A posted journal entry is unbalanced'; end if;
 
+  -- Service role bypasses RLS but must still be blocked by immutable-ledger triggers.
+  reset role;
+  set local role service_role;
+  perform set_config('request.jwt.claims','{"role":"service_role"}',true);
   v_denied:=false;
   begin
     update public.commerce_journal_entries set description='tampered'
@@ -192,6 +210,35 @@ begin
   exception when object_not_in_prerequisite_state then v_denied:=true;
   end;
   if not v_denied then raise exception 'Posted ledger immutability was not enforced'; end if;
+
+  reset role;
+  set local role authenticated;
+  perform set_config('request.jwt.claim.sub','e1200000-0000-4000-8000-000000000001',true);
+  perform set_config('request.jwt.claims','{"sub":"e1200000-0000-4000-8000-000000000001","role":"authenticated","aud":"authenticated"}',true);
+  v_reversal:=public.reverse_commerce_journal_entry(
+    'e1200000-0000-4000-8000-000000000101',v_journal,'Correct the expense classification'
+  );
+  if (select status from public.commerce_journal_entries where id=v_journal)<>'reversed'
+    or (select status from public.commerce_journal_entries where id=v_reversal)<>'posted' then
+    raise exception 'Journal reversal did not atomically mark the original and post the reversing entry';
+  end if;
+
+  reset role;
+  set local role service_role;
+  perform set_config('request.jwt.claims','{"role":"service_role"}',true);
+  v_denied:=false;
+  begin
+    update public.commerce_journal_entries set description='tampered after reversal'
+    where id=v_journal;
+    raise exception 'Reversed journal entry was editable';
+  exception when object_not_in_prerequisite_state then v_denied:=true;
+  end;
+  if not v_denied then raise exception 'Reversed ledger immutability was not enforced'; end if;
+
+  reset role;
+  set local role authenticated;
+  perform set_config('request.jwt.claim.sub','e1200000-0000-4000-8000-000000000001',true);
+  perform set_config('request.jwt.claims','{"sub":"e1200000-0000-4000-8000-000000000001","role":"authenticated","aud":"authenticated"}',true);
 
   -- Finance reporting sees a balanced trial balance; reconciliation requires matches.
   if (select coalesce(sum(debit_total_minor),0) from public.commerce_trial_balance
@@ -239,6 +286,13 @@ begin
   end if;
   if commerce_private.has_workspace_permission('e1200000-0000-4000-8000-000000000101','finance.manage') then
     raise exception 'Custom reporting role gained finance privileges';
+  end if;
+  v_reports:=public.get_commerce_business_reports(
+    'e1200000-0000-4000-8000-000000000101',current_date,current_date
+  );
+  if coalesce((v_reports->>'financials_restricted')::boolean,false) is not true
+    or v_reports ? 'customer_email' then
+    raise exception 'Analyst report exposed finance-only or customer-identifying information';
   end if;
 end;
 $$;
