@@ -17,8 +17,8 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     env:
-      SUPABASE_URL: \${{ vars.COMMERCE_OPERATIONS_SUPABASE_URL }}
-      SUPABASE_SERVICE_ROLE_KEY: \${{ secrets.COMMERCE_OPERATIONS_SUPABASE_SERVICE_ROLE_KEY }}
+      SUPABASE_URL: ${{ vars.COMMERCE_OPERATIONS_SUPABASE_URL }}
+      SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.COMMERCE_OPERATIONS_SUPABASE_SERVICE_ROLE_KEY }}
       EXPECTED_PROJECT_REF: ooflgfianrnbgtrnispu
     steps:
       - name: Verify the dedicated Commerce database target
