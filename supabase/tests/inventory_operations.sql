@@ -188,10 +188,6 @@ begin
   if public.fail_commerce_payment_initialization(
     'd9900000-0000-4000-8000-000000000101',v_order,'paystack'
   ) is not true then raise exception 'Could not mark test payment attempt failed'; end if;
-  update public.commerce_orders
-  set reservation_expires_at=now()-interval '1 minute'
-  where id=v_order;
-
   -- A pending provider attempt, even with an old expiry, must retain the reservation.
   v_pending_order := public.place_commerce_order(
     'd9900000-0000-4000-8000-000000000101',
@@ -200,11 +196,13 @@ begin
     'd9900000-0000-4000-8000-000000000301',
     null,1,'pending-inventory-order-02','flutterwave'
   );
+  reset role;
+  -- Authenticated workspace writes intentionally cannot change reservation-control
+  -- timestamps; use the test database owner to make both fixtures expired.
   update public.commerce_orders
   set reservation_expires_at=now()-interval '1 minute'
-  where id=v_pending_order;
+  where id in (v_order,v_pending_order);
 
-  reset role;
   select jsonb_build_object(
     'status',o.status,
     'payment_status',o.payment_status,
