@@ -460,7 +460,7 @@ export async function verifyProviderSandboxTestAction(formData: FormData) {
       signal: AbortSignal.timeout(15_000),
       cache: 'no-store'
     });
-    const result = await response.json() as Record<string, any>;
+    const result = await response.json() as ProviderApiResponse;
     const data = result.data ?? {};
     const reference = run.provider === 'paystack' ? data.reference : data.tx_ref;
     const transactionId = String(data.id ?? '');
