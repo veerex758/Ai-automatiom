@@ -26,7 +26,7 @@ insert into public.commerce_products(id,workspace_id,title,status)
 values ('d9900000-0000-4000-8000-000000000501','d9900000-0000-4000-8000-000000000101','Inventory Test Product','active');
 
 insert into public.commerce_product_variants(id,workspace_id,product_id,sku,title,price_minor,currency)
-values ('d9900000-0000-4000-8000-000000000601','d9900000-0000-4000-8000-000000000501','d9900000-0000-4000-8000-000000000501','INV-OPS-01','Default',2500,'NGN');
+values ('d9900000-0000-4000-8000-000000000601','d9900000-0000-4000-8000-000000000101','d9900000-0000-4000-8000-000000000501','INV-OPS-01','Default',2500,'NGN');
 
 insert into public.commerce_inventory_levels(workspace_id,variant_id,location_id,quantity_on_hand,quantity_reserved)
 values
