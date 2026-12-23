@@ -89,7 +89,10 @@ begin
   perform set_config('request.jwt.claims','{"sub":"e1200000-0000-4000-8000-000000000004","role":"authenticated","aud":"authenticated"}',true);
   perform public.receive_commerce_purchase_order(
     'e1200000-0000-4000-8000-000000000101',v_po,
-    '[{"item_id":(select id from public.commerce_purchase_order_items where purchase_order_id='''||v_po::text||'''),"quantity":5}]'::jsonb,
+    jsonb_build_array(jsonb_build_object(
+      'item_id',(select id from public.commerce_purchase_order_items where purchase_order_id=v_po),
+      'quantity',5
+    )),
     'Received and counted at warehouse'
   );
 
@@ -191,11 +194,12 @@ begin
   if not v_denied then raise exception 'Posted ledger immutability was not enforced'; end if;
 
   -- Finance reporting sees a balanced trial balance; reconciliation requires matches.
-  if exists (
-    select 1 from public.commerce_trial_balance
-    where workspace_id='e1200000-0000-4000-8000-000000000101'
-      and debit_total_minor<>credit_total_minor
-  ) then raise exception 'Trial balance is not balanced'; end if;
+  if (select coalesce(sum(debit_total_minor),0) from public.commerce_trial_balance
+      where workspace_id='e1200000-0000-4000-8000-000000000101')
+     <> (select coalesce(sum(credit_total_minor),0) from public.commerce_trial_balance
+      where workspace_id='e1200000-0000-4000-8000-000000000101') then
+    raise exception 'Trial balance is not balanced';
+  end if;
   v_bank_account:=public.create_commerce_bank_account(
     'e1200000-0000-4000-8000-000000000101','Test Bank','Test Bank','4455',v_payment_account,'NGN'
   );
@@ -226,6 +230,10 @@ begin
   perform public.set_commerce_workspace_member_role(
     'e1200000-0000-4000-8000-000000000101','e1200000-0000-4000-8000-000000000006','custom',v_custom_role
   );
+  reset role;
+  set local role authenticated;
+  perform set_config('request.jwt.claim.sub','e1200000-0000-4000-8000-000000000006',true);
+  perform set_config('request.jwt.claims','{"sub":"e1200000-0000-4000-8000-000000000006","role":"authenticated","aud":"authenticated"}',true);
   if not commerce_private.has_workspace_permission('e1200000-0000-4000-8000-000000000101','reports.read') then
     raise exception 'Custom role permission was not applied';
   end if;
