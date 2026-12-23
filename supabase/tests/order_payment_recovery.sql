@@ -38,6 +38,7 @@ declare
   v_count integer;
   v_on_hand integer;
   v_reserved integer;
+  v_retry_debug jsonb;
 begin
   -- Cash POS transaction is idempotent and reserves stock once.
   v_cash_order := public.place_commerce_order(
@@ -143,6 +144,21 @@ begin
   set local role authenticated;
   perform set_config('request.jwt.claim.sub', 'd3300000-0000-4000-8000-000000000001', true);
   perform set_config('request.jwt.claims', '{"sub":"d3300000-0000-4000-8000-000000000001","role":"authenticated","aud":"authenticated"}', true);
+  select jsonb_build_object(
+    'status',o.status,
+    'payment_status',o.payment_status,
+    'reservation_expires_at',o.reservation_expires_at,
+    'recovery_status',o.reservation_recovery_status,
+    'attempts',coalesce((
+      select jsonb_agg(jsonb_build_object('status',pa.status,'provider_reference',pa.provider_reference))
+      from public.commerce_payment_attempts pa
+      where pa.workspace_id=o.workspace_id and pa.order_id=o.id
+    ),'[]'::jsonb)
+  ) into v_retry_debug
+  from public.commerce_orders o
+  where o.id=v_failed_order and o.workspace_id='d3300000-0000-4000-8000-000000000101';
+  raise notice 'Payment retry fixture: %',v_retry_debug;
+
   v_new_retry := public.create_commerce_payment_retry(
     'd3300000-0000-4000-8000-000000000101', v_failed_order, 'flutterwave'
   );
