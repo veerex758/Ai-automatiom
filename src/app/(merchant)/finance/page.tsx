@@ -309,7 +309,7 @@ export default async function FinancePage({ searchParams }: Props) {
           </article>
         ))}
       </section>
-      <p className="fine-print">All amounts are stored in the workspace currency's minor units. For NGN, 100 minor units equal ₦1.00. Posted ledger entries cannot be edited or deleted; use a reversing journal with an audit reason.</p>
+      <p className="fine-print">All amounts are stored in the workspace currency&apos;s minor units. For NGN, 100 minor units equal ₦1.00. Posted ledger entries cannot be edited or deleted; use a reversing journal with an audit reason.</p>
     </>
   );
 }
