@@ -127,3 +127,28 @@ drop trigger if exists commerce_wake_order_cogs_from_item on public.commerce_ord
 create trigger commerce_wake_order_cogs_from_item
 after insert on public.commerce_order_items
 for each row execute function commerce_private.wake_fulfilled_order_cogs_from_item();
+
+-- Idempotently backfill legacy paid/fulfilled orders that pre-date the journal hooks.
+update public.commerce_orders o
+set payment_status=o.payment_status
+where o.payment_status='paid'
+  and exists (
+    select 1 from public.commerce_payment_attempts pa
+    where pa.workspace_id=o.workspace_id and pa.order_id=o.id and pa.status='succeeded'
+  )
+  and not exists (
+    select 1 from public.commerce_journal_entries je
+    where je.workspace_id=o.workspace_id and je.source_type='order_payment' and je.source_id=o.id
+  );
+
+update public.commerce_orders o
+set status=o.status
+where o.status='fulfilled'
+  and exists (
+    select 1 from public.commerce_order_items oi
+    where oi.workspace_id=o.workspace_id and oi.order_id=o.id and oi.unit_cost_minor>0
+  )
+  and not exists (
+    select 1 from public.commerce_journal_entries je
+    where je.workspace_id=o.workspace_id and je.source_type='order_cogs' and je.source_id=o.id
+  );
