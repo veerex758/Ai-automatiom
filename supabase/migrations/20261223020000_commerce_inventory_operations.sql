@@ -980,18 +980,15 @@ begin
     pg_catalog.hashtextextended(v_order_id::text || ':guest-payment-retry',0)
   );
 
-  if v_order_status <> 'pending' or v_payment_status <> 'failed'
-    or v_recovery_status <> 'active'
-    or v_reservation_expires_at is null or v_reservation_expires_at <= now() then
-    return jsonb_build_object('error','not_retryable');
-  end if;
-
   select pa.id,pa.provider_environment
   into v_existing_attempt_id,v_existing_environment
   from public.commerce_payment_attempts pa
   where pa.workspace_id=v_workspace_id and pa.order_id=v_order_id and pa.status='pending'
   order by pa.created_at desc limit 1 for update;
 
+  -- Idempotent duplicates must resolve to the original pending attempt even
+  -- after the first request moved the order payment state back to pending.
+  -- This never creates a new attempt and never releases its stock hold.
   if v_existing_attempt_id is not null then
     if v_existing_environment is distinct from p_provider_environment then
       return jsonb_build_object('error','payment_environment_mismatch');
@@ -1001,6 +998,12 @@ begin
       'public_token',p_public_token,'payment_attempt_id',v_existing_attempt_id,
       'provider_environment',v_existing_environment
     );
+  end if;
+
+  if v_order_status <> 'pending' or v_payment_status <> 'failed'
+    or v_recovery_status <> 'active'
+    or v_reservation_expires_at is null or v_reservation_expires_at <= now() then
+    return jsonb_build_object('error','not_retryable');
   end if;
 
   if exists (
