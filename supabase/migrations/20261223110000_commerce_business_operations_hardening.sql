@@ -122,8 +122,8 @@ begin
     where id=old.journal_entry_id and workspace_id=old.workspace_id;
   end if;
 
-  if v_status='posted' then
-    raise exception 'Posted journal entries are immutable; post a reversing entry instead' using errcode='55000';
+  if v_status in ('posted','reversed') then
+    raise exception 'Posted and reversed journal entries are immutable; post a correcting entry instead' using errcode='55000';
   end if;
   return case when tg_op='DELETE' then old else new end;
 end;
