@@ -19,6 +19,20 @@ function integer(formData: FormData, name: string, minimum = 0, maximum = 2_000_
 function validUuid(value: string) {
   return /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
 }
+type ProviderApiResponse = {
+  status?: unknown;
+  data?: {
+    authorization_url?: unknown;
+    link?: unknown;
+    reference?: unknown;
+    tx_ref?: unknown;
+    id?: unknown;
+    status?: unknown;
+    amount?: unknown;
+    currency?: unknown;
+  } | null;
+};
+
 function safeErrorCode(error: unknown) {
   const message = error instanceof Error ? error.message : String(error ?? '');
   if (/permission|not permitted|not authorised|not authorized/i.test(message)) return 'permission';
@@ -389,7 +403,7 @@ export async function startProviderSandboxTestAction(formData: FormData) {
       signal: AbortSignal.timeout(15_000),
       cache: 'no-store'
     });
-    const result = await response.json() as Record<string, any>;
+    const result = await response.json() as ProviderApiResponse;
     const paymentUrl = provider === 'paystack' ? result.data?.authorization_url : result.data?.link;
     const providerReference = provider === 'paystack' ? result.data?.reference : result.data?.tx_ref;
     initialized = response.ok
