@@ -71,7 +71,7 @@ alter table public.commerce_workspace_members
   add constraint commerce_workspace_members_custom_role_fk
   foreign key (custom_role_id,workspace_id)
   references public.commerce_workspace_roles(id,workspace_id)
-  on delete set null;
+  on delete restrict;
 alter table public.commerce_workspace_members
   drop constraint if exists commerce_workspace_members_custom_role_check;
 alter table public.commerce_workspace_members
@@ -497,7 +497,6 @@ create table public.commerce_supplier_payments (
   journal_entry_id uuid,
   created_at timestamptz not null default now(),
   foreign key (supplier_invoice_id,workspace_id) references public.commerce_supplier_invoices(id,workspace_id),
-  foreign key (cash_account_id,workspace_id) references public.commerce_chart_of_accounts(id,workspace_id),
   unique (workspace_id,payment_method,transaction_reference)
 );
 
@@ -675,6 +674,14 @@ create table public.commerce_journal_lines (
 );
 create index commerce_journal_lines_entry_idx on public.commerce_journal_lines(workspace_id,journal_entry_id);
 create index commerce_journal_lines_account_idx on public.commerce_journal_lines(workspace_id,account_id,created_at desc);
+alter table public.commerce_journal_lines
+  add constraint commerce_journal_lines_id_workspace_unique unique (id,workspace_id);
+alter table public.commerce_supplier_payments
+  add constraint commerce_supplier_payments_cash_account_fk
+  foreign key (cash_account_id,workspace_id) references public.commerce_chart_of_accounts(id,workspace_id);
+alter table public.commerce_bank_statement_lines
+  add constraint commerce_bank_statement_lines_journal_fk
+  foreign key (matched_journal_line_id,workspace_id) references public.commerce_journal_lines(id,workspace_id);
 
 create or replace function commerce_private.seed_commerce_chart_of_accounts()
 returns trigger
@@ -1068,7 +1075,6 @@ create table public.commerce_bank_statement_lines (
   matched_at timestamptz,
   created_at timestamptz not null default now(),
   foreign key (reconciliation_id,workspace_id) references public.commerce_bank_reconciliations(id,workspace_id) on delete cascade,
-  foreign key (matched_journal_line_id) references public.commerce_journal_lines(id),
   unique (id,workspace_id)
 );
 
@@ -1339,6 +1345,11 @@ declare
   v_receipt uuid;
   v_reference text;
   v_line record;
+  v_item_id uuid;
+  v_receive_quantity integer;
+  v_variant_id uuid;
+  v_quantity_ordered integer;
+  v_quantity_received integer;
   v_unit_cost bigint;
   v_total bigint:=0;
   v_inventory_account uuid;
@@ -1364,33 +1375,35 @@ begin
     select (x->>'item_id')::uuid as item_id,(x->>'quantity')::integer as quantity
     from jsonb_array_elements(p_lines) x
   loop
-    if v_line.quantity is null or v_line.quantity<=0 then raise exception 'Receipt quantity must be positive' using errcode='22023'; end if;
+    v_item_id:=v_line.item_id;
+    v_receive_quantity:=v_line.quantity;
+    if v_receive_quantity is null or v_receive_quantity<=0 then raise exception 'Receipt quantity must be positive' using errcode='22023'; end if;
     select oi.variant_id,oi.quantity_ordered,oi.quantity_received,oi.unit_cost_minor
-    into v_line.variant_id,v_line.quantity_ordered,v_line.quantity_received,v_unit_cost
+    into v_variant_id,v_quantity_ordered,v_quantity_received,v_unit_cost
     from public.commerce_purchase_order_items oi
-    where oi.id=v_line.item_id and oi.purchase_order_id=p_purchase_order_id and oi.workspace_id=p_workspace_id
+    where oi.id=v_item_id and oi.purchase_order_id=p_purchase_order_id and oi.workspace_id=p_workspace_id
     for update;
-    if not found or v_line.quantity>v_line.quantity_ordered-v_line.quantity_received then
+    if not found or v_receive_quantity>v_quantity_ordered-v_quantity_received then
       raise exception 'Receipt exceeds the outstanding ordered quantity' using errcode='23514';
     end if;
 
     update public.commerce_purchase_order_items
-    set quantity_received=quantity_received+v_line.quantity
-    where id=v_line.item_id and workspace_id=p_workspace_id;
+    set quantity_received=quantity_received+v_receive_quantity
+    where id=v_item_id and workspace_id=p_workspace_id;
 
     insert into public.commerce_inventory_levels(workspace_id,variant_id,location_id,quantity_on_hand,quantity_reserved)
-    values (p_workspace_id,v_line.variant_id,v_po.destination_location_id,v_line.quantity,0)
+    values (p_workspace_id,v_variant_id,v_po.destination_location_id,v_receive_quantity,0)
     on conflict (variant_id,location_id) do update
       set quantity_on_hand=public.commerce_inventory_levels.quantity_on_hand+excluded.quantity_on_hand,
           updated_at=now();
 
     insert into public.commerce_inventory_adjustments(workspace_id,variant_id,location_id,delta,reason,actor_user_id)
-    values (p_workspace_id,v_line.variant_id,v_po.destination_location_id,v_line.quantity,'Goods receipt '||v_reference,v_actor);
+    values (p_workspace_id,v_variant_id,v_po.destination_location_id,v_receive_quantity,'Goods receipt '||v_reference,v_actor);
 
     insert into public.commerce_purchase_receipt_items(workspace_id,receipt_id,purchase_order_item_id,variant_id,location_id,quantity_received,unit_cost_minor)
-    values (p_workspace_id,v_receipt,v_line.item_id,v_line.variant_id,v_po.destination_location_id,v_line.quantity,v_unit_cost);
+    values (p_workspace_id,v_receipt,v_item_id,v_variant_id,v_po.destination_location_id,v_receive_quantity,v_unit_cost);
 
-    v_total:=v_total+(v_line.quantity::bigint*v_unit_cost);
+    v_total:=v_total+(v_receive_quantity::bigint*v_unit_cost);
   end loop;
 
   update public.commerce_purchase_orders po
@@ -1922,9 +1935,9 @@ create or replace view public.commerce_trial_balance
 with (security_invoker=true)
 as
 select a.workspace_id,a.id as account_id,a.code,a.name,a.account_type,a.normal_balance,
-  coalesce(sum(l.debit_minor),0)::bigint as debit_total_minor,
-  coalesce(sum(l.credit_minor),0)::bigint as credit_total_minor,
-  (coalesce(sum(l.debit_minor),0)-coalesce(sum(l.credit_minor),0))::bigint as net_debit_minor
+  coalesce(sum(l.debit_minor) filter (where e.id is not null),0)::bigint as debit_total_minor,
+  coalesce(sum(l.credit_minor) filter (where e.id is not null),0)::bigint as credit_total_minor,
+  (coalesce(sum(l.debit_minor) filter (where e.id is not null),0)-coalesce(sum(l.credit_minor) filter (where e.id is not null),0))::bigint as net_debit_minor
 from public.commerce_chart_of_accounts a
 left join public.commerce_journal_lines l on l.account_id=a.id and l.workspace_id=a.workspace_id
 left join public.commerce_journal_entries e on e.id=l.journal_entry_id and e.workspace_id=l.workspace_id and e.status='posted'
@@ -1934,7 +1947,7 @@ create or replace view public.commerce_profit_and_loss
 with (security_invoker=true)
 as
 select a.workspace_id,a.account_type,a.code,a.name,
-  coalesce(sum(l.credit_minor-l.debit_minor),0)::bigint as net_amount_minor
+  coalesce(sum(l.credit_minor-l.debit_minor) filter (where e.id is not null),0)::bigint as net_amount_minor
 from public.commerce_chart_of_accounts a
 left join public.commerce_journal_lines l on l.account_id=a.id and l.workspace_id=a.workspace_id
 left join public.commerce_journal_entries e on e.id=l.journal_entry_id and e.workspace_id=l.workspace_id and e.status='posted'
@@ -1945,8 +1958,8 @@ create or replace view public.commerce_balance_sheet
 with (security_invoker=true)
 as
 select a.workspace_id,a.account_type,a.code,a.name,
-  case when a.normal_balance='debit' then sum(l.debit_minor-l.credit_minor)
-       else sum(l.credit_minor-l.debit_minor) end::bigint as balance_minor
+  case when a.normal_balance='debit' then coalesce(sum(l.debit_minor-l.credit_minor) filter (where e.id is not null),0)
+       else coalesce(sum(l.credit_minor-l.debit_minor) filter (where e.id is not null),0) end::bigint as balance_minor
 from public.commerce_chart_of_accounts a
 left join public.commerce_journal_lines l on l.account_id=a.id and l.workspace_id=a.workspace_id
 left join public.commerce_journal_entries e on e.id=l.journal_entry_id and e.workspace_id=l.workspace_id and e.status='posted'
