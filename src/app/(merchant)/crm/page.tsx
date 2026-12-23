@@ -49,7 +49,6 @@ export default async function CrmPage({ searchParams }: Props) {
     const customer = customers.find((c) => c.id === id);
     return customer?.full_name || customer?.email || customer?.phone || 'Customer';
   };
-  const customersById = new Map(customers.map((customer) => [customer.id, customer]));
 
   return (
     <>
