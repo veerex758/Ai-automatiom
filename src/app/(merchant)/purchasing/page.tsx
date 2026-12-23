@@ -63,14 +63,11 @@ export default async function PurchasingPage({ searchParams }: Props) {
   const invoices = (invoiceResult.data ?? []) as Invoice[];
   const paymentAccounts = (Array.isArray(accountResult.data) ? accountResult.data : []) as PaymentAccount[];
 
-  const [itemResult, memberResult] = await Promise.all([
-    orders.length
-      ? supabase.from('commerce_purchase_order_items')
-          .select('id,purchase_order_id,variant_id,quantity_ordered,quantity_received,unit_cost_minor')
-          .eq('workspace_id', workspace.id).in('purchase_order_id', orders.map((o) => o.id))
-      : Promise.resolve({ data: [] }),
-    Promise.resolve(null)
-  ]);
+  const itemResult = orders.length
+    ? await supabase.from('commerce_purchase_order_items')
+        .select('id,purchase_order_id,variant_id,quantity_ordered,quantity_received,unit_cost_minor')
+        .eq('workspace_id', workspace.id).in('purchase_order_id', orders.map((o) => o.id))
+    : { data: [] };
   const items = (itemResult.data ?? []) as PurchaseItem[];
   const supplierName = (id: string) => suppliers.find((x) => x.id === id)?.display_name ?? 'Supplier';
   const locationName = (id: string) => locations.find((x) => x.id === id)?.name ?? 'Warehouse';
@@ -132,7 +129,6 @@ export default async function PurchasingPage({ searchParams }: Props) {
             <div className="invitation-list">
               {orders.map((order) => {
                 const orderItems = items.filter((item) => item.purchase_order_id === order.id);
-                const outstanding = orderItems.filter((item) => item.quantity_received < item.quantity_ordered);
                 return (
                   <article className="invitation-row" key={order.id}>
                     <div className="invitation-details">
