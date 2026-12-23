@@ -20,6 +20,7 @@ type RetryResult = {
   customer_email?: string;
   customer_name?: string | null;
   customer_phone?: string | null;
+  provider_environment?: 'sandbox' | 'production' | 'unknown';
 };
 
 function orderStatusUrl(origin: string, token: string) {
@@ -53,6 +54,11 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: 'Invalid payment retry request.' }, { status: 400 });
   }
 
+  const providerEnvironment = process.env.COMMERCE_PAYMENT_ENVIRONMENT;
+  if (providerEnvironment !== 'sandbox' && providerEnvironment !== 'production') {
+    return NextResponse.json({ error: 'Online payment mode is not configured for this environment.' }, { status: 503 });
+  }
+
   const gatewaySecret = getConfiguredPaymentProviderSecret(provider);
   if (!gatewaySecret) {
     return NextResponse.json({ error: 'This payment provider is not configured yet.' }, { status: 503 });
@@ -72,7 +78,8 @@ export async function POST(request: Request) {
       p_public_token: token,
       p_provider: provider,
       p_rate_limit_key: rateLimitKey,
-      p_payment_reference: reference
+      p_payment_reference: reference,
+      p_provider_environment: providerEnvironment
     });
 
     if (error) {
@@ -92,8 +99,14 @@ export async function POST(request: Request) {
     if (attempt.error === 'stock_reservation_missing') {
       return NextResponse.json({ error: 'The inventory hold has expired. Please contact the store before paying again.', status_url: statusUrl }, { status: 409 });
     }
+    if (attempt.error === 'payment_environment_mismatch') {
+      return NextResponse.json({ error: 'This payment attempt belongs to another payment environment. Continue from its original checkout link or contact the seller.' }, { status: 409 });
+    }
     if (attempt.error === 'rate_limited') {
       return NextResponse.json({ error: 'Too many payment attempts. Please wait a few minutes.' }, { status: 429 });
+    }
+    if (attempt.provider_environment !== providerEnvironment) {
+      return NextResponse.json({ error: 'The payment environment could not be verified for this attempt.' }, { status: 409 });
     }
     if (!attempt.payment_attempt_id || attempt.existing) {
       return NextResponse.json({ pending: true, status_url: statusUrl }, { status: 409 });
