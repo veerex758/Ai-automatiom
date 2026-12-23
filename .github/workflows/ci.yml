@@ -48,6 +48,22 @@ jobs:
         run: supabase start
       - name: Apply Commerce migrations to disposable local Supabase
         run: supabase db reset --local --no-seed
+      - name: Run SQL regression suites before browser acceptance
+        shell: bash
+        run: |
+          set -euo pipefail
+          DB_CONTAINER="$(docker ps --format '{{.Names}}' | grep -E '^supabase_db_' | head -n 1 || true)"
+          if [[ -z "$DB_CONTAINER" ]]; then
+            echo "Could not find the local Supabase Postgres container."
+            docker ps --format '{{.Names}}'
+            exit 1
+          fi
+
+          for test_file in supabase/tests/*.sql; do
+            echo "::group::${test_file}"
+            docker exec -i "$DB_CONTAINER" psql -U postgres -d postgres -v ON_ERROR_STOP=1 < "$test_file"
+            echo "::endgroup::"
+          done
       - name: Export loopback-only credentials for Playwright
         shell: bash
         run: |
