@@ -58,6 +58,12 @@ export function hasPaystackWebhookSigningSecrets(value?: string) {
   return parsePaystackWebhookSecrets(value).length > 0;
 }
 
+/** Combine rotation-compatible signing secret settings without exposing raw secrets. */
+export function combinePaystackWebhookSigningSecrets(...values: Array<string | undefined>) {
+  const combined = [...new Set(values.flatMap((value) => parsePaystackWebhookSecrets(value)))];
+  return combined.length ? JSON.stringify(combined) : undefined;
+}
+
 /**
  * Verify Paystack's timestamped Paystack-Signature header. Paystack includes
  * one or more v1 entries formatted as <key-id>:<signature>. The key ID is
@@ -142,8 +148,10 @@ export function verifyPaystackSignature(
  * Flutterwave's current webhook contract sends the configured secret hash
  * unchanged in the verif-hash header. Compare it in constant time.
  */
-export function verifyFlutterwaveSignature(headers: Headers, secretHash?: string) {
+export function verifyFlutterwaveSignature(headers: Headers, secretHash?: string | string[]) {
   if (!secretHash) return false;
   const received = headers.get('verif-hash');
-  return Boolean(received && safeEqualText(secretHash, received));
+  if (!received) return false;
+  const candidates = Array.isArray(secretHash) ? secretHash : [secretHash];
+  return candidates.some((candidate) => Boolean(candidate) && safeEqualText(candidate, received));
 }
