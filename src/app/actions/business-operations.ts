@@ -531,3 +531,60 @@ export async function createWorkspaceCustomRoleAction(formData: FormData) {
   revalidatePath('/team');
   redirect('/team?custom=created');
 }
+
+export async function createCrmCustomerAction(formData: FormData) {
+  const { supabase, workspace } = await getMerchantContext();
+  const fullName = field(formData, 'full_name');
+  const email = field(formData, 'email').toLowerCase();
+  const phone = field(formData, 'phone');
+  const stage = field(formData, 'lifecycle_stage') || 'lead';
+  const tags = field(formData, 'tags').split(',').map((tag) => tag.trim().toLowerCase()).filter(Boolean).slice(0, 20);
+  if ((!fullName && !email && !phone) || (email && !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email))
+    || !['lead','prospect','customer','vip','at_risk','inactive'].includes(stage)
+    || tags.some((tag) => tag.length > 40)) redirect('/crm?error=invalid');
+  const { error } = await supabase.from('commerce_customers').insert({
+    workspace_id: workspace.id,
+    full_name: fullName || null, email: email || null, phone: phone || null,
+    lifecycle_stage: stage, tags,
+    source: field(formData, 'source') || null
+  });
+  if (error) redirect('/crm?error=' + safeErrorCode(error));
+  revalidatePath('/crm');
+  revalidatePath('/customers');
+  redirect('/crm?customer=created');
+}
+
+export async function updateCrmCustomerAction(formData: FormData) {
+  const { supabase, workspace } = await getMerchantContext();
+  const customerId = field(formData, 'customer_id');
+  const fullName = field(formData, 'full_name');
+  const email = field(formData, 'email').toLowerCase();
+  const phone = field(formData, 'phone');
+  const stage = field(formData, 'lifecycle_stage');
+  const tags = field(formData, 'tags').split(',').map((tag) => tag.trim().toLowerCase()).filter(Boolean).slice(0, 20);
+  if (!validUuid(customerId) || (!fullName && !email && !phone)
+    || (email && !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email))
+    || !['lead','prospect','customer','vip','at_risk','inactive'].includes(stage)
+    || tags.some((tag) => tag.length > 40)) redirect('/crm?error=invalid');
+  const { error } = await supabase.from('commerce_customers').update({
+    full_name: fullName || null, email: email || null, phone: phone || null,
+    lifecycle_stage: stage, tags, updated_at: new Date().toISOString()
+  }).eq('workspace_id', workspace.id).eq('id', customerId);
+  if (error) redirect('/crm?error=' + safeErrorCode(error));
+  revalidatePath('/crm');
+  revalidatePath('/customers');
+  redirect('/crm?customer=updated');
+}
+
+export async function addCustomerToSegmentAction(formData: FormData) {
+  const { supabase, workspace } = await getMerchantContext();
+  const customerId = field(formData, 'customer_id');
+  const segmentId = field(formData, 'segment_id');
+  if (!validUuid(customerId) || !validUuid(segmentId)) redirect('/crm?error=invalid');
+  const { error } = await supabase.rpc('add_commerce_customer_to_segment', {
+    p_workspace_id: workspace.id, p_customer_id: customerId, p_segment_id: segmentId
+  });
+  if (error) redirect('/crm?error=' + safeErrorCode(error));
+  revalidatePath('/crm');
+  redirect('/crm?segment=updated');
+}
