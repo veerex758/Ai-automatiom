@@ -18,6 +18,24 @@ export function canManageInventory(role: MerchantRole): boolean {
     || role === 'warehouse_operator' || role === 'inventory_clerk';
 }
 
+export function canAdjustInventory(role: MerchantRole): boolean {
+  return role === 'owner' || role === 'admin' || role === 'manager';
+}
+
+export function canTransferInventory(role: MerchantRole): boolean {
+  return role === 'owner' || role === 'admin' || role === 'manager' || role === 'warehouse_operator';
+}
+
+export function canCountInventory(role: MerchantRole): boolean {
+  return role === 'owner' || role === 'admin' || role === 'manager'
+    || role === 'warehouse_operator' || role === 'inventory_clerk';
+}
+
+export function canManageReplenishment(role: MerchantRole): boolean {
+  return role === 'owner' || role === 'admin' || role === 'manager'
+    || role === 'purchasing_agent' || role === 'purchasing_manager';
+}
+
 /** Cashiers can record counter sales only through the cash-tender POS flow. */
 export function canOperatePos(role: MerchantRole): boolean {
   return role === 'owner' || role === 'admin' || role === 'manager' || role === 'cashier';
