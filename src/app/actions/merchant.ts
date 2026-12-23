@@ -1983,3 +1983,120 @@ export async function setProductCollectionMembershipAction(formData: FormData) {
   revalidatePath('/stores');
   redirect('/catalogue/taxonomy?membership=updated');
 }
+
+
+export async function createInventoryTransferAction(formData: FormData) {
+  const { supabase, workspace, role } = await getMerchantContext();
+  if (!['owner','admin','manager'].includes(role)) redirect('/inventory?error=permission');
+  const sourceLocationId = field(formData,'source_location_id');
+  const destinationLocationId = field(formData,'destination_location_id');
+  const variantId = field(formData,'variant_id');
+  const quantity = Number(field(formData,'quantity'));
+  const notes = field(formData,'notes');
+  const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  if (!uuid.test(sourceLocationId) || !uuid.test(destinationLocationId)
+    || sourceLocationId === destinationLocationId || !uuid.test(variantId)
+    || !Number.isSafeInteger(quantity) || quantity < 1 || quantity > 1000000000
+    || notes.length > 500) {
+    redirect('/inventory?error=transfer_invalid');
+  }
+  const { error } = await supabase.rpc('create_commerce_inventory_transfer',{
+    p_workspace_id:workspace.id,
+    p_source_location_id:sourceLocationId,
+    p_destination_location_id:destinationLocationId,
+    p_items:[{variant_id:variantId,quantity}],
+    p_notes:notes || null
+  });
+  if (error) redirect('/inventory?error=transfer');
+  revalidatePath('/inventory');
+  redirect('/inventory?transfer=created');
+}
+
+export async function dispatchInventoryTransferAction(formData: FormData) {
+  const { supabase, workspace, role } = await getMerchantContext();
+  if (!['owner','admin','manager'].includes(role)) redirect('/inventory?error=permission');
+  const transferId = field(formData,'transfer_id');
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(transferId)) {
+    redirect('/inventory?error=transfer_invalid');
+  }
+  const { error } = await supabase.rpc('dispatch_commerce_inventory_transfer',{
+    p_workspace_id:workspace.id,p_transfer_id:transferId
+  });
+  if (error) redirect('/inventory?error=transfer_dispatch');
+  revalidatePath('/inventory');
+  redirect('/inventory?transfer=dispatched');
+}
+
+export async function receiveInventoryTransferAction(formData: FormData) {
+  const { supabase, workspace, role } = await getMerchantContext();
+  if (!['owner','admin','manager'].includes(role)) redirect('/inventory?error=permission');
+  const transferId = field(formData,'transfer_id');
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(transferId)) {
+    redirect('/inventory?error=transfer_invalid');
+  }
+  const { error } = await supabase.rpc('receive_commerce_inventory_transfer',{
+    p_workspace_id:workspace.id,p_transfer_id:transferId
+  });
+  if (error) redirect('/inventory?error=transfer_receive');
+  revalidatePath('/inventory');
+  revalidatePath('/dashboard');
+  redirect('/inventory?transfer=received');
+}
+
+export async function recordInventoryCountAction(formData: FormData) {
+  const { supabase, workspace, role } = await getMerchantContext();
+  if (!['owner','admin','manager'].includes(role)) redirect('/inventory?error=permission');
+  const locationId = field(formData,'location_id');
+  const variantId = field(formData,'variant_id');
+  const countedOnHand = Number(field(formData,'counted_on_hand'));
+  const notes = field(formData,'notes');
+  const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  if (!uuid.test(locationId) || !uuid.test(variantId)
+    || !Number.isSafeInteger(countedOnHand) || countedOnHand < 0 || countedOnHand > 2147483647
+    || notes.length > 500) {
+    redirect('/inventory?error=count_invalid');
+  }
+  const { error } = await supabase.rpc('record_commerce_inventory_count',{
+    p_workspace_id:workspace.id,
+    p_location_id:locationId,
+    p_variant_id:variantId,
+    p_counted_on_hand:countedOnHand,
+    p_notes:notes || null
+  });
+  if (error) redirect('/inventory?error=count');
+  revalidatePath('/inventory');
+  revalidatePath('/dashboard');
+  redirect('/inventory?count=reconciled');
+}
+
+export async function saveInventoryReorderRuleAction(formData: FormData) {
+  const { supabase, workspace, role } = await getMerchantContext();
+  if (!['owner','admin','manager'].includes(role)) redirect('/inventory?error=permission');
+  const locationId = field(formData,'location_id');
+  const variantId = field(formData,'variant_id');
+  const reorderPoint = Number(field(formData,'reorder_point'));
+  const targetQuantity = Number(field(formData,'target_quantity'));
+  const leadTimeDays = Number(field(formData,'lead_time_days') || '3');
+  const preferredSupplierName = field(formData,'preferred_supplier_name');
+  const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  if (!uuid.test(locationId) || !uuid.test(variantId)
+    || !Number.isInteger(reorderPoint) || reorderPoint < 0
+    || !Number.isInteger(targetQuantity) || targetQuantity <= reorderPoint
+    || !Number.isInteger(leadTimeDays) || leadTimeDays < 0 || leadTimeDays > 365
+    || preferredSupplierName.length > 160) {
+    redirect('/inventory?error=reorder_invalid');
+  }
+  const { error } = await supabase.rpc('upsert_commerce_inventory_reorder_rule',{
+    p_workspace_id:workspace.id,
+    p_location_id:locationId,
+    p_variant_id:variantId,
+    p_reorder_point:reorderPoint,
+    p_target_quantity:targetQuantity,
+    p_lead_time_days:leadTimeDays,
+    p_preferred_supplier_name:preferredSupplierName || null,
+    p_is_active:true
+  });
+  if (error) redirect('/inventory?error=reorder');
+  revalidatePath('/inventory');
+  redirect('/inventory?reorder=saved');
+}
