@@ -1,50 +1,106 @@
 import { redirect } from 'next/navigation';
 import { revokeStaffInvitationAction } from '@/app/actions/invitations';
+import {
+  createWorkspaceCustomRoleAction,
+  setWorkspaceMemberRoleAction
+} from '@/app/actions/business-operations';
 import { getMerchantContext } from '@/lib/merchant';
 import { canManageTeam } from '@/lib/merchant-permissions';
 import TeamInviteForm from './invite-form';
 
-type Props = { searchParams: Promise<{ error?: string; revoked?: string }> };
+type Props = { searchParams: Promise<{ error?: string; revoked?: string; role?: string; custom?: string }> };
 type InvitationRow = {
-  id: string;
-  email: string;
-  role: 'manager' | 'cashier' | 'staff';
+  id: string; email: string; role: string;
   status: 'pending' | 'accepted' | 'revoked' | 'expired';
-  created_at: string;
-  expires_at: string;
-  accepted_at: string | null;
-  revoked_at: string | null;
+  created_at: string; expires_at: string;
 };
+type MemberRow = { user_id: string; role: string; custom_role_id: string | null };
+type CustomRole = { id: string; name: string; slug: string; description: string | null; is_active: boolean };
+type Permission = { permission_key: string; category: string; description: string };
+
+const OPERATIONAL_ROLES = [
+  ['admin','Admin'],['owner','Owner'],['manager','Manager'],['staff','Staff'],['cashier','Cashier'],
+  ['warehouse_operator','Warehouse operator'],['inventory_clerk','Inventory clerk'],
+  ['purchasing_agent','Purchasing agent'],['purchasing_manager','Purchasing manager'],
+  ['finance_manager','Finance manager'],['accountant','Accountant'],['sales_agent','Sales agent'],
+  ['customer_support','Customer support'],['analyst','Analyst'],['custom','Custom role']
+] as const;
 
 export default async function TeamPage({ searchParams }: Props) {
   const params = await searchParams;
-  const { supabase, workspace, role } = await getMerchantContext();
+  const { supabase, workspace, role, user } = await getMerchantContext();
   if (!canManageTeam(role)) redirect('/dashboard');
 
-  const { data, error } = await supabase
-    .from('commerce_workspace_invitations')
-    .select('id,email,role,status,created_at,expires_at,accepted_at,revoked_at')
-    .eq('workspace_id', workspace.id)
-    .order('created_at', { ascending: false })
-    .limit(50);
+  const [invitationResult, memberResult, roleResult, permissionResult] = await Promise.all([
+    supabase.from('commerce_workspace_invitations')
+      .select('id,email,role,status,created_at,expires_at')
+      .eq('workspace_id', workspace.id).order('created_at', { ascending: false }).limit(50),
+    supabase.from('commerce_workspace_members')
+      .select('user_id,role,custom_role_id').eq('workspace_id', workspace.id).order('created_at'),
+    supabase.from('commerce_workspace_roles')
+      .select('id,name,slug,description,is_active').eq('workspace_id', workspace.id).eq('is_active', true).order('name'),
+    supabase.from('commerce_permission_catalog')
+      .select('permission_key,category,description').order('category').order('permission_key')
+  ]);
 
-  const invitations = (data ?? []) as InvitationRow[];
+  const invitations = (invitationResult.data ?? []) as InvitationRow[];
+  const members = (memberResult.data ?? []) as MemberRow[];
+  const customRoles = (roleResult.data ?? []) as CustomRole[];
+  const permissions = (permissionResult.data ?? []) as Permission[];
   const now = Date.now();
+  const permittedRoles = role === 'owner'
+    ? OPERATIONAL_ROLES
+    : OPERATIONAL_ROLES.filter(([value]) => value !== 'owner' && value !== 'admin');
 
   return (
     <>
       <div className="page-heading">
         <div>
           <p className="eyebrow">PEOPLE & ACCESS</p>
-          <h1>Team</h1>
-          <p className="muted">Invite trusted people into {workspace.name} and manage outstanding invitations.</p>
+          <h1>Team & permissions</h1>
+          <p className="muted">Manage workspace members, operational roles and fine-grained permission bundles for {workspace.name}.</p>
         </div>
       </div>
 
       {params.revoked ? <p className="notice-success">Invitation revoked. Its link can no longer be used.</p> : null}
-      {params.error === 'permission' ? <p className="notice-error">Only workspace owners and admins can manage invitations.</p> : null}
-      {params.error === 'revoke' ? <p className="notice-error">That invitation could not be revoked. It may already have been used, revoked or expired.</p> : null}
-      {error ? <p className="notice-error">Invitations could not be loaded. Refresh the page to retry.</p> : null}
+      {params.role ? <p className="notice-success">Workspace member role updated.</p> : null}
+      {params.custom ? <p className="notice-success">Custom role created.</p> : null}
+      {params.error ? <p className="notice-error">The staff change could not be completed. Check permissions and workspace membership.</p> : null}
+      {invitationResult.error || memberResult.error || roleResult.error || permissionResult.error
+        ? <p className="notice-error">Some team and permission records could not be loaded.</p> : null}
+
+      <section className="surface-card">
+        <div className="section-heading">
+          <div><h2>Workspace members</h2><p className="muted">{members.length} active memberships. User IDs are shown where a verified profile label is not yet available.</p></div>
+        </div>
+        <div className="invitation-list">
+          {members.map((member) => (
+            <article className="invitation-row" key={member.user_id}>
+              <div className="invitation-details">
+                <strong>{member.user_id === user.id ? 'You' : 'Workspace member'} · {member.user_id.slice(0, 8)}</strong>
+                <small>{member.role.replaceAll('_',' ')}{member.custom_role_id ? ' · Custom permission set' : ''}</small>
+                <small>{member.user_id}</small>
+              </div>
+              <form action={setWorkspaceMemberRoleAction} className="stack-form" style={{ minWidth: '230px' }}>
+                <input type="hidden" name="user_id" value={member.user_id} />
+                <label>Role
+                  <select name="role" defaultValue={member.role}>
+                    {permittedRoles.map(([value,label]) => <option value={value} key={value}>{label}</option>)}
+                  </select>
+                </label>
+                <label>Custom role (when selected)
+                  <select name="custom_role_id" defaultValue={member.custom_role_id ?? ''}>
+                    <option value="">Choose a custom role</option>
+                    {customRoles.map((custom) => <option value={custom.id} key={custom.id}>{custom.name}</option>)}
+                  </select>
+                </label>
+                <button className="table-action" type="submit">Update role</button>
+              </form>
+            </article>
+          ))}
+          {!members.length ? <div className="empty-state"><strong>No members listed</strong><p>Workspace memberships will appear here.</p></div> : null}
+        </div>
+      </section>
 
       <div className="content-columns">
         <section className="surface-card form-card">
@@ -52,41 +108,62 @@ export default async function TeamPage({ searchParams }: Props) {
             <div><h2>Invite a team member</h2><p className="muted">Create a secure, single-use invitation link.</p></div>
           </div>
           <TeamInviteForm />
-          <p className="fine-print">Owners and admins can issue and revoke invitations. Invited users can receive manager, cashier or staff access. Cashier access is limited to cash-only POS sales; invitations cannot grant owner or admin access. Each account can join one Commerce workspace in this MVP.</p>
+          <p className="fine-print">Only owners and admins can issue invitations. Owner/admin privileges cannot be granted by an invitation. All invitation tokens are single-use and expire after seven days.</p>
         </section>
 
-        <section className="surface-card">
+        <section className="surface-card form-card">
           <div className="section-heading">
-            <div><h2>Invitations</h2><p className="muted">{invitations.length} recent invitations</p></div>
+            <div><h2>Create a custom role</h2><p className="muted">Grant only the permissions needed for a specific job.</p></div>
           </div>
-          {invitations.length ? (
-            <div className="invitation-list">
-              {invitations.map((invitation) => {
-                const expired = invitation.status === 'pending' && new Date(invitation.expires_at).getTime() <= now;
-                const status = expired ? 'expired' : invitation.status;
-                return (
-                  <article className="invitation-row" key={invitation.id}>
-                    <div className="invitation-details">
-                      <strong>{invitation.email}</strong>
-                      <small>{invitation.role} · Created {new Date(invitation.created_at).toLocaleDateString()}</small>
-                      {status === 'pending' ? <small>Expires {new Date(invitation.expires_at).toLocaleString()}</small> : null}
-                    </div>
-                    <span className={status === 'accepted' ? 'status-pill status-active' : 'status-pill status-draft'}>{status}</span>
-                    {status === 'pending' ? (
-                      <form action={revokeStaffInvitationAction}>
-                        <input type="hidden" name="invitation_id" value={invitation.id} />
-                        <button className="table-action" type="submit">Revoke</button>
-                      </form>
-                    ) : null}
-                  </article>
-                );
-              })}
+          <form action={createWorkspaceCustomRoleAction} className="stack-form">
+            <label>Role name<input name="name" minLength={2} maxLength={80} required placeholder="e.g. Stock auditor" /></label>
+            <label>Role slug<input name="slug" pattern="[a-z0-9]+(-[a-z0-9]+)*" required placeholder="stock-auditor" /></label>
+            <label>Description<input name="description" maxLength={300} placeholder="Read inventory and reconcile counts" /></label>
+            <div className="stack-form">
+              <strong>Allowed permissions</strong>
+              {permissions.map((permission) => (
+                <label key={permission.permission_key} className="checkbox-row">
+                  <input type="checkbox" name="permissions" value={permission.permission_key} />
+                  <span><strong>{permission.permission_key}</strong><small>{permission.description}</small></span>
+                </label>
+              ))}
             </div>
-          ) : (
-            <div className="empty-state"><strong>No invitations yet</strong><p>Invitations you create will appear here.</p></div>
-          )}
+            <button className="primary-button" type="submit">Create custom role</button>
+          </form>
         </section>
       </div>
+
+      <section className="surface-card">
+        <div className="section-heading">
+          <div><h2>Invitations</h2><p className="muted">{invitations.length} recent invitations</p></div>
+        </div>
+        {invitations.length ? (
+          <div className="invitation-list">
+            {invitations.map((invitation) => {
+              const expired = invitation.status === 'pending' && new Date(invitation.expires_at).getTime() <= now;
+              const status = expired ? 'expired' : invitation.status;
+              return (
+                <article className="invitation-row" key={invitation.id}>
+                  <div className="invitation-details">
+                    <strong>{invitation.email}</strong>
+                    <small>{invitation.role.replaceAll('_',' ')} · Created {new Date(invitation.created_at).toLocaleDateString()}</small>
+                    {status === 'pending' ? <small>Expires {new Date(invitation.expires_at).toLocaleString()}</small> : null}
+                  </div>
+                  <span className={status === 'accepted' ? 'status-pill status-active' : 'status-pill status-draft'}>{status}</span>
+                  {status === 'pending' ? (
+                    <form action={revokeStaffInvitationAction}>
+                      <input type="hidden" name="invitation_id" value={invitation.id} />
+                      <button className="table-action" type="submit">Revoke</button>
+                    </form>
+                  ) : null}
+                </article>
+              );
+            })}
+          </div>
+        ) : (
+          <div className="empty-state"><strong>No invitations yet</strong><p>Invitations you create will appear here.</p></div>
+        )}
+      </section>
     </>
   );
 }
