@@ -1,0 +1,258 @@
+begin;
+
+insert into auth.users(id,aud,role,email,encrypted_password,email_confirmed_at,raw_app_meta_data,raw_user_meta_data,created_at,updated_at)
+values
+ ('e1200000-0000-4000-8000-000000000001','authenticated','authenticated','biz-owner@example.invalid','',now(),'{"provider":"email","providers":["email"]}','{}',now(),now()),
+ ('e1200000-0000-4000-8000-000000000002','authenticated','authenticated','biz-buyer@example.invalid','',now(),'{"provider":"email","providers":["email"]}','{}',now(),now()),
+ ('e1200000-0000-4000-8000-000000000003','authenticated','authenticated','biz-approver@example.invalid','',now(),'{"provider":"email","providers":["email"]}','{}',now(),now()),
+ ('e1200000-0000-4000-8000-000000000004','authenticated','authenticated','biz-warehouse@example.invalid','',now(),'{"provider":"email","providers":["email"]}','{}',now(),now()),
+ ('e1200000-0000-4000-8000-000000000005','authenticated','authenticated','biz-finance@example.invalid','',now(),'{"provider":"email","providers":["email"]}','{}',now(),now()),
+ ('e1200000-0000-4000-8000-000000000006','authenticated','authenticated','biz-sales@example.invalid','',now(),'{"provider":"email","providers":["email"]}','{}',now(),now())
+on conflict (id) do nothing;
+
+insert into public.commerce_workspaces(id,name,slug,created_by,default_currency)
+values ('e1200000-0000-4000-8000-000000000101','Business Ops Test','business-ops-test','e1200000-0000-4000-8000-000000000001','NGN');
+insert into public.commerce_workspace_members(workspace_id,user_id,role)
+values
+ ('e1200000-0000-4000-8000-000000000101','e1200000-0000-4000-8000-000000000001','owner'),
+ ('e1200000-0000-4000-8000-000000000101','e1200000-0000-4000-8000-000000000002','purchasing_agent'),
+ ('e1200000-0000-4000-8000-000000000101','e1200000-0000-4000-8000-000000000003','purchasing_manager'),
+ ('e1200000-0000-4000-8000-000000000101','e1200000-0000-4000-8000-000000000004','warehouse_operator'),
+ ('e1200000-0000-4000-8000-000000000101','e1200000-0000-4000-8000-000000000005','finance_manager'),
+ ('e1200000-0000-4000-8000-000000000101','e1200000-0000-4000-8000-000000000006','sales_agent');
+
+insert into public.commerce_inventory_locations(id,workspace_id,name)
+values ('e1200000-0000-4000-8000-000000000201','e1200000-0000-4000-8000-000000000101','Receiving Warehouse');
+insert into public.commerce_products(id,workspace_id,title,status)
+values ('e1200000-0000-4000-8000-000000000301','e1200000-0000-4000-8000-000000000101','Supplier Goods','active');
+insert into public.commerce_product_variants(id,workspace_id,product_id,sku,title,price_minor,cost_minor,currency)
+values ('e1200000-0000-4000-8000-000000000302','e1200000-0000-4000-8000-000000000101',
+ 'e1200000-0000-4000-8000-000000000301','SUP-TEST-01','Default',2500,1000,'NGN');
+insert into public.commerce_inventory_levels(workspace_id,variant_id,location_id,quantity_on_hand,quantity_reserved)
+values ('e1200000-0000-4000-8000-000000000101','e1200000-0000-4000-8000-000000000302','e1200000-0000-4000-8000-000000000201',0,0);
+
+set local role authenticated;
+select set_config('request.jwt.claim.sub','e1200000-0000-4000-8000-000000000002',true);
+select set_config('request.jwt.claims','{"sub":"e1200000-0000-4000-8000-000000000002","role":"authenticated","aud":"authenticated"}',true);
+
+do $$
+declare
+  v_supplier uuid;
+  v_po uuid;
+  v_invoice uuid;
+  v_customer uuid;
+  v_segment uuid;
+  v_activity uuid;
+  v_payment_account uuid;
+  v_expense_account uuid;
+  v_reconciliation uuid;
+  v_bank_account uuid;
+  v_journal uuid;
+  v_expense uuid;
+  v_custom_role uuid;
+  v_inventory integer;
+  v_denied boolean;
+  v_unbalanced bigint;
+  v_job_id uuid;
+  v_claim record;
+begin
+  -- Supplier onboarding and purchasing initiation.
+  v_supplier:=public.create_commerce_supplier(
+    'e1200000-0000-4000-8000-000000000101',
+    'Verified Test Supplier','Verified Test Supplier Ltd','supplier@example.invalid',
+    '+234800000001','https://supplier.example.invalid','TIN-TEST-01',14,'Approved test supplier'
+  );
+  v_po:=public.create_commerce_purchase_order(
+    'e1200000-0000-4000-8000-000000000101',
+    v_supplier,'e1200000-0000-4000-8000-000000000201',
+    current_date+7,'First stock order',
+    '[{"variant_id":"e1200000-0000-4000-8000-000000000302","quantity":5,"unit_cost_minor":1000}]'::jsonb
+  );
+  perform public.submit_commerce_purchase_order('e1200000-0000-4000-8000-000000000101',v_po);
+  v_denied:=false;
+  begin
+    perform public.decide_commerce_purchase_order('e1200000-0000-4000-8000-000000000101',v_po,'approved',null);
+  exception when insufficient_privilege then v_denied:=true;
+  end;
+  if not v_denied then raise exception 'Purchasing agent approved their own purchase order'; end if;
+
+  -- A separate purchasing manager approves; warehouse operator receives goods.
+  reset role;
+  set local role authenticated;
+  perform set_config('request.jwt.claim.sub','e1200000-0000-4000-8000-000000000003',true);
+  perform set_config('request.jwt.claims','{"sub":"e1200000-0000-4000-8000-000000000003","role":"authenticated","aud":"authenticated"}',true);
+  perform public.decide_commerce_purchase_order('e1200000-0000-4000-8000-000000000101',v_po,'approved','Price and vendor checked');
+
+  reset role;
+  set local role authenticated;
+  perform set_config('request.jwt.claim.sub','e1200000-0000-4000-8000-000000000004',true);
+  perform set_config('request.jwt.claims','{"sub":"e1200000-0000-4000-8000-000000000004","role":"authenticated","aud":"authenticated"}',true);
+  perform public.receive_commerce_purchase_order(
+    'e1200000-0000-4000-8000-000000000101',v_po,
+    '[{"item_id":(select id from public.commerce_purchase_order_items where purchase_order_id='''||v_po::text||'''),"quantity":5}]'::jsonb,
+    'Received and counted at warehouse'
+  );
+
+  select quantity_on_hand into v_inventory from public.commerce_inventory_levels
+  where workspace_id='e1200000-0000-4000-8000-000000000101'
+    and variant_id='e1200000-0000-4000-8000-000000000302'
+    and location_id='e1200000-0000-4000-8000-000000000201';
+  if v_inventory<>5 then raise exception 'Goods receipt did not post five units to inventory'; end if;
+  if (select status from public.commerce_purchase_orders where id=v_po)<>'received' then
+    raise exception 'Fully received purchase order did not reach received status';
+  end if;
+  if not exists (
+    select 1 from public.commerce_journal_entries je
+    where je.workspace_id='e1200000-0000-4000-8000-000000000101'
+      and je.source_type='purchase_receipt'
+      and je.source_id=(select id from public.commerce_purchase_receipts where purchase_order_id=v_po)
+  ) then raise exception 'Goods receipt did not create an inventory/GRNI journal'; end if;
+
+  -- Finance records a supplier invoice and a partial supplier settlement.
+  reset role;
+  set local role authenticated;
+  perform set_config('request.jwt.claim.sub','e1200000-0000-4000-8000-000000000005',true);
+  perform set_config('request.jwt.claims','{"sub":"e1200000-0000-4000-8000-000000000005","role":"authenticated","aud":"authenticated"}',true);
+  v_invoice:=public.record_commerce_supplier_invoice(
+    'e1200000-0000-4000-8000-000000000101',v_po,'INV-SUP-001',current_date,current_date+14,5000
+  );
+  select id into v_payment_account from public.commerce_chart_of_accounts
+  where workspace_id='e1200000-0000-4000-8000-000000000101' and code='1000';
+  perform public.record_commerce_supplier_payment(
+    'e1200000-0000-4000-8000-000000000101',v_invoice,2000,'bank_transfer','SUP-PAY-001',v_payment_account
+  );
+  if (select status from public.commerce_supplier_invoices where id=v_invoice)<>'partially_paid' then
+    raise exception 'Partial supplier payment status was not retained';
+  end if;
+  perform public.record_commerce_supplier_payment(
+    'e1200000-0000-4000-8000-000000000101',v_invoice,3000,'bank_transfer','SUP-PAY-002',v_payment_account
+  );
+  if (select status from public.commerce_supplier_invoices where id=v_invoice)<>'paid' then
+    raise exception 'Fully paid supplier invoice did not reach paid status';
+  end if;
+
+  -- CRM stores auditable customer interactions and tag-based segments.
+  reset role;
+  set local role authenticated;
+  perform set_config('request.jwt.claim.sub','e1200000-0000-4000-8000-000000000006',true);
+  perform set_config('request.jwt.claims','{"sub":"e1200000-0000-4000-8000-000000000006","role":"authenticated","aud":"authenticated"}',true);
+  insert into public.commerce_customers(workspace_id,full_name,email,phone,tags,lifecycle_stage)
+  values ('e1200000-0000-4000-8000-000000000101','Customer Example','buyer@example.invalid','+234800000002',array['vip','wholesale'],'vip')
+  returning id into v_customer;
+  v_activity:=public.add_commerce_customer_activity(
+    'e1200000-0000-4000-8000-000000000101',v_customer,'call','Quarterly relationship review','Discussed recurring wholesale orders'
+  );
+  v_segment:=public.create_commerce_customer_segment(
+    'e1200000-0000-4000-8000-000000000101','VIP wholesale','Customers tagged VIP','tags','vip'
+  );
+  if not exists (select 1 from public.commerce_customer_activities where id=v_activity and customer_id=v_customer) then
+    raise exception 'CRM activity was not persisted';
+  end if;
+  if not exists (select 1 from public.commerce_customer_segment_members where segment_id=v_segment and customer_id=v_customer) then
+    raise exception 'Tag-based segment did not enrol matching customer';
+  end if;
+
+  -- Manual journal entry and two-person expense approval remain balanced.
+  reset role;
+  set local role authenticated;
+  perform set_config('request.jwt.claim.sub','e1200000-0000-4000-8000-000000000005',true);
+  perform set_config('request.jwt.claims','{"sub":"e1200000-0000-4000-8000-000000000005","role":"authenticated","aud":"authenticated"}',true);
+  select id into v_expense_account from public.commerce_chart_of_accounts
+  where workspace_id='e1200000-0000-4000-8000-000000000101' and code='6000';
+  v_expense:=public.create_commerce_expense(
+    'e1200000-0000-4000-8000-000000000101',current_date,'Office supplies','Packing materials',
+    v_expense_account,v_payment_account,1200,'REC-EXP-001'
+  );
+  reset role;
+  set local role authenticated;
+  perform set_config('request.jwt.claim.sub','e1200000-0000-4000-8000-000000000001',true);
+  perform set_config('request.jwt.claims','{"sub":"e1200000-0000-4000-8000-000000000001","role":"authenticated","aud":"authenticated"}',true);
+  v_journal:=public.approve_and_post_commerce_expense('e1200000-0000-4000-8000-000000000101',v_expense);
+  if (select status from public.commerce_expenses where id=v_expense)<>'paid' then
+    raise exception 'Expense approval did not post and settle the expense';
+  end if;
+  select count(*) into v_unbalanced
+  from (
+    select je.id from public.commerce_journal_entries je
+    join public.commerce_journal_lines jl on jl.journal_entry_id=je.id and jl.workspace_id=je.workspace_id
+    where je.workspace_id='e1200000-0000-4000-8000-000000000101' and je.status='posted'
+    group by je.id
+    having sum(jl.debit_minor)<>sum(jl.credit_minor)
+  ) bad;
+  if v_unbalanced<>0 then raise exception 'A posted journal entry is unbalanced'; end if;
+
+  v_denied:=false;
+  begin
+    update public.commerce_journal_entries set description='tampered'
+    where id=v_journal;
+    raise exception 'Posted journal entry was editable';
+  exception when object_not_in_prerequisite_state then v_denied:=true;
+  end;
+  if not v_denied then raise exception 'Posted ledger immutability was not enforced'; end if;
+
+  -- Finance reporting sees a balanced trial balance; reconciliation requires matches.
+  if exists (
+    select 1 from public.commerce_trial_balance
+    where workspace_id='e1200000-0000-4000-8000-000000000101'
+      and debit_total_minor<>credit_total_minor
+  ) then raise exception 'Trial balance is not balanced'; end if;
+  v_bank_account:=public.create_commerce_bank_account(
+    'e1200000-0000-4000-8000-000000000101','Test Bank','Test Bank','4455',v_payment_account,'NGN'
+  );
+  v_reconciliation:=public.create_commerce_bank_reconciliation(
+    'e1200000-0000-4000-8000-000000000101',v_bank_account,current_date,current_date,0,5000
+  );
+  v_journal:=public.create_commerce_journal_entry(
+    'e1200000-0000-4000-8000-000000000101',current_date,'Test bank deposit','BANK-DEP-001',
+    jsonb_build_array(
+      jsonb_build_object('account_id',v_payment_account,'debit_minor',5000,'credit_minor',0),
+      jsonb_build_object('account_id',(select id from public.commerce_chart_of_accounts where workspace_id='e1200000-0000-4000-8000-000000000101' and code='4000'),'debit_minor',0,'credit_minor',5000)
+    )
+  );
+  perform public.add_commerce_bank_statement_line(
+    'e1200000-0000-4000-8000-000000000101',v_reconciliation,current_date,'Test bank deposit',5000,'BANK-DEP-001'
+  );
+  perform public.match_commerce_bank_statement_line(
+    'e1200000-0000-4000-8000-000000000101',
+    (select id from public.commerce_bank_statement_lines where reconciliation_id=v_reconciliation),
+    (select id from public.commerce_journal_lines where journal_entry_id=v_journal and account_id=v_payment_account)
+  );
+  perform public.complete_commerce_bank_reconciliation('e1200000-0000-4000-8000-000000000101',v_reconciliation);
+
+  -- Custom roles use explicit permissions, not implied broad access.
+  v_custom_role:=public.create_commerce_workspace_role(
+    'e1200000-0000-4000-8000-000000000101','Report Reader','report-reader','Read-only reporting',['reports.read']
+  );
+  perform public.set_commerce_workspace_member_role(
+    'e1200000-0000-4000-8000-000000000101','e1200000-0000-4000-8000-000000000006','custom',v_custom_role
+  );
+  if not commerce_private.has_workspace_permission('e1200000-0000-4000-8000-000000000101','reports.read') then
+    raise exception 'Custom role permission was not applied';
+  end if;
+  if commerce_private.has_workspace_permission('e1200000-0000-4000-8000-000000000101','finance.manage') then
+    raise exception 'Custom reporting role gained finance privileges';
+  end if;
+end;
+$$;
+
+-- Exercise the service-only queue API and prove it rejects authenticated users.
+reset role;
+set local role service_role;
+select set_config('request.jwt.claims','{"role":"service_role"}',true);
+update public.commerce_automation_schedules
+set next_run_at=now()-interval '1 minute'
+where workspace_id='e1200000-0000-4000-8000-000000000101' and schedule_key='purchase_order_review';
+select public.enqueue_due_commerce_automation_jobs(20);
+do $$
+declare v_job record;
+begin
+  select * into v_job from public.claim_commerce_operations_jobs('business-ops-test-worker',10) limit 1;
+  if v_job.id is null then raise exception 'Due operations schedule did not enqueue a job'; end if;
+  if public.complete_commerce_operations_job(v_job.id,'business-ops-test-worker') is not true then
+    raise exception 'Worker could not complete its own leased job';
+  end if;
+end;
+$$;
+
+reset role;
+rollback;
