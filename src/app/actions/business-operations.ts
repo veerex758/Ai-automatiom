@@ -406,14 +406,16 @@ export async function startProviderSandboxTestAction(formData: FormData) {
     const result = await response.json() as ProviderApiResponse;
     const paymentUrl = provider === 'paystack' ? result.data?.authorization_url : result.data?.link;
     const providerReference = provider === 'paystack' ? result.data?.reference : result.data?.tx_ref;
+    const safePaymentUrl = typeof paymentUrl === 'string' ? paymentUrl : null;
+    const safeProviderReference = typeof providerReference === 'string' ? providerReference : null;
     initialized = response.ok
       && (provider === 'paystack' ? result.status === true : result.status === 'success')
-      && typeof paymentUrl === 'string' && typeof providerReference === 'string';
+      && safePaymentUrl !== null && safeProviderReference !== null;
     await finish(
       initialized ? 'initialized' : 'failed',
-      initialized ? providerReference : null,
+      initialized ? safeProviderReference : null,
       null,
-      initialized ? paymentUrl : null,
+      initialized ? safePaymentUrl : null,
       response.headers.get('x-request-id'),
       String(response.status),
       initialized ? null : 'provider_initialization_failed'
