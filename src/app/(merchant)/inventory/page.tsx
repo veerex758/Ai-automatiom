@@ -9,7 +9,7 @@ import {
   saveInventoryReorderRuleAction
 } from '@/app/actions/merchant';
 import { getMerchantContext } from '@/lib/merchant';
-import { canManageInventory } from '@/lib/merchant-permissions';
+import { canAdjustInventory, canTransferInventory, canCountInventory, canManageReplenishment } from '@/lib/merchant-permissions';
 
 type Props = {
   searchParams: Promise<{
@@ -92,7 +92,10 @@ export default async function InventoryPage({ searchParams }: Props) {
   const params = await searchParams;
   const { supabase, workspace, role } = await getMerchantContext();
   if (role === 'cashier') redirect('/pos');
-  const canEditInventory = canManageInventory(role);
+  const canAdjustStock = canAdjustInventory(role);
+  const canTransferStock = canTransferInventory(role);
+  const canCountStock = canCountInventory(role);
+  const canReplenish = canManageReplenishment(role);
 
   const [levels, locations, transfersResult, countsResult, rulesResult, suggestionsResult] = await Promise.all([
     supabase.from('commerce_inventory_levels')
@@ -207,7 +210,7 @@ export default async function InventoryPage({ searchParams }: Props) {
         )}
       </section>
 
-      {canEditInventory ? (
+      {canAdjustStock ? (
         <div className="content-columns">
           <section className="surface-card form-card">
             <div className="section-heading"><div><h2>Adjust stock</h2><p className="muted">Corrections and receipts require an audit reason.</p></div></div>
@@ -229,14 +232,14 @@ export default async function InventoryPage({ searchParams }: Props) {
           </section>
         </div>
       ) : (
-        <p className="notice-info">Your role has read-only inventory access. Owners, admins and managers can make audited stock changes.</p>
+        <p className="notice-info">Your role cannot make general stock adjustments or create stock locations. Transfer, count and replenishment permissions are shown separately below.</p>
       )}
 
       <section className="surface-card">
         <div className="section-heading">
           <div><h2>Warehouse transfers</h2><p className="muted">Create a transfer, dispatch it out of the source location, then confirm receipt at the destination.</p></div>
         </div>
-        {canEditInventory ? (
+        {canTransferStock ? (
           <form action={createInventoryTransferAction} className="stack-form">
             <div className="content-columns">
               <label>Product variant<select name="variant_id" required>{variantOptions.map((item) => <option key={item.id} value={item.id}>{item.title} · {item.sku}</option>)}</select></label>
@@ -258,13 +261,13 @@ export default async function InventoryPage({ searchParams }: Props) {
                   <small>{(transfer.commerce_inventory_transfer_items ?? []).map((line) => getVariantLabel(line.variant_id) + ' × ' + line.quantity).join(' · ')}</small>
                   <small>{new Date(transfer.created_at).toLocaleString()}</small>
                 </div>
-                {canEditInventory && transfer.status === 'draft' ? (
+                {canTransferStock && transfer.status === 'draft' ? (
                   <form action={dispatchInventoryTransferAction}>
                     <input type="hidden" name="transfer_id" value={transfer.id} />
                     <button className="table-action" type="submit">Dispatch</button>
                   </form>
                 ) : null}
-                {canEditInventory && transfer.status === 'in_transit' ? (
+                {canTransferStock && transfer.status === 'in_transit' ? (
                   <form action={receiveInventoryTransferAction}>
                     <input type="hidden" name="transfer_id" value={transfer.id} />
                     <button className="table-action" type="submit">Confirm receipt</button>
@@ -279,7 +282,7 @@ export default async function InventoryPage({ searchParams }: Props) {
       <div className="content-columns">
         <section className="surface-card form-card">
           <div className="section-heading"><div><h2>Cycle count & reconciliation</h2><p className="muted">Enter the physical quantity. The system records the original snapshot and variance before applying the adjustment.</p></div></div>
-          {canEditInventory ? (
+          {canCountStock ? (
             <form action={recordInventoryCountAction} className="stack-form">
               <label>Product variant<select name="variant_id" required>{variantOptions.map((item) => <option key={item.id} value={item.id}>{item.title} · {item.sku}</option>)}</select></label>
               <label>Warehouse<select name="location_id" required>{inventoryLocations.map((location) => <option key={location.id} value={location.id}>{location.name}</option>)}</select></label>
@@ -287,7 +290,7 @@ export default async function InventoryPage({ searchParams }: Props) {
               <label>Count note<input name="notes" maxLength={500} placeholder="e.g. End-of-day count" /></label>
               <button className="primary-button" type="submit">Reconcile physical count</button>
             </form>
-          ) : <p className="notice-info">Only owners, admins and managers can post cycle counts.</p>}
+          ) : <p className="notice-info">Your role cannot post cycle counts. Inventory clerks and warehouse operators can reconcile physical stock.</p>}
         </section>
 
         <section className="surface-card">
@@ -314,7 +317,7 @@ export default async function InventoryPage({ searchParams }: Props) {
 
       <section className="surface-card">
         <div className="section-heading"><div><h2>Replenishment planning</h2><p className="muted">Set a reorder point and target available stock. Suggested quantities account for existing reservations.</p></div></div>
-        {canEditInventory ? (
+        {canReplenish ? (
           <form action={saveInventoryReorderRuleAction} className="stack-form">
             <div className="content-columns">
               <label>Product variant<select name="variant_id" required>{variantOptions.map((item) => <option key={item.id} value={item.id}>{item.title} · {item.sku}</option>)}</select></label>
