@@ -400,7 +400,7 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
     // The isolated DB-backed server action can take slightly over five seconds
     // under mobile Chromium load; keep the exact rejection redirect assertion.
     await expect(page).toHaveURL(/\/inventory\?error=adjust$/, { timeout: 15_000 });
-    await expect(page.getByText(/Stock could not be adjusted/)).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByText('The stock change could not be saved.')).toBeVisible({ timeout: 15_000 });
 
     await adjustmentForm.getByLabel('Product variant').selectOption(baseVariantId!);
     await adjustmentForm.getByLabel('Location').selectOption(locationId!);
