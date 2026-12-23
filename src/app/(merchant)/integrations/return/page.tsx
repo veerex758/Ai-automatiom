@@ -55,7 +55,7 @@ export default async function IntegrationReturnPage({ searchParams }: Props) {
           <a className="primary-button" href={run.payment_url} target="_blank" rel="noreferrer">Continue sandbox checkout</a>
         ) : null}
         {run.status === 'initialized' ? (
-          <p className="notice-info">Waiting for the provider's signed webhook. Complete checkout in the provider sandbox. This run must not be marked verified before the webhook is delivered.</p>
+          <p className="notice-info">Waiting for the provider&apos;s signed webhook. Complete checkout in the provider sandbox. This run must not be marked verified before the webhook is delivered.</p>
         ) : null}
         {run.status === 'webhook_received' ? (
           <form action={verifyProviderSandboxTestAction}>
