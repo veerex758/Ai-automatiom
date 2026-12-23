@@ -886,17 +886,20 @@ begin
   where o.id=p_order_id and o.workspace_id=p_workspace_id
   for update;
   if not found then raise exception 'Order not found' using errcode = '23503'; end if;
-  if v_order_status <> 'pending' or v_payment_status <> 'failed'
-    or v_recovery_status <> 'active'
-    or v_reservation_expires_at is null or v_reservation_expires_at <= now() then
-    raise exception 'This order reservation has expired or is no longer retryable' using errcode = '23514';
-  end if;
-
+  -- Check for an existing attempt before order payment state. The first retry
+  -- changes payment_status back to pending; a duplicate must return the stable
+  -- "already pending" outcome rather than fail the reservation eligibility guard.
   if exists (
     select 1 from public.commerce_payment_attempts pa
     where pa.workspace_id=p_workspace_id and pa.order_id=p_order_id and pa.status='pending'
   ) then
     raise exception 'A payment attempt is already pending for this order' using errcode = '55000';
+  end if;
+
+  if v_order_status <> 'pending' or v_payment_status <> 'failed'
+    or v_recovery_status <> 'active'
+    or v_reservation_expires_at is null or v_reservation_expires_at <= now() then
+    raise exception 'This order reservation has expired or is no longer retryable' using errcode = '23514';
   end if;
 
   if exists (
