@@ -97,7 +97,7 @@ export default function StoreBuilderAssistant({
       <div className="store-builder-assistant-context">
         <strong>{storeName}</strong>
         <span>{workspaceName}</span>
-        <span>AI suggestions are checked against Commerce's supported theme and page schema.</span>
+        <span>AI suggestions are checked against Commerce&apos;s supported theme and page schema.</span>
       </div>
 
       <div className="store-builder-assistant-thread" aria-live="polite" aria-label="Store Builder conversation">
