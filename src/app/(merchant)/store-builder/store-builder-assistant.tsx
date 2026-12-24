@@ -58,6 +58,8 @@ export default function StoreBuilderAssistant({
         body: JSON.stringify({
           store_id: storeId,
           message: prompt,
+          history: messages.slice(-12).map((entry) => ({ role: entry.role, content: entry.content })),
+          business_profile: result?.businessProfile,
           base_theme: applied ? currentTheme : result?.draftTheme ?? currentTheme
         })
       });
