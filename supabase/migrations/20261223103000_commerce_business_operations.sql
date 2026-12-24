@@ -679,10 +679,6 @@ alter table public.commerce_journal_lines
 alter table public.commerce_supplier_payments
   add constraint commerce_supplier_payments_cash_account_fk
   foreign key (cash_account_id,workspace_id) references public.commerce_chart_of_accounts(id,workspace_id);
-alter table public.commerce_bank_statement_lines
-  add constraint commerce_bank_statement_lines_journal_fk
-  foreign key (matched_journal_line_id,workspace_id) references public.commerce_journal_lines(id,workspace_id);
-
 create or replace function commerce_private.seed_commerce_chart_of_accounts()
 returns trigger
 language plpgsql
@@ -1077,6 +1073,10 @@ create table public.commerce_bank_statement_lines (
   foreign key (reconciliation_id,workspace_id) references public.commerce_bank_reconciliations(id,workspace_id) on delete cascade,
   unique (id,workspace_id)
 );
+alter table public.commerce_bank_statement_lines
+  add constraint commerce_bank_statement_lines_journal_fk
+  foreign key (matched_journal_line_id,workspace_id)
+  references public.commerce_journal_lines(id,workspace_id);
 
 create or replace function public.create_commerce_bank_reconciliation(
   p_workspace_id uuid,p_bank_account_id uuid,p_period_start date,p_period_end date,
