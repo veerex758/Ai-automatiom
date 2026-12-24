@@ -115,10 +115,11 @@ function validateProposal(value: unknown): CommerceAgentProposal | null {
     const title = cleanText(args.title, 2, 200);
     const description = nullableText(args.description, 2000);
     const sku = nullableText(args.sku, 80);
-    if (!exactKeys(args, ['title', 'description', 'sku', 'price_minor', 'initial_stock', 'location_id'])
+    if (!exactKeys(args, ['title', 'description', 'sku', 'price_minor', 'initial_stock', 'location_id', 'status'])
       || !title || description === undefined || sku === undefined
       || !integer(args.price_minor, 0, 999_999_999_999)
       || !integer(args.initial_stock, 0, 100_000)
+      || !['draft', 'active'].includes(String(args.status))
       || typeof args.location_id !== 'string' || !UUID.test(args.location_id)) return null;
     return { tool_key: value.tool_key, arguments: {
       title, description, sku, price_minor: args.price_minor,
@@ -224,7 +225,7 @@ export function getCommerceAgentSystemPrompt() {
     'variant_price_update: {variant_id, expected_price_minor, price_minor, reason}. expected_price_minor must equal the current variant price.',
     'inventory_adjustment: {variant_id, location_id, expected_quantity_on_hand, delta, reason}. expected_quantity_on_hand must equal current on-hand stock; delta must be nonzero and resulting stock cannot be negative.',
     'product_status_update: {product_id, expected_status, status}. expected_status must match the current product status.',
-    'product_create: {title, description, sku, price_minor, initial_stock, location_id}. This creates an ACTIVE listing with the supplied opening stock. Propose it only when the merchant explicitly requests a product to be created and every commercial value is known.',
+    'product_create: {title, description, sku, price_minor, initial_stock, location_id, status}. Default status to draft; only set active when the merchant clearly asks to activate the product. This creates the listing with the supplied opening stock. Propose it only when every commercial value is known.',
     'product_update: {product_id, variant_id, expected_title, expected_description, expected_status, expected_sku, expected_price_minor, title, description, status, sku, price_minor}. Copy all expected values exactly from the current snapshot. Only propose fields that the merchant explicitly asked to change; keep other values unchanged.',
     'inventory_reorder_rule_upsert: {variant_id, location_id, reorder_point, target_quantity, lead_time_days, preferred_supplier_name, is_active, expected_rule}. expected_rule must be null when no rule exists, otherwise contain the current rule fields exactly. target_quantity must exceed reorder_point. Do not invent supplier names.',
     'Do not propose an action unless the user explicitly requested that change and the target exists in the supplied workspace data. If required information is missing, explain what is missing and return no actions.',
