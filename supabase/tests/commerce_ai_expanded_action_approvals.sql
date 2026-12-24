@@ -50,7 +50,8 @@ begin
       'sku','SHIRT-NEW',
       'price_minor',125000,
       'initial_stock',6,
-      'location_id','fa190000-0000-4000-8000-000000000401'
+      'location_id','fa190000-0000-4000-8000-000000000401',
+      'status','draft'
     ),
     'Create the merchant-requested active listing and its opening stock.',
     'fa190000-0000-4000-8000-000000000701'
@@ -119,8 +120,8 @@ begin
   if v_result->>'status' <> 'approved' then raise exception 'Product creation did not execute after owner approval'; end if;
   v_product_id := (v_result->'result'->>'product_id')::uuid;
   v_variant_id := (v_result->'result'->>'variant_id')::uuid;
-  if not exists (select 1 from public.commerce_products where id=v_product_id and status='active') then
-    raise exception 'Approved product was not created as the disclosed active listing';
+  if not exists (select 1 from public.commerce_products where id=v_product_id and status='draft') then
+    raise exception 'Approved product was not created as a private draft listing';
   end if;
   if not exists (select 1 from public.commerce_inventory_levels
     where workspace_id='fa190000-0000-4000-8000-000000000101'
