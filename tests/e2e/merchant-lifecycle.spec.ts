@@ -516,7 +516,11 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
       await expect(invitedPage).toHaveURL(/\/invite\/accept\?token=.*&error=accept$/);
 
       await page.reload();
-      await expect(page.locator('.invitation-row').filter({ hasText: invitedManagerEmail })).toContainText('accepted');
+      const invitationHistory = page.locator('section.surface-card')
+        .filter({ has: page.getByRole('heading', { name: 'Invitations', exact: true }) });
+      const acceptedInvitationRow = invitationHistory.locator('.invitation-row')
+        .filter({ hasText: invitedManagerEmail });
+      await expect(acceptedInvitationRow).toContainText('accepted');
     } finally {
       await invitedContext.close();
     }
