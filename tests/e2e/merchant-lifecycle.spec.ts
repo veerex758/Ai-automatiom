@@ -986,6 +986,9 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
     expect(optimizedLogo.status()).toBe(200);
     expect(optimizedLogo.headers()['content-type']).toMatch(/^image\/(?:avif|webp)$/);
     await expect(page.getByRole('img', { name: /logo$/ })).toBeVisible();
+    await page.setViewportSize({ width: 390, height: 844 });
+    await auditPublishedStorefrontQuality(page);
+    await page.setViewportSize({ width: 1280, height: 720 });
     await auditPublishedStorefrontQuality(page);
     await expect(page).toHaveTitle('Northstar official store');
     await expect(page.locator('meta[name="description"]')).toHaveAttribute('content', 'Thoughtful products from Northstar, made for everyday life.');
