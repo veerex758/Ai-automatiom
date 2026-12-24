@@ -127,6 +127,37 @@ export async function createPurchaseOrderAction(formData: FormData) {
   redirect('/purchasing?created=1');
 }
 
+export async function createPurchaseOrderFromReplenishmentAction(formData: FormData) {
+  const { supabase, workspace } = await getMerchantContext();
+  const supplierId = field(formData, 'supplier_id');
+  const locationId = field(formData, 'location_id');
+  const variantId = field(formData, 'variant_id');
+  const quantity = integer(formData, 'quantity', 1, 1_000_000);
+  const leadTimeDays = integer(formData, 'lead_time_days', 0, 365);
+  if (!validUuid(supplierId) || !validUuid(locationId) || !validUuid(variantId)
+    || quantity === null || leadTimeDays === null) redirect('/inventory?error=replenishment_invalid');
+
+  const { data: variant, error: variantError } = await supabase.from('commerce_product_variants')
+    .select('cost_minor').eq('workspace_id', workspace.id).eq('id', variantId).maybeSingle();
+  if (variantError || !variant || !Number.isSafeInteger(Number(variant.cost_minor)) || Number(variant.cost_minor) <= 0) {
+    redirect('/inventory?error=unit_cost_missing');
+  }
+  const expected = new Date();
+  expected.setDate(expected.getDate() + leadTimeDays);
+  const expectedAt = expected.toISOString().slice(0, 10);
+  const { data, error } = await supabase.rpc('create_commerce_purchase_order', {
+    p_workspace_id: workspace.id, p_supplier_id: supplierId,
+    p_destination_location_id: locationId, p_expected_at: expectedAt,
+    p_notes: 'Created from inventory replenishment suggestion.',
+    p_lines: [{ variant_id: variantId, quantity, unit_cost_minor: Number(variant.cost_minor) }]
+  });
+  if (error || !data) redirect('/inventory?error=replenishment_po');
+  revalidatePath('/inventory');
+  revalidatePath('/purchasing');
+  revalidatePath('/reports');
+  redirect('/purchasing?created=1&source=replenishment');
+}
+
 export async function submitPurchaseOrderAction(formData: FormData) {
   const { supabase, workspace } = await getMerchantContext();
   const id = field(formData, 'purchase_order_id');
