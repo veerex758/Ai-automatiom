@@ -9,7 +9,7 @@ import {
 import { getMerchantContext } from '@/lib/merchant';
 import { canAccessCrm } from '@/lib/merchant-permissions';
 
-type Props = { searchParams: Promise<{ error?: string; customer?: string; activity?: string; segment?: string }> };
+type Props = { searchParams: Promise<{ error?: string; customer?: string; activity?: string; segment?: string; q?: string; stage?: string; selected?: string }> };
 type Customer = {
   id: string; full_name: string | null; email: string | null; phone: string | null;
   lifecycle_stage: string; tags: string[]; source: string | null; last_contact_at: string | null;
@@ -21,16 +21,24 @@ type Activity = {
 };
 type Segment = { id: string; name: string; description: string | null; match_mode: string; match_value: string | null };
 type SegmentMember = { segment_id: string; customer_id: string };
+type CustomerOrder = { order_id: string; order_number: string; order_status: string; payment_status: string; currency: string; total_minor: number; created_at: string; item_count: number };
 
 export default async function CrmPage({ searchParams }: Props) {
   const params = await searchParams;
   const { supabase, workspace, role } = await getMerchantContext();
   if (!canAccessCrm(role)) redirect('/dashboard');
 
+  const searchTerm = (params.q ?? '').trim().slice(0, 80);
+  const stageFilter = ['all','lead','prospect','customer','vip','at_risk','inactive'].includes(params.stage ?? 'all') ? (params.stage ?? 'all') : 'all';
+  const selectedCustomerId = params.selected ?? '';
+  let customerQuery = supabase.from('commerce_customers')
+    .select('id,full_name,email,phone,lifecycle_stage,tags,source,last_contact_at,created_at')
+    .eq('workspace_id', workspace.id).order('updated_at', { ascending: false }).limit(100);
+  if (searchTerm) customerQuery = customerQuery.ilike('full_name', '%' + searchTerm.replace(/[\\%_]/g, (character) => '\\' + character) + '%');
+  if (stageFilter !== 'all') customerQuery = customerQuery.eq('lifecycle_stage', stageFilter);
+
   const [customerResult, activityResult, segmentResult, membershipResult] = await Promise.all([
-    supabase.from('commerce_customers')
-      .select('id,full_name,email,phone,lifecycle_stage,tags,source,last_contact_at,created_at')
-      .eq('workspace_id', workspace.id).order('updated_at', { ascending: false }).limit(100),
+    customerQuery,
     supabase.from('commerce_customer_activities')
       .select('id,customer_id,activity_type,subject,details,occurred_at,created_by')
       .eq('workspace_id', workspace.id).order('occurred_at', { ascending: false }).limit(100),
@@ -45,6 +53,15 @@ export default async function CrmPage({ searchParams }: Props) {
   const activities = (activityResult.data ?? []) as Activity[];
   const segments = (segmentResult.data ?? []) as Segment[];
   const memberships = (membershipResult.data ?? []) as SegmentMember[];
+  const selectedCustomer = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(selectedCustomerId)
+    ? selectedCustomerId : '';
+  const historyResult = selectedCustomer
+    ? await supabase.rpc('get_commerce_customer_order_history', {
+        p_workspace_id: workspace.id, p_customer_id: selectedCustomer
+      })
+    : { data: [], error: null };
+  const orderHistory = (historyResult.data ?? []) as CustomerOrder[];
+  const selectedCustomerRecord = customers.find((customer) => customer.id === selectedCustomer);
   const customerName = (id: string) => {
     const customer = customers.find((c) => c.id === id);
     return customer?.full_name || customer?.email || customer?.phone || 'Customer';
@@ -100,6 +117,14 @@ export default async function CrmPage({ searchParams }: Props) {
         <div className="section-heading">
           <div><h2>Customer portfolio</h2><p className="muted">{customers.length} customer and prospect profiles with lifecycle status.</p></div>
         </div>
+        <form method="get" action="/crm" className="catalogue-filter-form">
+          <label>Search by customer name<input name="q" type="search" maxLength={80} defaultValue={searchTerm} placeholder="Search customers" /></label>
+          <label>Lifecycle stage<select name="stage" defaultValue={stageFilter}>
+            <option value="all">All stages</option><option value="lead">Lead</option><option value="prospect">Prospect</option><option value="customer">Customer</option><option value="vip">VIP</option><option value="at_risk">At risk</option><option value="inactive">Inactive</option>
+          </select></label>
+          <button className="secondary-button" type="submit">Filter customers</button>
+          {searchTerm || stageFilter !== 'all' ? <a className="table-action" href="/crm">Clear</a> : null}
+        </form>
         {customers.length ? (
           <div className="invitation-list">
             {customers.map((customer) => (
@@ -109,6 +134,7 @@ export default async function CrmPage({ searchParams }: Props) {
                   <small>{customer.email || 'No email'} · {customer.phone || 'No phone'}</small>
                   <small>{customer.lifecycle_stage.replaceAll('_',' ')} · {customer.source || 'Source not recorded'}</small>
                   <small>Tags: {customer.tags?.join(', ') || 'none'} · Last contact: {customer.last_contact_at ? new Date(customer.last_contact_at).toLocaleDateString() : 'not recorded'}</small>
+                  <a className="table-action" href={'/crm?selected=' + encodeURIComponent(customer.id)}>View order history</a>
                 </div>
                 <details>
                   <summary>Update profile</summary>
@@ -150,6 +176,22 @@ export default async function CrmPage({ searchParams }: Props) {
           </div>
         ) : <div className="empty-state"><strong>No CRM contacts yet</strong><p>Add a lead or customer to start the relationship history.</p></div>}
       </section>
+
+      {selectedCustomer ? <section className="surface-card">
+        <div className="section-heading">
+          <div><h2>Order history · {selectedCustomerRecord?.full_name || selectedCustomerRecord?.email || 'Selected customer'}</h2><p className="muted">Orders linked to this customer in this workspace, including payment status and line counts.</p></div>
+          <a className="table-action" href="/crm">Close history</a>
+        </div>
+        {historyResult.error ? <p className="notice-error">Order history could not be loaded for this customer.</p> : orderHistory.length ? (
+          <div className="table-wrap"><table><thead><tr><th>Order</th><th>Placed</th><th>Order status</th><th>Payment</th><th>Items</th><th>Total</th></tr></thead>
+            <tbody>{orderHistory.map((order) => <tr key={order.order_id}>
+              <td><strong>{order.order_number}</strong></td><td>{new Date(order.created_at).toLocaleDateString()}</td>
+              <td>{order.order_status.replaceAll('_',' ')}</td><td>{order.payment_status}</td><td>{order.item_count}</td>
+              <td>{new Intl.NumberFormat('en-NG',{style:'currency',currency:order.currency,maximumFractionDigits:2}).format(order.total_minor/100)}</td>
+            </tr>)}</tbody>
+          </table></div>
+        ) : <div className="empty-state"><strong>No orders linked to this customer</strong><p>New orders attached to this customer profile will appear here.</p></div>}
+      </section> : null}
 
       <div className="content-columns">
         <section className="surface-card">
