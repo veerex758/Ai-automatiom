@@ -43,6 +43,7 @@ revoke all on public.commerce_ai_conversations, public.commerce_ai_conversation_
   from public, anon, authenticated, service_role;
 grant select, insert on public.commerce_ai_conversations to authenticated;
 grant select, insert on public.commerce_ai_conversation_messages to authenticated;
+grant insert on public.commerce_ai_conversation_messages to service_role;
 
 create policy "users read their own commerce ai conversations"
   on public.commerce_ai_conversations for select to authenticated
