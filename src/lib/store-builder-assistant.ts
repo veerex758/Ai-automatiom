@@ -133,7 +133,7 @@ export function buildStoreBuilderAssistantPlan(
       enabled: type === 'featured_products' ? true : enabled,
       title,
       body,
-      buttonLabel: buttonLabel === undefined ? base.buttonLabel : buttonLabel,
+      buttonLabel: buttonLabel ?? base.buttonLabel,
       blocks: nextBlocks
     });
     seenSections.add(type);
