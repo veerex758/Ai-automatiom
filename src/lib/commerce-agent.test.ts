@@ -32,7 +32,8 @@ describe('Commerce agent tool proposals', () => {
           price_minor: 1250000,
           initial_stock: 12,
           location_id: locationId,
-          status: 'draft'
+          status: 'draft',
+          category_id: null
         },
         rationale: 'Create the requested draft listing at 12,500 NGN with 12 verified units in Main location.'
       }]
@@ -49,14 +50,51 @@ describe('Commerce agent tool proposals', () => {
         arguments: {
           product_id: productId, variant_id: variantId,
           expected_title: 'Agent Test Product', expected_description: null, expected_status: 'active',
-          expected_sku: 'AI-001', expected_price_minor: 10000,
+          expected_sku: 'AI-001', expected_price_minor: 10000, expected_category_id: null,
           title: 'Agent Test Product Plus', description: 'An updated product description.',
-          status: 'active', sku: 'AI-001', price_minor: 10000
+          status: 'active', sku: 'AI-001', price_minor: 10000, category_id: null
         },
         rationale: 'Change the product title and description while preserving its active status, SKU and price.'
       }]
     });
     expect(result?.actions).toHaveLength(1);
+  });
+
+  it('accepts product category assignment against an expected category snapshot', () => {
+    const result = validateCommerceAgentResponse({
+      message: 'I prepared a category assignment for approval.',
+      actions: [{
+        tool_key: 'product_category_assign',
+        arguments: { product_id: productId, expected_category_id: null, category_id: 'fa180000-0000-4000-8000-000000000701' },
+        rationale: 'Assign the product to the active Clothing category requested by the merchant.'
+      }]
+    });
+    expect(result?.actions[0].tool_key).toBe('product_category_assign');
+  });
+
+  it('accepts category creation and category edits with an exact prior snapshot', () => {
+    const created = validateCommerceAgentResponse({
+      message: 'I prepared a new category for approval.',
+      actions: [{
+        tool_key: 'category_create',
+        arguments: { name: 'Clothing', slug: 'clothing', parent_id: null, description: 'Clothing and apparel.', sort_order: 10 },
+        rationale: 'Create the requested Clothing category as a top-level catalogue category.'
+      }]
+    });
+    const updated = validateCommerceAgentResponse({
+      message: 'I prepared the category rename for approval.',
+      actions: [{
+        tool_key: 'category_update',
+        arguments: {
+          category_id: 'fa180000-0000-4000-8000-000000000701',
+          expected_category: { name: 'Clothing', slug: 'clothing', parent_id: null, description: null, sort_order: 10, is_active: true },
+          name: 'Apparel', slug: 'apparel', parent_id: null, description: 'Clothing and accessories.', sort_order: 10, is_active: true
+        },
+        rationale: 'Rename Clothing to Apparel while retaining its position and active state.'
+      }]
+    });
+    expect(created?.actions[0].tool_key).toBe('category_create');
+    expect(updated?.actions[0].tool_key).toBe('category_update');
   });
 
   it('accepts reorder-rule changes and requires a current-rule snapshot', () => {
@@ -129,5 +167,8 @@ describe('Commerce agent tool proposals', () => {
     expect(prompt).toContain('product_create');
     expect(prompt).toContain('inventory_reorder_rule_upsert');
     expect(prompt).toContain('expected_rule');
+    expect(prompt).toContain('product_category_assign');
+    expect(prompt).toContain('category_create');
+    expect(prompt).toContain('category_update');
   });
 });
