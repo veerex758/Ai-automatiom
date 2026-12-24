@@ -40,6 +40,14 @@ The database and server enforce the following:
 
 The associated SQL tests are `supabase/tests/shipbubble_shipments.sql` and `supabase/tests/commerce_returns_refunds.sql`.
 
+### Optional location-assisted delivery validation
+
+At checkout, a customer may tap **Use my current location**. The browser requests geolocation permission only after that direct action. A single reading with device-reported accuracy of 250 metres or better is included in the Shipbubble address-validation request to help resolve the courier destination. The customer may deny permission or continue with the typed address; GPS is not required for checkout.
+
+The reading is held in the active page state only. Commerce does not write raw latitude/longitude to customer, order-address, shipment or tracking tables, and does not run background or continuous tracking. The short-lived delivery quote fingerprint binds the typed address and optional normalized GPS point together so a different point cannot be substituted when the quote is consumed. The raw coordinates are not part of the public buyer-tracking response.
+
+This is a convenience and address-matching signal, **not identity verification, proof of residence, proof of payment or proof of delivery**. Browser geolocation can be inaccurate or spoofed. Payment verification, workspace permissions, provider-confirmed shipment status and a separately implemented handoff proof remain the actual security controls. The coordinates are sent to the configured courier for address validation, so the provider's own privacy and retention terms still apply.
+
 ## Returns and refunds
 
 The returns migration `20261218141000_commerce_returns_refunds.sql` adds:

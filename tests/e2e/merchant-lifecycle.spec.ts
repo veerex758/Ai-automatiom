@@ -1010,6 +1010,16 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
   });
 
   test('store publication, storefront search, cart persistence, and delivery-gated checkout fail safely', async ({ page }) => {
+    await page.addInitScript(() => {
+      Object.defineProperty(navigator, 'geolocation', {
+        configurable: true,
+        value: {
+          getCurrentPosition(success: (position: { coords: { latitude: number; longitude: number; accuracy: number } }) => void) {
+            success({ coords: { latitude: 9.0765, longitude: 7.3986, accuracy: 45 } });
+          }
+        }
+      });
+    });
     await page.goto('/stores');
     const mainStoreRow = page.locator('.store-row').filter({ hasText: '/main' });
     if (await mainStoreRow.getByRole('button', { name: 'Activate storefront', exact: true }).count()) {
@@ -1051,9 +1061,20 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
     await page.getByLabel('Street address').fill('12 Test Street');
     await page.getByLabel('City / LGA').fill('Abuja');
     await page.getByLabel('Delivery state').selectOption('FCT');
+    await page.getByRole('button', { name: 'Use my current location (optional)' }).click();
+    await expect(page.getByRole('status')).toContainText('Location ready');
     // Checkout must not proceed until the store has a valid dispatch origin and a live courier quote.
     // This isolated workspace intentionally has no shipping origin configured.
+    const quoteResponsePromise = page.waitForResponse((response) =>
+      response.url().includes('/api/storefront/shipping/quotes') && response.request().method() === 'POST'
+    );
     await page.getByRole('button', { name: 'Get live delivery rates' }).click();
+    const quoteResponse = await quoteResponsePromise;
+    expect(quoteResponse.request().postDataJSON().delivery_location).toEqual({
+      latitude: 9.0765,
+      longitude: 7.3986,
+      accuracy_meters: 45
+    });
     await expect(page.locator('.storefront-checkout [role="alert"]')).toContainText(/This store has not configured a pickup address yet/i);
     await expect(page.getByRole('button', { name: 'Select a live courier quote first' })).toBeDisabled();
 

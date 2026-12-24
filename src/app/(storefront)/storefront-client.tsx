@@ -57,6 +57,12 @@ type ShippingCourierOption = {
   pickup_eta: string | null;
 };
 
+type DeliveryLocation = {
+  latitude: number;
+  longitude: number;
+  accuracy_meters: number;
+};
+
 type Props = {
   catalog: StorefrontCatalog;
 };
@@ -77,6 +83,9 @@ export default function StorefrontClient({ catalog }: Props) {
   const [deliveryCity, setDeliveryCity] = useState('');
   const [deliveryRegion, setDeliveryRegion] = useState('');
   const [postalCode, setPostalCode] = useState('');
+  const [deliveryLocation, setDeliveryLocation] = useState<DeliveryLocation | null>(null);
+  const [capturingLocation, setCapturingLocation] = useState(false);
+  const [locationMessage, setLocationMessage] = useState('');
   const [shippingQuoteId, setShippingQuoteId] = useState('');
   const [shippingOptions, setShippingOptions] = useState<ShippingCourierOption[]>([]);
   const [selectedCourierKey, setSelectedCourierKey] = useState('');
@@ -191,6 +200,59 @@ export default function StorefrontClient({ catalog }: Props) {
     setError('');
   }
 
+  function changeDeliveryAddress(setter: (value: string) => void, value: string) {
+    setter(value);
+    if (deliveryLocation) {
+      setDeliveryLocation(null);
+      setLocationMessage('The address changed, so the earlier GPS point was cleared. Share your location again to use it for this address.');
+    }
+    invalidateShippingQuote();
+  }
+
+  function captureDeliveryLocation() {
+    if (capturingLocation || submitting || quotingDelivery) return;
+    if (!navigator.geolocation) {
+      setLocationMessage('This browser does not support location sharing. You can continue with your typed address.');
+      return;
+    }
+
+    setCapturingLocation(true);
+    setLocationMessage('Requesting a one-time location reading…');
+    navigator.geolocation.getCurrentPosition(
+      (position) => {
+        const { latitude, longitude, accuracy } = position.coords;
+        if (!Number.isFinite(latitude) || !Number.isFinite(longitude)
+          || !Number.isFinite(accuracy) || accuracy < 1 || accuracy > 250) {
+          setDeliveryLocation(null);
+          setLocationMessage('Your device could not provide a precise enough location (250 metres or better). You can continue with your typed address.');
+          setCapturingLocation(false);
+          return;
+        }
+
+        const accuracyMeters = Math.ceil(accuracy);
+        setDeliveryLocation({
+          latitude: Number(latitude.toFixed(6)),
+          longitude: Number(longitude.toFixed(6)),
+          accuracy_meters: accuracyMeters
+        });
+        invalidateShippingQuote();
+        setLocationMessage(`Location ready (device-reported accuracy about ${accuracyMeters} m). It will be sent once to Shipbubble to help validate this delivery address; Commerce does not keep a GPS history.`);
+        setCapturingLocation(false);
+      },
+      (geoError) => {
+        setDeliveryLocation(null);
+        const message = geoError.code === 1
+          ? 'Location permission was not granted. You can continue with your typed address.'
+          : geoError.code === 3
+            ? 'The location request timed out. Try again or continue with your typed address.'
+            : 'Your current location is unavailable. You can continue with your typed address.';
+        setLocationMessage(message);
+        setCapturingLocation(false);
+      },
+      { enableHighAccuracy: true, maximumAge: 0, timeout: 15_000 }
+    );
+  }
+
   async function fetchDeliveryQuotes() {
     if (quotingDelivery || submitting || !cartLines.length) return;
     if (!customerName.trim() || !customerEmail.trim() || !customerPhone.trim()
@@ -279,6 +341,7 @@ export default function StorefrontClient({ catalog }: Props) {
             postal_code: postalCode,
             country_code: 'NG'
           },
+          ...(deliveryLocation ? { delivery_location: deliveryLocation } : {}),
           items: cartLines.map((line) => ({
             variant_id: line.variant.id,
             quantity: line.quantity
@@ -421,19 +484,26 @@ export default function StorefrontClient({ catalog }: Props) {
             <label>Phone number<input value={customerPhone} onChange={(event) => { setCustomerPhone(event.target.value); invalidateShippingQuote(); }} required minLength={7} maxLength={40} type="tel" autoComplete="tel" placeholder="0801 234 5678 or +234 801 234 5678" /></label>
             <p className="storefront-field-hint">Use a Nigerian number your delivery courier can reach.</p>
             <h3>Delivery address</h3>
-            <label>Street address<input value={addressLine1} onChange={(event) => { setAddressLine1(event.target.value); invalidateShippingQuote(); }} required minLength={5} maxLength={180} autoComplete="address-line1" placeholder="House number and street" /></label>
-            <label>Apartment, suite or landmark (optional)<input value={addressLine2} onChange={(event) => { setAddressLine2(event.target.value); invalidateShippingQuote(); }} maxLength={120} autoComplete="address-line2" placeholder="Nearby landmark or unit" /></label>
+            <label>Street address<input value={addressLine1} onChange={(event) => changeDeliveryAddress(setAddressLine1, event.target.value)} required minLength={5} maxLength={180} autoComplete="address-line1" placeholder="House number and street" /></label>
+            <label>Apartment, suite or landmark (optional)<input value={addressLine2} onChange={(event) => changeDeliveryAddress(setAddressLine2, event.target.value)} maxLength={120} autoComplete="address-line2" placeholder="Nearby landmark or unit" /></label>
             <div className="form-row">
-              <label>City / LGA<input value={deliveryCity} onChange={(event) => { setDeliveryCity(event.target.value); invalidateShippingQuote(); }} required minLength={2} maxLength={80} autoComplete="address-level2" placeholder="City or local government area" /></label>
+              <label>City / LGA<input value={deliveryCity} onChange={(event) => changeDeliveryAddress(setDeliveryCity, event.target.value)} required minLength={2} maxLength={80} autoComplete="address-level2" placeholder="City or local government area" /></label>
               <label>Delivery state
-                <select value={deliveryRegion} onChange={(event) => { setDeliveryRegion(event.target.value); invalidateShippingQuote(); }} required autoComplete="address-level1">
+                <select value={deliveryRegion} onChange={(event) => changeDeliveryAddress(setDeliveryRegion, event.target.value)} required autoComplete="address-level1">
                   <option value="">Select a state</option>
                   {NIGERIAN_STATES.map(([code, label]) => <option value={code} key={code}>{label}</option>)}
                 </select>
               </label>
             </div>
-            <label>Postal code (optional)<input value={postalCode} onChange={(event) => { setPostalCode(event.target.value); invalidateShippingQuote(); }} maxLength={16} autoComplete="postal-code" placeholder="Postal code" /></label>
+            <label>Postal code (optional)<input value={postalCode} onChange={(event) => changeDeliveryAddress(setPostalCode, event.target.value)} maxLength={16} autoComplete="postal-code" placeholder="Postal code" /></label>
             <label>Country<select value="NG" disabled><option value="NG">Nigeria</option></select></label>
+            <div className="storefront-location-assist">
+              <button type="button" className="secondary-button full-width" onClick={captureDeliveryLocation} disabled={capturingLocation || submitting || quotingDelivery}>
+                {capturingLocation ? 'Getting your location…' : deliveryLocation ? 'Refresh shared location' : 'Use my current location (optional)'}
+              </button>
+              <p className="storefront-field-hint">Optional, one-time location sharing helps the courier match your typed address. Your browser asks permission only when you tap. Coordinates are sent to Shipbubble for this quote, not saved as a movement history. GPS is not proof of identity.</p>
+              {locationMessage ? <p className="storefront-field-hint" role="status" aria-live="polite">{locationMessage}</p> : null}
+            </div>
             <button type="button" className="secondary-button full-width" onClick={fetchDeliveryQuotes} disabled={!cartLines.length || quotingDelivery || submitting || !deliveryRegion}>
               {quotingDelivery ? 'Checking courier prices…' : shippingOptions.length ? 'Refresh live delivery rates' : 'Get live delivery rates'}
             </button>

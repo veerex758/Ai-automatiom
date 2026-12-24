@@ -3,6 +3,7 @@ import { NextResponse } from 'next/server';
 import { createCommercePaymentService } from '@/lib/payments/service';
 import { createShipbubbleClient, mapShipbubbleRateAmounts } from '@/lib/logistics/shipbubble';
 import { createCartFingerprint, createDeliveryDestinationFingerprint } from '@/lib/logistics/fingerprints';
+import { normalizeDeliveryLocation } from '@/lib/logistics/location';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -19,6 +20,7 @@ type QuoteRequest = {
     postal_code?: unknown;
     country_code?: unknown;
   };
+  delivery_location?: unknown;
   items?: unknown;
 };
 
@@ -132,6 +134,13 @@ export async function POST(request: Request) {
     || address.region.length < 2 || address.region.length > 80
     || (address.postal_code !== null && address.postal_code.length > 16)) {
     return NextResponse.json({ error: 'Check the delivery contact and Nigerian address.' }, { status: 400 });
+  }
+
+  let deliveryLocation;
+  try {
+    deliveryLocation = normalizeDeliveryLocation(body.delivery_location);
+  } catch {
+    return NextResponse.json({ error: 'The shared location is invalid or not precise enough. You can continue with the typed address.' }, { status: 400 });
   }
 
   const items: CartLine[] = [];
@@ -298,7 +307,8 @@ export async function POST(request: Request) {
       name,
       email,
       phone,
-      address: addressText(address)
+      address: addressText(address),
+      ...(deliveryLocation ? { latitude: deliveryLocation.latitude, longitude: deliveryLocation.longitude } : {})
     });
     const rates = await courier.fetchRates({
       sender_address_code: Number(senderAddressCode),
@@ -337,7 +347,7 @@ export async function POST(request: Request) {
     }
 
     const cartFingerprint = createCartFingerprint(items);
-    const destinationFingerprint = createDeliveryDestinationFingerprint(address);
+    const destinationFingerprint = createDeliveryDestinationFingerprint(address, deliveryLocation);
     const { data: quote, error: quoteError } = await supabase.from('commerce_shipping_quotes').insert({
       workspace_id: workspace.id,
       store_id: store.id,
