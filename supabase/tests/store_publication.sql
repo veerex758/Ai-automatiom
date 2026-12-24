@@ -179,14 +179,15 @@ begin
     raise exception 'Publication did not retain its explicit revision name';
   end if;
   if not exists (
-    select 1 from public.commerce_storefront_editor_settings
-    where id='d6600000-0000-4000-8000-000000000301'
+    select 1 from public.get_commerce_storefront_editor_settings('d6600000-0000-4000-8000-000000000101') editor
+    where editor.id='d6600000-0000-4000-8000-000000000301'
       and settings #>> '{storefronts,d6600000-0000-4000-8000-000000000201,heroTitle}' = 'Published audit snapshot'
       and settings #> '{storefrontDrafts}' = '{}'::jsonb
   ) then raise exception 'Published theme was not saved atomically with the draft removal'; end if;
 
-  select settings into v_current_settings from public.commerce_storefront_editor_settings
-  where id='d6600000-0000-4000-8000-000000000301';
+  select editor.settings into v_current_settings
+  from public.get_commerce_storefront_editor_settings('d6600000-0000-4000-8000-000000000101') editor
+  where editor.id='d6600000-0000-4000-8000-000000000301';
   v_expected_state := jsonb_build_object(
     'published', v_current_settings -> 'storefronts' -> 'd6600000-0000-4000-8000-000000000201',
     'draft', null,
@@ -234,8 +235,9 @@ begin
   );
 
   -- An outstanding unpublished draft must survive a one-click live rollback.
-  select settings into v_current_settings from public.commerce_storefront_editor_settings
-  where id='d6600000-0000-4000-8000-000000000301';
+  select editor.settings into v_current_settings
+  from public.get_commerce_storefront_editor_settings('d6600000-0000-4000-8000-000000000101') editor
+  where editor.id='d6600000-0000-4000-8000-000000000301';
   v_expected_state := jsonb_build_object(
     'published', v_current_settings -> 'storefronts' -> 'd6600000-0000-4000-8000-000000000201',
     'draft', null,
@@ -263,8 +265,9 @@ begin
     'd6600000-0000-4000-8000-000000000713',
     jsonb_build_array('Rollback to Initial storefront release')
   );
-  select settings into v_current_settings from public.commerce_storefront_editor_settings
-  where id='d6600000-0000-4000-8000-000000000301';
+  select editor.settings into v_current_settings
+  from public.get_commerce_storefront_editor_settings('d6600000-0000-4000-8000-000000000101') editor
+  where editor.id='d6600000-0000-4000-8000-000000000301';
   if v_current_settings #>> '{storefronts,d6600000-0000-4000-8000-000000000201,heroTitle}'
       <> 'Published audit snapshot' then
     raise exception 'One-click rollback did not restore the selected published theme';
