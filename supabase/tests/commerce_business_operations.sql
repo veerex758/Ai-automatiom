@@ -221,15 +221,15 @@ begin
 
   -- Atomic multi-item cycle counts preserve reserved quantities and audit the full batch.
   reset role;
-  set local role authenticated;
-  perform set_config('request.jwt.claim.sub','e1200000-0000-4000-8000-000000000004',true);
-  perform set_config('request.jwt.claims','{"sub":"e1200000-0000-4000-8000-000000000004","role":"authenticated","aud":"authenticated"}',true);
   insert into public.commerce_product_variants(id,workspace_id,product_id,sku,title,price_minor,cost_minor,currency)
   values ('e1200000-0000-4000-8000-000000000303','e1200000-0000-4000-8000-000000000101',
     'e1200000-0000-4000-8000-000000000301','SUP-TEST-02','Second variant',3500,1500,'NGN');
   insert into public.commerce_inventory_levels(workspace_id,variant_id,location_id,quantity_on_hand,quantity_reserved)
   values ('e1200000-0000-4000-8000-000000000101','e1200000-0000-4000-8000-000000000303',
     'e1200000-0000-4000-8000-000000000201',8,0);
+  set local role authenticated;
+  perform set_config('request.jwt.claim.sub','e1200000-0000-4000-8000-000000000004',true);
+  perform set_config('request.jwt.claims','{"sub":"e1200000-0000-4000-8000-000000000004","role":"authenticated","aud":"authenticated"}',true);
   v_batch_count:=public.record_commerce_inventory_count_batch(
     'e1200000-0000-4000-8000-000000000101',
     'e1200000-0000-4000-8000-000000000201',
