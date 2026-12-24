@@ -17,7 +17,8 @@ alter table public.commerce_ai_action_approvals
     'inventory_reorder_rule_upsert',
     'product_category_assign',
     'category_create',
-    'category_update'
+    'category_update',
+    'delivery_rate_upsert'
   ));
 
 create or replace function commerce_private.request_commerce_ai_action_approval_internal(
@@ -45,6 +46,9 @@ declare
   v_variant public.commerce_product_variants%rowtype;
   v_inventory public.commerce_inventory_levels%rowtype;
   v_category public.commerce_product_categories%rowtype;
+  v_delivery_rate public.commerce_store_delivery_rates%rowtype;
+  v_store_id uuid;
+  v_state text;
 begin
   if v_actor is null or p_tool_key is null or not commerce_private.has_workspace_role(
     p_workspace_id, array['owner','admin','manager']::text[]
@@ -54,7 +58,7 @@ begin
   if p_tool_key not in (
     'variant_price_update','inventory_adjustment','product_status_update',
     'product_create','product_update','inventory_reorder_rule_upsert',
-    'product_category_assign','category_create','category_update'
+    'product_category_assign','category_create','category_update','delivery_rate_upsert'
   ) or p_arguments is null or jsonb_typeof(p_arguments) <> 'object'
     or p_rationale is null or char_length(btrim(p_rationale)) not between 10 and 500
     or p_idempotency_key is null or char_length(p_idempotency_key) not between 16 and 128 then
@@ -308,6 +312,64 @@ begin
       raise exception 'Parent category must be active in this workspace' using errcode = '23503';
     end if;
 
+  elsif p_tool_key = 'delivery_rate_upsert' then
+    if (select count(*) from jsonb_object_keys(p_arguments)) <> 7
+      or not (p_arguments ?& array['store_id','state','delivery_fee_minor','estimated_days_min','estimated_days_max','is_active','expected_rate'])
+      or coalesce(p_arguments->>'store_id','') !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+      or upper(coalesce(p_arguments->>'state','')) not in (
+        'ABIA','ADAMAWA','AKWA IBOM','ANAMBRA','BAUCHI','BAYELSA','BENUE','BORNO',
+        'CROSS RIVER','DELTA','EBONYI','EDO','EKITI','ENUGU','GOMBE','IMO','JIGAWA',
+        'KADUNA','KANO','KATSINA','KEBBI','KOGI','KWARA','LAGOS','NASARAWA','NIGER',
+        'OGUN','ONDO','OSUN','OYO','PLATEAU','RIVERS','SOKOTO','TARABA','YOBE','ZAMFARA','FCT'
+      )
+      or coalesce(p_arguments->>'delivery_fee_minor','') !~ '^[0-9]{1,10}$'
+      or (p_arguments->>'delivery_fee_minor')::bigint > 1000000000
+      or coalesce(p_arguments->>'estimated_days_min','') !~ '^[0-9]{1,2}$'
+      or (p_arguments->>'estimated_days_min')::integer > 90
+      or coalesce(p_arguments->>'estimated_days_max','') !~ '^[0-9]{1,2}$'
+      or (p_arguments->>'estimated_days_max')::integer < (p_arguments->>'estimated_days_min')::integer
+      or (p_arguments->>'estimated_days_max')::integer > 90
+      or coalesce(p_arguments->>'is_active','') not in ('true','false')
+      or not (p_arguments ? 'expected_rate') then
+      raise exception 'Invalid delivery-rate proposal' using errcode = '22023';
+    end if;
+    if p_arguments->'expected_rate' <> 'null'::jsonb and (
+      jsonb_typeof(p_arguments->'expected_rate') <> 'object'
+      or (select count(*) from jsonb_object_keys(p_arguments->'expected_rate')) <> 4
+      or not (p_arguments->'expected_rate' ?& array['delivery_fee_minor','estimated_days_min','estimated_days_max','is_active'])
+      or coalesce(p_arguments->'expected_rate'->>'delivery_fee_minor','') !~ '^[0-9]{1,10}$'
+      or (p_arguments->'expected_rate'->>'delivery_fee_minor')::bigint > 1000000000
+      or coalesce(p_arguments->'expected_rate'->>'estimated_days_min','') !~ '^[0-9]{1,2}$'
+      or (p_arguments->'expected_rate'->>'estimated_days_min')::integer > 90
+      or coalesce(p_arguments->'expected_rate'->>'estimated_days_max','') !~ '^[0-9]{1,2}$'
+      or (p_arguments->'expected_rate'->>'estimated_days_max')::integer < (p_arguments->'expected_rate'->>'estimated_days_min')::integer
+      or (p_arguments->'expected_rate'->>'estimated_days_max')::integer > 90
+      or coalesce(p_arguments->'expected_rate'->>'is_active','') not in ('true','false')
+    ) then
+      raise exception 'Invalid expected delivery-rate snapshot' using errcode = '22023';
+    end if;
+    v_store_id := (p_arguments->>'store_id')::uuid;
+    v_state := upper(p_arguments->>'state');
+    if not exists (
+      select 1 from public.commerce_stores s
+      where s.id=v_store_id and s.workspace_id=p_workspace_id
+    ) then
+      raise exception 'Delivery-rate store not found in this workspace' using errcode = '23503';
+    end if;
+    perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(
+      p_workspace_id::text || ':' || v_store_id::text || ':' || v_state || ':delivery-rate', 0
+    ));
+    select * into v_delivery_rate from public.commerce_store_delivery_rates r
+    where r.workspace_id=p_workspace_id and r.store_id=v_store_id and r.state=v_state;
+    if p_arguments->'expected_rate' = 'null'::jsonb then
+      if found then raise exception 'A delivery rate was added after this proposal; refresh it' using errcode = '23514'; end if;
+    elsif not found
+      or v_delivery_rate.delivery_fee_minor <> (p_arguments->'expected_rate'->>'delivery_fee_minor')::bigint
+      or v_delivery_rate.estimated_days_min <> (p_arguments->'expected_rate'->>'estimated_days_min')::integer
+      or v_delivery_rate.estimated_days_max <> (p_arguments->'expected_rate'->>'estimated_days_max')::integer
+      or v_delivery_rate.is_active <> (p_arguments->'expected_rate'->>'is_active')::boolean then
+      raise exception 'The delivery rate changed after this proposal; refresh it' using errcode = '23514';
+    end if;
   elsif p_tool_key = 'inventory_reorder_rule_upsert' then
     if (select count(*) from jsonb_object_keys(p_arguments)) <> 8
       or not (p_arguments ?& array['variant_id','location_id','reorder_point','target_quantity','lead_time_days','preferred_supplier_name','is_active','expected_rule'])
@@ -424,6 +486,10 @@ declare
   v_category_id uuid;
   v_created_category_id uuid;
   v_category public.commerce_product_categories%rowtype;
+  v_delivery_rate public.commerce_store_delivery_rates%rowtype;
+  v_store_id uuid;
+  v_state text;
+  v_delivery_rate_id uuid;
 begin
   if v_actor is null or not commerce_private.has_workspace_role(
     p_workspace_id, array['owner','admin']::text[]
@@ -663,6 +729,43 @@ begin
     v_result := jsonb_build_object(
       'category_id',v_category_id,'previous_name',v_category.name,
       'name',v_approval.arguments->>'name','previous_is_active',v_category.is_active,
+      'is_active',(v_approval.arguments->>'is_active')::boolean
+    );
+
+  elsif v_approval.tool_key = 'delivery_rate_upsert' then
+    v_store_id := (v_approval.arguments->>'store_id')::uuid;
+    v_state := upper(v_approval.arguments->>'state');
+    perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(
+      p_workspace_id::text || ':' || v_store_id::text || ':' || v_state || ':delivery-rate', 0
+    ));
+    select * into v_delivery_rate from public.commerce_store_delivery_rates r
+    where r.workspace_id=p_workspace_id and r.store_id=v_store_id and r.state=v_state
+    for update;
+    if v_approval.arguments->'expected_rate' = 'null'::jsonb then
+      if found then raise exception 'A delivery rate was added after this proposal; review the current rate' using errcode = '23514'; end if;
+    elsif not found
+      or v_delivery_rate.delivery_fee_minor <> (v_approval.arguments->'expected_rate'->>'delivery_fee_minor')::bigint
+      or v_delivery_rate.estimated_days_min <> (v_approval.arguments->'expected_rate'->>'estimated_days_min')::integer
+      or v_delivery_rate.estimated_days_max <> (v_approval.arguments->'expected_rate'->>'estimated_days_max')::integer
+      or v_delivery_rate.is_active <> (v_approval.arguments->'expected_rate'->>'is_active')::boolean then
+      raise exception 'The delivery rate changed after this proposal; review the current rate' using errcode = '23514';
+    end if;
+    v_delivery_rate_id := public.save_commerce_store_delivery_rate(
+      p_workspace_id,v_store_id,v_state,
+      (v_approval.arguments->>'delivery_fee_minor')::bigint,
+      (v_approval.arguments->>'estimated_days_min')::integer,
+      (v_approval.arguments->>'estimated_days_max')::integer,
+      (v_approval.arguments->>'is_active')::boolean
+    );
+    v_result := jsonb_build_object(
+      'delivery_rate_id',v_delivery_rate_id,'store_id',v_store_id,'state',v_state,
+      'previous_delivery_fee_minor',v_delivery_rate.delivery_fee_minor,
+      'delivery_fee_minor',(v_approval.arguments->>'delivery_fee_minor')::bigint,
+      'previous_estimated_days_min',v_delivery_rate.estimated_days_min,
+      'estimated_days_min',(v_approval.arguments->>'estimated_days_min')::integer,
+      'previous_estimated_days_max',v_delivery_rate.estimated_days_max,
+      'estimated_days_max',(v_approval.arguments->>'estimated_days_max')::integer,
+      'previous_is_active',v_delivery_rate.is_active,
       'is_active',(v_approval.arguments->>'is_active')::boolean
     );
 
