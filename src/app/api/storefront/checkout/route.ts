@@ -66,7 +66,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: 'Invalid checkout request.' }, { status: 400 });
   }
 
-  let deliveryLocation;
+  let deliveryLocation: ReturnType<typeof normalizeDeliveryLocation> = null;
   try {
     deliveryLocation = normalizeDeliveryLocation(body.delivery_location);
   } catch {

@@ -1062,7 +1062,7 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
     await page.getByLabel('City / LGA').fill('Abuja');
     await page.getByLabel('Delivery state').selectOption('FCT');
     await page.getByRole('button', { name: 'Use my current location (optional)' }).click();
-    await expect(page.getByRole('status')).toContainText('Location ready');
+    await expect(page.locator('.storefront-form [role="status"]')).toContainText('Location ready');
     // Checkout must not proceed until the store has a valid dispatch origin and a live courier quote.
     // This isolated workspace intentionally has no shipping origin configured.
     const quoteResponsePromise = page.waitForResponse((response) =>
