@@ -242,11 +242,16 @@ export default async function InventoryPage({ searchParams }: Props) {
         {canTransferStock ? (
           <form action={createInventoryTransferAction} className="stack-form">
             <div className="content-columns">
-              <label>Product variant<select name="variant_id" required>{variantOptions.map((item) => <option key={item.id} value={item.id}>{item.title} · {item.sku}</option>)}</select></label>
-              <label>Quantity<input name="quantity" type="number" min="1" max="1000000000" step="1" required /></label>
               <label>From warehouse<select name="source_location_id" required>{inventoryLocations.map((location) => <option key={location.id} value={location.id}>{location.name}</option>)}</select></label>
-              <label>To warehouse<select name="destination_location_id" required>{inventoryLocations.filter((location) => inventoryLocations.length < 2 || location.id !== inventoryLocations[0]?.id).map((location) => <option key={location.id} value={location.id}>{location.name}</option>)}</select></label>
+              <label>To warehouse<select name="destination_location_id" required>{inventoryLocations.map((location) => <option key={location.id} value={location.id}>{location.name}</option>)}</select></label>
             </div>
+            <div className="section-heading"><div><h3>Transfer line items</h3><p className="muted">Add up to four variants to this transfer. Leave unused rows empty.</p></div></div>
+            {Array.from({ length: 4 }, (_, index) => (
+              <div className="content-columns" key={index}>
+                <label>Product variant {index + 1}<select name="variant_id" required={index === 0} defaultValue=""><option value="">Choose a variant</option>{variantOptions.map((item) => <option key={item.id} value={item.id}>{item.title} · {item.sku}</option>)}</select></label>
+                <label>Quantity<input name="quantity" type="number" min="1" max="1000000000" step="1" /></label>
+              </div>
+            ))}
             <label>Transfer note<input name="notes" maxLength={500} placeholder="Optional transfer instruction" /></label>
             <button className="primary-button" type="submit" disabled={inventoryLocations.length < 2 || variantOptions.length === 0}>Create transfer draft</button>
           </form>
@@ -284,11 +289,16 @@ export default async function InventoryPage({ searchParams }: Props) {
           <div className="section-heading"><div><h2>Cycle count & reconciliation</h2><p className="muted">Enter the physical quantity. The system records the original snapshot and variance before applying the adjustment.</p></div></div>
           {canCountStock ? (
             <form action={recordInventoryCountAction} className="stack-form">
-              <label>Product variant<select name="variant_id" required>{variantOptions.map((item) => <option key={item.id} value={item.id}>{item.title} · {item.sku}</option>)}</select></label>
               <label>Warehouse<select name="location_id" required>{inventoryLocations.map((location) => <option key={location.id} value={location.id}>{location.name}</option>)}</select></label>
-              <label>Physical quantity counted<input name="counted_on_hand" type="number" min="0" step="1" required /></label>
+              <div className="section-heading"><div><h3>Count line items</h3><p className="muted">Record up to four variants in one atomic cycle-count record. Leave unused rows empty.</p></div></div>
+              {Array.from({ length: 4 }, (_, index) => (
+                <div className="content-columns" key={index}>
+                  <label>Product variant {index + 1}<select name="variant_id" required={index === 0} defaultValue=""><option value="">Choose a variant</option>{variantOptions.map((item) => <option key={item.id} value={item.id}>{item.title} · {item.sku}</option>)}</select></label>
+                  <label>Physical quantity counted<input name="counted_on_hand" type="number" min="0" step="1" /></label>
+                </div>
+              ))}
               <label>Count note<input name="notes" maxLength={500} placeholder="e.g. End-of-day count" /></label>
-              <button className="primary-button" type="submit">Reconcile physical count</button>
+              <button className="primary-button" type="submit">Reconcile cycle count</button>
             </form>
           ) : <p className="notice-info">Your role cannot post cycle counts. Inventory clerks and warehouse operators can reconcile physical stock.</p>}
         </section>
@@ -298,13 +308,13 @@ export default async function InventoryPage({ searchParams }: Props) {
           {counts.length ? (
             <div className="invitation-list">
               {counts.map((count) => {
-                const line = count.commerce_inventory_count_lines?.[0];
+                const lines = count.commerce_inventory_count_lines ?? [];
                 return (
                   <article className="invitation-row" key={count.id}>
                     <div className="invitation-details">
-                      <strong>{count.reference}</strong>
-                      <small>{locationName(inventoryLocations,count.location_id)} · {line ? getVariantLabel(line.variant_id) : 'Inventory count'}</small>
-                      {line ? <small>Snapshot {line.snapshot_on_hand} → counted {line.counted_on_hand} · variance {line.variance > 0 ? '+' : ''}{line.variance}</small> : null}
+                      <strong>{count.reference} · {lines.length} line item(s)</strong>
+                      <small>{locationName(inventoryLocations,count.location_id)}</small>
+                      {lines.map((line) => <small key={line.variant_id}>{getVariantLabel(line.variant_id)} · snapshot {line.snapshot_on_hand} → counted {line.counted_on_hand} · variance {line.variance > 0 ? '+' : ''}{line.variance}</small>)}
                       <small>{new Date(count.created_at).toLocaleString()}</small>
                     </div>
                   </article>
