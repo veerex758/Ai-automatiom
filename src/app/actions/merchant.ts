@@ -43,6 +43,7 @@ export async function createProductAction(formData: FormData) {
   const description = field(formData, 'description');
   const sku = field(formData, 'sku');
   const priceMinor = parseMajorAmount(field(formData, 'price'));
+  const costMinor = parseMajorAmount(field(formData, 'cost'));
   const initialStock = Number.parseInt(field(formData, 'initial_stock') || '0', 10);
   const locationId = field(formData, 'location_id');
   const categoryId = field(formData, 'category_id');
@@ -52,7 +53,7 @@ export async function createProductAction(formData: FormData) {
   const tags = parseProductTags(field(formData, 'tags'));
 
   if (category === undefined || tags === undefined || (categoryId && !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(categoryId))) redirect('/products?error=taxonomy_invalid');
-  if (!title || priceMinor === null || shippingWeight === undefined
+  if (!title || priceMinor === null || costMinor === null || costMinor < 0 || shippingWeight === undefined
     || !Number.isInteger(initialStock) || initialStock < 0 || !locationId) {
     redirect('/products?error=invalid');
   }
@@ -92,7 +93,7 @@ export async function createProductAction(formData: FormData) {
   if (variantLookupError || !defaultVariant) redirect('/products?error=save');
   const { error: weightError } = await supabase
     .from('commerce_product_variants')
-    .update({ shipping_weight_kg: shippingWeight })
+    .update({ shipping_weight_kg: shippingWeight, cost_minor: costMinor })
     .eq('workspace_id', workspace.id)
     .eq('id', defaultVariant.id);
   if (weightError) redirect('/products?error=shipping_weight');
@@ -113,6 +114,7 @@ export async function createProductVariantAction(formData: FormData) {
   const sku = field(formData, 'variant_sku');
   const locationId = field(formData, 'location_id');
   const priceMinor = parseMajorAmount(field(formData, 'variant_price'));
+  const costMinor = parseMajorAmount(field(formData, 'variant_cost'));
   const initialStock = Number(field(formData, 'initial_stock') || '0');
   const shippingWeight = parseShippingWeight(field(formData, 'shipping_weight_kg'));
   const optionValues = parseProductVariantOptions(field(formData, 'option_values'));
@@ -120,7 +122,7 @@ export async function createProductVariantAction(formData: FormData) {
 
   if (!uuid.test(productId) || !uuid.test(locationId)
     || title.length < 1 || title.length > 120 || sku.length > 80
-    || priceMinor === null || shippingWeight === undefined || !optionValues
+    || priceMinor === null || costMinor === null || costMinor < 0 || shippingWeight === undefined || !optionValues
     || !Number.isInteger(initialStock) || initialStock < 0 || initialStock > 2147483647) {
     redirect('/products?error=variant_invalid');
   }
@@ -139,7 +141,7 @@ export async function createProductVariantAction(formData: FormData) {
   if (error || !variantId) redirect('/products?error=variant');
   const { error: weightError } = await supabase
     .from('commerce_product_variants')
-    .update({ shipping_weight_kg: shippingWeight })
+    .update({ shipping_weight_kg: shippingWeight, cost_minor: costMinor })
     .eq('workspace_id', workspace.id)
     .eq('id', variantId);
   if (weightError) redirect('/products?error=shipping_weight');
@@ -159,12 +161,13 @@ export async function updateProductVariantAction(formData: FormData) {
   const title = field(formData, 'variant_title');
   const sku = field(formData, 'variant_sku');
   const priceMinor = parseMajorAmount(field(formData, 'variant_price'));
+  const costMinor = parseMajorAmount(field(formData, 'variant_cost'));
   const shippingWeight = parseShippingWeight(field(formData, 'shipping_weight_kg'));
   const optionValues = parseProductVariantOptions(field(formData, 'option_values'));
   const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
   if (!uuid.test(productId) || !uuid.test(variantId)
-    || title.length < 1 || title.length > 120 || sku.length > 80 || priceMinor === null || shippingWeight === undefined || !optionValues) {
+    || title.length < 1 || title.length > 120 || sku.length > 80 || priceMinor === null || costMinor === null || costMinor < 0 || shippingWeight === undefined || !optionValues) {
     redirect('/products?error=variant_invalid');
   }
 
@@ -181,7 +184,7 @@ export async function updateProductVariantAction(formData: FormData) {
   if (error) redirect('/products?error=variant');
   const { error: weightError } = await supabase
     .from('commerce_product_variants')
-    .update({ shipping_weight_kg: shippingWeight })
+    .update({ shipping_weight_kg: shippingWeight, cost_minor: costMinor })
     .eq('workspace_id', workspace.id)
     .eq('product_id', productId)
     .eq('id', variantId);
@@ -1226,6 +1229,7 @@ export async function updateProductAction(formData: FormData) {
   const categoryId = field(formData, 'category_id');
   const hasStructuredCategory = formData.has('category_id');
   const priceMinor = parseMajorAmount(field(formData, 'price'));
+  const costMinor = parseMajorAmount(field(formData, 'cost'));
   const shippingWeight = parseShippingWeight(field(formData, 'shipping_weight_kg'));
   const category = normalizeProductCategory(field(formData, 'category'));
   const tags = parseProductTags(field(formData, 'tags'));
@@ -1233,7 +1237,7 @@ export async function updateProductAction(formData: FormData) {
   if (category === undefined || tags === undefined || (categoryId && !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(categoryId))) redirect('/products?error=taxonomy_invalid');
   if (!productId || !variantId || title.length < 1 || title.length > 200
     || description.length > 5000 || sku.length > 80
-    || !['draft', 'active', 'archived'].includes(status) || priceMinor === null || shippingWeight === undefined) {
+    || !['draft', 'active', 'archived'].includes(status) || priceMinor === null || costMinor === null || costMinor < 0 || shippingWeight === undefined) {
     redirect('/products?error=invalid');
   }
 
@@ -1264,7 +1268,7 @@ export async function updateProductAction(formData: FormData) {
   }
   const { error: weightError } = await supabase
     .from('commerce_product_variants')
-    .update({ shipping_weight_kg: shippingWeight })
+    .update({ shipping_weight_kg: shippingWeight, cost_minor: costMinor })
     .eq('workspace_id', workspace.id)
     .eq('product_id', productId)
     .eq('id', variantId);
