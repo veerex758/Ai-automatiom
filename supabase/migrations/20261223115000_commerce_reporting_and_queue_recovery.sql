@@ -94,7 +94,8 @@ begin
     'An operations job lost its final worker lease',
     'The worker lease expired after the maximum number of attempts.'
   from exhausted
-  on conflict (workspace_id,notification_key) do nothing;
+  -- The UPDATE CTE can return each exhausted job only once: the status change
+  -- is transactional, so concurrent workers cannot enqueue this alert twice.
 
   return query
   with candidates as (
