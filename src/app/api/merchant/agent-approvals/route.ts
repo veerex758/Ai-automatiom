@@ -42,24 +42,43 @@ export async function GET() {
   const productIds = [...new Set(approvals.map(item => typeof item.arguments.product_id === 'string' ? item.arguments.product_id : null).filter((id): id is string => Boolean(id)))];
   const variantIds = [...new Set(approvals.map(item => typeof item.arguments.variant_id === 'string' ? item.arguments.variant_id : null).filter((id): id is string => Boolean(id)))];
   const locationIds = [...new Set(approvals.map(item => typeof item.arguments.location_id === 'string' ? item.arguments.location_id : null).filter((id): id is string => Boolean(id)))];
-  const [productsResult, variantsResult, locationsResult] = await Promise.all([
+  const storeIds = [...new Set(approvals.map(item => typeof item.arguments.store_id === 'string' ? item.arguments.store_id : null).filter((id): id is string => Boolean(id)))];
+  const categoryIds = [...new Set(approvals.flatMap(item => {
+    const args = item.arguments as Record<string, unknown>;
+    const expected = args.expected_category && typeof args.expected_category === 'object' ? args.expected_category as Record<string, unknown> : {};
+    return [args.category_id, args.expected_category_id, args.parent_id, expected.parent_id]
+      .filter((id): id is string => typeof id === 'string');
+  }))];
+  const [productsResult, variantsResult, locationsResult, storesResult, categoriesResult] = await Promise.all([
     productIds.length ? context.supabase.from('commerce_products').select('id,title').eq('workspace_id', context.workspaceId).in('id', productIds) : Promise.resolve({ data: [], error: null }),
     variantIds.length ? context.supabase.from('commerce_product_variants').select('id,title,product_id').eq('workspace_id', context.workspaceId).in('id', variantIds) : Promise.resolve({ data: [], error: null }),
-    locationIds.length ? context.supabase.from('commerce_inventory_locations').select('id,name').eq('workspace_id', context.workspaceId).in('id', locationIds) : Promise.resolve({ data: [], error: null })
+    locationIds.length ? context.supabase.from('commerce_inventory_locations').select('id,name').eq('workspace_id', context.workspaceId).in('id', locationIds) : Promise.resolve({ data: [], error: null }),
+    storeIds.length ? context.supabase.from('commerce_stores').select('id,name').eq('workspace_id', context.workspaceId).in('id', storeIds) : Promise.resolve({ data: [], error: null }),
+    categoryIds.length ? context.supabase.from('commerce_product_categories').select('id,name').eq('workspace_id', context.workspaceId).in('id', categoryIds) : Promise.resolve({ data: [], error: null })
   ]);
   const productNames = new Map((productsResult.data ?? []).map(item => [item.id, item.title]));
   const variants = new Map((variantsResult.data ?? []).map(item => [item.id, item]));
   const locationNames = new Map((locationsResult.data ?? []).map(item => [item.id, item.name]));
+  const storeNames = new Map((storesResult.data ?? []).map(item => [item.id, item.name]));
+  const categoryNames = new Map((categoriesResult.data ?? []).map(item => [item.id, item.name]));
   const dataWithLabels = approvals.map(item => {
     const args = item.arguments as Record<string, unknown>;
     const variant = typeof args.variant_id === 'string' ? variants.get(args.variant_id) : undefined;
     const productId = typeof args.product_id === 'string' ? args.product_id : variant?.product_id;
+    const expectedCategory = args.expected_category && typeof args.expected_category === 'object' ? args.expected_category as Record<string, unknown> : null;
+    const categoryId = typeof args.category_id === 'string' ? args.category_id : typeof args.expected_category_id === 'string' ? args.expected_category_id : typeof args.category_id === 'string' ? args.category_id : null;
+    const parentCategoryId = typeof args.parent_id === 'string' ? args.parent_id : typeof expectedCategory?.parent_id === 'string' ? expectedCategory.parent_id : null;
+    const storeId = typeof args.store_id === 'string' ? args.store_id : null;
     return {
       ...item,
       display: {
         product_title: productId ? productNames.get(productId) ?? '' : '',
         variant_title: variant?.title ?? '',
-        location_name: typeof args.location_id === 'string' ? locationNames.get(args.location_id) ?? '' : ''
+        location_name: typeof args.location_id === 'string' ? locationNames.get(args.location_id) ?? '' : '',
+        category_name: typeof args.category_id === 'string' ? categoryNames.get(args.category_id) ?? '' : typeof args.name === 'string' ? args.name : '',
+        expected_category_name: typeof expectedCategory?.name === 'string' ? expectedCategory.name : typeof args.expected_category_id === 'string' ? categoryNames.get(args.expected_category_id) ?? '' : '',
+        parent_category_name: parentCategoryId ? categoryNames.get(parentCategoryId) ?? '' : 'Top-level',
+        store_name: storeId ? storeNames.get(storeId) ?? '' : ''
       }
     };
   });
