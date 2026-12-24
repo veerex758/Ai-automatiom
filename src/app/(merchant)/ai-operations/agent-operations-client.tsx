@@ -78,7 +78,8 @@ function changeRows(approval: AgentApprovalView, currency: string): ChangeRow[] 
         { label: 'Description', after: String(args.description ?? 'No description') },
         { label: 'SKU', after: String(args.sku ?? 'Not set') },
         { label: 'Selling price', after: formatMoney(args.price_minor, currency) },
-        { label: 'Opening stock', after: String(args.initial_stock ?? 0) + ' units at ' + (approval.display?.location_name || String(args.location_id ?? 'unknown')) }
+        { label: 'Opening stock', after: String(args.initial_stock ?? 0) + ' units at ' + (approval.display?.location_name || String(args.location_id ?? 'unknown')) },
+        { label: 'Listing status', after: String(args.status ?? 'draft') }
       ];
     case 'product_update':
       return [
@@ -201,7 +202,7 @@ export default function AgentOperationsClient({ initialApprovals, workspaceName,
           return <article className="agent-approval-card" key={approval.id}>
             <div className="agent-approval-top"><strong>{toolLabel(approval.tool_key)}</strong><span className="agent-status agent-status-pending">Pending</span></div>
             <p>{approval.rationale}</p>
-            {approval.tool_key === 'product_create' ? <p className="agent-action-warning"><strong>Customer-facing impact:</strong> approval creates an active listing. It may appear on a published storefront immediately.</p> : null}
+            {approval.tool_key === 'product_create' && approval.arguments.status === 'active' ? <p className="agent-action-warning"><strong>Customer-facing impact:</strong> approval activates this listing. It may appear on a published storefront immediately.</p> : approval.tool_key === 'product_create' ? <p className="fine-print">This proposal creates a private draft listing. It will not appear to customers until a separate activation is approved.</p> : null}
             <dl className="agent-proposal-details">{changeRows(approval, defaultCurrency).map((row, index) => <div key={row.label + '-' + index}><dt>{row.label}</dt><dd>{row.before !== undefined ? <><span>{row.before}</span><b aria-hidden="true">→</b></> : null}<strong>{row.after}</strong></dd></div>)}</dl>
             <small>Requested {new Date(approval.created_at).toLocaleString()} · Expires {new Date(approval.expires_at).toLocaleString()}</small>
             {canApproveThis ? <div className="agent-decision-actions">{confirming === approval.id ? <div className="agent-decision-confirm" role="group" aria-label="Confirm this exact operation"><strong>Execute these exact changes?</strong><button type="button" className="primary-button" disabled={actingOn === approval.id} onClick={() => void decide(approval.id, 'approve')}>{actingOn === approval.id ? 'Executing…' : 'Confirm and execute'}</button><button type="button" className="secondary-button" disabled={actingOn === approval.id} onClick={() => setConfirming(null)}>Go back</button></div> : <button type="button" className="primary-button" disabled={actingOn === approval.id} onClick={() => setConfirming(approval.id)}>Review and approve</button>}<button type="button" className="secondary-button" disabled={actingOn === approval.id} onClick={() => void decide(approval.id, 'reject')}>Reject</button></div>
