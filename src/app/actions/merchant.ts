@@ -2030,7 +2030,7 @@ export async function createInventoryTransferAction(formData: FormData) {
 
 export async function dispatchInventoryTransferAction(formData: FormData) {
   const { supabase, workspace, role } = await getMerchantContext();
-  if (!['owner','admin','manager'].includes(role)) redirect('/inventory?error=permission');
+  if (!['owner','admin','manager','warehouse_operator'].includes(role)) redirect('/inventory?error=permission');
   const transferId = field(formData,'transfer_id');
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(transferId)) {
     redirect('/inventory?error=transfer_invalid');
