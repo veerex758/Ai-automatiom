@@ -49,9 +49,9 @@ export async function GET(request: Request) {
     const { data, error } = await supabase.from('commerce_ai_conversation_messages')
       .select('id,role,content,request_id,created_at').eq('workspace_id', membership.workspace_id)
       .eq('conversation_id', activeConversation.id).eq('user_id', user.id)
-      .order('created_at', { ascending: true }).limit(60);
+      .order('created_at', { ascending: false }).limit(60);
     if (error) return NextResponse.json({ error: 'Messages could not be loaded for this conversation.' }, { status: 503 });
-    messages = data ?? [];
+    messages = (data ?? []).reverse();
   }
   return NextResponse.json({ conversations: conversations ?? [], active_conversation_id: activeConversation?.id ?? null, messages }, {
     headers: { 'Cache-Control': 'no-store' }
