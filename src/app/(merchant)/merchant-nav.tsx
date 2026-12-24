@@ -63,7 +63,7 @@ export default function MerchantNav({ role, showOperations = false }: Props) {
     {
       label: 'MANAGE',
       items: [
-        ...(canManageOrders(role) || canReadReports(role) ? [{ href: '/orders', label: 'Orders', icon: '▤' }] : []),
+        ...(canManageOrders(role) ? [{ href: '/orders', label: 'Orders', icon: '▤' }] : []),
         { href: '/products', label: 'Products', icon: '◇' },
         ...(canManageCatalogue(role) ? [{ href: '/catalogue/taxonomy', label: 'Categories & collections', icon: '▧' }] : []),
         ...(showInventory ? [{ href: '/inventory', label: 'Inventory & warehouses', icon: '▦' }] : []),
