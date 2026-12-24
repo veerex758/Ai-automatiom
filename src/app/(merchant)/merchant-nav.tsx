@@ -71,14 +71,14 @@ export default function MerchantNav({ role, showOperations = false }: Props) {
         ...(showCrm ? [{ href: '/crm', label: 'CRM & relationships', icon: '♙' }] : []),
         ...(showFinance ? [{ href: '/finance', label: 'Finance & accounting', icon: '▨' }] : []),
         ...(canManageOrders(role) ? [{ href: '/shipping', label: 'Shipping & tracking', icon: '⌁' }] : []),
-        ...(showCrm ? [{ href: '/customers', label: 'Customers', icon: '♧' }] : [])
+        ...(showCrm ? [{ href: '/customers', label: 'Customers', icon: '♧' }, { href: '/social', label: 'Social commerce inbox', icon: '◉' }] : [])
       ]
     },
     {
       label: 'SELL',
       items: [
         ...(canOperatePos(role) ? [{ href: '/pos', label: 'Point of sale', icon: '▣' }] : []),
-        { href: '/whatsapp', label: 'WhatsApp orders', icon: '◉' },
+        { href: '/social', label: 'Social commerce', icon: '◉' },
         { href: '/stores', label: 'Stores & channels', icon: '⌂' },
         ...(showStoreBuilder ? [{ href: '/store-builder', label: 'Store Builder', icon: '✦' }, { href: '/domains', label: 'Custom domains', icon: '◎' }] : []),
         { href: '/dropshipping', label: 'Dropshipping', icon: '↗' }
