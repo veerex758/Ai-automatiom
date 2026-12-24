@@ -22,14 +22,21 @@ values
  ('e1200000-0000-4000-8000-000000000101','e1200000-0000-4000-8000-000000000006','sales_agent');
 
 insert into public.commerce_inventory_locations(id,workspace_id,name)
-values ('e1200000-0000-4000-8000-000000000201','e1200000-0000-4000-8000-000000000101','Receiving Warehouse');
+values
+ ('e1200000-0000-4000-8000-000000000201','e1200000-0000-4000-8000-000000000101','Receiving Warehouse'),
+ ('e1200000-0000-4000-8000-000000000202','e1200000-0000-4000-8000-000000000101','Retail Branch');
 insert into public.commerce_products(id,workspace_id,title,status)
 values ('e1200000-0000-4000-8000-000000000301','e1200000-0000-4000-8000-000000000101','Supplier Goods','active');
 insert into public.commerce_product_variants(id,workspace_id,product_id,sku,title,price_minor,cost_minor,currency)
-values ('e1200000-0000-4000-8000-000000000302','e1200000-0000-4000-8000-000000000101',
- 'e1200000-0000-4000-8000-000000000301','SUP-TEST-01','Default',2500,1000,'NGN');
+values
+ ('e1200000-0000-4000-8000-000000000302','e1200000-0000-4000-8000-000000000101',
+  'e1200000-0000-4000-8000-000000000301','SUP-TEST-01','Default',2500,1000,'NGN'),
+ ('e1200000-0000-4000-8000-000000000303','e1200000-0000-4000-8000-000000000101',
+  'e1200000-0000-4000-8000-000000000301','SUP-TEST-02','Second variant',3500,1500,'NGN');
 insert into public.commerce_inventory_levels(workspace_id,variant_id,location_id,quantity_on_hand,quantity_reserved)
-values ('e1200000-0000-4000-8000-000000000101','e1200000-0000-4000-8000-000000000302','e1200000-0000-4000-8000-000000000201',0,0);
+values
+ ('e1200000-0000-4000-8000-000000000101','e1200000-0000-4000-8000-000000000302','e1200000-0000-4000-8000-000000000201',0,0),
+ ('e1200000-0000-4000-8000-000000000101','e1200000-0000-4000-8000-000000000303','e1200000-0000-4000-8000-000000000201',0,0);
 
 set local role authenticated;
 select set_config('request.jwt.claim.sub','e1200000-0000-4000-8000-000000000002',true);
@@ -57,6 +64,9 @@ declare
   v_unbalanced bigint;
   v_job_id uuid;
   v_claim record;
+  v_receipt uuid;
+  v_transfer uuid;
+  v_lines jsonb;
   v_order uuid;
   v_history jsonb;
   v_batch_count uuid;
@@ -70,8 +80,11 @@ begin
   v_po:=public.create_commerce_purchase_order(
     'e1200000-0000-4000-8000-000000000101',
     v_supplier,'e1200000-0000-4000-8000-000000000201',
-    current_date+7,'First stock order',
-    '[{"variant_id":"e1200000-0000-4000-8000-000000000302","quantity":5,"unit_cost_minor":1000}]'::jsonb
+    current_date+7,'Multi-item first stock order',
+    jsonb_build_array(
+      jsonb_build_object('variant_id','e1200000-0000-4000-8000-000000000302','quantity',5,'unit_cost_minor',1000),
+      jsonb_build_object('variant_id','e1200000-0000-4000-8000-000000000303','quantity',3,'unit_cost_minor',1500)
+    )
   );
   perform public.submit_commerce_purchase_order('e1200000-0000-4000-8000-000000000101',v_po);
   v_denied:=false;
@@ -92,20 +105,47 @@ begin
   set local role authenticated;
   perform set_config('request.jwt.claim.sub','e1200000-0000-4000-8000-000000000004',true);
   perform set_config('request.jwt.claims','{"sub":"e1200000-0000-4000-8000-000000000004","role":"authenticated","aud":"authenticated"}',true);
-  perform public.receive_commerce_purchase_order(
-    'e1200000-0000-4000-8000-000000000101',v_po,
-    jsonb_build_array(jsonb_build_object(
-      'item_id',(select id from public.commerce_purchase_order_items where purchase_order_id=v_po),
-      'quantity',5
-    )),
-    'Received and counted at warehouse'
+  v_lines:=jsonb_build_array(
+    jsonb_build_object('item_id',(select id from public.commerce_purchase_order_items where purchase_order_id=v_po and variant_id='e1200000-0000-4000-8000-000000000302'),'quantity',2),
+    jsonb_build_object('item_id',(select id from public.commerce_purchase_order_items where purchase_order_id=v_po and variant_id='e1200000-0000-4000-8000-000000000303'),'quantity',1)
+  );
+  v_receipt:=public.receive_commerce_purchase_order(
+    'e1200000-0000-4000-8000-000000000101',v_po,v_lines,'First partial delivery'
+  );
+  if (select status from public.commerce_purchase_orders where id=v_po)<>'partially_received' then
+    raise exception 'Partial goods receipt did not keep the purchase order open';
+  end if;
+  v_lines:=jsonb_build_array(
+    jsonb_build_object('item_id',(select id from public.commerce_purchase_order_items where purchase_order_id=v_po and variant_id='e1200000-0000-4000-8000-000000000302'),'quantity',3),
+    jsonb_build_object('item_id',(select id from public.commerce_purchase_order_items where purchase_order_id=v_po and variant_id='e1200000-0000-4000-8000-000000000303'),'quantity',2)
+  );
+  v_receipt:=public.receive_commerce_purchase_order(
+    'e1200000-0000-4000-8000-000000000101',v_po,v_lines,'Second partial delivery'
   );
 
   select quantity_on_hand into v_inventory from public.commerce_inventory_levels
   where workspace_id='e1200000-0000-4000-8000-000000000101'
     and variant_id='e1200000-0000-4000-8000-000000000302'
     and location_id='e1200000-0000-4000-8000-000000000201';
-  if v_inventory<>5 then raise exception 'Goods receipt did not post five units to inventory'; end if;
+  if v_inventory<>5 then raise exception 'Goods receipt did not post five units to the first SKU'; end if;
+  if (select quantity_on_hand from public.commerce_inventory_levels
+    where variant_id='e1200000-0000-4000-8000-000000000303'
+      and location_id='e1200000-0000-4000-8000-000000000201')<>3 then
+    raise exception 'Multi-item goods receipt did not post the second SKU';
+  end if;
+  v_denied:=false;
+  begin
+    perform public.receive_commerce_purchase_order(
+      'e1200000-0000-4000-8000-000000000101',v_po,
+      jsonb_build_array(jsonb_build_object(
+        'item_id',(select id from public.commerce_purchase_order_items where purchase_order_id=v_po and variant_id='e1200000-0000-4000-8000-000000000302'),
+        'quantity',1
+      )),'Attempt to over-receive'
+    );
+  exception when check_violation then v_denied:=true;
+  end;
+  if not v_denied then raise exception 'Purchase receipt accepted quantities above the remaining ordered amount'; end if;
+
   perform public.adjust_commerce_inventory(
     'e1200000-0000-4000-8000-000000000101',
     'e1200000-0000-4000-8000-000000000302',
@@ -219,29 +259,40 @@ begin
     raise exception 'CRM customer order history did not return the linked order and item count';
   end if;
 
-  -- Atomic multi-item cycle counts preserve reserved quantities and audit the full batch.
+  -- Two-SKU transfer and cycle count are supported as atomic warehouse operations.
   reset role;
-  insert into public.commerce_product_variants(id,workspace_id,product_id,sku,title,price_minor,cost_minor,currency)
-  values ('e1200000-0000-4000-8000-000000000303','e1200000-0000-4000-8000-000000000101',
-    'e1200000-0000-4000-8000-000000000301','SUP-TEST-02','Second variant',3500,1500,'NGN');
-  insert into public.commerce_inventory_levels(workspace_id,variant_id,location_id,quantity_on_hand,quantity_reserved)
-  values ('e1200000-0000-4000-8000-000000000101','e1200000-0000-4000-8000-000000000303',
-    'e1200000-0000-4000-8000-000000000201',8,0);
   set local role authenticated;
   perform set_config('request.jwt.claim.sub','e1200000-0000-4000-8000-000000000004',true);
   perform set_config('request.jwt.claims','{"sub":"e1200000-0000-4000-8000-000000000004","role":"authenticated","aud":"authenticated"}',true);
+  v_transfer:=public.create_commerce_inventory_transfer(
+    'e1200000-0000-4000-8000-000000000101',
+    'e1200000-0000-4000-8000-000000000201',
+    'e1200000-0000-4000-8000-000000000202',
+    jsonb_build_array(
+      jsonb_build_object('variant_id','e1200000-0000-4000-8000-000000000302','quantity',1),
+      jsonb_build_object('variant_id','e1200000-0000-4000-8000-000000000303','quantity',1)
+    ),
+    'Multi-SKU warehouse transfer'
+  );
+  perform public.dispatch_commerce_inventory_transfer('e1200000-0000-4000-8000-000000000101',v_transfer);
+  perform public.receive_commerce_inventory_transfer('e1200000-0000-4000-8000-000000000101',v_transfer);
+  if (select count(*) from public.commerce_inventory_transfer_items where transfer_id=v_transfer)<>2
+    or (select quantity_on_hand from public.commerce_inventory_levels where variant_id='e1200000-0000-4000-8000-000000000302' and location_id='e1200000-0000-4000-8000-000000000202')<>1
+    or (select quantity_on_hand from public.commerce_inventory_levels where variant_id='e1200000-0000-4000-8000-000000000303' and location_id='e1200000-0000-4000-8000-000000000202')<>1 then
+    raise exception 'Multi-item warehouse transfer did not conserve and deliver both SKUs';
+  end if;
   v_batch_count:=public.record_commerce_inventory_count_batch(
     'e1200000-0000-4000-8000-000000000101',
     'e1200000-0000-4000-8000-000000000201',
     jsonb_build_array(
       jsonb_build_object('variant_id','e1200000-0000-4000-8000-000000000302','counted_on_hand',3),
-      jsonb_build_object('variant_id','e1200000-0000-4000-8000-000000000303','counted_on_hand',7)
+      jsonb_build_object('variant_id','e1200000-0000-4000-8000-000000000303','counted_on_hand',2)
     ),
     'Two-SKU cycle count'
   );
   if (select count(*) from public.commerce_inventory_count_lines where count_id=v_batch_count)<>2
-    or (select quantity_on_hand from public.commerce_inventory_levels where variant_id='e1200000-0000-4000-8000-000000000302')<>3
-    or (select quantity_on_hand from public.commerce_inventory_levels where variant_id='e1200000-0000-4000-8000-000000000303')<>7 then
+    or (select quantity_on_hand from public.commerce_inventory_levels where variant_id='e1200000-0000-4000-8000-000000000302' and location_id='e1200000-0000-4000-8000-000000000201')<>3
+    or (select quantity_on_hand from public.commerce_inventory_levels where variant_id='e1200000-0000-4000-8000-000000000303' and location_id='e1200000-0000-4000-8000-000000000201')<>2 then
     raise exception 'Multi-item inventory cycle count did not atomically reconcile all variants';
   end if;
 
