@@ -22,7 +22,7 @@ describe('Commerce agent tool proposals', () => {
 
   it('accepts a product creation proposal only with complete, bounded commercial details', () => {
     const result = validateCommerceAgentResponse({
-      message: 'I prepared a new active listing with the specified opening stock.',
+      message: 'I prepared a private draft listing with the specified opening stock.',
       actions: [{
         tool_key: 'product_create',
         arguments: {
@@ -34,7 +34,7 @@ describe('Commerce agent tool proposals', () => {
           location_id: locationId,
           status: 'draft'
         },
-        rationale: 'Create the requested active listing at 12,500 NGN with 12 verified units in Main location.'
+        rationale: 'Create the requested draft listing at 12,500 NGN with 12 verified units in Main location.'
       }]
     });
     expect(result?.actions[0].tool_key).toBe('product_create');
