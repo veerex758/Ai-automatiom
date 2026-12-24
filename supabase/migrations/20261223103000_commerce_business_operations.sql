@@ -230,7 +230,7 @@ declare
   v_owner_count integer;
 begin
   if v_actor is null then raise exception 'Authentication required' using errcode='42501'; end if;
-  commerce_private.require_workspace_permission(p_workspace_id,'staff.manage');
+  perform commerce_private.require_workspace_permission(p_workspace_id,'staff.manage');
   if p_user_id=v_actor then raise exception 'You cannot change your own workspace role' using errcode='42501'; end if;
   if p_role not in (
     'manager','cashier','staff','warehouse_operator','inventory_clerk',
@@ -296,7 +296,7 @@ declare
   v_role_id uuid;
 begin
   if v_actor is null then raise exception 'Authentication required' using errcode='42501'; end if;
-  commerce_private.require_workspace_permission(p_workspace_id,'staff.manage');
+  perform commerce_private.require_workspace_permission(p_workspace_id,'staff.manage');
   if p_name is null or char_length(btrim(p_name)) not between 2 and 80
     or p_slug is null or p_slug !~ '^[a-z0-9]+(-[a-z0-9]+)*$'
     or coalesce(cardinality(p_permissions),0)=0
@@ -334,7 +334,7 @@ as $$
 declare v_actor uuid := (select auth.uid());
 begin
   if v_actor is null then raise exception 'Authentication required' using errcode='42501'; end if;
-  commerce_private.require_workspace_permission(p_workspace_id,'staff.manage');
+  perform commerce_private.require_workspace_permission(p_workspace_id,'staff.manage');
   if p_permission_key is null or not exists (
     select 1 from public.commerce_permission_catalog where permission_key=p_permission_key
   ) or not exists (
@@ -563,7 +563,7 @@ as $$
 declare v_id uuid; v_actor uuid := (select auth.uid());
 begin
   if v_actor is null then raise exception 'Authentication required' using errcode='42501'; end if;
-  commerce_private.require_workspace_permission(p_workspace_id,'crm.manage');
+  perform commerce_private.require_workspace_permission(p_workspace_id,'crm.manage');
   if p_activity_type not in ('note','call','email','meeting','support','follow_up','status_change')
     or p_subject is null or char_length(btrim(p_subject)) not between 1 and 160
     or (p_details is not null and char_length(p_details)>5000)
@@ -594,7 +594,7 @@ as $$
 declare v_id uuid; v_actor uuid := (select auth.uid());
 begin
   if v_actor is null then raise exception 'Authentication required' using errcode='42501'; end if;
-  commerce_private.require_workspace_permission(p_workspace_id,'crm.manage');
+  perform commerce_private.require_workspace_permission(p_workspace_id,'crm.manage');
   if p_name is null or char_length(btrim(p_name)) not between 2 and 100
     or p_match_mode not in ('manual','tags','lifecycle_stage')
     or (p_match_mode<>'manual' and nullif(btrim(p_match_value),'') is null) then
@@ -845,7 +845,7 @@ as $$
 declare v_actor uuid := (select auth.uid()); v_currency text; v_id uuid;
 begin
   if v_actor is null then raise exception 'Authentication required' using errcode='42501'; end if;
-  commerce_private.require_workspace_permission(p_workspace_id,'finance.manage');
+  perform commerce_private.require_workspace_permission(p_workspace_id,'finance.manage');
   select default_currency into v_currency from public.commerce_workspaces where id=p_workspace_id;
   v_id:=commerce_private.create_journal_entry_internal(
     p_workspace_id,p_entry_date,p_description,p_reference,'manual',gen_random_uuid(),v_currency,p_lines,v_actor
@@ -984,7 +984,7 @@ as $$
 declare v_actor uuid := (select auth.uid()); v_currency text; v_id uuid;
 begin
   if v_actor is null then raise exception 'Authentication required' using errcode='42501'; end if;
-  commerce_private.require_workspace_permission(p_workspace_id,'finance.manage');
+  perform commerce_private.require_workspace_permission(p_workspace_id,'finance.manage');
   select default_currency into v_currency from public.commerce_workspaces where id=p_workspace_id;
   if p_amount_minor is null or p_amount_minor<=0 or p_description is null
     or char_length(btrim(p_description)) not between 2 and 240
@@ -1010,7 +1010,7 @@ as $$
 declare v_actor uuid := (select auth.uid()); v_expense public.commerce_expenses%rowtype; v_lines jsonb; v_journal uuid;
 begin
   if v_actor is null then raise exception 'Authentication required' using errcode='42501'; end if;
-  commerce_private.require_workspace_permission(p_workspace_id,'finance.approve');
+  perform commerce_private.require_workspace_permission(p_workspace_id,'finance.approve');
   select * into v_expense from public.commerce_expenses
   where id=p_expense_id and workspace_id=p_workspace_id for update;
   if not found or v_expense.status<>'pending_approval' then raise exception 'Expense is not awaiting approval' using errcode='23514'; end if;
@@ -1090,7 +1090,7 @@ as $$
 declare v_actor uuid := (select auth.uid()); v_id uuid;
 begin
   if v_actor is null then raise exception 'Authentication required' using errcode='42501'; end if;
-  commerce_private.require_workspace_permission(p_workspace_id,'finance.reconcile');
+  perform commerce_private.require_workspace_permission(p_workspace_id,'finance.reconcile');
   if p_period_end<p_period_start or not exists (
     select 1 from public.commerce_bank_accounts b where b.id=p_bank_account_id and b.workspace_id=p_workspace_id and b.is_active
   ) then raise exception 'Invalid bank account or reconciliation period' using errcode='22023'; end if;
@@ -1115,7 +1115,7 @@ as $$
 declare v_actor uuid := (select auth.uid()); v_id uuid;
 begin
   if v_actor is null then raise exception 'Authentication required' using errcode='42501'; end if;
-  commerce_private.require_workspace_permission(p_workspace_id,'finance.reconcile');
+  perform commerce_private.require_workspace_permission(p_workspace_id,'finance.reconcile');
   if p_amount_minor=0 or p_description is null or char_length(btrim(p_description)) not between 1 and 240
     or not exists (select 1 from public.commerce_bank_reconciliations r where r.id=p_reconciliation_id and r.workspace_id=p_workspace_id and r.status='in_progress') then
     raise exception 'Invalid statement line or completed reconciliation' using errcode='22023';
@@ -1141,7 +1141,7 @@ declare v_actor uuid := (select auth.uid()); v_recon public.commerce_bank_reconc
   v_statement public.commerce_bank_statement_lines%rowtype; v_bank_account uuid; v_expected bigint;
 begin
   if v_actor is null then raise exception 'Authentication required' using errcode='42501'; end if;
-  commerce_private.require_workspace_permission(p_workspace_id,'finance.reconcile');
+  perform commerce_private.require_workspace_permission(p_workspace_id,'finance.reconcile');
   select * into v_statement from public.commerce_bank_statement_lines
   where id=p_statement_line_id and workspace_id=p_workspace_id for update;
   if not found or v_statement.matched_journal_line_id is not null then raise exception 'Statement line is missing or already matched' using errcode='23514'; end if;
@@ -1178,7 +1178,7 @@ as $$
 declare v_actor uuid := (select auth.uid()); v_unmatched integer; v_total bigint; v_recon public.commerce_bank_reconciliations%rowtype;
 begin
   if v_actor is null then raise exception 'Authentication required' using errcode='42501'; end if;
-  commerce_private.require_workspace_permission(p_workspace_id,'finance.reconcile');
+  perform commerce_private.require_workspace_permission(p_workspace_id,'finance.reconcile');
   select * into v_recon from public.commerce_bank_reconciliations
   where id=p_reconciliation_id and workspace_id=p_workspace_id and status='in_progress' for update;
   if not found then raise exception 'Reconciliation not found or already completed' using errcode='23514'; end if;
@@ -1215,7 +1215,7 @@ as $$
 declare v_actor uuid := (select auth.uid()); v_id uuid;
 begin
   if v_actor is null then raise exception 'Authentication required' using errcode='42501'; end if;
-  commerce_private.require_workspace_permission(p_workspace_id,'suppliers.manage');
+  perform commerce_private.require_workspace_permission(p_workspace_id,'suppliers.manage');
   if p_display_name is null or char_length(btrim(p_display_name)) not between 2 and 160
     or coalesce(p_payment_terms_days,30) not between 0 and 365 then
     raise exception 'Supplier details are invalid' using errcode='22023';
@@ -1244,7 +1244,7 @@ as $$
 declare v_actor uuid := (select auth.uid()); v_id uuid; v_reference text; v_currency text; v_total bigint;
 begin
   if v_actor is null then raise exception 'Authentication required' using errcode='42501'; end if;
-  commerce_private.require_workspace_permission(p_workspace_id,'purchasing.manage');
+  perform commerce_private.require_workspace_permission(p_workspace_id,'purchasing.manage');
   select default_currency into v_currency from public.commerce_workspaces where id=p_workspace_id;
   if not exists (select 1 from public.commerce_suppliers s where s.id=p_supplier_id and s.workspace_id=p_workspace_id and s.status='active')
     or not exists (select 1 from public.commerce_inventory_locations l where l.id=p_destination_location_id and l.workspace_id=p_workspace_id)
@@ -1289,7 +1289,7 @@ as $$
 declare v_actor uuid := (select auth.uid()); v_status text;
 begin
   if v_actor is null then raise exception 'Authentication required' using errcode='42501'; end if;
-  commerce_private.require_workspace_permission(p_workspace_id,'purchasing.manage');
+  perform commerce_private.require_workspace_permission(p_workspace_id,'purchasing.manage');
   select status into v_status from public.commerce_purchase_orders where id=p_purchase_order_id and workspace_id=p_workspace_id for update;
   if not found or v_status<>'draft' then raise exception 'Purchase order is not a draft' using errcode='23514'; end if;
   update public.commerce_purchase_orders set status='pending_approval',submitted_at=now(),updated_at=now()
@@ -1311,7 +1311,7 @@ as $$
 declare v_actor uuid := (select auth.uid()); v_requester uuid; v_status text;
 begin
   if v_actor is null then raise exception 'Authentication required' using errcode='42501'; end if;
-  commerce_private.require_workspace_permission(p_workspace_id,'purchasing.approve');
+  perform commerce_private.require_workspace_permission(p_workspace_id,'purchasing.approve');
   if p_decision not in ('approved','rejected') then raise exception 'Decision must be approved or rejected' using errcode='22023'; end if;
   select requested_by,status into v_requester,v_status from public.commerce_purchase_orders
   where id=p_purchase_order_id and workspace_id=p_workspace_id for update;
@@ -1358,7 +1358,7 @@ declare
   v_lines jsonb;
 begin
   if v_actor is null then raise exception 'Authentication required' using errcode='42501'; end if;
-  commerce_private.require_workspace_permission(p_workspace_id,'purchasing.receive');
+  perform commerce_private.require_workspace_permission(p_workspace_id,'purchasing.receive');
   select * into v_po from public.commerce_purchase_orders
   where id=p_purchase_order_id and workspace_id=p_workspace_id for update;
   if not found or v_po.status not in ('approved','partially_received','overdue') then
@@ -1447,7 +1447,7 @@ declare
   v_received_value bigint; v_already_invoiced bigint; v_id uuid; v_grni uuid; v_ap uuid; v_lines jsonb;
 begin
   if v_actor is null then raise exception 'Authentication required' using errcode='42501'; end if;
-  commerce_private.require_workspace_permission(p_workspace_id,'purchasing.pay');
+  perform commerce_private.require_workspace_permission(p_workspace_id,'purchasing.pay');
   select * into v_po from public.commerce_purchase_orders
   where id=p_purchase_order_id and workspace_id=p_workspace_id for update;
   if not found or v_po.status not in ('partially_received','received') then
@@ -1495,7 +1495,7 @@ declare v_actor uuid := (select auth.uid()); v_invoice public.commerce_supplier_
   v_id uuid; v_ap uuid; v_lines jsonb;
 begin
   if v_actor is null then raise exception 'Authentication required' using errcode='42501'; end if;
-  commerce_private.require_workspace_permission(p_workspace_id,'purchasing.pay');
+  perform commerce_private.require_workspace_permission(p_workspace_id,'purchasing.pay');
   select * into v_invoice from public.commerce_supplier_invoices
   where id=p_invoice_id and workspace_id=p_workspace_id for update;
   if not found or v_invoice.status not in ('posted','partially_paid') then raise exception 'Invoice is not payable' using errcode='23514'; end if;
@@ -1576,7 +1576,7 @@ as $$
 declare v_actor uuid := (select auth.uid()); v_id uuid;
 begin
   if v_actor is null then raise exception 'Authentication required' using errcode='42501'; end if;
-  commerce_private.require_workspace_permission(p_workspace_id,'integrations.test');
+  perform commerce_private.require_workspace_permission(p_workspace_id,'integrations.test');
   if p_provider not in ('paystack','flutterwave') or p_environment<>'sandbox' or p_amount_minor<=0 or p_amount_minor>100000 then
     raise exception 'Only bounded sandbox integration tests are permitted from the merchant workspace' using errcode='22023';
   end if;
@@ -1844,7 +1844,7 @@ security definer
 set search_path = ''
 as $$
 begin
-  commerce_private.require_workspace_permission(p_workspace_id,'automation.manage');
+  perform commerce_private.require_workspace_permission(p_workspace_id,'automation.manage');
   update public.commerce_operations_jobs
   set status='queued',attempts=0,scheduled_at=now(),lease_owner=null,lease_expires_at=null,last_error_code=null,updated_at=now()
   where id=p_job_id and workspace_id=p_workspace_id and status='dead_letter';
@@ -1865,7 +1865,7 @@ as $$
 declare v_actor uuid := (select auth.uid());
 begin
   if v_actor is null then raise exception 'Authentication required' using errcode='42501'; end if;
-  commerce_private.require_workspace_permission(p_workspace_id,'automation.manage');
+  perform commerce_private.require_workspace_permission(p_workspace_id,'automation.manage');
   update public.commerce_automation_schedules
   set is_active=p_is_active,next_run_at=case when p_is_active then least(next_run_at,now()) else next_run_at end,
       updated_by=v_actor,updated_at=now()
@@ -1909,7 +1909,7 @@ set search_path = ''
 as $$
 begin
   if coalesce(current_setting('request.jwt.claims',true)::jsonb->>'role','')<>'service_role' then
-    commerce_private.require_workspace_permission(p_workspace_id,'finance.read');
+    perform commerce_private.require_workspace_permission(p_workspace_id,'finance.read');
   end if;
   return query
   select
