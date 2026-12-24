@@ -459,7 +459,7 @@ begin
 end;
 $$;
 
--- Exercise the service-only queue API, retry backoff, dead-letter alerts and recovery.
+-- Exercise the service-only queue API, retry backoff and dead-letter alerts.
 reset role;
 set local role service_role;
 select set_config('request.jwt.claims','{"role":"service_role"}',true);
@@ -527,12 +527,25 @@ begin
       and notification_key='dead-letter:'||v_lease_job::text and severity='critical') then
     raise exception 'Expired final lease did not emit a critical notification';
   end if;
+end;
+$$;
 
-  perform set_config('request.jwt.claim.sub','e1200000-0000-4000-8000-000000000001',true);
-  perform set_config('request.jwt.claims','{"sub":"e1200000-0000-4000-8000-000000000001","role":"authenticated","aud":"authenticated"}',true);
-  if public.retry_commerce_operations_job(
+-- Owners can requeue a dead-letter job, resetting attempts and clearing its failure state.
+reset role;
+set local role authenticated;
+select set_config('request.jwt.claim.sub','e1200000-0000-4000-8000-000000000001',true);
+select set_config('request.jwt.claims','{"sub":"e1200000-0000-4000-8000-000000000001","role":"authenticated","aud":"authenticated"}',true);
+do $$
+declare v_retry_job uuid;
+begin
+  select id into v_retry_job from public.commerce_operations_jobs
+  where workspace_id='e1200000-0000-4000-8000-000000000101'
+    and idempotency_key='business-ops-retry-test';
+  if v_retry_job is null or public.retry_commerce_operations_job(
     'e1200000-0000-4000-8000-000000000101',v_retry_job
-  ) is not true then raise exception 'Owner could not manually retry a dead-letter job'; end if;
+  ) is not true then
+    raise exception 'Owner could not manually retry a dead-letter job';
+  end if;
   if (select status from public.commerce_operations_jobs where id=v_retry_job)<>'queued'
     or (select attempts from public.commerce_operations_jobs where id=v_retry_job)<>0 then
     raise exception 'Manual dead-letter retry did not reset the job state';
