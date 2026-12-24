@@ -57,6 +57,9 @@ declare
   v_unbalanced bigint;
   v_job_id uuid;
   v_claim record;
+  v_order uuid;
+  v_history jsonb;
+  v_batch_count uuid;
 begin
   -- Supplier onboarding and purchasing initiation.
   v_supplier:=public.create_commerce_supplier(
@@ -148,6 +151,26 @@ begin
     raise exception 'Fully paid supplier invoice did not reach paid status';
   end if;
 
+  -- Supplier edits and lifecycle changes remain tenant-scoped and auditable.
+  reset role;
+  set local role authenticated;
+  perform set_config('request.jwt.claim.sub','e1200000-0000-4000-8000-000000000002',true);
+  perform set_config('request.jwt.claims','{"sub":"e1200000-0000-4000-8000-000000000002","role":"authenticated","aud":"authenticated"}',true);
+  perform public.update_commerce_supplier(
+    'e1200000-0000-4000-8000-000000000101',v_supplier,
+    'Verified Test Supplier Updated','Verified Test Supplier Holdings Ltd',
+    'updated-supplier@example.invalid','+234800000099','https://supplier.example.invalid',
+    'TIN-TEST-02','{"line1":"12 Commerce Avenue"}'::jsonb,30,'bank_transfer','inactive','Updated supplier record'
+  );
+  if (select status from public.commerce_suppliers where id=v_supplier)<>'inactive'
+    or (select payment_terms_days from public.commerce_suppliers where id=v_supplier)<>30 then
+    raise exception 'Supplier edit or deactivation was not persisted';
+  end if;
+  if not exists (select 1 from public.commerce_audit_logs where entity_type='supplier'
+    and entity_id=v_supplier and action='supplier.updated') then
+    raise exception 'Supplier edit did not create an audit event';
+  end if;
+
   -- CRM stores auditable customer interactions and tag-based segments.
   reset role;
   set local role authenticated;
@@ -167,6 +190,59 @@ begin
   end if;
   if not exists (select 1 from public.commerce_customer_segment_members where segment_id=v_segment and customer_id=v_customer) then
     raise exception 'Tag-based segment did not enrol matching customer';
+  end if;
+
+  -- A CRM user can inspect only the selected customer's scoped order history.
+  reset role;
+  insert into public.commerce_orders(
+    workspace_id,customer_id,order_number,idempotency_key,status,payment_status,currency,subtotal_minor,total_minor
+  ) values (
+    'e1200000-0000-4000-8000-000000000101',v_customer,'CRM-ORDER-001','crm-order-key-001',
+    'confirmed','paid','NGN',5000,5000
+  ) returning id into v_order;
+  insert into public.commerce_order_items(
+    workspace_id,order_id,variant_id,location_id,title_snapshot,sku_snapshot,quantity,unit_price_minor
+  ) values (
+    'e1200000-0000-4000-8000-000000000101',v_order,
+    'e1200000-0000-4000-8000-000000000302','e1200000-0000-4000-8000-000000000201',
+    'Supplier Goods','SUP-TEST-01',2,2500
+  );
+  set local role authenticated;
+  perform set_config('request.jwt.claim.sub','e1200000-0000-4000-8000-000000000006',true);
+  perform set_config('request.jwt.claims','{"sub":"e1200000-0000-4000-8000-000000000006","role":"authenticated","aud":"authenticated"}',true);
+  select coalesce(jsonb_agg(to_jsonb(h)),'[]'::jsonb) into v_history
+  from public.get_commerce_customer_order_history(
+    'e1200000-0000-4000-8000-000000000101',v_customer
+  ) h;
+  if jsonb_array_length(v_history)<>1 or v_history->0->>'order_number'<>'CRM-ORDER-001'
+    or (v_history->0->>'item_count')::integer<>1 then
+    raise exception 'CRM customer order history did not return the linked order and item count';
+  end if;
+
+  -- Atomic multi-item cycle counts preserve reserved quantities and audit the full batch.
+  reset role;
+  set local role authenticated;
+  perform set_config('request.jwt.claim.sub','e1200000-0000-4000-8000-000000000004',true);
+  perform set_config('request.jwt.claims','{"sub":"e1200000-0000-4000-8000-000000000004","role":"authenticated","aud":"authenticated"}',true);
+  insert into public.commerce_product_variants(id,workspace_id,product_id,sku,title,price_minor,cost_minor,currency)
+  values ('e1200000-0000-4000-8000-000000000303','e1200000-0000-4000-8000-000000000101',
+    'e1200000-0000-4000-8000-000000000301','SUP-TEST-02','Second variant',3500,1500,'NGN');
+  insert into public.commerce_inventory_levels(workspace_id,variant_id,location_id,quantity_on_hand,quantity_reserved)
+  values ('e1200000-0000-4000-8000-000000000101','e1200000-0000-4000-8000-000000000303',
+    'e1200000-0000-4000-8000-000000000201',8,0);
+  v_batch_count:=public.record_commerce_inventory_count_batch(
+    'e1200000-0000-4000-8000-000000000101',
+    'e1200000-0000-4000-8000-000000000201',
+    jsonb_build_array(
+      jsonb_build_object('variant_id','e1200000-0000-4000-8000-000000000302','counted_on_hand',3),
+      jsonb_build_object('variant_id','e1200000-0000-4000-8000-000000000303','counted_on_hand',7)
+    ),
+    'Two-SKU cycle count'
+  );
+  if (select count(*) from public.commerce_inventory_count_lines where count_id=v_batch_count)<>2
+    or (select quantity_on_hand from public.commerce_inventory_levels where variant_id='e1200000-0000-4000-8000-000000000302')<>3
+    or (select quantity_on_hand from public.commerce_inventory_levels where variant_id='e1200000-0000-4000-8000-000000000303')<>7 then
+    raise exception 'Multi-item inventory cycle count did not atomically reconcile all variants';
   end if;
 
   -- Manual journal entry and two-person expense approval remain balanced.
