@@ -397,5 +397,5 @@ returns jsonb language sql stable security definer set search_path='' as $$
   join public.commerce_orders o on o.id=s.order_id and o.workspace_id=s.workspace_id
   where o.public_token=p_public_token and p_public_token ~ '^[0-9a-f]{32}$' and o.payment_status='paid';
 $$;
-revoke all on function public.get_guest_commerce_shipment_tracking(text) from public;
-grant execute on function public.get_guest_commerce_shipment_tracking(text) to anon,authenticated;
+revoke all on function public.get_guest_commerce_shipment_tracking(text) from public,anon,authenticated;
+grant execute on function public.get_guest_commerce_shipment_tracking(text) to service_role;
