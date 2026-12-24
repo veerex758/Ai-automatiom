@@ -1,6 +1,6 @@
 'use client';
 
-import { useRef, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 
 export type AgentApprovalView = {
   id: string;
@@ -17,6 +17,9 @@ export type AgentApprovalView = {
   result: Record<string, unknown> | null;
   display?: { product_title?: string; variant_title?: string; location_name?: string; category_name?: string; expected_category_name?: string; parent_category_name?: string; store_name?: string };
 };
+
+type ConversationSummary = { id: string; title: string; last_message_at: string; created_at: string };
+type ConversationMessage = { id: string; role: 'user' | 'assistant'; content: string; request_id: string | null; created_at: string };
 
 type Props = {
   initialApprovals: AgentApprovalView[];
@@ -153,6 +156,10 @@ function statusLabel(status: AgentApprovalView['status']) {
 
 export default function AgentOperationsClient({ initialApprovals, workspaceName, userId, canDecide, defaultCurrency }: Props) {
   const [prompt, setPrompt] = useState('');
+  const [conversations, setConversations] = useState<ConversationSummary[]>([]);
+  const [conversationId, setConversationId] = useState<string | null>(null);
+  const [conversationMessages, setConversationMessages] = useState<ConversationMessage[]>([]);
+  const [historyBusy, setHistoryBusy] = useState(true);
   const [approvals, setApprovals] = useState(initialApprovals);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
@@ -160,6 +167,25 @@ export default function AgentOperationsClient({ initialApprovals, workspaceName,
   const [actingOn, setActingOn] = useState<string | null>(null);
   const [confirming, setConfirming] = useState<string | null>(null);
   const requestRef = useRef<{ prompt: string; id: string } | null>(null);
+
+  const refreshConversationHistory = useCallback(async (selectedId?: string) => {
+    setHistoryBusy(true);
+    try {
+      const query = selectedId ? '?conversation_id=' + encodeURIComponent(selectedId) : '';
+      const response = await fetch('/api/merchant/agent' + query, { cache: 'no-store' });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(payload.error || 'Conversation history could not be loaded.');
+      setConversations(Array.isArray(payload.conversations) ? payload.conversations as ConversationSummary[] : []);
+      setConversationId(typeof payload.active_conversation_id === 'string' ? payload.active_conversation_id : null);
+      setConversationMessages(Array.isArray(payload.messages) ? payload.messages as ConversationMessage[] : []);
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : 'Conversation history could not be loaded.');
+    } finally {
+      setHistoryBusy(false);
+    }
+  }, []);
+
+  useEffect(() => { void refreshConversationHistory(); }, [refreshConversationHistory]);
 
   async function refreshApprovals() {
     const response = await fetch('/api/merchant/agent-approvals', { cache: 'no-store' });
@@ -182,13 +208,14 @@ export default function AgentOperationsClient({ initialApprovals, workspaceName,
       const response = await fetch('/api/merchant/agent', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ prompt: normalizedPrompt, request_id: requestId })
+        body: JSON.stringify({ prompt: normalizedPrompt, request_id: requestId, ...(conversationId ? { conversation_id: conversationId } : {}) })
       });
       const payload = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(payload.error || 'The Commerce agent could not complete the task.');
       setMessage(typeof payload.message === 'string' ? payload.message : 'The agent completed its review.');
       setPrompt('');
       requestRef.current = null;
+      if (typeof payload.conversation_id === 'string') await refreshConversationHistory(payload.conversation_id);
       await refreshApprovals();
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'The Commerce agent could not complete the task.');
@@ -231,6 +258,19 @@ export default function AgentOperationsClient({ initialApprovals, workspaceName,
         </form>
         {error ? <p className="notice-error" role="alert">{error}</p> : null}
         {message ? <div className="agent-response" role="status"><strong>Agent response</strong><p>{message}</p></div> : null}
+        <div className="agent-conversation-history">
+          <div className="agent-conversation-heading"><div><strong>Conversation history</strong><small>Saved to your account and available when you return.</small></div><button type="button" className="secondary-button" onClick={() => { setConversationId(null); setConversationMessages([]); setMessage(''); setError(''); }}>New conversation</button></div>
+          {historyBusy ? <p className="fine-print">Loading saved conversations…</p> : conversations.length ? <div className="agent-conversation-list" aria-label="Saved conversations">
+            {conversations.map(item => <button type="button" key={item.id} className={conversationId === item.id ? 'agent-conversation-item is-active' : 'agent-conversation-item'} onClick={() => void refreshConversationHistory(item.id)}>
+              <strong>{item.title}</strong><small>{new Date(item.last_message_at).toLocaleString()}</small>
+            </button>)}
+          </div> : <p className="fine-print">No saved conversations yet. Your first message will start one.</p>}
+          {conversationMessages.length ? <div className="agent-conversation-messages" aria-label="Conversation messages">
+            {conversationMessages.map(item => <article className={'agent-chat-message agent-chat-message-' + item.role} key={item.id}>
+              <strong>{item.role === 'user' ? 'You' : 'Commerce assistant'}</strong><p>{item.content}</p><small>{new Date(item.created_at).toLocaleString()}</small>
+            </article>)}
+          </div> : null}
+        </div>
         <div className="agent-safety-note"><strong>Human approval is mandatory.</strong><span>The agent cannot write directly. Product and category changes, price/status edits, stock corrections, replenishment rules and state delivery rates require a different workspace owner/admin to approve. Commerce rechecks the expected values and records executions in the audit log. Payment/checkout settings are read-only readiness checks; product images still use the existing sanitised private upload flow. Refunds, order changes, customer messages, dispatch-origin details and courier bookings remain outside this agent.</span></div>
       </section>
 
