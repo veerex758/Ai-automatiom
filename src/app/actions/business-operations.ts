@@ -63,14 +63,55 @@ export async function createSupplierAction(formData: FormData) {
   redirect('/suppliers?created=1');
 }
 
+export async function updateSupplierAction(formData: FormData) {
+  const { supabase, workspace } = await getMerchantContext();
+  const supplierId = field(formData, 'supplier_id');
+  const displayName = field(formData, 'display_name');
+  const paymentTerms = integer(formData, 'payment_terms_days', 0, 365);
+  const status = field(formData, 'status');
+  if (!validUuid(supplierId) || displayName.length < 2 || paymentTerms === null
+    || !['active', 'inactive', 'blocked'].includes(status)) redirect('/suppliers?error=invalid');
+  const address = { line1: field(formData, 'address_line').slice(0, 240) };
+  const { error } = await supabase.rpc('update_commerce_supplier', {
+    p_workspace_id: workspace.id, p_supplier_id: supplierId,
+    p_display_name: displayName, p_legal_name: field(formData, 'legal_name') || null,
+    p_email: field(formData, 'email') || null, p_phone: field(formData, 'phone') || null,
+    p_website: field(formData, 'website') || null, p_tax_id: field(formData, 'tax_id') || null,
+    p_address: address, p_payment_terms_days: paymentTerms,
+    p_preferred_payment_method: field(formData, 'preferred_payment_method') || null,
+    p_status: status, p_notes: field(formData, 'notes') || null
+  });
+  if (error) redirect('/suppliers?error=' + safeErrorCode(error));
+  revalidatePath('/suppliers');
+  revalidatePath('/purchasing');
+  redirect('/suppliers?updated=1');
+}
+
 export async function createPurchaseOrderAction(formData: FormData) {
   const { supabase, workspace } = await getMerchantContext();
   const supplierId = field(formData, 'supplier_id');
   const locationId = field(formData, 'destination_location_id');
-  const variantId = field(formData, 'variant_id');
-  const quantity = integer(formData, 'quantity', 1, 1_000_000);
-  const unitCost = integer(formData, 'unit_cost_minor', 1);
-  if (!validUuid(supplierId) || !validUuid(locationId) || !validUuid(variantId) || quantity === null || unitCost === null) {
+  const variantIds = formData.getAll('variant_id').map((value) => String(value).trim());
+  const quantities = formData.getAll('quantity').map((value) => String(value).trim());
+  const unitCosts = formData.getAll('unit_cost_minor').map((value) => String(value).trim());
+  if (!validUuid(supplierId) || !validUuid(locationId)
+    || variantIds.length < 1 || variantIds.length > 100
+    || variantIds.length !== quantities.length || variantIds.length !== unitCosts.length) {
+    redirect('/purchasing?error=invalid');
+  }
+  const lines: Array<{ variant_id: string; quantity: number; unit_cost_minor: number }> = [];
+  for (let index = 0; index < variantIds.length; index += 1) {
+    const variantId = variantIds[index];
+    if (!variantId) continue;
+    const quantity = Number(quantities[index]);
+    const unitCost = Number(unitCosts[index]);
+    if (!validUuid(variantId) || !Number.isSafeInteger(quantity) || quantity < 1 || quantity > 1_000_000
+      || !Number.isSafeInteger(unitCost) || unitCost < 0 || unitCost > 2_000_000_000) {
+      redirect('/purchasing?error=invalid');
+    }
+    lines.push({ variant_id: variantId, quantity, unit_cost_minor: unitCost });
+  }
+  if (!lines.length || new Set(lines.map((line) => line.variant_id)).size !== lines.length) {
     redirect('/purchasing?error=invalid');
   }
   const { data, error } = await supabase.rpc('create_commerce_purchase_order', {
@@ -79,7 +120,7 @@ export async function createPurchaseOrderAction(formData: FormData) {
     p_destination_location_id: locationId,
     p_expected_at: field(formData, 'expected_at') || null,
     p_notes: field(formData, 'notes') || null,
-    p_lines: [{ variant_id: variantId, quantity, unit_cost_minor: unitCost }]
+    p_lines: lines
   });
   if (error || !data) redirect('/purchasing?error=' + safeErrorCode(error));
   revalidatePath('/purchasing');
@@ -115,12 +156,22 @@ export async function decidePurchaseOrderAction(formData: FormData) {
 export async function receivePurchaseOrderAction(formData: FormData) {
   const { supabase, workspace } = await getMerchantContext();
   const poId = field(formData, 'purchase_order_id');
-  const itemId = field(formData, 'item_id');
-  const quantity = integer(formData, 'quantity', 1, 1_000_000);
-  if (!validUuid(poId) || !validUuid(itemId) || quantity === null) redirect('/purchasing?error=invalid');
+  const itemIds = formData.getAll('item_id').map((value) => String(value).trim());
+  const quantities = formData.getAll('quantity').map((value) => String(value).trim());
+  if (!validUuid(poId) || itemIds.length < 1 || itemIds.length !== quantities.length) redirect('/purchasing?error=invalid');
+  const lines: Array<{ item_id: string; quantity: number }> = [];
+  for (let index = 0; index < itemIds.length; index += 1) {
+    const itemId = itemIds[index];
+    const raw = quantities[index];
+    if (!validUuid(itemId) || !/^\\d+$/.test(raw)) redirect('/purchasing?error=invalid');
+    const quantity = Number(raw);
+    if (!Number.isSafeInteger(quantity) || quantity < 0 || quantity > 1_000_000) redirect('/purchasing?error=invalid');
+    if (quantity > 0) lines.push({ item_id: itemId, quantity });
+  }
+  if (!lines.length || new Set(lines.map((line) => line.item_id)).size !== lines.length) redirect('/purchasing?error=invalid');
   const { error } = await supabase.rpc('receive_commerce_purchase_order', {
     p_workspace_id: workspace.id, p_purchase_order_id: poId,
-    p_lines: [{ item_id: itemId, quantity }],
+    p_lines: lines,
     p_notes: field(formData, 'notes') || null
   });
   if (error) redirect('/purchasing?error=' + safeErrorCode(error));
