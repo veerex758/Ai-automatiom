@@ -15,6 +15,7 @@ export type AgentApprovalView = {
   decided_at: string | null;
   executed_at: string | null;
   result: Record<string, unknown> | null;
+  display?: { product_title?: string; variant_title?: string; location_name?: string };
 };
 
 type Props = {
@@ -52,27 +53,36 @@ function changeRows(approval: AgentApprovalView, currency: string): ChangeRow[] 
   const args = approval.arguments;
   switch (approval.tool_key) {
     case 'variant_price_update':
-      return [{ label: 'Variant price', before: args.expected_price_minor === undefined ? 'Current value not recorded' : formatMoney(args.expected_price_minor, currency), after: formatMoney(args.price_minor, currency) }];
+      return [
+        { label: 'Product / variant', after: [approval.display?.product_title, approval.display?.variant_title].filter(Boolean).join(' / ') || String(args.variant_id) },
+        { label: 'Variant price', before: args.expected_price_minor === undefined ? 'Current value not recorded' : formatMoney(args.expected_price_minor, currency), after: formatMoney(args.price_minor, currency) }
+      ];
     case 'inventory_adjustment': {
       const before = typeof args.expected_quantity_on_hand === 'number' ? args.expected_quantity_on_hand : null;
       const delta = typeof args.delta === 'number' ? args.delta : 0;
       return [
+        { label: 'Product / variant', after: [approval.display?.product_title, approval.display?.variant_title].filter(Boolean).join(' / ') || String(args.variant_id) },
+        { label: 'Warehouse', after: approval.display?.location_name || String(args.location_id) },
         { label: 'On-hand stock', before: before === null ? 'Current value not recorded' : String(before) + ' units', after: before === null ? (delta > 0 ? '+' : '') + delta + ' units' : String(before + delta) + ' units' },
         { label: 'Adjustment reason', after: String(args.reason ?? 'Not supplied') }
       ];
     }
     case 'product_status_update':
-      return [{ label: 'Listing status', before: String(args.expected_status ?? 'Current value not recorded'), after: String(args.status ?? 'Not supplied') }];
+      return [
+        { label: 'Product', after: approval.display?.product_title || String(args.product_id) },
+        { label: 'Listing status', before: String(args.expected_status ?? 'Current value not recorded'), after: String(args.status ?? 'Not supplied') }
+      ];
     case 'product_create':
       return [
         { label: 'Product listing', after: String(args.title ?? 'Untitled') + ' · ACTIVE listing' },
         { label: 'Description', after: String(args.description ?? 'No description') },
         { label: 'SKU', after: String(args.sku ?? 'Not set') },
         { label: 'Selling price', after: formatMoney(args.price_minor, currency) },
-        { label: 'Opening stock', after: String(args.initial_stock ?? 0) + ' units at location ' + String(args.location_id ?? 'unknown') }
+        { label: 'Opening stock', after: String(args.initial_stock ?? 0) + ' units at ' + (approval.display?.location_name || String(args.location_id ?? 'unknown')) }
       ];
     case 'product_update':
       return [
+        { label: 'Product', after: approval.display?.product_title || String(args.product_id) },
         { label: 'Product title', before: String(args.expected_title ?? ''), after: String(args.title ?? '') },
         { label: 'Description', before: String(args.expected_description ?? 'Not set'), after: String(args.description ?? 'Not set') },
         { label: 'Listing status', before: String(args.expected_status ?? ''), after: String(args.status ?? '') },
@@ -83,6 +93,8 @@ function changeRows(approval: AgentApprovalView, currency: string): ChangeRow[] 
       const expected = args.expected_rule && typeof args.expected_rule === 'object'
         ? args.expected_rule as Record<string, unknown> : null;
       return [
+        { label: 'Product / variant', after: [approval.display?.product_title, approval.display?.variant_title].filter(Boolean).join(' / ') || String(args.variant_id) },
+        { label: 'Warehouse', after: approval.display?.location_name || String(args.location_id) },
         { label: 'Reorder point', before: expected ? String(expected.reorder_point) + ' units' : 'No existing rule', after: String(args.reorder_point) + ' units' },
         { label: 'Target stock', before: expected ? String(expected.target_quantity) + ' units' : 'No existing rule', after: String(args.target_quantity) + ' units' },
         { label: 'Lead time', before: expected ? String(expected.lead_time_days) + ' days' : 'No existing rule', after: String(args.lead_time_days) + ' days' },
