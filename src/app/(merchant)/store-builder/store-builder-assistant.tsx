@@ -80,7 +80,7 @@ export default function StoreBuilderAssistant({
   function applyDraft() {
     if (!result) return;
     onApply(result.draftTheme);
-    setNotice('Applied to the Store Builder editor. The design is saved as a private draft; customers still see the published version until you publish it separately.');
+    setNotice('Applied to the Store Builder editor. Review the editor save status to confirm the private draft autosaved. The live storefront remains unchanged until you publish it separately.');
   }
 
   return (
