@@ -19,6 +19,7 @@ declare
   v_balance_sheet jsonb;
   v_debits bigint;
   v_credits bigint;
+  v_current_earnings bigint;
 begin
   perform commerce_private.require_workspace_permission(p_workspace_id,'finance.read');
   if p_start_date is null or p_end_date is null or p_start_date>p_end_date
@@ -100,6 +101,23 @@ begin
   left join as_of_totals t on t.account_id=a.id
   where a.workspace_id=p_workspace_id and a.is_active
     and a.account_type in ('asset','liability','equity');
+
+  -- Until year-end close journals transfer income/expenses into retained earnings,
+  -- present cumulative unclosed earnings as an equity component of the as-of balance sheet.
+  select coalesce(sum(jl.credit_minor-jl.debit_minor),0)::bigint
+  into v_current_earnings
+  from public.commerce_journal_lines jl
+  join public.commerce_journal_entries je
+    on je.id=jl.journal_entry_id and je.workspace_id=jl.workspace_id
+  join public.commerce_chart_of_accounts a
+    on a.id=jl.account_id and a.workspace_id=jl.workspace_id
+  where jl.workspace_id=p_workspace_id and je.status='posted'
+    and je.entry_date<=p_end_date and a.account_type in ('revenue','expense');
+
+  v_balance_sheet:=v_balance_sheet || jsonb_build_array(jsonb_build_object(
+    'code','3900','name','Current earnings (unclosed)','account_type','equity',
+    'balance_minor',v_current_earnings
+  ));
 
   return jsonb_build_object(
     'currency',v_currency,
