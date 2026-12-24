@@ -878,7 +878,7 @@ export async function updateOrderStatusAction(formData: FormData) {
 }
 
 export async function initializePaymentAction(formData: FormData) {
-  const { supabase, workspace, user, role } = await getMerchantContext();
+  const { supabase, workspace, role } = await getMerchantContext();
   if (!canManagePayments(role)) redirect('/orders?error=permission');
   const orderId = field(formData, 'order_id');
   const provider = field(formData, 'provider');
@@ -891,19 +891,32 @@ export async function initializePaymentAction(formData: FormData) {
   const secret = getConfiguredPaymentProviderSecret(paymentProvider);
 
   // Check API and webhook verification configuration before touching a payment attempt.
-  if (!secret || !user.email) {
+  if (!secret) {
     redirect(`/orders/${orderId}/checkout?error=not_configured`);
   }
 
   const { data: order, error: orderError } = await supabase
     .from('commerce_orders')
-    .select('id, total_minor, currency, payment_status, status')
+    .select('id, customer_id, total_minor, currency, payment_status, status')
     .eq('id', orderId)
     .eq('workspace_id', workspace.id)
     .single();
 
   if (orderError || !order) redirect('/orders?error=order');
   if (order.currency !== 'NGN') redirect(`/orders/${orderId}/checkout?error=currency`);
+
+  if (!order.customer_id) redirect(`/orders/${orderId}/checkout?error=customer_email`);
+  const { data: orderCustomer, error: orderCustomerError } = await supabase
+    .from('commerce_customers')
+    .select('email')
+    .eq('id', order.customer_id)
+    .eq('workspace_id', workspace.id)
+    .maybeSingle();
+  const buyerEmail = typeof orderCustomer?.email === 'string' ? orderCustomer.email.trim().toLowerCase() : '';
+  if (orderCustomerError || buyerEmail.length > 254
+    || !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(buyerEmail)) {
+    redirect(`/orders/${orderId}/checkout?error=customer_email`);
+  }
   if (order.payment_status === 'paid' || order.status === 'cancelled' || order.status === 'fulfilled') {
     redirect(`/orders/${orderId}/checkout?error=closed`);
   }
@@ -971,7 +984,7 @@ export async function initializePaymentAction(formData: FormData) {
       cache: 'no-store',
       signal: AbortSignal.timeout(15000),
       body: JSON.stringify({
-        email: user.email,
+        email: buyerEmail,
         amount: Number(attempt.amount_minor),
         currency: attempt.currency,
         reference,
@@ -1009,7 +1022,7 @@ export async function initializePaymentAction(formData: FormData) {
       amount: Number(attempt.amount_minor) / 100,
       currency: attempt.currency,
       redirect_url: new URL('/payments/return', siteUrl).toString(),
-      customer: { email: user.email },
+      customer: { email: buyerEmail },
       meta: { workspace_id: workspace.id, order_id: orderId, payment_attempt_id: attempt.id }
     })
   });
@@ -1056,6 +1069,9 @@ export async function captureWhatsAppOrderAction(formData: FormData) {
   }
 
   if (provider === 'paystack' || provider === 'flutterwave') {
+    if (!email || email.length > 254 || !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)) {
+      redirect('/whatsapp?error=customer_email');
+    }
     if (!getConfiguredPaymentProviderSecret(provider)) redirect('/whatsapp?error=payment_not_configured');
     const { data: variant, error: variantError } = await supabase
       .from('commerce_product_variants')
@@ -1179,6 +1195,19 @@ export async function placeMultiLineOrderAction(formData: FormData) {
     if (variantsError || !variants || variants.length !== variantIds.length
       || variants.some((variant) => variant.currency !== 'NGN')) {
       redirect('/pos?error=currency');
+    }
+  }
+  if (provider === 'paystack' || provider === 'flutterwave') {
+    if (!customerId) redirect('/pos?error=customer_email');
+    const { data: buyer, error: buyerError } = await supabase
+      .from('commerce_customers')
+      .select('email')
+      .eq('id', customerId)
+      .eq('workspace_id', workspace.id)
+      .maybeSingle();
+    const buyerEmail = typeof buyer?.email === 'string' ? buyer.email.trim() : '';
+    if (buyerError || buyerEmail.length > 254 || !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(buyerEmail)) {
+      redirect('/pos?error=customer_email');
     }
   }
 
