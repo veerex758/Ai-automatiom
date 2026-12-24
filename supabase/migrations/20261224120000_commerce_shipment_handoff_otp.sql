@@ -3,7 +3,7 @@
 
 -- An order with courier shipments cannot be declared fulfilled before every recipient handoff.
 create or replace function commerce_private.require_handoff_before_order_fulfillment()
-returns trigger language plpgsql security definer set search_path='' as $
+returns trigger language plpgsql security definer set search_path='' as $handoff_guard$
 begin
   if new.status='fulfilled' and old.status is distinct from 'fulfilled'
     and exists (
@@ -16,7 +16,7 @@ begin
   end if;
   return new;
 end;
-$;
+$handoff_guard$;
 drop trigger if exists commerce_orders_require_handoff_before_fulfilled on public.commerce_orders;
 create trigger commerce_orders_require_handoff_before_fulfilled
 before update of status on public.commerce_orders
