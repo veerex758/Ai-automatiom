@@ -321,7 +321,7 @@ export default async function OrdersPage({ searchParams }: Props) {
                               : null}
                             {shipment.tracking_reference ? <small>Tracking: {shipment.tracking_reference}</small> : null}
                             {shipment.provider_delivered_at && !shipment.handoff_verified_at
-                              ? <p className="notice-info">The courier has reported delivery. Final delivery confirmation is waiting for the recipient's SMS code.</p>
+                              ? <p className="notice-info">The courier has reported delivery. Final delivery confirmation is waiting for the recipient&apos;s SMS code.</p>
                               : null}
                             {shipment.handoff_verified_at
                               ? <small>Recipient handoff verified: {new Date(shipment.handoff_verified_at).toLocaleString()}</small>
@@ -329,7 +329,7 @@ export default async function OrdersPage({ searchParams }: Props) {
                             {shipment.status === 'out_for_delivery' && canUpdateOrders ? (
                               <form action={verifyShipmentHandoffOtpAction} className="stack-form order-inline-workflow">
                                 <input type="hidden" name="shipment_id" value={shipment.id} />
-                                <label>Recipient's six-digit handoff code
+                                <label>Recipient&apos;s six-digit handoff code
                                   <input name="handoff_code" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" minLength={6} maxLength={6} required placeholder="000000" />
                                 </label>
                                 <small>Verify only after the recipient has physically received the parcel. A successful check marks the shipment delivered.</small>
