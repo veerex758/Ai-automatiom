@@ -1840,3 +1840,19 @@ td strong { color: #263b2d; }
 .store-builder-assistant-result>.store-builder-ai-actions{display:grid;grid-template-columns:max-content minmax(0,1fr);align-items:center}
 .store-builder-assistant-result>.store-builder-ai-actions .muted{font-size:10px;line-height:1.5}
 @media(max-width:620px){.store-builder-assistant-profile{grid-template-columns:1fr}.store-builder-assistant-preview{display:grid}.store-builder-assistant-preview>div:last-child{text-align:left}.store-builder-assistant-result>.store-builder-ai-actions{grid-template-columns:1fr}.store-builder-assistant-result>.store-builder-ai-actions button{width:100%}}
+
+
+/* AI operations: readable before/after proposal and deliberate second approval step */
+.agent-proposal-details{display:grid;gap:0;margin:0;border:1px solid var(--line);border-radius:8px;background:#f8faf8;overflow:hidden}
+.agent-proposal-details>div{display:grid;grid-template-columns:minmax(110px,.35fr) minmax(0,1fr);gap:10px;padding:9px 10px;border-bottom:1px solid var(--line)}
+.agent-proposal-details>div:last-child{border-bottom:0}
+.agent-proposal-details dt{font-size:10px;font-weight:750;color:var(--muted)}
+.agent-proposal-details dd{display:flex;gap:7px;flex-wrap:wrap;align-items:baseline;margin:0;font-size:11px;overflow-wrap:anywhere}
+.agent-proposal-details dd span{color:var(--muted)}
+.agent-proposal-details dd b{font-size:10px;color:var(--muted)}
+.agent-proposal-details dd strong{font-weight:750;color:var(--ink);overflow-wrap:anywhere}
+.agent-action-warning{padding:10px 12px;border:1px solid #e8c98d;border-radius:8px;background:#fff9ec;color:#67470c}
+.agent-action-warning strong{display:block;margin-bottom:3px}
+.agent-decision-confirm{display:flex;gap:8px;align-items:center;flex-wrap:wrap;width:100%;padding:10px;border:1px solid var(--line);border-radius:8px;background:#f7f9f7}
+.agent-decision-confirm strong{width:100%;font-size:11px}
+@media(max-width:560px){.agent-proposal-details>div{grid-template-columns:1fr;gap:4px}.agent-decision-confirm button{flex:1}}
