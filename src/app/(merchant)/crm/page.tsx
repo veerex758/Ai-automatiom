@@ -34,7 +34,16 @@ export default async function CrmPage({ searchParams }: Props) {
   let customerQuery = supabase.from('commerce_customers')
     .select('id,full_name,email,phone,lifecycle_stage,tags,source,last_contact_at,created_at')
     .eq('workspace_id', workspace.id).order('updated_at', { ascending: false }).limit(100);
-  if (searchTerm) customerQuery = customerQuery.ilike('full_name', '%' + searchTerm.replace(/[\\%_]/g, (character) => '\\' + character) + '%');
+  if (searchTerm) {
+    const escapedSearch = searchTerm
+      .replace(/[(),"]/g, ' ')
+      .replace(/[\\%_]/g, (character) => '\\' + character)
+      .trim();
+    const pattern = '%' + escapedSearch + '%';
+    customerQuery = customerQuery.or(
+      'full_name.ilike.' + pattern + ',email.ilike.' + pattern + ',phone.ilike.' + pattern
+    );
+  }
   if (stageFilter !== 'all') customerQuery = customerQuery.eq('lifecycle_stage', stageFilter);
 
   const [customerResult, activityResult, segmentResult, membershipResult] = await Promise.all([
