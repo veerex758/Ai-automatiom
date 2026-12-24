@@ -6,13 +6,13 @@ const locationId = 'fa180000-0000-4000-8000-000000000401';
 const productId = 'fa180000-0000-4000-8000-000000000501';
 
 describe('Commerce agent tool proposals', () => {
-  it('accepts bounded price, stock and product-status proposals', () => {
+  it('accepts bounded price, stock and product-status proposals with expected current values', () => {
     const result = validateCommerceAgentResponse({
-      message: 'I found the relevant variant and prepared two changes for human review.',
+      message: 'I prepared three changes for approval.',
       actions: [
-        { tool_key: 'variant_price_update', arguments: { variant_id: variantId, price_minor: 12500, reason: 'Supplier cost changed this week' }, rationale: 'Update the price to reflect the new documented supplier cost.' },
-        { tool_key: 'inventory_adjustment', arguments: { variant_id: variantId, location_id: locationId, delta: 5, reason: 'Verified cycle count correction' }, rationale: 'Add the five units confirmed by the latest physical count.' },
-        { tool_key: 'product_status_update', arguments: { product_id: productId, status: 'archived' }, rationale: 'Archive the item because the merchant explicitly requested its removal.' }
+        { tool_key: 'variant_price_update', arguments: { variant_id: variantId, expected_price_minor: 10000, price_minor: 12500, reason: 'Supplier cost changed this week' }, rationale: 'Change the variant price from 100.00 to 125.00 NGN.' },
+        { tool_key: 'inventory_adjustment', arguments: { variant_id: variantId, location_id: locationId, expected_quantity_on_hand: 10, delta: 5, reason: 'Verified cycle count correction' }, rationale: 'Increase on-hand stock from 10 to 15 units after the confirmed count.' },
+        { tool_key: 'product_status_update', arguments: { product_id: productId, expected_status: 'active', status: 'archived' }, rationale: 'Archive the item because the merchant explicitly requested its removal.' }
       ]
     });
 
@@ -20,8 +20,65 @@ describe('Commerce agent tool proposals', () => {
     expect(result?.actions[0].tool_key).toBe('variant_price_update');
   });
 
-  it('rejects payment, customer, shipment and permission actions', () => {
-    for (const tool_key of ['capture_payment', 'refund_payment', 'send_whatsapp', 'book_shipment', 'change_role']) {
+  it('accepts a product creation proposal only with complete, bounded commercial details', () => {
+    const result = validateCommerceAgentResponse({
+      message: 'I prepared a new active listing with the specified opening stock.',
+      actions: [{
+        tool_key: 'product_create',
+        arguments: {
+          title: 'Everyday cotton shirt',
+          description: 'A versatile cotton shirt for everyday outfits.',
+          sku: 'SHIRT-001',
+          price_minor: 1250000,
+          initial_stock: 12,
+          location_id: locationId
+        },
+        rationale: 'Create the requested active listing at 12,500 NGN with 12 verified units in Main location.'
+      }]
+    });
+    expect(result?.actions[0].tool_key).toBe('product_create');
+  });
+
+  it('accepts a full product update with the exact existing snapshot and proposed values', () => {
+    const result = validateCommerceAgentResponse({
+      message: 'I prepared the product update for approval.',
+      actions: [{
+        tool_key: 'product_update',
+        arguments: {
+          product_id: productId, variant_id: variantId,
+          expected_title: 'Agent Test Product', expected_description: null, expected_status: 'active',
+          expected_sku: 'AI-001', expected_price_minor: 10000,
+          title: 'Agent Test Product Plus', description: 'An updated product description.',
+          status: 'active', sku: 'AI-001', price_minor: 10000
+        },
+        rationale: 'Change the product title and description while preserving its active status, SKU and price.'
+      }]
+    });
+    expect(result?.actions).toHaveLength(1);
+  });
+
+  it('accepts reorder-rule changes and requires a current-rule snapshot', () => {
+    const result = validateCommerceAgentResponse({
+      message: 'The reorder rule can be updated.',
+      actions: [{
+        tool_key: 'inventory_reorder_rule_upsert',
+        arguments: {
+          variant_id: variantId, location_id: locationId,
+          reorder_point: 5, target_quantity: 20, lead_time_days: 7,
+          preferred_supplier_name: 'Northstar Supplies', is_active: true,
+          expected_rule: null
+        },
+        rationale: 'Create a reorder rule for this variant at Main location with a target stock of 20 units.'
+      }]
+    });
+    expect(result?.actions[0].tool_key).toBe('inventory_reorder_rule_upsert');
+  });
+
+  it('rejects payment, customer, shipment, permission and credential actions', () => {
+    for (const tool_key of [
+      'capture_payment', 'refund_payment', 'send_whatsapp', 'book_shipment',
+      'change_role', 'change_webhook_secret', 'change_payment_credentials', 'cancel_order'
+    ]) {
       expect(validateCommerceAgentResponse({
         message: 'Proposed an action.',
         actions: [{ tool_key, arguments: {}, rationale: 'A rationale long enough for a proposal.' }]
@@ -29,18 +86,21 @@ describe('Commerce agent tool proposals', () => {
     }
   });
 
-  it('rejects invalid IDs, negative prices, zero stock adjustments and unsafe product states', () => {
+  it('rejects stale or unsafe values and incomplete commerce actions', () => {
     const invalid = [
-      { tool_key: 'variant_price_update', arguments: { variant_id: 'not-a-uuid', price_minor: 10, reason: 'Update price after supplier review' }, rationale: 'Update this price based on the supplier note.' },
-      { tool_key: 'variant_price_update', arguments: { variant_id: variantId, price_minor: -1, reason: 'Update price after supplier review' }, rationale: 'Update this price based on the supplier note.' },
-      { tool_key: 'inventory_adjustment', arguments: { variant_id: variantId, location_id: locationId, delta: 0, reason: 'Cycle count found a stock difference' }, rationale: 'Correct stock after a verified cycle count.' },
-      { tool_key: 'product_status_update', arguments: { product_id: productId, status: 'deleted' }, rationale: 'Remove the product from the live catalogue.' }
+      { tool_key: 'variant_price_update', arguments: { variant_id: variantId, expected_price_minor: 10000, price_minor: -1, reason: 'Update price after supplier review' }, rationale: 'Update this price based on the supplier note.' },
+      { tool_key: 'variant_price_update', arguments: { variant_id: variantId, expected_price_minor: 10000, price_minor: 10000, reason: 'Update price after supplier review' }, rationale: 'The proposed price does not change the current price.' },
+      { tool_key: 'inventory_adjustment', arguments: { variant_id: variantId, location_id: locationId, expected_quantity_on_hand: 10, delta: -11, reason: 'Cycle count found a stock difference' }, rationale: 'Correct stock after a verified cycle count.' },
+      { tool_key: 'product_status_update', arguments: { product_id: productId, expected_status: 'active', status: 'deleted' }, rationale: 'Remove the product from the live catalogue.' },
+      { tool_key: 'product_create', arguments: { title: 'New item', description: null, sku: null, price_minor: -100, initial_stock: 0, location_id: locationId }, rationale: 'Create a new product with a price from the merchant.' },
+      { tool_key: 'product_update', arguments: { product_id: productId, variant_id: variantId, expected_title: 'Wrong snapshot', expected_description: null, expected_status: 'active', expected_sku: 'AI-001', expected_price_minor: 10000, title: 'New title', description: null, status: 'active', sku: 'AI-001', price_minor: 10000 }, rationale: 'Update the product using a current state snapshot.' },
+      { tool_key: 'inventory_reorder_rule_upsert', arguments: { variant_id: variantId, location_id: locationId, reorder_point: 15, target_quantity: 10, lead_time_days: 7, preferred_supplier_name: null, is_active: true, expected_rule: null }, rationale: 'Set a stock rule with the target above the reorder point.' }
     ];
     for (const action of invalid) expect(validateCommerceAgentResponse({ message: 'Review required.', actions: [action] })).toBeNull();
   });
 
   it('rejects duplicate or excessive proposals and refuses empty model output', () => {
-    const action = { tool_key: 'variant_price_update', arguments: { variant_id: variantId, price_minor: 12500, reason: 'Supplier cost changed this week' }, rationale: 'Update the price to reflect the new documented supplier cost.' };
+    const action = { tool_key: 'variant_price_update', arguments: { variant_id: variantId, expected_price_minor: 10000, price_minor: 12500, reason: 'Supplier cost changed this week' }, rationale: 'Update the price to reflect the new documented supplier cost.' };
     expect(validateCommerceAgentResponse({ message: 'Review this.', actions: [action, action] })).toBeNull();
     expect(validateCommerceAgentResponse({ message: 'Review this.', actions: Array.from({ length: 6 }, (_, index) => ({ ...action, arguments: { ...action.arguments, price_minor: 12000 + index } })) })).toBeNull();
     expect(validateCommerceAgentResponse({ message: ' ', actions: [] })).toBeNull();
@@ -49,7 +109,7 @@ describe('Commerce agent tool proposals', () => {
   it('creates stable idempotency keys for a retried request and isolates new requests', () => {
     const proposal = {
       tool_key: 'variant_price_update' as const,
-      arguments: { variant_id: variantId, price_minor: 12500, reason: 'Supplier cost changed this week' },
+      arguments: { variant_id: variantId, expected_price_minor: 10000, price_minor: 12500, reason: 'Supplier cost changed this week' },
       rationale: 'Update the price to reflect the new documented supplier cost.'
     };
     const first = makeCommerceAgentIdempotencyKey('actor-1', 'workspace-1', 'request-1', proposal);
@@ -64,5 +124,8 @@ describe('Commerce agent tool proposals', () => {
     expect(prompt).toContain('cannot execute actions');
     expect(prompt).toContain('human approval');
     expect(prompt).toContain('Never propose payment capture');
+    expect(prompt).toContain('product_create');
+    expect(prompt).toContain('inventory_reorder_rule_upsert');
+    expect(prompt).toContain('expected_rule');
   });
 });
