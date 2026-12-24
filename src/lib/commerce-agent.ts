@@ -318,6 +318,20 @@ export function validateCommerceAgentResponse(value: unknown): CommerceAgentResp
   return { message, actions };
 }
 
+export function redactCommerceAgentSensitiveText(input: string): { text: string; redacted: boolean } {
+  let redacted = false;
+  const replace = (pattern: RegExp, replacement: string) => {
+    input = input.replace(pattern, () => {
+      redacted = true;
+      return replacement;
+    });
+  };
+  replace(/\b(?:sk_(?:live|test)_|sk-proj-|sk-ant-|pk_(?:live|test)_|FLWSECK-(?:TEST|LIVE)-|FLWPUBK-(?:TEST|LIVE)-|whsec_|gh[pousr]_|github_pat_|sb_secret_)[A-Za-z0-9._-]{8,}\b/gi, '[REDACTED CREDENTIAL]');
+  replace(/\bBearer\s+[A-Za-z0-9._~+\/-]{20,}/gi, 'Bearer [REDACTED]');
+  replace(/\b((?:api[_ -]?key|secret(?:[_ -]?key)?|webhook[_ -]?secret|client[_ -]?secret|authorization)\s*[:=]\s*)[^\s,;]+/gi, '$1[REDACTED]');
+  return { text: input, redacted };
+}
+
 export function getCommerceAgentSystemPrompt() {
   return [
     'You are the operational assistant for a multi-tenant commerce platform serving African merchants.',
