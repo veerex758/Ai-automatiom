@@ -80,7 +80,7 @@ export default async function SocialConversationPage({
       <div>
         <p className="eyebrow">SOCIAL COMMERCE · UNIFIED INBOX</p>
         <h1>{customerName}</h1>
-        <p>{providerLabels[provider] ?? provider || 'Social channel'}{contact?.phone_e164 ? ' · ' + contact.phone_e164 : ''}</p>
+        <p>{providerLabels[provider] ?? (provider || 'Social channel')}{contact?.phone_e164 ? ' · ' + contact.phone_e164 : ''}</p>
       </div>
       <Link className="button" href="/social">Back to inbox</Link>
     </header>
