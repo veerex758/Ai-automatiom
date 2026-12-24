@@ -38,6 +38,9 @@ declare
   v_location_id uuid;
   v_rule public.commerce_inventory_reorder_rules%rowtype;
   v_expected_rule jsonb;
+  v_product public.commerce_products%rowtype;
+  v_variant public.commerce_product_variants%rowtype;
+  v_inventory public.commerce_inventory_levels%rowtype;
 begin
   if v_actor is null or p_tool_key is null or not commerce_private.has_workspace_role(
     p_workspace_id, array['owner','admin','manager']::text[]
@@ -65,11 +68,14 @@ begin
       raise exception 'Invalid variant price proposal' using errcode = '22023';
     end if;
     v_variant_id := (p_arguments->>'variant_id')::uuid;
-    if not exists (
-      select 1 from public.commerce_product_variants pv
-      where pv.id = v_variant_id and pv.workspace_id = p_workspace_id
-    ) then
+    select * into v_variant from public.commerce_product_variants pv
+    where pv.id=v_variant_id and pv.workspace_id=p_workspace_id;
+    if not found then
       raise exception 'Variant not found in this workspace' using errcode = '23503';
+    end if;
+    if p_arguments ? 'expected_price_minor'
+      and v_variant.price_minor <> (p_arguments->>'expected_price_minor')::bigint then
+      raise exception 'Variant price snapshot is stale; refresh the proposal' using errcode = '23514';
     end if;
     if p_arguments ? 'expected_price_minor'
       and (p_arguments->>'expected_price_minor')::bigint = (p_arguments->>'price_minor')::bigint then
@@ -95,14 +101,13 @@ begin
       or not exists (select 1 from public.commerce_inventory_locations il where il.id = v_location_id and il.workspace_id = p_workspace_id) then
       raise exception 'Inventory variant or location not found in this workspace' using errcode = '23503';
     end if;
-    if p_arguments ? 'expected_quantity_on_hand'
-      and not exists (
-        select 1 from public.commerce_inventory_levels il
-        where il.workspace_id=p_workspace_id and il.variant_id=v_variant_id
-          and il.location_id=v_location_id
-          and il.quantity_on_hand=(p_arguments->>'expected_quantity_on_hand')::integer
-      ) then
-      raise exception 'The inventory snapshot is no longer current; refresh the proposal' using errcode = '23514';
+    if p_arguments ? 'expected_quantity_on_hand' then
+      select * into v_inventory from public.commerce_inventory_levels il
+      where il.workspace_id=p_workspace_id and il.variant_id=v_variant_id
+        and il.location_id=v_location_id;
+      if not found or v_inventory.quantity_on_hand <> (p_arguments->>'expected_quantity_on_hand')::integer then
+        raise exception 'The inventory snapshot is no longer current; refresh the proposal' using errcode = '23514';
+      end if;
     end if;
 
   elsif p_tool_key = 'product_status_update' then
@@ -113,8 +118,13 @@ begin
       raise exception 'Invalid product status proposal' using errcode = '22023';
     end if;
     v_product_id := (p_arguments->>'product_id')::uuid;
-    if not exists (select 1 from public.commerce_products p where p.id = v_product_id and p.workspace_id = p_workspace_id) then
+    select * into v_product from public.commerce_products p
+    where p.id=v_product_id and p.workspace_id=p_workspace_id;
+    if not found then
       raise exception 'Product not found in this workspace' using errcode = '23503';
+    end if;
+    if p_arguments ? 'expected_status' and v_product.status <> p_arguments->>'expected_status' then
+      raise exception 'Product status snapshot is stale; refresh the proposal' using errcode = '23514';
     end if;
     if p_arguments ? 'expected_status'
       and (p_arguments->>'expected_status')=(p_arguments->>'status') then
@@ -158,9 +168,18 @@ begin
     end if;
     v_product_id := (p_arguments->>'product_id')::uuid;
     v_variant_id := (p_arguments->>'variant_id')::uuid;
-    if not exists (select 1 from public.commerce_products p where p.id=v_product_id and p.workspace_id=p_workspace_id)
-      or not exists (select 1 from public.commerce_product_variants pv where pv.id=v_variant_id and pv.product_id=v_product_id and pv.workspace_id=p_workspace_id) then
-      raise exception 'Product or variant not found in this workspace' using errcode = '23503';
+    select * into v_product from public.commerce_products p
+    where p.id=v_product_id and p.workspace_id=p_workspace_id;
+    if not found then raise exception 'Product not found in this workspace' using errcode = '23503'; end if;
+    select * into v_variant from public.commerce_product_variants pv
+    where pv.id=v_variant_id and pv.product_id=v_product_id and pv.workspace_id=p_workspace_id;
+    if not found then raise exception 'Product variant not found in this workspace' using errcode = '23503'; end if;
+    if v_product.title is distinct from p_arguments->>'expected_title'
+      or v_product.description is distinct from p_arguments->>'expected_description'
+      or v_product.status is distinct from p_arguments->>'expected_status'
+      or v_variant.sku is distinct from p_arguments->>'expected_sku'
+      or v_variant.price_minor <> (p_arguments->>'expected_price_minor')::bigint then
+      raise exception 'Product or variant snapshot is stale; refresh the proposal' using errcode = '23514';
     end if;
 
   elsif p_tool_key = 'inventory_reorder_rule_upsert' then
