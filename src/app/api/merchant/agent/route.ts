@@ -90,31 +90,43 @@ export async function POST(request: Request) {
 
   // Only bounded catalogue and inventory data is sent to the model. Customer PII,
   // delivery addresses, payment references and secrets are deliberately excluded.
-  const [workspaceResult, productsResult, variantsResult, inventoryResult] = await Promise.all([
+  const [workspaceResult, productsResult, variantsResult, inventoryResult, locationsResult, reorderRulesResult] = await Promise.all([
     supabase.from('commerce_workspaces').select('default_currency').eq('id', membership.workspace_id).single(),
-    supabase.from('commerce_products').select('id,title,status,category,tags').eq('workspace_id', membership.workspace_id).limit(100),
+    supabase.from('commerce_products').select('id,title,description,status,category,tags').eq('workspace_id', membership.workspace_id).limit(100),
     supabase.from('commerce_product_variants').select('id,product_id,sku,title,price_minor,currency,option_values').eq('workspace_id', membership.workspace_id).limit(200),
-    supabase.from('commerce_inventory_levels').select('variant_id,location_id,quantity_on_hand,quantity_reserved').eq('workspace_id', membership.workspace_id).limit(500)
+    supabase.from('commerce_inventory_levels').select('variant_id,location_id,quantity_on_hand,quantity_reserved').eq('workspace_id', membership.workspace_id).limit(500),
+    supabase.from('commerce_inventory_locations').select('id,name').eq('workspace_id', membership.workspace_id).order('created_at', { ascending: true }).limit(50),
+    supabase.from('commerce_inventory_reorder_rules').select('variant_id,location_id,reorder_point,target_quantity,lead_time_days,preferred_supplier_name,is_active').eq('workspace_id', membership.workspace_id).limit(500)
   ]);
-  if (workspaceResult.error || productsResult.error || variantsResult.error || inventoryResult.error) {
+  if (workspaceResult.error || productsResult.error || variantsResult.error || inventoryResult.error || locationsResult.error || reorderRulesResult.error) {
     return NextResponse.json({ error: 'Workspace catalogue context could not be loaded safely.' }, { status: 503 });
   }
 
-  const productById = new Map((productsResult.data ?? []).map(product => [product.id, product]));
+  const variantsByProduct = new Map<string, Array<{
+    variant_id: string; sku: string | null; variant_title: string; price_minor: number; currency: string; option_values: Record<string, string> | null;
+  }>>();
+  for (const variant of variantsResult.data ?? []) {
+    const list = variantsByProduct.get(variant.product_id) ?? [];
+    list.push({
+      variant_id: variant.id, sku: variant.sku, variant_title: variant.title,
+      price_minor: variant.price_minor, currency: variant.currency, option_values: variant.option_values
+    });
+    variantsByProduct.set(variant.product_id, list);
+  }
   const context = {
     workspace_currency: workspaceResult.data.default_currency,
-    products: (variantsResult.data ?? []).map(variant => ({
-      variant_id: variant.id,
-      product_id: variant.product_id,
-      product_title: productById.get(variant.product_id)?.title ?? 'Unknown product',
-      product_status: productById.get(variant.product_id)?.status ?? 'unknown',
-      sku: variant.sku,
-      variant_title: variant.title,
-      price_minor: variant.price_minor,
-      currency: variant.currency,
-      option_values: variant.option_values
+    products: (productsResult.data ?? []).map(product => ({
+      product_id: product.id,
+      title: product.title,
+      description: product.description,
+      status: product.status,
+      category: product.category,
+      tags: product.tags,
+      variants: variantsByProduct.get(product.id) ?? []
     })),
-    inventory: inventoryResult.data ?? []
+    inventory: inventoryResult.data ?? [],
+    locations: locationsResult.data ?? [],
+    reorder_rules: reorderRulesResult.data ?? []
   };
 
   try {
