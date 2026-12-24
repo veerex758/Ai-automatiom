@@ -206,6 +206,7 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
     await page.locator('#new-product textarea[name="description"]').fill('Synthetic product used to verify the full Commerce journey.');
     await page.locator('#new-product input[name="sku"]').fill(baseSku);
     await page.locator('#new-product input[name="price"]').fill('125.00');
+    await page.locator('#new-product input[name="cost"]').fill('40.00');
     await page.locator('#new-product input[name="initial_stock"]').fill('10');
     await page.locator('#new-product select[name="location_id"]').selectOption({ label: 'Main location' });
     await page.locator('#new-product').getByRole('button', { name: 'Save product' }).click();
@@ -226,6 +227,7 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
     await addVariantDetails.locator('input[name="variant_title"]').fill(variantTitle);
     await addVariantDetails.locator('input[name="variant_sku"]').fill(variantSku);
     await addVariantDetails.locator('input[name="variant_price"]').fill('175.00');
+    await addVariantDetails.locator('input[name="variant_cost"]').fill('60.00');
     await addVariantDetails.locator('textarea[name="option_values"]').fill('{"Colour":"Blue","Size":"Large"}');
     await addVariantDetails.locator('input[name="initial_stock"]').fill('5');
     await addVariantDetails.locator('select[name="location_id"]').selectOption({ label: 'Main location' });
@@ -236,12 +238,13 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
     await expect(variantDetails.locator('summary')).toContainText('Colour: Blue');
     const { data: optionVariant, error: optionVariantError } = await admin!
       .from('commerce_product_variants')
-      .select('id,option_values')
+.select('id,option_values,cost_minor')
       .eq('workspace_id', workspaceId)
       .eq('sku', variantSku)
       .single();
     expect(optionVariantError).toBeNull();
     expect(optionVariant?.option_values).toEqual({ Colour: 'Blue', Size: 'Large' });
+    expect(optionVariant?.cost_minor).toBe(6_000);
 
     // Invalid bytes declared as PNG must not reach the private storage bucket.
     productRow = page.locator('.product-management-row').filter({ hasText: productTitle });
@@ -258,13 +261,23 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
     await loadBaseVariantRecord();
     const { data: variantRow, error: variantError } = await admin!
       .from('commerce_product_variants')
-      .select('id,price_minor,currency')
+.select('id,price_minor,cost_minor,currency')
       .eq('workspace_id', workspaceId)
       .eq('sku', variantSku)
       .single();
     expect(variantError).toBeNull();
     expect(variantRow?.price_minor).toBe(17_500);
+    expect(variantRow?.cost_minor).toBe(6_000);
     expect(variantRow?.currency).toBe('NGN');
+
+    const { data: baseCostRow, error: baseCostError } = await admin!
+      .from('commerce_product_variants')
+      .select('cost_minor')
+      .eq('workspace_id', workspaceId)
+      .eq('sku', baseSku)
+      .single();
+    expect(baseCostError).toBeNull();
+    expect(baseCostRow?.cost_minor).toBe(4_000);
   });
 
   test('merchant creates a customer profile and sees the persisted contact details', async ({ page }) => {
