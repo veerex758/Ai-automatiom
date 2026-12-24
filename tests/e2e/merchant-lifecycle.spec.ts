@@ -1,6 +1,7 @@
 import { createHash, createHmac, randomUUID } from 'node:crypto';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { expect, test, type Page } from '@playwright/test';
+import { DEFAULT_STOREFRONT_THEME } from '../../src/lib/storefront-theme';
 
 const baseUrl = process.env.PLAYWRIGHT_BASE_URL ?? 'http://127.0.0.1:3000';
 const supabaseUrl = process.env.PLAYWRIGHT_SUPABASE_URL ?? '';
@@ -204,6 +205,60 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
       .single();
     expect(error).toBeNull();
     expect(membership?.role).toBe('owner');
+  });
+
+  test('merchant reviews and applies an AI storefront proposal without publishing it', async ({ page }) => {
+    expect(workspaceId).toBeTruthy();
+    const testAdmin = admin as unknown as SupabaseClient;
+    const { count: beforePublications, error: beforeError } = await testAdmin
+      .from('commerce_storefront_publications')
+      .select('id', { count: 'exact', head: true })
+      .eq('workspace_id', workspaceId);
+    expect(beforeError).toBeNull();
+
+    const proposedTheme = {
+      ...DEFAULT_STOREFRONT_THEME,
+      preset: 'studio' as const,
+      heroTitle: 'A thoughtful collection for everyday life',
+      heroSubtitle: 'Discover useful products from a local independent business.'
+    };
+    await page.route('**/api/merchant/store-builder/assistant', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          message: 'I prepared a private storefront proposal for your review.',
+          businessProfile: {
+            industry: 'Retail',
+            targetCustomers: 'Customers shopping with independent local businesses',
+            brandVoice: 'Clear, helpful and welcoming'
+          },
+          draftTheme: proposedTheme,
+          catalogueSuggestions: [],
+          setupChecklist: ['Verify product prices, payment settings and delivery options.'],
+          actionsExecuted: 0,
+          publicationChanged: false
+        })
+      });
+    });
+
+    await page.goto('/store-builder');
+    await expect(page.getByRole('heading', { name: 'Build your store with AI' })).toBeVisible();
+    await page.getByLabel('What should I build or change?').fill(
+      'Build a modern retail storefront and prepare the homepage and standard information pages.'
+    );
+    await page.getByRole('button', { name: 'Send instruction' }).click();
+    await expect(page.getByText('I prepared a private storefront proposal for your review.')).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'A thoughtful collection for everyday life' })).toBeVisible();
+    await page.getByRole('button', { name: 'Apply design to editor' }).click();
+    await expect(page.getByRole('status')).toContainText('private draft');
+
+    const { count: afterPublications, error: afterError } = await testAdmin
+      .from('commerce_storefront_publications')
+      .select('id', { count: 'exact', head: true })
+      .eq('workspace_id', workspaceId);
+    expect(afterError).toBeNull();
+    expect(afterPublications).toBe(beforePublications);
   });
 
   test('signed WhatsApp webhooks synchronize a deduplicated Social inbox conversation', async ({ page, request }) => {
