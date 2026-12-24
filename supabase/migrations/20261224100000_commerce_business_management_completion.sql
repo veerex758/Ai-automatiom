@@ -193,7 +193,7 @@ begin
     raise exception 'Customer not found in this workspace' using errcode='23503';
   end if;
   return query
-  select o.id,o.order_number,o.status,o.payment_status,o.currency,o.total_minor,o.created_at,
+  select o.id,o.order_number,o.status,o.payment_status,o.currency::text,o.total_minor,o.created_at,
     count(oi.id)::bigint
   from public.commerce_orders o
   left join public.commerce_order_items oi
