@@ -74,6 +74,8 @@ declare
   v_order uuid;
   v_history jsonb;
   v_batch_count uuid;
+  v_balance_sheet_assets bigint;
+  v_balance_sheet_claims bigint;
 begin
   -- Supplier onboarding and purchasing initiation.
   v_supplier:=public.create_commerce_supplier(
@@ -408,6 +410,18 @@ begin
     or jsonb_typeof(v_statements->'balance_sheet')<>'array'
     or v_statements->>'start_date'<>current_date::text then
     raise exception 'Date-scoped financial statements are incomplete or out of balance';
+  end if;
+  select coalesce(sum((entry->>'balance_minor')::bigint),0)
+  into v_balance_sheet_assets
+  from jsonb_array_elements(v_statements->'balance_sheet') entry
+  where entry->>'account_type'='asset';
+  select coalesce(sum((entry->>'balance_minor')::bigint),0)
+  into v_balance_sheet_claims
+  from jsonb_array_elements(v_statements->'balance_sheet') entry
+  where entry->>'account_type' in ('liability','equity');
+  if v_balance_sheet_assets<>v_balance_sheet_claims then
+    raise exception 'As-of balance sheet does not balance: assets %, liabilities plus equity %',
+      v_balance_sheet_assets,v_balance_sheet_claims;
   end if;
   v_bank_account:=public.create_commerce_bank_account(
     'e1200000-0000-4000-8000-000000000101','Test Bank','Test Bank','4455',v_payment_account,'NGN'
