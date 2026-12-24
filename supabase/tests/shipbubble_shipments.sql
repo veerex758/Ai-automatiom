@@ -132,14 +132,14 @@ select public.record_commerce_shipment_event(
  'Abuja','Delivered by courier',now(),'TRACK-002',
  'https://tracking.example.invalid/track/SB-TEST-EXT-002','Supplier Courier'
 );
-do $
+do $otp_test$
 declare v_status text; v_reported timestamptz; v_verified timestamptz;
 begin
  select status,provider_delivered_at,handoff_verified_at into v_status,v_reported,v_verified
  from public.commerce_shipments where id='f2200000-0000-4000-8000-000000000602';
  if v_status <> 'out_for_delivery' then raise exception 'Provider delivery bypassed handoff OTP'; end if;
  if v_reported is null or v_verified is not null then raise exception 'Provider delivery evidence or pending handoff state is incorrect'; end if;
-end $;
+end $otp_test$;
 
 -- Ensure service-only RPC role claims are present in the local SQL test session.
 select set_config('request.jwt.claims','{"role":"service_role"}',true);
@@ -151,7 +151,7 @@ select public.issue_commerce_shipment_handoff_otp(
  repeat('c',64),
  now()+interval '15 minutes'
 );
-do $
+do $otp_test$
 declare v_result jsonb;
 begin
  v_result:=public.verify_commerce_shipment_handoff_otp(
@@ -160,13 +160,13 @@ begin
   repeat('0',64)
  );
  if v_result->>'status' <> 'invalid' then raise exception 'Incorrect handoff code was not rejected'; end if;
-end $;
+end $otp_test$;
 select public.verify_commerce_shipment_handoff_otp(
  'f2200000-0000-4000-8000-000000000102',
  'f2200000-0000-4000-8000-000000000602',
  repeat('c',64)
 );
-do $
+do $otp_test$
 declare v_status text; v_verified timestamptz; v_events integer;
 begin
  select status,handoff_verified_at into v_status,v_verified
@@ -174,10 +174,10 @@ begin
  select count(*) into v_events from public.commerce_shipment_events where shipment_id='f2200000-0000-4000-8000-000000000602';
  if v_status <> 'delivered' or v_verified is null then raise exception 'Valid handoff code did not confirm delivery'; end if;
  if v_events <> 3 then raise exception 'Handoff verification event was not appended to shipment history'; end if;
-end $;
+end $otp_test$;
 
 -- The order-level fulfilled state is also blocked while a shipment awaits handoff.
-do $
+do $otp_test$
 begin
   begin
     update public.commerce_orders set status='fulfilled'
@@ -186,7 +186,7 @@ begin
   exception when check_violation then
     null;
   end;
-end $;
+end $otp_test$;
 
 -- Five invalid attempts lock a code and cannot complete delivery.
 update public.commerce_shipments set status='out_for_delivery',provider_shipment_id='SB-TEST-EXT-001'
@@ -197,7 +197,7 @@ select public.issue_commerce_shipment_handoff_otp(
  repeat('a',64),
  now()+interval '15 minutes'
 );
-do $
+do $otp_test$
 declare v_result jsonb; i integer;
 begin
  for i in 1..5 loop
@@ -214,8 +214,8 @@ begin
   repeat('a',64)
  );
  if v_result->>'status' <> 'locked' then raise exception 'Locked handoff code was accepted'; end if;
-end $;
-do $
+end $otp_test$;
+do $otp_test$
 declare v_status text; v_verified timestamptz; v_attempts integer;
 begin
  select s.status,s.handoff_verified_at,o.attempts into v_status,v_verified,v_attempts
@@ -225,11 +225,11 @@ begin
  if v_status <> 'out_for_delivery' or v_verified is not null or v_attempts <> 5 then
   raise exception 'Locked OTP altered shipment delivery state';
  end if;
-end $;
+end $otp_test$;
 
 -- Browser roles cannot read the OTP store or call handoff issuance/verification.
 reset role;
-do $
+do $otp_test$
 begin
  if has_table_privilege('anon','public.commerce_shipment_handoff_otps','SELECT')
   or has_table_privilege('authenticated','public.commerce_shipment_handoff_otps','SELECT') then
@@ -243,7 +243,7 @@ begin
   or has_function_privilege('authenticated','public.verify_commerce_shipment_handoff_otp(uuid,uuid,text)','EXECUTE') then
   raise exception 'Browser roles must not verify handoff OTPs';
  end if;
-end $;
+end $otp_test$;
 set local role service_role;
 
 -- Authenticated reseller owner can read its own shipment and quote.
