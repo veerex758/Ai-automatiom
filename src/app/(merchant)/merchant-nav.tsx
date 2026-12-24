@@ -71,7 +71,7 @@ export default function MerchantNav({ role, showOperations = false }: Props) {
         ...(showCrm ? [{ href: '/crm', label: 'CRM & relationships', icon: '♙' }] : []),
         ...(showFinance ? [{ href: '/finance', label: 'Finance & accounting', icon: '▨' }] : []),
         ...(canManageOrders(role) ? [{ href: '/shipping', label: 'Shipping & tracking', icon: '⌁' }] : []),
-        ...(showCrm ? [{ href: '/customers', label: 'Customers', icon: '♧' }, { href: '/social', label: 'Social commerce inbox', icon: '◉' }] : [])
+        ...(showCrm ? [{ href: '/customers', label: 'Customers', icon: '♧' }] : [])
       ]
     },
     {
