@@ -80,11 +80,12 @@ begin
   -- A worker may disappear after consuming the final attempt. Expired jobs at
   -- their attempt ceiling must move to dead-letter and emit a durable alert.
   with exhausted as (
-    update public.commerce_operations_jobs
+    update public.commerce_operations_jobs as job
     set status='dead_letter',lease_owner=null,lease_expires_at=null,
         last_error_code='lease_expired_final_attempt',updated_at=now()
-    where status='running' and lease_expires_at<=now() and attempts>=max_attempts
-    returning id,workspace_id
+    where job.status='running' and job.lease_expires_at<=now()
+      and job.attempts>=job.max_attempts
+    returning job.id,job.workspace_id
   )
   insert into public.commerce_operations_notifications(
     workspace_id,notification_key,severity,title,details
