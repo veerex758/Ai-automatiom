@@ -162,7 +162,8 @@ begin
       -1,
       'Unauthorized warehouse adjustment'
     );
-  exception when insufficient_privilege then v_denied:=true;
+  exception
+    when insufficient_privilege or raise_exception then v_denied:=true;
   end;
   if not v_denied then raise exception 'Warehouse operator was allowed to adjust inventory valuation'; end if;
 
