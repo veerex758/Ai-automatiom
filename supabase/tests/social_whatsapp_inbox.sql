@@ -44,7 +44,7 @@ insert into public.commerce_orders(
   workspace_id,customer_id,order_number,idempotency_key,status,payment_status,currency,subtotal_minor,total_minor
 )
 select 'eb100000-0000-4000-8000-000000000002',id,'SOCIAL-OTHER-001','social-other-order-001',
-  'pending','unpaid','NGN',1000,1000
+  'pending','pending','NGN',1000,1000
 from public.commerce_customers
 where workspace_id='eb100000-0000-4000-8000-000000000002'
   and phone='+2348098765433';
