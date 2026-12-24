@@ -187,12 +187,18 @@ begin
   if (select status from public.commerce_purchase_orders where id=v_po)<>'received' then
     raise exception 'Fully received purchase order did not reach received status';
   end if;
-  if not exists (
-    select 1 from public.commerce_journal_entries je
-    where je.workspace_id='e1200000-0000-4000-8000-000000000101'
-      and je.source_type='purchase_receipt'
-      and je.source_id=(select id from public.commerce_purchase_receipts where purchase_order_id=v_po)
-  ) then raise exception 'Goods receipt did not create an inventory/GRNI journal'; end if;
+  if exists (
+    select 1
+    from public.commerce_purchase_receipts receipt
+    where receipt.workspace_id='e1200000-0000-4000-8000-000000000101'
+      and receipt.purchase_order_id=v_po
+      and not exists (
+        select 1 from public.commerce_journal_entries je
+        where je.workspace_id=receipt.workspace_id
+          and je.source_type='purchase_receipt'
+          and je.source_id=receipt.id
+      )
+  ) then raise exception 'Every goods receipt must create an inventory/GRNI journal'; end if;
 
   -- Finance records a supplier invoice and a partial supplier settlement.
   reset role;
