@@ -74,7 +74,7 @@ function changeRows(approval: AgentApprovalView, currency: string): ChangeRow[] 
       ];
     case 'product_create':
       return [
-        { label: 'Product listing', after: String(args.title ?? 'Untitled') + ' · ACTIVE listing' },
+        { label: 'Product listing', after: String(args.title ?? 'Untitled') + ' · ' + String(args.status ?? 'draft').toUpperCase() + ' listing' },
         { label: 'Description', after: String(args.description ?? 'No description') },
         { label: 'SKU', after: String(args.sku ?? 'Not set') },
         { label: 'Selling price', after: formatMoney(args.price_minor, currency) },
