@@ -149,6 +149,9 @@ export function buildStoreBuilderAssistantPlan(
     else return null;
   }
 
+  const requiredPageTemplates: Record<string, StorefrontPageTemplate> = {
+    about: 'story', contact: 'contact', faq: 'faq', shipping: 'policy', returns: 'policy'
+  };
   const seenPages = new Set<string>();
   const pages = [...currentTheme.pages];
   for (const item of design.pages) {
@@ -158,9 +161,11 @@ export function buildStoreBuilderAssistantPlan(
     const body = cleanString(item.body, 1, 3000);
     const template = optionalEnum(item.template, PAGE_TEMPLATES);
     const enabled = item.enabled === undefined ? true : item.enabled;
-    const blocks = item.blocks === undefined ? [] : parseTextList(item.blocks, 12, 1000);
+    const hasBlocks = Object.prototype.hasOwnProperty.call(item, 'blocks');
+    const blocks = hasBlocks ? parseTextList(item.blocks, 12, 1000) : null;
     if (!slug || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug) || slug === 'home'
-      || !title || !body || !template || typeof enabled !== 'boolean' || blocks === null
+      || !title || !body || !template || typeof enabled !== 'boolean' || (hasBlocks && blocks === null)
+      || (requiredPageTemplates[slug] !== undefined && requiredPageTemplates[slug] !== template)
       || seenPages.has(slug)) return null;
     const existingIndex = pages.findIndex((page) => page.slug === slug);
     const existing = existingIndex >= 0 ? pages[existingIndex] : null;
@@ -171,17 +176,19 @@ export function buildStoreBuilderAssistantPlan(
       body,
       template,
       enabled,
-      blocks: blocks.map((content, index) => ({
+      blocks: hasBlocks ? (blocks ?? []).map((content, index) => ({
         id: existing?.blocks[index]?.id ?? createId(),
         type: 'text' as const,
         content
-      }))
+      })) : existing?.blocks ?? []
     };
     if (existingIndex >= 0) pages[existingIndex] = { ...pages[existingIndex], ...page };
     else if (pages.length < 20) pages.push(page);
     else return null;
     seenPages.add(slug);
   }
+
+  if (!['about', 'contact', 'faq', 'shipping', 'returns'].every((slug) => seenPages.has(slug))) return null;
 
   const seo = design.seo === undefined ? currentTheme.seo : design.seo;
   if (!isRecord(seo)) return null;
