@@ -108,13 +108,16 @@ export default async function PurchasingPage({ searchParams }: Props) {
               <label>Destination warehouse<select name="destination_location_id" required>
                 {locations.map((location) => <option key={location.id} value={location.id}>{location.name}</option>)}
               </select></label>
-              <label>Product variant<select name="variant_id" required>
-                {variants.map((variant) => <option key={variant.id} value={variant.id}>{variant.sku || variant.title} · {variant.title}</option>)}
-              </select></label>
-              <div className="content-columns">
-                <label>Quantity<input name="quantity" type="number" min="1" max="1000000" required /></label>
-                <label>Unit cost (minor units)<input name="unit_cost_minor" type="number" min="1" step="1" required /></label>
-              </div>
+              <div className="section-heading"><div><h3>Purchase line items</h3><p className="muted">Add up to four variants to this purchase order. Unit costs are entered in the workspace currency's minor units.</p></div></div>
+              {Array.from({ length: 4 }, (_, index) => (
+                <div className="content-columns" key={index}>
+                  <label>Product variant {index + 1}<select name="variant_id" required={index === 0} defaultValue=""><option value="">Choose a variant</option>
+                    {variants.map((variant) => <option key={variant.id} value={variant.id}>{variant.sku || variant.title} · {variant.title}</option>)}
+                  </select></label>
+                  <label>Quantity<input name="quantity" type="number" min="1" max="1000000" required={index === 0} /></label>
+                  <label>Unit cost (minor units)<input name="unit_cost_minor" type="number" min="0" max="2000000000" step="1" required={index === 0} /></label>
+                </div>
+              ))}
               <label>Expected delivery<input name="expected_at" type="date" /></label>
               <label>Purchase notes<input name="notes" maxLength={500} placeholder="Quote number, delivery terms or internal request" /></label>
               <button className="primary-button" type="submit" disabled={!suppliers.length || !locations.length || !variants.length}>Create draft</button>
@@ -140,16 +143,25 @@ export default async function PurchasingPage({ searchParams }: Props) {
                       {orderItems.map((item) => (
                         <div className="fine-print" key={item.id}>
                           {variantName(item.variant_id)} · {item.quantity_received}/{item.quantity_ordered} received · {money(item.unit_cost_minor,order.currency)} each
-                          {canReceive && ['approved','partially_received','overdue'].includes(order.status) && item.quantity_received < item.quantity_ordered ? (
-                            <form action={receivePurchaseOrderAction} className="inline-form">
-                              <input type="hidden" name="purchase_order_id" value={order.id} />
-                              <input type="hidden" name="item_id" value={item.id} />
-                              <input aria-label="Receive quantity" name="quantity" type="number" min="1" max={item.quantity_ordered-item.quantity_received} defaultValue={item.quantity_ordered-item.quantity_received} required />
-                              <button className="table-action" type="submit">Receive</button>
-                            </form>
-                          ) : null}
                         </div>
                       ))}
+                      {canReceive && ['approved','partially_received','overdue'].includes(order.status)
+                        && orderItems.some((item) => item.quantity_received < item.quantity_ordered) ? (
+                        <form action={receivePurchaseOrderAction} className="stack-form">
+                          <input type="hidden" name="purchase_order_id" value={order.id} />
+                          <div className="section-heading"><div><h4>Receive goods</h4><p className="muted">Enter quantities for this delivery. Leave zero for items not included.</p></div></div>
+                          {orderItems.filter((item) => item.quantity_received < item.quantity_ordered).map((item) => (
+                            <div className="content-columns" key={item.id}>
+                              <input type="hidden" name="item_id" value={item.id} />
+                              <label>{variantName(item.variant_id)} · remaining {item.quantity_ordered-item.quantity_received}
+                                <input name="quantity" type="number" min="0" max={item.quantity_ordered-item.quantity_received} defaultValue="0" required />
+                              </label>
+                            </div>
+                          ))}
+                          <label>Receipt note<input name="notes" maxLength={500} /></label>
+                          <button className="table-action" type="submit">Record selected received quantities</button>
+                        </form>
+                      ) : null}
                     </div>
                     <div className="stack-form" style={{ minWidth: '132px' }}>
                       {canCreate && order.status === 'draft' ? (
