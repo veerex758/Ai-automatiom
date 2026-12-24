@@ -22,12 +22,19 @@ begin
     raise exception 'Social webhook event ledger must not be readable by client roles';
   end if;
   if has_table_privilege('anon','public.commerce_social_messages','insert')
-     or has_table_privilege('authenticated','public.commerce_social_messages','insert') then
-    raise exception 'Social messages must not be client-insertable';
+     or has_table_privilege('authenticated','public.commerce_social_messages','insert')
+     or has_table_privilege('authenticated','public.commerce_social_messages','update') then
+    raise exception 'Social messages and delivery state must not be client-writable';
   end if;
   if has_table_privilege('anon','public.commerce_social_channels','insert')
-     or has_table_privilege('authenticated','public.commerce_social_channels','insert') then
-    raise exception 'Social channel credentials and connection state must not be client-insertable';
+     or has_table_privilege('authenticated','public.commerce_social_channels','insert')
+     or has_table_privilege('authenticated','public.commerce_social_channels','update') then
+    raise exception 'Social channel credentials and connection state must not be client-writable';
+  end if;
+  if has_table_privilege('authenticated','public.commerce_social_product_shares','insert')
+     or has_table_privilege('authenticated','public.commerce_social_order_captures','insert')
+     or has_table_privilege('authenticated','public.commerce_social_automation_runs','insert') then
+    raise exception 'Publishing, order conversion and automation outcomes must be server-owned';
   end if;
   if not has_table_privilege('service_role','public.commerce_social_webhook_events','insert')
      or not has_table_privilege('service_role','public.commerce_social_webhook_events','update') then

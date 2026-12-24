@@ -203,11 +203,18 @@ create policy social_automation_runs_read on public.commerce_social_automation_r
   using (commerce_private.has_workspace_permission(workspace_id,'automation.read'));
 -- Automation runs and outcomes are written only by the durable worker.
 
-revoke all on public.commerce_social_webhook_events from anon,authenticated;
-revoke all on public.commerce_social_webhook_events from public;
+-- Supabase default privileges may grant table writes to client roles. Remove those
+-- grants explicitly, then add only the minimum client capabilities for each table.
+revoke all on public.commerce_social_channels,public.commerce_social_contacts,
+  public.commerce_social_conversations,public.commerce_social_messages,
+  public.commerce_social_product_shares,public.commerce_social_order_captures,
+  public.commerce_social_webhook_events,public.commerce_social_automation_rules,
+  public.commerce_social_automation_runs from anon,authenticated,public;
+
 grant select on public.commerce_social_channels,public.commerce_social_contacts,
-  public.commerce_social_conversations,public.commerce_social_messages,public.commerce_social_product_shares,
-  public.commerce_social_order_captures,public.commerce_social_automation_runs to authenticated;
+  public.commerce_social_conversations,public.commerce_social_messages,
+  public.commerce_social_product_shares,public.commerce_social_order_captures,
+  public.commerce_social_automation_runs to authenticated;
 grant insert,update,delete on public.commerce_social_contacts,public.commerce_social_conversations,
   public.commerce_social_automation_rules to authenticated;
 grant all on public.commerce_social_webhook_events to service_role;
