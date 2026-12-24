@@ -1,7 +1,7 @@
 import { createHmac, randomUUID } from 'node:crypto';
 import { NextResponse } from 'next/server';
 import { getMerchantContext } from '@/lib/merchant';
-import { canManageOrders } from '@/lib/merchant-permissions';
+import { canAccessCrm } from '@/lib/merchant-permissions';
 import { createCommerceAdminClient } from '@/lib/supabase/admin';
 import {
   buildWhatsAppGraphUrl,
@@ -47,7 +47,7 @@ function validateParameters(value: unknown): Array<{ type: 'text'; text: string 
 export async function POST(request: Request) {
   if (!sameOrigin(request)) return NextResponse.json({ error: 'Cross-origin WhatsApp send requests are not allowed.' }, { status: 403 });
   const context = await getMerchantContext();
-  if (!canManageOrders(context.role)) return NextResponse.json({ error: 'Your role cannot send WhatsApp messages.' }, { status: 403 });
+  if (!canAccessCrm(context.role)) return NextResponse.json({ error: 'Your role cannot reply to customer conversations.' }, { status: 403 });
 
   const body = await readBody(request);
   if (!body || typeof body.contact_id !== 'string' || !UUID.test(body.contact_id)

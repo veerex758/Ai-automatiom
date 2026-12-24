@@ -49,7 +49,7 @@ export default async function SocialCommercePage() {
     <section className="panel">
       <div className="section-heading"><div><h2>Connected channels</h2><p>Only verified provider connections can send or receive messages.</p></div></div>
       {channelError ? <p role="alert">Channel records could not be loaded. Check workspace permissions and database migration status.</p> :
-        (channels ?? []).length === 0 ? <div className="empty-state"><h3>No social accounts connected</h3><p>Connect a supported provider through its official OAuth or business onboarding flow. This workspace does not yet have a verified social connection.</p><Link href="/integrations">Review integrations</Link></div> :
+        (channels ?? []).length === 0 ? <div className="empty-state"><h3>No social accounts connected</h3><p>Connect a supported provider through the Integrations page. This workspace does not yet have a verified social connection.</p><Link href="/integrations">Review integrations</Link></div> :
         <div className="table-wrap"><table><thead><tr><th>Channel</th><th>Account</th><th>Status</th><th>Last sync</th></tr></thead><tbody>
           {(channels as SocialChannel[]).map(channel => <tr key={channel.id}><td>{providerLabels[channel.provider] ?? channel.provider}</td><td>{channel.display_name}{channel.account_handle ? ' · '+channel.account_handle : ''}</td><td><span className="status-pill">{channel.connection_status.replaceAll('_',' ')}</span></td><td>{channel.last_sync_at ? new Date(channel.last_sync_at).toLocaleString() : 'Not synced'}</td></tr>)}
         </tbody></table></div>}
@@ -60,9 +60,9 @@ export default async function SocialCommercePage() {
       {inboxError ? <p role="alert">The inbox could not be loaded. No messages have been fabricated.</p> :
         (conversations ?? []).length === 0 ? <div className="empty-state"><h3>Your inbox is empty</h3><p>Messages will appear here after a provider connection is verified and signed webhook events are received.</p></div> :
         <div className="table-wrap"><table><thead><tr><th>Customer</th><th>Channel</th><th>Latest message</th><th>Unread</th><th>Status</th></tr></thead><tbody>
-          {(conversations as unknown as Conversation[]).map(item => <tr key={item.id}><td>{item.commerce_social_contacts?.display_name || item.commerce_social_contacts?.phone_e164 || 'Social customer'}</td><td>{providerLabels[item.commerce_social_channels?.provider ?? ''] ?? item.commerce_social_channels?.provider ?? 'Channel'}</td><td>{item.last_message_preview || 'No message preview'}<small>{item.last_message_at ? new Date(item.last_message_at).toLocaleString() : ''}</small></td><td>{item.unread_count}</td><td>{item.status}</td></tr>)}
+          {(conversations as unknown as Conversation[]).map(item => <tr key={item.id}><td><Link href={`/social/${item.id}`}>{item.commerce_social_contacts?.display_name || item.commerce_social_contacts?.phone_e164 || 'Social customer'}</Link></td><td>{providerLabels[item.commerce_social_channels?.provider ?? ''] ?? item.commerce_social_channels?.provider ?? 'Channel'}</td><td>{item.last_message_preview || 'No message preview'}<small>{item.last_message_at ? new Date(item.last_message_at).toLocaleString() : ''}</small></td><td>{item.unread_count}</td><td>{item.status}</td></tr>)}
         </tbody></table></div>}
     </section>
-    <p className="muted">Message sending, order conversion and automation remain disabled until provider OAuth, webhook signature verification and worker execution are configured and tested.</p>
+    <p className="muted">WhatsApp conversations and replies use the verified Meta connection and signed webhook path. Instagram, Facebook Messenger and TikTok messaging, product publishing, social order conversion and automation are not yet operational.</p>
   </main>;
 }
