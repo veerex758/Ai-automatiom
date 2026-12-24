@@ -78,6 +78,10 @@ jobs:
             printf 'NEXT_PUBLIC_COMMERCE_SUPABASE_PUBLISHABLE_KEY=%s\n' "$ANON_KEY"
             printf 'COMMERCE_SUPABASE_SECRET_KEY=%s\n' "$SERVICE_ROLE_KEY"
             printf 'COMMERCE_WHATSAPP_APP_SECRET=%s\n' 'commerce-e2e-meta-webhook-secret-2026'
+            printf 'PAYSTACK_SECRET_KEY=%s\n' 'sk_test_commerce_e2e_not_a_live_key'
+            printf 'PAYSTACK_WEBHOOK_SECRETS=%s\n' 'whsec_commerce_e2e_not_a_live_secret'
+            printf 'FLUTTERWAVE_SECRET_KEY=%s\n' 'FLWSECK_TEST-commerce-e2e-not-a-live-key'
+            printf 'FLUTTERWAVE_WEBHOOK_SECRET_HASH=%s\n' 'commerce-e2e-not-a-live-hash'
           } >> "$GITHUB_ENV"
       - name: Install Playwright Chromium
         shell: bash

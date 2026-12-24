@@ -1062,6 +1062,30 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
     expect(orders).toHaveLength(0);
   });
 
+  test('online POS rejects a walk-in buyer before creating an unpaid order', async ({ page }) => {
+    expect(admin).toBeDefined();
+    const { count: beforeCount, error: beforeError } = await admin!
+      .from('commerce_orders')
+      .select('id', { count: 'exact', head: true })
+      .eq('workspace_id', workspaceId);
+    expect(beforeError).toBeNull();
+
+    await page.goto('/pos');
+    await page.getByLabel('Customer (optional for cash; required for online checkout)').selectOption('');
+    await page.getByLabel('Payment method').selectOption('paystack');
+    await page.getByRole('button', { name: 'Create order' }).click();
+
+    await expect(page).toHaveURL(/\/pos\?error=customer_email$/);
+    await expect(page.getByText('Online checkout needs a customer selected with a valid email address. No payment order was created.')).toBeVisible();
+
+    const { count: afterCount, error: afterError } = await admin!
+      .from('commerce_orders')
+      .select('id', { count: 'exact', head: true })
+      .eq('workspace_id', workspaceId);
+    expect(afterError).toBeNull();
+    expect(afterCount).toBe(beforeCount);
+  });
+
   test('POS creates a paid cash order, stores tender and change, and renders a private-data-safe receipt', async ({ page }) => {
     expect(baseVariantId).toBeTruthy();
     await page.goto('/pos');
