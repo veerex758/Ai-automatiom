@@ -93,7 +93,7 @@ begin
   select exhausted.workspace_id,'dead-letter:'||exhausted.id::text,'critical',
     'An operations job lost its final worker lease',
     'The worker lease expired after the maximum number of attempts.'
-  from exhausted
+  from exhausted;
   -- The UPDATE CTE can return each exhausted job only once: the status change
   -- is transactional, so concurrent workers cannot enqueue this alert twice.
 
