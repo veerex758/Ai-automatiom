@@ -311,7 +311,7 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
     expect(workspaceId).toBeTruthy();
 
     await page.goto('/team');
-    await expect(page.getByRole('heading', { name: 'Team', exact: true })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Team & permissions', exact: true })).toBeVisible();
     await page.getByLabel('Team member email').fill(invitedManagerEmail);
     await page.getByLabel('Workspace role').selectOption('manager');
     await page.getByRole('button', { name: 'Create invitation' }).click();
