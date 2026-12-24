@@ -194,7 +194,7 @@ export async function receivePurchaseOrderAction(formData: FormData) {
   for (let index = 0; index < itemIds.length; index += 1) {
     const itemId = itemIds[index];
     const raw = quantities[index];
-    if (!validUuid(itemId) || !/^\\d+$/.test(raw)) redirect('/purchasing?error=invalid');
+    if (!validUuid(itemId) || !/^\d+$/.test(raw)) redirect('/purchasing?error=invalid');
     const quantity = Number(raw);
     if (!Number.isSafeInteger(quantity) || quantity < 0 || quantity > 1_000_000) redirect('/purchasing?error=invalid');
     if (quantity > 0) lines.push({ item_id: itemId, quantity });
