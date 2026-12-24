@@ -240,7 +240,8 @@ export async function POST(request: Request) {
               .eq('direction', 'outbound')
               .maybeSingle();
             if (outboundLookupError) throw new Error('message_status_lookup_failed');
-            const recipientPhone = typeof update.recipient_id === 'string'
+
+            let recipientPhone = typeof update.recipient_id === 'string'
               ? normalizeWhatsAppPhone(update.recipient_id) : null;
             let legacyContactId: string | null = outboundRecord?.contact_id ?? null;
 
@@ -250,32 +251,40 @@ export async function POST(request: Request) {
                 .eq('workspace_id', integration.workspace_id)
                 .eq('id', outboundRecord.id);
               if (statusError) throw new Error('message_status_update_failed');
-            } else if (typeof update.recipient_id === 'string') {
+            } else if (recipientPhone) {
               // A provider send may have succeeded even if the HTTP response timed out.
               // Store the verified delivery event as a provider-backed outbound record.
-              const recipientPhone = normalizeWhatsAppPhone(update.recipient_id);
-              if (recipientPhone) {
-                const { data: contact, error: contactError } = await admin.from('commerce_whatsapp_contacts').upsert({
-                  workspace_id: integration.workspace_id,
-                  phone_e164: recipientPhone,
-                  updated_at: new Date().toISOString()
-                }, { onConflict: 'workspace_id,phone_e164' }).select('id').single();
-                if (contactError || !contact) throw new Error('status_contact_upsert_failed');
-                legacyContactId = contact.id;
-
-                const { error: messageUpsertError } = await admin.from('commerce_whatsapp_messages').upsert({
-                  workspace_id: integration.workspace_id,
-                  contact_id: contact.id,
-                  provider_message_id: providerMessageId,
-                  direction: 'outbound',
-                  message_type: 'unknown',
-                  status,
-                  provider_error_code: errorCode,
-                  body: null,
-                  occurred_at: timestamp
-                }, { onConflict: 'workspace_id,provider_message_id', ignoreDuplicates: true });
-                if (messageUpsertError) throw new Error('status_message_recovery_failed');
+              const { data: contact, error: contactError } = await admin.from('commerce_whatsapp_contacts').upsert({
+                workspace_id: integration.workspace_id,
+                phone_e164: recipientPhone,
+                updated_at: new Date().toISOString()
+              }, { onConflict: 'workspace_id,phone_e164' }).select('id').single();
+              if (contactError || !contact) throw new Error('status_contact_upsert_failed');
+              legacyContactId = contact.id;
+              const { error: messageUpsertError } = await admin.from('commerce_whatsapp_messages').upsert({
+                workspace_id: integration.workspace_id,
+                contact_id: contact.id,
+                provider_message_id: providerMessageId,
+                direction: 'outbound',
+                message_type: 'unknown',
+                status,
+                provider_error_code: errorCode,
+                body: null,
+                occurred_at: timestamp
+              }, { onConflict: 'workspace_id,provider_message_id', ignoreDuplicates: true });
+              if (messageUpsertError) throw new Error('status_message_recovery_failed');
             }
+
+            if (!recipientPhone && legacyContactId) {
+              const { data: legacyContact, error: legacyContactError } = await admin.from('commerce_whatsapp_contacts')
+                .select('phone_e164')
+                .eq('workspace_id', integration.workspace_id)
+                .eq('id', legacyContactId)
+                .maybeSingle();
+              if (legacyContactError) throw new Error('status_contact_lookup_failed');
+              recipientPhone = legacyContact?.phone_e164 ?? null;
+            }
+
             if (recipientPhone) {
               const { error: socialStatusError } = await admin.rpc('record_commerce_social_whatsapp_message', {
                 p_workspace_id: integration.workspace_id,
@@ -294,7 +303,6 @@ export async function POST(request: Request) {
                 p_failure_code: errorCode
               });
               if (socialStatusError) throw new Error('social_delivery_sync_failed');
-
             }
             processed += 1;
           }
