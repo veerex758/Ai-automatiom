@@ -41,6 +41,51 @@ declare
   v_result jsonb;
   v_failed boolean := false;
 begin
+  begin
+    perform public.request_commerce_ai_action_approval(
+      'fa190000-0000-4000-8000-000000000101',
+      'variant_price_update',
+      jsonb_build_object(
+        'variant_id','fa190000-0000-4000-8000-000000000601',
+        'expected_price_minor',9999,
+        'price_minor',15000,
+        'reason','Supplier cost review'
+      ),
+      'Reject this proposal because the current price snapshot is wrong.',
+      'fa190000-0000-4000-8000-000000000799'
+    );
+  exception when check_violation then
+    v_failed := true;
+  end;
+  if not v_failed then raise exception 'Stale price snapshot was accepted during proposal creation'; end if;
+
+  v_failed := false;
+  begin
+    perform public.request_commerce_ai_action_approval(
+      'fa190000-0000-4000-8000-000000000101',
+      'product_update',
+      jsonb_build_object(
+        'product_id','fa190000-0000-4000-8000-000000000501',
+        'variant_id','fa190000-0000-4000-8000-000000000601',
+        'expected_title','Wrong existing title',
+        'expected_description',null,
+        'expected_status','active',
+        'expected_sku','SHIRT-OLD',
+        'expected_price_minor',10000,
+        'title','New title',
+        'description',null,
+        'status','active',
+        'sku','SHIRT-OLD',
+        'price_minor',10000
+      ),
+      'Reject this proposal because the product snapshot is stale.',
+      'fa190000-0000-4000-8000-000000000798'
+    );
+  exception when check_violation then
+    v_failed := true;
+  end;
+  if not v_failed then raise exception 'Stale product snapshot was accepted during proposal creation'; end if;
+
   v_create := public.request_commerce_ai_action_approval(
     'fa190000-0000-4000-8000-000000000101',
     'product_create',
@@ -53,7 +98,7 @@ begin
       'location_id','fa190000-0000-4000-8000-000000000401',
       'status','draft'
     ),
-    'Create the merchant-requested active listing and its opening stock.',
+    'Create the merchant-requested draft listing and its opening stock.',
     'fa190000-0000-4000-8000-000000000701'
   );
 
