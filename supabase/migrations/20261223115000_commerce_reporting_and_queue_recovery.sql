@@ -90,7 +90,7 @@ begin
   insert into public.commerce_operations_notifications(
     workspace_id,notification_key,severity,title,details
   )
-  select workspace_id,'dead-letter:'||id::text,'critical',
+  select exhausted.workspace_id,'dead-letter:'||exhausted.id::text,'critical',
     'An operations job lost its final worker lease',
     'The worker lease expired after the maximum number of attempts.'
   from exhausted
