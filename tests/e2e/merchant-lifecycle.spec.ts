@@ -330,7 +330,7 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
 
     await page.goto('/social');
     await expect(page.getByRole('heading', { name: 'Social commerce', exact: true })).toBeVisible();
-    await expect(page.getByText('WhatsApp Business')).toBeVisible();
+    await expect(page.getByRole('cell', { name: 'WhatsApp Business' }).first()).toBeVisible();
     await page.getByRole('link', { name: 'Social E2E Buyer' }).click();
     await expect(page.getByRole('heading', { name: 'Social E2E Buyer', exact: true })).toBeVisible();
     await expect(page.getByText('I would like to place an order from WhatsApp.')).toBeVisible();
