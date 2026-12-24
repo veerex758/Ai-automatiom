@@ -20,6 +20,7 @@ type Props = {
     transfer?: string;
     count?: string;
     reorder?: string;
+    po?: string;
   }>;
 };
 type InventoryLevel = {
