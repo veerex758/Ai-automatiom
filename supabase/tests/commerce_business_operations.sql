@@ -242,8 +242,13 @@ begin
     workspace_id,customer_id,order_number,idempotency_key,status,payment_status,currency,subtotal_minor,total_minor
   ) values (
     'e1200000-0000-4000-8000-000000000101',v_customer,'CRM-ORDER-001','crm-order-key-001',
-    'confirmed','paid','NGN',5000,5000
+    'fulfilled','paid','NGN',5000,5000
   ) returning id into v_order;
+  insert into public.commerce_payment_attempts(
+    workspace_id,order_id,provider,amount_minor,currency,status
+  ) values (
+    'e1200000-0000-4000-8000-000000000101',v_order,'cash',5000,'NGN','succeeded'
+  );
   insert into public.commerce_order_items(
     workspace_id,order_id,variant_id,location_id,title_snapshot,sku_snapshot,quantity,unit_price_minor
   ) values (
@@ -261,6 +266,23 @@ begin
   if jsonb_array_length(v_history)<>1 or v_history->0->>'order_number'<>'CRM-ORDER-001'
     or (v_history->0->>'item_count')::integer<>1 then
     raise exception 'CRM customer order history did not return the linked order and item count';
+  end if;
+  if not exists (select 1 from public.commerce_journal_entries
+    where workspace_id='e1200000-0000-4000-8000-000000000101'
+      and source_type='order_payment' and source_id=v_order and status='posted') then
+    raise exception 'Succeeded cash tender did not automatically post the sales revenue journal';
+  end if;
+  if not exists (select 1 from public.commerce_journal_entries
+    where workspace_id='e1200000-0000-4000-8000-000000000101'
+      and source_type='order_cogs' and source_id=v_order and status='posted') then
+    raise exception 'Fulfilled order did not automatically post the COGS journal from unit cost';
+  end if;
+  if (select coalesce(sum(jl.debit_minor),0)
+      from public.commerce_journal_entries je
+      join public.commerce_journal_lines jl on jl.journal_entry_id=je.id and jl.workspace_id=je.workspace_id
+      where je.workspace_id='e1200000-0000-4000-8000-000000000101'
+        and je.source_type='order_cogs' and je.source_id=v_order)<>2000 then
+    raise exception 'COGS journal did not use the two-unit saved cost snapshot';
   end if;
 
   -- Two-SKU transfer and cycle count are supported as atomic warehouse operations.
