@@ -81,8 +81,14 @@ describe('StoreBuilderAssistant', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Send instruction' }));
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
     const calls = fetchMock.mock.calls as unknown as Array<[string, RequestInit]>;
-    const secondRequest = JSON.parse(String(calls[1][1].body)) as { base_theme: typeof manuallyEditedTheme };
+    const secondRequest = JSON.parse(String(calls[1][1].body)) as {
+      base_theme: typeof manuallyEditedTheme;
+      history: Array<{ role: string; content: string }>;
+      business_profile: { industry: string };
+    };
     expect(secondRequest.base_theme.heroTitle).toBe('Merchant edited homepage title');
+    expect(secondRequest.history.some((entry) => entry.content === 'Draft prepared.')).toBe(true);
+    expect(secondRequest.business_profile.industry).toBe('Retail');
   });
 
   it('shows provider errors and does not apply a missing draft', async () => {
