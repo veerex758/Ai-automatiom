@@ -15,7 +15,7 @@ export type AgentApprovalView = {
   decided_at: string | null;
   executed_at: string | null;
   result: Record<string, unknown> | null;
-  display?: { product_title?: string; variant_title?: string; location_name?: string };
+  display?: { product_title?: string; variant_title?: string; location_name?: string; category_name?: string; expected_category_name?: string; parent_category_name?: string; store_name?: string };
 };
 
 type Props = {
@@ -34,6 +34,10 @@ function toolLabel(tool: string) {
     case 'product_create': return 'Create product listing';
     case 'product_update': return 'Update product and variant';
     case 'inventory_reorder_rule_upsert': return 'Set inventory replenishment rule';
+    case 'product_category_assign': return 'Assign product category';
+    case 'category_create': return 'Create product category';
+    case 'category_update': return 'Update product category';
+    case 'delivery_rate_upsert': return 'Configure state delivery rate';
     default: return tool;
   }
 }
@@ -79,7 +83,8 @@ function changeRows(approval: AgentApprovalView, currency: string): ChangeRow[] 
         { label: 'SKU', after: String(args.sku ?? 'Not set') },
         { label: 'Selling price', after: formatMoney(args.price_minor, currency) },
         { label: 'Opening stock', after: String(args.initial_stock ?? 0) + ' units at ' + (approval.display?.location_name || String(args.location_id ?? 'unknown')) },
-        { label: 'Listing status', after: String(args.status ?? 'draft') }
+        { label: 'Listing status', after: String(args.status ?? 'draft') },
+        { label: 'Category', after: args.category_id ? approval.display?.category_name || String(args.category_id) : 'Uncategorised' }
       ];
     case 'product_update':
       return [
@@ -88,8 +93,42 @@ function changeRows(approval: AgentApprovalView, currency: string): ChangeRow[] 
         { label: 'Description', before: String(args.expected_description ?? 'Not set'), after: String(args.description ?? 'Not set') },
         { label: 'Listing status', before: String(args.expected_status ?? ''), after: String(args.status ?? '') },
         { label: 'SKU', before: String(args.expected_sku ?? 'Not set'), after: String(args.sku ?? 'Not set') },
-        { label: 'Variant price', before: formatMoney(args.expected_price_minor, currency), after: formatMoney(args.price_minor, currency) }
+        { label: 'Variant price', before: formatMoney(args.expected_price_minor, currency), after: formatMoney(args.price_minor, currency) },
+        { label: 'Category', before: approval.display?.expected_category_name || (args.expected_category_id ? String(args.expected_category_id) : 'Uncategorised'), after: args.category_id ? approval.display?.category_name || String(args.category_id) : 'Uncategorised' }
       ].filter((row) => row.before !== row.after);
+    case 'product_category_assign':
+      return [
+        { label: 'Product', after: approval.display?.product_title || String(args.product_id) },
+        { label: 'Category', before: approval.display?.expected_category_name || (args.expected_category_id ? String(args.expected_category_id) : 'Uncategorised'), after: args.category_id ? approval.display?.category_name || String(args.category_id) : 'Uncategorised' }
+      ];
+    case 'category_create':
+      return [
+        { label: 'New category', after: String(args.name ?? '') },
+        { label: 'Slug', after: String(args.slug ?? '') },
+        { label: 'Parent category', after: approval.display?.parent_category_name || 'Top-level' },
+        { label: 'Description', after: String(args.description ?? 'Not set') },
+        { label: 'Sort order', after: String(args.sort_order ?? 0) }
+      ];
+    case 'category_update':
+      return [
+        { label: 'Category', before: approval.display?.expected_category_name || String((args.expected_category as Record<string, unknown> | undefined)?.name ?? args.category_id), after: String(args.name ?? '') },
+        { label: 'Slug', before: String((args.expected_category as Record<string, unknown> | undefined)?.slug ?? ''), after: String(args.slug ?? '') },
+        { label: 'Parent category', before: String((args.expected_category as Record<string, unknown> | undefined)?.parent_id ?? 'Top-level'), after: approval.display?.parent_category_name || 'Top-level' },
+        { label: 'Description', before: String((args.expected_category as Record<string, unknown> | undefined)?.description ?? 'Not set'), after: String(args.description ?? 'Not set') },
+        { label: 'Sort order', before: String((args.expected_category as Record<string, unknown> | undefined)?.sort_order ?? 0), after: String(args.sort_order ?? 0) },
+        { label: 'Active', before: String((args.expected_category as Record<string, unknown> | undefined)?.is_active ?? true), after: String(args.is_active) }
+      ].filter((row) => row.before !== row.after);
+    case 'delivery_rate_upsert': {
+      const expected = args.expected_rate && typeof args.expected_rate === 'object'
+        ? args.expected_rate as Record<string, unknown> : null;
+      return [
+        { label: 'Store', after: approval.display?.store_name || String(args.store_id) },
+        { label: 'Delivery state', after: String(args.state ?? '') },
+        { label: 'Customer delivery fee', before: expected ? formatMoney(expected.delivery_fee_minor, currency) : 'No existing rate', after: formatMoney(args.delivery_fee_minor, currency) },
+        { label: 'Estimated delivery window', before: expected ? String(expected.estimated_days_min) + '–' + String(expected.estimated_days_max) + ' days' : 'No existing rate', after: String(args.estimated_days_min) + '–' + String(args.estimated_days_max) + ' days' },
+        { label: 'Rate active', before: expected ? String(expected.is_active) : 'No existing rate', after: String(args.is_active) }
+      ];
+    }
     case 'inventory_reorder_rule_upsert': {
       const expected = args.expected_rule && typeof args.expected_rule === 'object'
         ? args.expected_rule as Record<string, unknown> : null;
@@ -187,12 +226,12 @@ export default function AgentOperationsClient({ initialApprovals, workspaceName,
         <div className="section-heading"><div><h2>Operational assistant</h2><p className="muted">Workspace: {workspaceName}. The agent can inspect the catalogue, variants, warehouse stock and replenishment settings, then prepare specific change proposals.</p></div><span className="agent-mode-chip">Approval required</span></div>
         <form className="agent-prompt-form" onSubmit={submitTask}>
           <label htmlFor="commerce-agent-prompt">What should the agent investigate or prepare?</label>
-          <textarea id="commerce-agent-prompt" value={prompt} onChange={(event) => setPrompt(event.target.value)} maxLength={2000} rows={4} placeholder="Example: Create a product with these verified details, update this listing, correct stock after a cycle count, or set a reorder point. Do not execute anything without approval." />
-          <div className="agent-prompt-footer"><small>Up to 2,000 characters. Catalogue, product pricing/status, warehouse stock and reorder-rule context only; customer data and payment credentials are excluded.</small><button className="primary-button" type="submit" disabled={busy || prompt.trim().length < 5}>{busy ? 'Reviewing workspace…' : 'Ask Commerce agent'}</button></div>
+          <textarea id="commerce-agent-prompt" value={prompt} onChange={(event) => setPrompt(event.target.value)} maxLength={2000} rows={4} placeholder="Example: Create a product, organise categories, change a verified price or stock level, set Lagos delivery rates, or review checkout readiness. Do not execute anything without approval." />
+          <div className="agent-prompt-footer"><small>Up to 2,000 characters. Catalogue, category tree, delivery rates and payment-provider readiness are available; payment secrets, customer data and dispatch addresses are excluded.</small><button className="primary-button" type="submit" disabled={busy || prompt.trim().length < 5}>{busy ? 'Reviewing workspace…' : 'Ask Commerce agent'}</button></div>
         </form>
         {error ? <p className="notice-error" role="alert">{error}</p> : null}
         {message ? <div className="agent-response" role="status"><strong>Agent response</strong><p>{message}</p></div> : null}
-        <div className="agent-safety-note"><strong>Human approval is mandatory.</strong><span>The agent cannot write directly. Product creation/edits, price and listing changes, stock corrections and replenishment rules must be reviewed and approved by a different workspace owner/admin. The database rechecks the current values and records the execution in the audit log. Payments, refunds, orders, customer messages and provider credentials remain outside this agent.</span></div>
+        <div className="agent-safety-note"><strong>Human approval is mandatory.</strong><span>The agent cannot write directly. Product and category changes, price/status edits, stock corrections, replenishment rules and state delivery rates require a different workspace owner/admin to approve. Commerce rechecks the expected values and records executions in the audit log. Payment/checkout settings are read-only readiness checks; product images still use the existing sanitised private upload flow. Refunds, order changes, customer messages, dispatch-origin details and courier bookings remain outside this agent.</span></div>
       </section>
 
       <section className="surface-card agent-approval-panel">
