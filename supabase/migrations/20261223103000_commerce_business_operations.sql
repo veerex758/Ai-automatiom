@@ -601,7 +601,7 @@ begin
     raise exception 'Invalid customer segment' using errcode='22023';
   end if;
   insert into public.commerce_customer_segments(workspace_id,name,description,match_mode,match_value,created_by)
-  values (p_workspace_id,btrim(p_name),nullif(btrim(p_description),''),p_match_mode,nullif(btrim(p_match_value),''))
+  values (p_workspace_id,btrim(p_name),nullif(btrim(p_description),''),p_match_mode,nullif(btrim(p_match_value),''),v_actor)
   returning id into v_id;
   if p_match_mode='tags' then
     insert into public.commerce_customer_segment_members(workspace_id,segment_id,customer_id,added_by)
