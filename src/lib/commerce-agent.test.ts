@@ -97,6 +97,27 @@ describe('Commerce agent tool proposals', () => {
     expect(updated?.actions[0].tool_key).toBe('category_update');
   });
 
+  it('accepts delivery-rate changes only with a full existing-rate snapshot', () => {
+    const result = validateCommerceAgentResponse({
+      message: 'I prepared the Lagos delivery rate for approval.',
+      actions: [{
+        tool_key: 'delivery_rate_upsert',
+        arguments: {
+          store_id: 'fa180000-0000-4000-8000-000000000801',
+          state: 'lagos',
+          delivery_fee_minor: 185000,
+          estimated_days_min: 2,
+          estimated_days_max: 4,
+          is_active: true,
+          expected_rate: null
+        },
+        rationale: 'Set the Lagos delivery price and delivery window requested by the merchant.'
+      }]
+    });
+    expect(result?.actions[0].tool_key).toBe('delivery_rate_upsert');
+    expect(result?.actions[0].arguments.state).toBe('LAGOS');
+  });
+
   it('accepts reorder-rule changes and requires a current-rule snapshot', () => {
     const result = validateCommerceAgentResponse({
       message: 'The reorder rule can be updated.',
@@ -132,7 +153,8 @@ describe('Commerce agent tool proposals', () => {
       { tool_key: 'variant_price_update', arguments: { variant_id: variantId, expected_price_minor: 10000, price_minor: 10000, reason: 'Update price after supplier review' }, rationale: 'The proposed price does not change the current price.' },
       { tool_key: 'inventory_adjustment', arguments: { variant_id: variantId, location_id: locationId, expected_quantity_on_hand: 10, delta: -11, reason: 'Cycle count found a stock difference' }, rationale: 'Correct stock after a verified cycle count.' },
       { tool_key: 'product_status_update', arguments: { product_id: productId, expected_status: 'active', status: 'deleted' }, rationale: 'Remove the product from the live catalogue.' },
-      { tool_key: 'product_create', arguments: { title: 'New item', description: null, sku: null, price_minor: -100, initial_stock: 0, location_id: locationId, status: 'draft' }, rationale: 'Create a new product with a price from the merchant.' },
+      { tool_key: 'product_create', arguments: { title: 'New item', description: null, sku: null, price_minor: -100, initial_stock: 0, location_id: locationId, status: 'draft', category_id: null }, rationale: 'Create a new product with a price from the merchant.' },
+      { tool_key: 'delivery_rate_upsert', arguments: { store_id: 'fa180000-0000-4000-8000-000000000801', state: 'Atlantis', delivery_fee_minor: 10000, estimated_days_min: 4, estimated_days_max: 2, is_active: true, expected_rate: null }, rationale: 'Set a delivery fee and estimated delivery window for the selected state.' },
       { tool_key: 'product_update', arguments: { product_id: productId, variant_id: variantId, expected_title: 'x'.repeat(201), expected_description: null, expected_status: 'active', expected_sku: 'AI-001', expected_price_minor: 10000, title: 'New title', description: null, status: 'active', sku: 'AI-001', price_minor: 10000 }, rationale: 'Update the product using a bounded state snapshot.' },
       { tool_key: 'inventory_reorder_rule_upsert', arguments: { variant_id: variantId, location_id: locationId, reorder_point: 15, target_quantity: 10, lead_time_days: 7, preferred_supplier_name: null, is_active: true, expected_rule: null }, rationale: 'Set a stock rule with the target above the reorder point.' }
     ];
@@ -170,5 +192,7 @@ describe('Commerce agent tool proposals', () => {
     expect(prompt).toContain('product_category_assign');
     expect(prompt).toContain('category_create');
     expect(prompt).toContain('category_update');
+    expect(prompt).toContain('delivery_rate_upsert');
+    expect(prompt).toContain('payment readiness is boolean-only');
   });
 });
