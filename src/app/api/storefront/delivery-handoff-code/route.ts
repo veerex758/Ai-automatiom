@@ -1,6 +1,7 @@
 import { randomInt } from 'node:crypto';
 import { NextResponse } from 'next/server';
 import { createShipmentHandoffCodeHash, maskNigerianPhone, normalizeNigerianPhoneForTermii } from '@/lib/logistics/handoff-otp';
+import { getTermiiAcceptedMessageId } from '@/lib/logistics/termii-sms';
 import { createCommerceAdminClient } from '@/lib/supabase/admin';
 
 export const runtime = 'nodejs';
@@ -47,10 +48,9 @@ async function sendTermiiSms(phone: string, message: string) {
     })
   });
   const payload: unknown = await result.json().catch(() => null);
-  if (!result.ok || !isRecord(payload) || payload.code !== 'ok' || typeof payload.message_id !== 'string') {
-    throw new Error('Termii did not confirm SMS acceptance.');
-  }
-  return payload.message_id;
+  const messageId = getTermiiAcceptedMessageId(result.ok, payload);
+  if (!messageId) throw new Error('Termii did not confirm SMS acceptance.');
+  return messageId;
 }
 
 export async function POST(request: Request) {
