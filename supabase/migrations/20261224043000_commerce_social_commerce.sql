@@ -106,7 +106,7 @@ create table if not exists public.commerce_social_order_captures (
   converted_at timestamptz,
   foreign key(channel_id,workspace_id) references public.commerce_social_channels(id,workspace_id) on delete restrict,
   foreign key(contact_id,workspace_id) references public.commerce_social_contacts(id,workspace_id) on delete restrict,
-  foreign key(conversation_id,workspace_id) references public.commerce_social_conversations(id,workspace_id) on delete set null
+  foreign key(conversation_id,workspace_id) references public.commerce_social_conversations(id,workspace_id) on delete set null (conversation_id)
 );
 create table if not exists public.commerce_social_webhook_events (
   id uuid primary key default gen_random_uuid(),
@@ -174,9 +174,7 @@ alter table public.commerce_social_automation_runs enable row level security;
 -- Social data is visible only to authenticated workspace members with the relevant permission.
 create policy social_channels_read on public.commerce_social_channels for select to authenticated
   using (commerce_private.has_workspace_permission(workspace_id,'integrations.read'));
-create policy social_channels_manage on public.commerce_social_channels for all to authenticated
-  using (commerce_private.has_workspace_permission(workspace_id,'integrations.manage'))
-  with check (commerce_private.has_workspace_permission(workspace_id,'integrations.manage'));
+-- Channel credentials and connection state are written only by trusted server-side OAuth callbacks.
 create policy social_contacts_read on public.commerce_social_contacts for select to authenticated
   using (commerce_private.has_workspace_permission(workspace_id,'crm.read'));
 create policy social_contacts_manage on public.commerce_social_contacts for all to authenticated
@@ -189,36 +187,25 @@ create policy social_conversations_manage on public.commerce_social_conversation
   with check (commerce_private.has_workspace_permission(workspace_id,'crm.manage'));
 create policy social_messages_read on public.commerce_social_messages for select to authenticated
   using (commerce_private.has_workspace_permission(workspace_id,'crm.read'));
-create policy social_messages_manage on public.commerce_social_messages for all to authenticated
-  using (commerce_private.has_workspace_permission(workspace_id,'crm.manage'))
-  with check (commerce_private.has_workspace_permission(workspace_id,'crm.manage'));
-create policy social_product_shares_read on public.commerce_social_product_shares for select to authenticated
+-- Message ingestion and delivery status are server-owned; authenticated clients are read-only.\ncreate policy social_product_shares_read on public.commerce_social_product_shares for select to authenticated
   using (commerce_private.has_workspace_permission(workspace_id,'catalogue.read'));
-create policy social_product_shares_manage on public.commerce_social_product_shares for all to authenticated
-  using (commerce_private.has_workspace_permission(workspace_id,'catalogue.manage'))
-  with check (commerce_private.has_workspace_permission(workspace_id,'catalogue.manage'));
-create policy social_order_captures_read on public.commerce_social_order_captures for select to authenticated
+-- Product share publication records are written by the provider integration service.\ncreate policy social_order_captures_read on public.commerce_social_order_captures for select to authenticated
   using (commerce_private.has_workspace_permission(workspace_id,'orders.read'));
-create policy social_order_captures_manage on public.commerce_social_order_captures for all to authenticated
-  using (commerce_private.has_workspace_permission(workspace_id,'orders.manage'))
-  with check (commerce_private.has_workspace_permission(workspace_id,'orders.manage'));
-create policy social_automation_rules_read on public.commerce_social_automation_rules for select to authenticated
+-- Order capture conversion is performed by validated server-side order actions.\ncreate policy social_automation_rules_read on public.commerce_social_automation_rules for select to authenticated
   using (commerce_private.has_workspace_permission(workspace_id,'automation.read'));
 create policy social_automation_rules_manage on public.commerce_social_automation_rules for all to authenticated
   using (commerce_private.has_workspace_permission(workspace_id,'automation.manage'))
   with check (commerce_private.has_workspace_permission(workspace_id,'automation.manage'));
 create policy social_automation_runs_read on public.commerce_social_automation_runs for select to authenticated
   using (commerce_private.has_workspace_permission(workspace_id,'automation.read'));
-create policy social_automation_runs_manage on public.commerce_social_automation_runs for all to authenticated
-  using (commerce_private.has_workspace_permission(workspace_id,'automation.manage'))
-  with check (commerce_private.has_workspace_permission(workspace_id,'automation.manage'));
-
+-- Automation runs and outcomes are written only by the durable worker.\n
 revoke all on public.commerce_social_webhook_events from anon,authenticated;
 revoke all on public.commerce_social_webhook_events from public;
-grant select,insert,update,delete on public.commerce_social_channels,public.commerce_social_contacts,
+grant select on public.commerce_social_channels,public.commerce_social_contacts,
   public.commerce_social_conversations,public.commerce_social_messages,public.commerce_social_product_shares,
-  public.commerce_social_order_captures,public.commerce_social_automation_rules,
-  public.commerce_social_automation_runs to authenticated;
+  public.commerce_social_order_captures,public.commerce_social_automation_runs to authenticated;
+grant insert,update,delete on public.commerce_social_contacts,public.commerce_social_conversations,
+  public.commerce_social_automation_rules to authenticated;
 grant all on public.commerce_social_webhook_events to service_role;
 
 comment on table public.commerce_social_channels is 'Workspace-scoped social accounts; credential_secret_ref points only to a server-side secret, never a token.';
