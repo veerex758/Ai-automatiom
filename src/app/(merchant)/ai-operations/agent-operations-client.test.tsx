@@ -72,4 +72,35 @@ describe('AgentOperationsClient approval controls', () => {
     expect(screen.queryByRole('button', { name: 'Review and approve' })).toBeNull();
     expect(screen.getByText(/cannot approve your own proposal/i)).toBeTruthy();
   });
+  it('shows exact delivery-rate impact before another owner executes it', () => {
+    const deliveryApproval: AgentApprovalView = {
+      ...approval,
+      id: 'fa180000-0000-4000-8000-000000000702',
+      tool_key: 'delivery_rate_upsert',
+      arguments: {
+        store_id: 'fa180000-0000-4000-8000-000000000801',
+        state: 'LAGOS',
+        delivery_fee_minor: 185000,
+        estimated_days_min: 2,
+        estimated_days_max: 4,
+        is_active: true,
+        expected_rate: null
+      },
+      rationale: 'Set the approved Lagos delivery charge and estimated delivery window.',
+      display: { store_name: 'Test Store' }
+    };
+    render(<AgentOperationsClient
+      initialApprovals={[deliveryApproval]}
+      workspaceName="Test Workspace"
+      userId="owner-user"
+      canDecide
+      defaultCurrency="NGN"
+    />);
+    expect(screen.getByText('Configure state delivery rate')).toBeTruthy();
+    expect(screen.getByText('Test Store')).toBeTruthy();
+    expect(screen.getByText('LAGOS')).toBeTruthy();
+    expect(screen.getByText('2–4 days')).toBeTruthy();
+    expect(screen.getByText('No existing rate')).toBeTruthy();
+  });
+
 });
