@@ -328,7 +328,10 @@ export function redactCommerceAgentSensitiveText(input: string): { text: string;
   };
   replace(/\b(?:sk_(?:live|test)_|sk-proj-|sk-ant-|pk_(?:live|test)_|FLWSECK-(?:TEST|LIVE)-|FLWPUBK-(?:TEST|LIVE)-|whsec_|gh[pousr]_|github_pat_|sb_secret_)[A-Za-z0-9._-]{8,}\b/gi, '[REDACTED CREDENTIAL]');
   replace(/\bBearer\s+[A-Za-z0-9._~+\/-]{20,}/gi, 'Bearer [REDACTED]');
-  replace(/\b((?:api[_ -]?key|secret(?:[_ -]?key)?|webhook[_ -]?secret|client[_ -]?secret|authorization)\s*[:=]\s*)[^\s,;]+/gi, '$1[REDACTED]');
+  input = input.replace(/\b((?:api[_ -]?key|secret(?:[_ -]?key)?|webhook[_ -]?secret|client[_ -]?secret|authorization)\s*[:=]\s*)[^\s,;]+/gi, (_match, field: string) => {
+    redacted = true;
+    return field + '[REDACTED]';
+  });
   return { text: input, redacted };
 }
 
