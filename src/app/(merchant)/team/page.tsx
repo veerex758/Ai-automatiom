@@ -7,6 +7,7 @@ import {
 import { getMerchantContext } from '@/lib/merchant';
 import { canManageTeam } from '@/lib/merchant-permissions';
 import TeamInviteForm from './invite-form';
+import { createCommerceAdminClient } from '@/lib/supabase/admin';
 
 type Props = { searchParams: Promise<{ error?: string; revoked?: string; role?: string; custom?: string }> };
 type InvitationRow = {
@@ -47,6 +48,18 @@ export default async function TeamPage({ searchParams }: Props) {
   const members = (memberResult.data ?? []) as MemberRow[];
   const customRoles = (roleResult.data ?? []) as CustomRole[];
   const permissions = (permissionResult.data ?? []) as Permission[];
+  const admin = createCommerceAdminClient();
+  const directoryResult = await admin.auth.admin.listUsers({ page: 1, perPage: 1000 });
+  const userDirectory = new Map<string, { name: string | null; email: string | null }>();
+  for (const account of directoryResult.data?.users ?? []) {
+    const metadata = account.user_metadata as Record<string, unknown> | null;
+    const displayName = [metadata?.full_name, metadata?.name, metadata?.display_name]
+      .find((value) => typeof value === 'string' && value.trim().length > 0);
+    userDirectory.set(account.id, {
+      name: typeof displayName === 'string' ? displayName.trim() : null,
+      email: account.email ?? null
+    });
+  }
   const now = Date.now();
   const permittedRoles = role === 'owner'
     ? OPERATIONAL_ROLES
@@ -71,17 +84,21 @@ export default async function TeamPage({ searchParams }: Props) {
 
       <section className="surface-card">
         <div className="section-heading">
-          <div><h2>Workspace members</h2><p className="muted">{members.length} active memberships. User IDs are shown where a verified profile label is not yet available.</p></div>
+          <div><h2>Workspace members</h2><p className="muted">{members.length} active memberships. Names and email addresses are loaded from the Commerce authentication directory.</p></div>
         </div>
         <div className="invitation-list">
           {members.map((member) => (
             <article className="invitation-row" key={member.user_id}>
               <div className="invitation-details">
-                <strong>{member.user_id === user.id ? 'You' : 'Workspace member'} · {member.user_id.slice(0, 8)}</strong>
-                <small>{member.role.replaceAll('_',' ')}{member.custom_role_id ? ' · Custom permission set' : ''}</small>
-                <small>{member.user_id}</small>
+                <strong>{member.user_id === user.id ? 'You' : userDirectory.get(member.user_id)?.name || 'Workspace member'}</strong>
+                <small>{userDirectory.get(member.user_id)?.email || 'Email unavailable'} · {member.role.replaceAll('_',' ')}{member.custom_role_id ? ' · Custom permission set' : ''}</small>
+                <small>Account ID: {member.user_id}</small>
               </div>
-              <form action={setWorkspaceMemberRoleAction} className="stack-form" style={{ minWidth: '230px' }}>
+              {member.user_id === user.id ? (
+                <p className="notice-info">Your own role cannot be changed here. Another workspace owner must make any role change.</p>
+              ) : (
+                <form action={setWorkspaceMemberRoleAction} className="stack-form" style={{ minWidth: '230px' }}>
+
                 <input type="hidden" name="user_id" value={member.user_id} />
                 <label>Role
                   <select name="role" defaultValue={member.role}>
@@ -95,7 +112,9 @@ export default async function TeamPage({ searchParams }: Props) {
                   </select>
                 </label>
                 <button className="table-action" type="submit">Update role</button>
-              </form>
+
+                </form>
+              )}
             </article>
           ))}
           {!members.length ? <div className="empty-state"><strong>No members listed</strong><p>Workspace memberships will appear here.</p></div> : null}
