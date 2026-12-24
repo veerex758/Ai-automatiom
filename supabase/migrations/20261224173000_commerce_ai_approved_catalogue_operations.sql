@@ -126,9 +126,13 @@ begin
     end if;
 
   elsif p_tool_key = 'product_status_update' then
-    if (select count(*) from jsonb_object_keys(p_arguments)) not in (2,3)
-      or not (p_arguments ?& array['product_id','status'])
-      or (p_arguments ? 'expected_status' and not (p_arguments ?& array['product_id','expected_status','status']))
+    if not (p_arguments ?& array['product_id','status'])
+      or (p_arguments ? 'expected_status' and (
+        (select count(*) from jsonb_object_keys(p_arguments)) <> 3
+        or not (p_arguments ?& array['product_id','expected_status','status'])
+      ))
+      or (not (p_arguments ? 'expected_status')
+        and (select count(*) from jsonb_object_keys(p_arguments)) <> 2)
       or coalesce(p_arguments->>'product_id','') !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}($)' then
       raise exception 'Invalid product status proposal' using errcode = '22023';
     end if;
