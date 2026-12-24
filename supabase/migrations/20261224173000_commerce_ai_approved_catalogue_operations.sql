@@ -183,8 +183,8 @@ begin
   elsif p_tool_key = 'product_update' then
     if (select count(*) from jsonb_object_keys(p_arguments)) <> 14
       or not (p_arguments ?& array['product_id','variant_id','expected_title','expected_description','expected_status','expected_sku','expected_price_minor','expected_category_id','title','description','status','sku','price_minor','category_id'])
-      or coalesce(p_arguments->>'product_id','') !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f4}-[0-9a-f]{4}-[0-9a-f]{12}$'
-      or coalesce(p_arguments->>'variant_id','') !~* '^[0-9a-f]{8}-[0-9a-f4}-[0-9a-f4}-[0-9a-f4}-[0-9a-f]{12}$'
+      or coalesce(p_arguments->>'product_id','') !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+      or coalesce(p_arguments->>'variant_id','') !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
       or coalesce(p_arguments->>'expected_title','') !~ '^.{1,200}$'
       or coalesce(p_arguments->>'title','') !~ '^.{1,200}$'
       or coalesce(p_arguments->>'expected_status','') not in ('draft','active','archived')
@@ -583,7 +583,8 @@ begin
       or v_product.description is distinct from v_approval.arguments->>'expected_description'
       or v_product.status is distinct from v_approval.arguments->>'expected_status'
       or v_variant.sku is distinct from v_approval.arguments->>'expected_sku'
-      or v_variant.price_minor <> (v_approval.arguments->>'expected_price_minor')::bigint then
+      or v_variant.price_minor <> (v_approval.arguments->>'expected_price_minor')::bigint
+      or v_product.category_id is distinct from (v_approval.arguments->>'expected_category_id')::uuid then
       raise exception 'Product or variant changed after this proposal; review a fresh snapshot' using errcode = '23514';
     end if;
     perform public.update_commerce_product(
