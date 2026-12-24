@@ -98,9 +98,13 @@ set search_path = ''
 as $$
 begin
   if new.status='succeeded' then
-    update public.commerce_orders
-    set payment_status=payment_status
-    where id=new.order_id and workspace_id=new.workspace_id and payment_status='paid';
+    -- Explicitly touch the paid state so the order journal trigger runs after
+    -- the succeeded payment-attempt row is committed.
+    update public.commerce_orders as target_order
+    set payment_status='paid', updated_at=now()
+    where target_order.id=new.order_id
+      and target_order.workspace_id=new.workspace_id
+      and target_order.payment_status='paid';
   end if;
   return new;
 end;
@@ -117,9 +121,13 @@ security definer
 set search_path = ''
 as $$
 begin
-  update public.commerce_orders
-  set status=status
-  where id=new.order_id and workspace_id=new.workspace_id and status='fulfilled';
+  -- Explicitly touch the fulfilled state so the COGS journal trigger runs
+  -- after the order item (including its unit cost) has been inserted.
+  update public.commerce_orders as target_order
+  set status='fulfilled', updated_at=now()
+  where target_order.id=new.order_id
+    and target_order.workspace_id=new.workspace_id
+    and target_order.status='fulfilled';
   return new;
 end;
 $$;
