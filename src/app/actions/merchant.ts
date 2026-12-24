@@ -1987,24 +1987,36 @@ export async function setProductCollectionMembershipAction(formData: FormData) {
 
 export async function createInventoryTransferAction(formData: FormData) {
   const { supabase, workspace, role } = await getMerchantContext();
-  if (!['owner','admin','manager'].includes(role)) redirect('/inventory?error=permission');
+  if (!['owner','admin','manager','warehouse_operator'].includes(role)) redirect('/inventory?error=permission');
   const sourceLocationId = field(formData,'source_location_id');
   const destinationLocationId = field(formData,'destination_location_id');
-  const variantId = field(formData,'variant_id');
-  const quantity = Number(field(formData,'quantity'));
+  const variantIds = formData.getAll('variant_id').map((value) => String(value).trim());
+  const quantities = formData.getAll('quantity').map((value) => String(value).trim());
   const notes = field(formData,'notes');
   const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
   if (!uuid.test(sourceLocationId) || !uuid.test(destinationLocationId)
-    || sourceLocationId === destinationLocationId || !uuid.test(variantId)
-    || !Number.isSafeInteger(quantity) || quantity < 1 || quantity > 1000000000
-    || notes.length > 500) {
+    || sourceLocationId === destinationLocationId || variantIds.length < 1
+    || variantIds.length > 100 || variantIds.length !== quantities.length || notes.length > 500) {
+    redirect('/inventory?error=transfer_invalid');
+  }
+  const items: Array<{ variant_id: string; quantity: number }> = [];
+  for (let index = 0; index < variantIds.length; index += 1) {
+    const variantId = variantIds[index];
+    if (!variantId) continue;
+    const quantity = Number(quantities[index]);
+    if (!uuid.test(variantId) || !Number.isSafeInteger(quantity) || quantity < 1 || quantity > 1000000000) {
+      redirect('/inventory?error=transfer_invalid');
+    }
+    items.push({ variant_id: variantId, quantity });
+  }
+  if (!items.length || new Set(items.map((item) => item.variant_id)).size !== items.length) {
     redirect('/inventory?error=transfer_invalid');
   }
   const { error } = await supabase.rpc('create_commerce_inventory_transfer',{
     p_workspace_id:workspace.id,
     p_source_location_id:sourceLocationId,
     p_destination_location_id:destinationLocationId,
-    p_items:[{variant_id:variantId,quantity}],
+    p_items:items,
     p_notes:notes || null
   });
   if (error) redirect('/inventory?error=transfer');
@@ -2045,27 +2057,34 @@ export async function receiveInventoryTransferAction(formData: FormData) {
 
 export async function recordInventoryCountAction(formData: FormData) {
   const { supabase, workspace, role } = await getMerchantContext();
-  if (!['owner','admin','manager'].includes(role)) redirect('/inventory?error=permission');
+  if (!['owner','admin','manager','warehouse_operator','inventory_clerk'].includes(role)) redirect('/inventory?error=permission');
   const locationId = field(formData,'location_id');
-  const variantId = field(formData,'variant_id');
-  const countedOnHand = Number(field(formData,'counted_on_hand'));
+  const variantIds = formData.getAll('variant_id').map((value) => String(value).trim());
+  const counts = formData.getAll('counted_on_hand').map((value) => String(value).trim());
   const notes = field(formData,'notes');
   const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-  if (!uuid.test(locationId) || !uuid.test(variantId)
-    || !Number.isSafeInteger(countedOnHand) || countedOnHand < 0 || countedOnHand > 2147483647
-    || notes.length > 500) {
+  if (!uuid.test(locationId) || variantIds.length < 1 || variantIds.length > 100
+    || variantIds.length !== counts.length || notes.length > 500) redirect('/inventory?error=count_invalid');
+  const lines: Array<{ variant_id: string; counted_on_hand: number }> = [];
+  for (let index = 0; index < variantIds.length; index += 1) {
+    const variantId = variantIds[index];
+    if (!variantId) continue;
+    const countedOnHand = Number(counts[index]);
+    if (!uuid.test(variantId) || !Number.isSafeInteger(countedOnHand)
+      || countedOnHand < 0 || countedOnHand > 2147483647) redirect('/inventory?error=count_invalid');
+    lines.push({ variant_id: variantId, counted_on_hand: countedOnHand });
+  }
+  if (!lines.length || new Set(lines.map((line) => line.variant_id)).size !== lines.length) {
     redirect('/inventory?error=count_invalid');
   }
-  const { error } = await supabase.rpc('record_commerce_inventory_count',{
-    p_workspace_id:workspace.id,
-    p_location_id:locationId,
-    p_variant_id:variantId,
-    p_counted_on_hand:countedOnHand,
-    p_notes:notes || null
+  const { error } = await supabase.rpc('record_commerce_inventory_count_batch',{
+    p_workspace_id:workspace.id, p_location_id:locationId, p_lines:lines, p_notes:notes || null
   });
   if (error) redirect('/inventory?error=count');
   revalidatePath('/inventory');
   revalidatePath('/dashboard');
+  revalidatePath('/reports');
+  revalidatePath('/finance');
   redirect('/inventory?count=reconciled');
 }
 
