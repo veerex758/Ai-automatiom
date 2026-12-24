@@ -123,7 +123,7 @@ function validateProposal(value: unknown): CommerceAgentProposal | null {
       || typeof args.location_id !== 'string' || !UUID.test(args.location_id)) return null;
     return { tool_key: value.tool_key, arguments: {
       title, description, sku, price_minor: args.price_minor,
-      initial_stock: args.initial_stock, location_id: args.location_id
+      initial_stock: args.initial_stock, location_id: args.location_id, status: String(args.status)
     }, rationale };
   }
 
