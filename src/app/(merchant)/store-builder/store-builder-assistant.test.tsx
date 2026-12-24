@@ -1,10 +1,13 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+// @vitest-environment jsdom
+
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_STOREFRONT_THEME } from '@/lib/storefront-theme';
 import StoreBuilderAssistant from './store-builder-assistant';
 
 describe('StoreBuilderAssistant', () => {
   beforeEach(() => vi.restoreAllMocks());
+  afterEach(() => cleanup());
 
   it('sends a conversation turn and allows the merchant to apply the private theme draft', async () => {
     const onApply = vi.fn();
