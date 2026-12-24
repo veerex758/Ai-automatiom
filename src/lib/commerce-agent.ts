@@ -6,7 +6,10 @@ export type CommerceAgentToolKey =
   | 'product_status_update'
   | 'product_create'
   | 'product_update'
-  | 'inventory_reorder_rule_upsert';
+  | 'inventory_reorder_rule_upsert'
+  | 'product_category_assign'
+  | 'category_create'
+  | 'category_update';
 
 export type CommerceAgentProposal = {
   tool_key: CommerceAgentToolKey;
@@ -66,6 +69,14 @@ function exactKeys(args: RecordValue, keys: string[]): boolean {
   return Object.keys(args).length === keys.length && keys.every((key) => Object.hasOwn(args, key));
 }
 
+function nullableUuid(value: unknown): boolean {
+  return value === null || (typeof value === 'string' && UUID.test(value));
+}
+
+function validCategorySlug(value: unknown): value is string {
+  return typeof value === 'string' && value.length <= 80 && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(value);
+}
+
 function validateProposal(value: unknown): CommerceAgentProposal | null {
   if (!isRecord(value)) return null;
   const rationale = cleanText(value.rationale, 10, 500);
@@ -115,15 +126,15 @@ function validateProposal(value: unknown): CommerceAgentProposal | null {
     const title = cleanText(args.title, 2, 200);
     const description = nullableText(args.description, 2000);
     const sku = nullableText(args.sku, 80);
-    if (!exactKeys(args, ['title', 'description', 'sku', 'price_minor', 'initial_stock', 'location_id', 'status'])
-      || !title || description === undefined || sku === undefined
+    if (!exactKeys(args, ['title', 'description', 'sku', 'price_minor', 'initial_stock', 'location_id', 'status', 'category_id'])
+      || !title || description === undefined || sku === undefined || !nullableUuid(args.category_id)
       || !integer(args.price_minor, 0, 999_999_999_999)
       || !integer(args.initial_stock, 0, 100_000)
       || !['draft', 'active'].includes(String(args.status))
       || typeof args.location_id !== 'string' || !UUID.test(args.location_id)) return null;
     return { tool_key: value.tool_key, arguments: {
       title, description, sku, price_minor: args.price_minor,
-      initial_stock: args.initial_stock, location_id: args.location_id, status: String(args.status)
+      initial_stock: args.initial_stock, location_id: args.location_id, status: String(args.status), category_id: args.category_id
     }, rationale };
   }
 
@@ -136,23 +147,25 @@ function validateProposal(value: unknown): CommerceAgentProposal | null {
     const expectedSku = nullableText(args.expected_sku, 80);
     if (!exactKeys(args, [
       'product_id', 'variant_id', 'expected_title', 'expected_description', 'expected_status',
-      'expected_sku', 'expected_price_minor', 'title', 'description', 'status', 'sku', 'price_minor'
+      'expected_sku', 'expected_price_minor', 'expected_category_id', 'title', 'description', 'status', 'sku', 'price_minor', 'category_id'
     ]) || typeof args.product_id !== 'string' || !UUID.test(args.product_id)
       || typeof args.variant_id !== 'string' || !UUID.test(args.variant_id)
       || !expectedTitle || expectedDescription === undefined || expectedSku === undefined
       || !['draft', 'active', 'archived'].includes(String(args.expected_status))
       || !title || description === undefined || !['draft', 'active', 'archived'].includes(String(args.status))
       || sku === undefined || !integer(args.expected_price_minor, 0, 999_999_999_999)
-      || !integer(args.price_minor, 0, 999_999_999_999)) return null;
+      || !integer(args.price_minor, 0, 999_999_999_999)
+      || !nullableUuid(args.expected_category_id) || !nullableUuid(args.category_id)) return null;
     const changed = title !== expectedTitle || description !== expectedDescription
-      || args.status !== args.expected_status || sku !== expectedSku || args.price_minor !== args.expected_price_minor;
+      || args.status !== args.expected_status || sku !== expectedSku || args.price_minor !== args.expected_price_minor
+      || args.category_id !== args.expected_category_id;
     if (!changed) return null;
     return { tool_key: value.tool_key, arguments: {
       product_id: args.product_id, variant_id: args.variant_id,
       expected_title: expectedTitle, expected_description: expectedDescription,
       expected_status: String(args.expected_status), expected_sku: expectedSku,
-      expected_price_minor: args.expected_price_minor,
-      title, description, status: String(args.status), sku, price_minor: args.price_minor
+      expected_price_minor: args.expected_price_minor, expected_category_id: args.expected_category_id,
+      title, description, status: String(args.status), sku, price_minor: args.price_minor, category_id: args.category_id
     }, rationale };
   }
 
@@ -192,6 +205,56 @@ function validateProposal(value: unknown): CommerceAgentProposal | null {
     }, rationale };
   }
 
+  if (value.tool_key === 'product_category_assign') {
+    if (!exactKeys(args, ['product_id', 'expected_category_id', 'category_id'])
+      || typeof args.product_id !== 'string' || !UUID.test(args.product_id)
+      || !nullableUuid(args.expected_category_id) || !nullableUuid(args.category_id)
+      || args.expected_category_id === args.category_id) return null;
+    return { tool_key: value.tool_key, arguments: {
+      product_id: args.product_id, expected_category_id: args.expected_category_id, category_id: args.category_id
+    }, rationale };
+  }
+
+  if (value.tool_key === 'category_create') {
+    const name = cleanText(args.name, 1, 80);
+    const description = nullableText(args.description, 500);
+    if (!exactKeys(args, ['name', 'slug', 'parent_id', 'description', 'sort_order'])
+      || !name || !validCategorySlug(args.slug) || !nullableUuid(args.parent_id)
+      || description === undefined || !integer(args.sort_order, -100000, 100000)) return null;
+    return { tool_key: value.tool_key, arguments: {
+      name, slug: args.slug, parent_id: args.parent_id, description, sort_order: args.sort_order
+    }, rationale };
+  }
+
+  if (value.tool_key === 'category_update') {
+    const expected = args.expected_category;
+    const name = cleanText(args.name, 1, 80);
+    const description = nullableText(args.description, 500);
+    if (!exactKeys(args, [
+      'category_id', 'expected_category', 'name', 'slug', 'parent_id', 'description', 'sort_order', 'is_active'
+    ]) || typeof args.category_id !== 'string' || !UUID.test(args.category_id)
+      || !isRecord(expected) || !exactKeys(expected, ['name', 'slug', 'parent_id', 'description', 'sort_order', 'is_active'])
+      || !cleanText(expected.name, 1, 80) || !validCategorySlug(expected.slug)
+      || !nullableUuid(expected.parent_id) || nullableText(expected.description, 500) === undefined
+      || !integer(expected.sort_order, -100000, 100000) || typeof expected.is_active !== 'boolean'
+      || !name || !validCategorySlug(args.slug) || !nullableUuid(args.parent_id)
+      || description === undefined || !integer(args.sort_order, -100000, 100000)
+      || typeof args.is_active !== 'boolean') return null;
+    const changed = name !== expected.name || args.slug !== expected.slug
+      || args.parent_id !== expected.parent_id || description !== expected.description
+      || args.sort_order !== expected.sort_order || args.is_active !== expected.is_active;
+    if (!changed) return null;
+    return { tool_key: value.tool_key, arguments: {
+      category_id: args.category_id,
+      expected_category: {
+        name: expected.name, slug: expected.slug, parent_id: expected.parent_id,
+        description: expected.description, sort_order: expected.sort_order, is_active: expected.is_active
+      },
+      name, slug: args.slug, parent_id: args.parent_id, description,
+      sort_order: args.sort_order, is_active: args.is_active
+    }, rationale };
+  }
+
   return null;
 }
 
@@ -228,6 +291,9 @@ export function getCommerceAgentSystemPrompt() {
     'product_create: {title, description, sku, price_minor, initial_stock, location_id, status}. Default status to draft; only set active when the merchant clearly asks to activate the product. This creates the listing with the supplied opening stock. Propose it only when every commercial value is known.',
     'product_update: {product_id, variant_id, expected_title, expected_description, expected_status, expected_sku, expected_price_minor, title, description, status, sku, price_minor}. Copy all expected values exactly from the current snapshot. Only propose fields that the merchant explicitly asked to change; keep other values unchanged.',
     'inventory_reorder_rule_upsert: {variant_id, location_id, reorder_point, target_quantity, lead_time_days, preferred_supplier_name, is_active, expected_rule}. expected_rule must be null when no rule exists, otherwise contain the current rule fields exactly. target_quantity must exceed reorder_point. Do not invent supplier names.',
+    'product_category_assign: {product_id, expected_category_id, category_id}. The expected category must match the current product category. The new category must be active and belong to this workspace; use null only to remove categorisation.',
+    'category_create: {name, slug, parent_id, description, sort_order}. Use an existing active parent category from the supplied category tree or null for a top-level category. Do not invent parent IDs.',
+    'category_update: {category_id, expected_category, name, slug, parent_id, description, sort_order, is_active}. expected_category must copy the category snapshot exactly. Preserve the hierarchy and do not deactivate categories that still contain active products or child categories.',
     'Do not propose an action unless the user explicitly requested that change and the target exists in the supplied workspace data. If required information is missing, explain what is missing and return no actions.',
     'For each proposal, explain its exact before/after values and likely operational impact in the message and rationale. Never claim a proposal is approved or executed.',
     'Return one JSON object only: {"message":"plain-language summary with exact changes","actions":[{"tool_key":"...","arguments":{},"rationale":"what will change and why"}]}. Return at most five distinct proposals.'
