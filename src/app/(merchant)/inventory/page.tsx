@@ -1,4 +1,5 @@
 import { redirect } from 'next/navigation';
+import { createPurchaseOrderFromReplenishmentAction } from '@/app/actions/business-operations';
 import {
   adjustInventoryAction,
   createInventoryLocationAction,
@@ -66,6 +67,7 @@ type ReorderRule = {
   preferred_supplier_name: string | null;
   is_active: boolean;
 };
+type ReplenishmentSupplier = { id: string; display_name: string };
 type ReplenishmentSuggestion = {
   rule_id: string;
   variant_id: string;
@@ -97,7 +99,7 @@ export default async function InventoryPage({ searchParams }: Props) {
   const canCountStock = canCountInventory(role);
   const canReplenish = canManageReplenishment(role);
 
-  const [levels, locations, transfersResult, countsResult, rulesResult, suggestionsResult] = await Promise.all([
+  const [levels, locations, transfersResult, countsResult, rulesResult, suggestionsResult, suppliersResult] = await Promise.all([
     supabase.from('commerce_inventory_levels')
       .select('id,variant_id,location_id,quantity_on_hand,quantity_reserved,updated_at,commerce_product_variants!inner(id,sku,title,product_id)')
       .eq('workspace_id', workspace.id)
@@ -121,7 +123,8 @@ export default async function InventoryPage({ searchParams }: Props) {
       .eq('workspace_id', workspace.id)
       .eq('is_active', true)
       .order('updated_at', { ascending: false }),
-    supabase.rpc('get_commerce_inventory_replenishment', { p_workspace_id: workspace.id })
+    supabase.rpc('get_commerce_inventory_replenishment', { p_workspace_id: workspace.id }),
+    supabase.from('commerce_suppliers').select('id,display_name').eq('workspace_id', workspace.id).eq('status', 'active').order('display_name')
   ]);
 
   const inventoryLevels = (levels.data ?? []) as InventoryLevel[];
@@ -130,6 +133,7 @@ export default async function InventoryPage({ searchParams }: Props) {
   const counts = (countsResult.data ?? []) as unknown as CountRow[];
   const rules = (rulesResult.data ?? []) as ReorderRule[];
   const suggestions = (Array.isArray(suggestionsResult.data) ? suggestionsResult.data : []) as ReplenishmentSuggestion[];
+  const replenishmentSuppliers = (suppliersResult.data ?? []) as ReplenishmentSupplier[];
 
   const variantIds = [...new Set(inventoryLevels.map((level) => level.variant_id))];
   const products = variantIds.length
@@ -176,6 +180,8 @@ export default async function InventoryPage({ searchParams }: Props) {
       {params.transfer === 'received' ? <p className="notice-success">Transfer received. Destination stock has been updated.</p> : null}
       {params.count === 'reconciled' ? <p className="notice-success">Physical count reconciled and the stock adjustment was recorded.</p> : null}
       {params.reorder === 'saved' ? <p className="notice-success">Replenishment rule saved.</p> : null}
+      {params.po === 'created' ? <p className="notice-success">Draft purchase order created from replenishment suggestions.</p> : null}
+      {params.error === 'unit_cost_missing' ? <p className="notice-error">Set a unit acquisition cost on this product variant before creating a purchase order from its replenishment suggestion.</p> : null}
       {params.error === 'permission' ? <p className="notice-error">Your role does not permit inventory management.</p> : null}
       {params.error === 'transfer_invalid' || params.error === 'transfer' ? <p className="notice-error">The transfer could not be created. Check the locations, item and quantity.</p> : null}
       {params.error === 'transfer_dispatch' ? <p className="notice-error">The transfer could not be dispatched. It may have changed already or the source warehouse has insufficient available stock.</p> : null}
@@ -343,18 +349,33 @@ export default async function InventoryPage({ searchParams }: Props) {
         {suggestions.length ? (
           <div className="table-wrap">
             <table>
-              <thead><tr><th>Product</th><th>Location</th><th>Available</th><th>Reorder point</th><th>Suggested quantity</th><th>Lead time</th></tr></thead>
+              <thead><tr><th>Product</th><th>Location</th><th>Available</th><th>Reorder point</th><th>Suggested quantity</th><th>Lead time</th><th>Order</th></tr></thead>
               <tbody>
-                {suggestions.map((item) => (
-                  <tr key={item.rule_id}>
-                    <td><strong>{item.product_title}</strong><small>{item.sku || item.variant_title}</small></td>
-                    <td>{item.location_name}</td>
-                    <td>{item.available_quantity}</td>
-                    <td>{item.reorder_point}</td>
-                    <td><strong>{item.recommended_quantity}</strong></td>
-                    <td>{item.lead_time_days} days{item.preferred_supplier_name ? <small>{item.preferred_supplier_name}</small> : null}</td>
-                  </tr>
-                ))}
+                {suggestions.map((item) => {
+                  const preferred = replenishmentSuppliers.find((supplier) => supplier.display_name.toLowerCase() === (item.preferred_supplier_name ?? '').toLowerCase());
+                  return (
+                    <tr key={item.rule_id}>
+                      <td><strong>{item.product_title}</strong><small>{item.sku || item.variant_title}</small></td>
+                      <td>{item.location_name}</td>
+                      <td>{item.available_quantity}</td>
+                      <td>{item.reorder_point}</td>
+                      <td><strong>{item.recommended_quantity}</strong></td>
+                      <td>{item.lead_time_days} days{item.preferred_supplier_name ? <small>{item.preferred_supplier_name}</small> : null}</td>
+                      <td>{canReplenish ? <form action={createPurchaseOrderFromReplenishmentAction} className="stack-form">
+                        <input type="hidden" name="variant_id" value={item.variant_id} />
+                        <input type="hidden" name="location_id" value={item.location_id} />
+                        <input type="hidden" name="quantity" value={item.recommended_quantity} />
+                        <input type="hidden" name="lead_time_days" value={item.lead_time_days} />
+                        {replenishmentSuppliers.length ? <>
+                          <select name="supplier_id" aria-label={'Supplier for ' + item.product_title} defaultValue={preferred?.id ?? replenishmentSuppliers[0].id}>
+                            {replenishmentSuppliers.map((supplier) => <option key={supplier.id} value={supplier.id}>{supplier.display_name}</option>)}
+                          </select>
+                          <button className="table-action" type="submit">Create draft PO</button>
+                        </> : <small>Add an active supplier to create a PO.</small>}
+                      </form> : <small>Purchasing permission required</small>}</td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
