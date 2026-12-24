@@ -1494,6 +1494,24 @@ td strong { color: #263b2d; }
 .agent-response strong{font:700 12px Manrope,sans-serif}
 .agent-response p{margin:7px 0 0;color:#536459;font-size:12px;line-height:1.65}
 .agent-safety-note{display:grid;gap:5px;margin-top:18px;padding:13px 14px;border:1px solid var(--line);border-radius:9px;background:#fafcfb}
+.agent-conversation-history{display:grid;gap:12px;margin-top:18px;padding:14px;border:1px solid var(--line);border-radius:10px;background:#fbfcfb}
+.agent-conversation-heading{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.agent-conversation-heading>div{display:grid;gap:4px}
+.agent-conversation-heading strong{font:700 12px Manrope,sans-serif}
+.agent-conversation-heading small{color:var(--muted);font-size:10px}
+.agent-conversation-heading button{font-size:10px;min-height:34px}
+.agent-conversation-list{display:flex;gap:7px;overflow-x:auto;padding-bottom:3px}
+.agent-conversation-item{display:grid;gap:4px;min-width:150px;max-width:220px;text-align:left;padding:9px 11px;border:1px solid var(--line);border-radius:8px;background:#fff;color:var(--foreground)}
+.agent-conversation-item strong{font-size:10px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.agent-conversation-item small{font-size:9px;color:var(--muted)}
+.agent-conversation-item.is-active{border-color:#8da99a;background:#f1f6f2}
+.agent-conversation-messages{display:grid;gap:9px;max-height:340px;overflow-y:auto;padding:4px}
+.agent-chat-message{display:grid;gap:5px;max-width:94%;padding:10px 12px;border:1px solid var(--line);border-radius:9px;background:#fff}
+.agent-chat-message-user{justify-self:end;background:#f2f6f3}
+.agent-chat-message strong{font-size:10px}
+.agent-chat-message p{margin:0;font-size:11px;line-height:1.6;white-space:pre-wrap;overflow-wrap:anywhere}
+.agent-chat-message small{color:var(--muted);font-size:9px}
+
 .agent-safety-note strong{font-size:11px}
 .agent-safety-note span{color:var(--muted);font-size:10px;line-height:1.6}
 .agent-approval-list,.agent-history-list{display:grid;gap:11px}
