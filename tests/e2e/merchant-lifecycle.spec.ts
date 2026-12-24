@@ -115,6 +115,47 @@ async function loadBaseVariantRecord() {
   baseVariantId = variant.id;
 }
 
+async function auditPublishedStorefrontQuality(page: Page) {
+  const quality = await page.evaluate(async () => {
+    await document.fonts.ready;
+    await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+    const controls = Array.from(document.querySelectorAll('button,a[href],input:not([type="hidden"]),select,textarea'));
+    const unnamedControls = controls.filter((element) => {
+      const label = element.getAttribute('aria-label');
+      const labelledBy = element.getAttribute('aria-labelledby');
+      const formLabels = 'labels' in element ? (element as HTMLInputElement).labels?.length : 0;
+      const wrappedLabel = Boolean(element.closest('label'));
+      const descendantImageText = Array.from(element.querySelectorAll('img[alt]')).map((image) => image.getAttribute('alt') ?? '').join(' ').trim();
+      const text = (element.textContent ?? '').trim();
+      return !label?.trim() && !labelledBy?.trim() && !formLabels && !wrappedLabel && !text && !descendantImageText;
+    }).map((element) => element.tagName.toLowerCase() + (element.getAttribute('type') ? '[type=' + element.getAttribute('type') + ']' : ''));
+    const navigation = performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined;
+    const windowWithLcp = window as Window & { __commerceLcp?: number };
+    return {
+      language: document.documentElement.lang,
+      mainLandmarks: document.querySelectorAll('main').length,
+      headingCount: document.querySelectorAll('h1').length,
+      imagesMissingAlt: Array.from(document.images).filter((image) => !image.hasAttribute('alt')).map((image) => image.currentSrc || image.src),
+      unnamedControls,
+      horizontalOverflow: document.documentElement.scrollWidth > window.innerWidth + 2,
+      domContentLoadedMs: navigation?.domContentLoadedEventEnd ?? 0,
+      loadEventEndMs: navigation?.loadEventEnd ?? 0,
+      largestContentfulPaintMs: windowWithLcp.__commerceLcp ?? 0
+    };
+  });
+  expect(quality.language, 'published storefront must declare its document language').toBeTruthy();
+  expect(quality.mainLandmarks, 'published storefront must expose one main landmark').toBe(1);
+  expect(quality.headingCount, 'published storefront must expose a primary heading').toBeGreaterThan(0);
+  expect(quality.imagesMissingAlt, 'every storefront image must declare alt text (empty alt is allowed for decorative images)').toEqual([]);
+  expect(quality.unnamedControls, 'interactive controls must have accessible names').toEqual([]);
+  expect(quality.horizontalOverflow, 'storefront must not overflow its viewport horizontally').toBe(false);
+  expect(quality.domContentLoadedMs, 'DOM content should load within the storefront smoke budget').toBeGreaterThan(0);
+  expect(quality.domContentLoadedMs).toBeLessThan(15000);
+  expect(quality.loadEventEndMs, 'full storefront load should complete within the smoke budget').toBeLessThan(20000);
+  expect(quality.largestContentfulPaintMs, 'LCP should be recorded for the published storefront').toBeGreaterThan(0);
+  expect(quality.largestContentfulPaintMs).toBeLessThan(15000);
+}
+
 test.describe.serial('Commerce end-to-end merchant and customer acceptance', () => {
   test.skip(!isolatedEnvironment, 'Requires a loopback app and a disposable local Supabase service-role key.');
   test.setTimeout(120_000);
@@ -922,6 +963,16 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
     await expect(page).toHaveURL(/\/store-builder\?.*published=1/);
     await expect(page.locator('.store-builder-publication-history')).toContainText('Northstar launch baseline');
     expect(await readCommerceState(), 'theme edits and publication must not mutate catalogue, inventory, customers, orders, or payments').toEqual(commerceStateBeforeThemeChanges);
+    await page.addInitScript(() => {
+      const target = window as Window & { __commerceLcp?: number };
+      target.__commerceLcp = 0;
+      if ('PerformanceObserver' in window) {
+        const observer = new PerformanceObserver((list) => {
+          for (const entry of list.getEntries()) target.__commerceLcp = entry.startTime;
+        });
+        try { observer.observe({ type: 'largest-contentful-paint', buffered: true }); } catch { /* unsupported observer options */ }
+      }
+    });
     const publishedLogoResponse = page.waitForResponse((response) => {
       const responseUrl = new URL(response.url());
       const sourceUrl = responseUrl.searchParams.get('url');
@@ -935,6 +986,7 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
     expect(optimizedLogo.status()).toBe(200);
     expect(optimizedLogo.headers()['content-type']).toMatch(/^image\/(?:avif|webp)$/);
     await expect(page.getByRole('img', { name: /logo$/ })).toBeVisible();
+    await auditPublishedStorefrontQuality(page);
     await expect(page).toHaveTitle('Northstar official store');
     await expect(page.locator('meta[name="description"]')).toHaveAttribute('content', 'Thoughtful products from Northstar, made for everyday life.');
     await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', 'https://northstar.example.test/');
