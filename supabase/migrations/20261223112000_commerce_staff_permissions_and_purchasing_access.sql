@@ -33,7 +33,7 @@ begin
     raise exception 'Not permitted to manage workspace invitations' using errcode='42501';
   end if;
 
-  if v_email !~ '^[^[:space:]@]+@[^[:space:]@]+[.][^[:space:]@]+
+  if v_email !~ '^[^[:space:]@]+@[^[:space:]@]+[.][^[:space:]@]+$'
     or char_length(v_email)>254
     or p_role not in (
       'manager','cashier','staff','warehouse_operator','inventory_clerk',
