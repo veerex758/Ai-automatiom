@@ -1,9 +1,27 @@
 import { describe, expect, it } from 'vitest';
-import { getCommerceAgentSystemPrompt, makeCommerceAgentIdempotencyKey, validateCommerceAgentResponse } from './commerce-agent';
+import { getCommerceAgentSystemPrompt, makeCommerceAgentIdempotencyKey, redactCommerceAgentSensitiveText, validateCommerceAgentResponse } from './commerce-agent';
 
 const variantId = 'fa180000-0000-4000-8000-000000000601';
 const locationId = 'fa180000-0000-4000-8000-000000000401';
 const productId = 'fa180000-0000-4000-8000-000000000501';
+
+describe('Commerce agent sensitive prompt redaction', () => {
+  it('redacts provider secrets and bearer tokens before prompt persistence', () => {
+    const result = redactCommerceAgentSensitiveText(
+      'Paystack key sk_test_1234567890abcdef and webhook whsec_1234567890abcdef. Authorization: Bearer abcdefghijklmnopqrstuvwxyz1234567890'
+    );
+    expect(result.redacted).toBe(true);
+    expect(result.text).not.toContain('sk_test_1234567890abcdef');
+    expect(result.text).not.toContain('whsec_1234567890abcdef');
+    expect(result.text).not.toContain('abcdefghijklmnopqrstuvwxyz1234567890');
+    expect(result.text.match(/\[REDACTED/g)?.length).toBeGreaterThanOrEqual(3);
+  });
+
+  it('leaves ordinary operational prompts unchanged', () => {
+    const prompt = 'Review inventory levels and prepare a Lagos delivery-rate proposal.';
+    expect(redactCommerceAgentSensitiveText(prompt)).toEqual({ text: prompt, redacted: false });
+  });
+});
 
 describe('Commerce agent tool proposals', () => {
   it('accepts bounded price, stock and product-status proposals with expected current values', () => {
