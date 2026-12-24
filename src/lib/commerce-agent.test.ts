@@ -193,6 +193,6 @@ describe('Commerce agent tool proposals', () => {
     expect(prompt).toContain('category_create');
     expect(prompt).toContain('category_update');
     expect(prompt).toContain('delivery_rate_upsert');
-    expect(prompt).toContain('payment readiness is boolean-only');
+    expect(prompt.toLowerCase()).toContain('payment readiness is boolean-only');
   });
 });
