@@ -61,9 +61,17 @@ begin
   where wm.workspace_id = p_workspace_id and wm.user_id = v_actor;
 
   if p_tool_key = 'variant_price_update' then
-    if (select count(*) from jsonb_object_keys(p_arguments)) not in (3,4)
-      or not (p_arguments ?& array['variant_id','price_minor','reason'])
-      or coalesce(p_arguments->>'price_minor','') !~ '^[0-9]{1,12} '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}($)' then
+    if not (p_arguments ?& array['variant_id','price_minor','reason'])
+      or (p_arguments ? 'expected_price_minor' and (
+        (select count(*) from jsonb_object_keys(p_arguments)) <> 4
+        or not (p_arguments ?& array['variant_id','expected_price_minor','price_minor','reason'])
+        or coalesce(p_arguments->>'expected_price_minor','') !~ '^[0-9]{1,12}$'
+      ))
+      or (not (p_arguments ? 'expected_price_minor')
+        and (select count(*) from jsonb_object_keys(p_arguments)) <> 3)
+      or coalesce(p_arguments->>'price_minor','') !~ '^[0-9]{1,12}$'
+      or char_length(coalesce(p_arguments->>'reason','')) not between 10 and 240
+      or coalesce(p_arguments->>'variant_id','') !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' then
       raise exception 'Invalid variant price proposal' using errcode = '22023';
     end if;
     v_variant_id := (p_arguments->>'variant_id')::uuid;
@@ -82,9 +90,18 @@ begin
     end if;
 
   elsif p_tool_key = 'inventory_adjustment' then
-    if (select count(*) from jsonb_object_keys(p_arguments)) not in (4,5)
-      or not (p_arguments ?& array['variant_id','location_id','delta','reason'])
-      or coalesce(p_arguments->>'delta','') !~ '^-?[0-9]{1,6} '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}($)' then
+    if not (p_arguments ?& array['variant_id','location_id','delta','reason'])
+      or (p_arguments ? 'expected_quantity_on_hand' and (
+        (select count(*) from jsonb_object_keys(p_arguments)) <> 5
+        or not (p_arguments ?& array['variant_id','location_id','expected_quantity_on_hand','delta','reason'])
+        or coalesce(p_arguments->>'expected_quantity_on_hand','') !~ '^[0-9]{1,10}$'
+      ))
+      or (not (p_arguments ? 'expected_quantity_on_hand')
+        and (select count(*) from jsonb_object_keys(p_arguments)) <> 4)
+      or coalesce(p_arguments->>'delta','') !~ '^-?[0-9]{1,6}$'
+      or char_length(coalesce(p_arguments->>'reason','')) not between 10 and 240
+      or coalesce(p_arguments->>'variant_id','') !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+      or coalesce(p_arguments->>'location_id','') !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' then
       raise exception 'Invalid inventory adjustment proposal' using errcode = '22023';
     end if;
     v_variant_id := (p_arguments->>'variant_id')::uuid;
