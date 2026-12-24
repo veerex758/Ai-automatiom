@@ -1,121 +1,112 @@
-# Nigerian Commerce logistics partner integration
+# Commerce fulfilment and logistics
 
-**Status:** implementation plan; no provider connection or commercial partnership is claimed.
-**Primary integration candidate:** Shipbubble, behind a provider-neutral adapter.
-**Secondary candidate:** Sendbox; direct carrier integrations can follow where useful.
+**Scope:** delivery pricing, dispatch origins, courier quotes and booking, tracking, supplier-origin dropshipping, returns, refunds and operational recovery.
 
-## Product decision
+**Implementation status:** the application, database migrations, worker source and local regression tests are implemented on the Commerce feature branch. This is not the same as a live-provider or production release approval. The connected Commerce project has a separate deployment gate described below.
 
-Commerce uses partner-first delivery. Merchants sell through independent stores; customers check out on the merchant's storefront. Commerce owns the shipping workflow and customer experience, while a logistics provider supplies courier availability, pricing, shipment booking and carrier tracking.
+## Implemented application paths
 
-The platform must not pretend a booking exists until the provider confirms it. A merchant-configured state delivery rate is a temporary/manual fallback, not proof that a courier was booked.
+| Capability | Implementation |
+| --- | --- |
+| Dispatch settings | `/stores` — workspace-default/supplier pickup address, per-store pickup address, Nigerian state, contact details and parcel defaults. |
+| Manual delivery pricing | `/stores` — per-store Nigerian state zones with a customer fee and estimated delivery window. This is a merchant-configured fallback, not a courier quote. |
+| Live courier pricing | `POST /api/storefront/shipping/quotes` — server-side Shipbubble address validation and rate requests for supported NGN orders. |
+| Courier adapter | `src/lib/logistics/shipbubble.ts` — address validation, rate requests, package reference data, shipment creation and paginated shipment lookup. |
+| Merchant dispatch/tracking | `/shipping` — shipment queue, booking state, provider reference, delivery fee versus provider cost, last sync, retry time, exceptions and event timeline. |
+| Order workflow | `/orders` — order progression, shipment state and tracking link, return request, approval/rejection and received-goods workflow. |
+| Buyer tracking | `/order-status/[publicToken]` — opaque-token status page; courier tracking is queried only for paid orders and excludes recipient contact/address fields. |
+| Supplier-origin dispatch | `/dropshipping` — supplier fulfilment must be packed before the reseller's paid shipment becomes eligible for courier booking. |
+| Worker | `supabase/functions/commerce-payment-webhook-worker/index.ts` — payment queue processing, provider verification/reconciliation, shipment booking and tracking synchronization. |
 
-## What exists today
+## Data model and business invariants
 
-The dedicated Commerce Supabase project currently has:
-- 23 public tables, all 23 with RLS enabled, and 40 public policies.
-- commerce_store_delivery_rates for merchant-entered Nigerian state fees and delivery windows.
-- commerce_dropship_fulfilments with supplier workflow status, carrier text and tracking reference.
-- 32 applied migrations, including public account IDs, dropshipping and Nigerian delivery rates.
+The shipping migrations add:
 
-A server-only Shipbubble client has now been added under src/lib/logistics/shipbubble.ts. It supports address validation, rate requests, shipment creation, paginated shipment listing, package-category and package-dimension reference data, normalized documented statuses, and separate NGN kobo mapping for the customer rate versus provider wallet charge; focused unit tests have been added. This is provider API plumbing only: it is not yet wired into checkout, order actions, or the supplier fulfilment UI. The project still has no normalized shipment/quote tables, no external booking route, and no deployed logistics webhook/reconciliation worker. Supplier fulfilment can still carry a manually entered carrier and tracking reference, but that is not a complete logistics integration. Vercel currently has no Shipbubble or Sendbox credential configured, and no provider sandbox request has been verified.
+- `commerce_shipping_origins`: one workspace-default origin and optional store-specific pickup origins.
+- `commerce_shipping_quotes`: provider request token, origin/destination provider codes, selected courier/service, cart and destination fingerprints, package snapshot, customer fee, provider wallet cost and expiry/consumption state.
+- `commerce_shipments`: tenant and origin workspace, order, quote, idempotency key, courier/service, customer fee, provider cost, provider shipment ID, tracking fields, booking attempts and recovery state.
+- `commerce_shipment_events`: workspace-scoped, deduplicated provider event history.
 
-## Provider shortlist
+The database and server enforce the following:
 
-### Shipbubble — first adapter candidate
+1. A quote is created from server-loaded products, variants, weights, quantities, addresses and a selected provider option. Browser-submitted prices, sender identity and provider booking identifiers are not trusted.
+2. Quote use is bound to the workspace, store, origin, cart fingerprint, delivery destination, selected courier/service and expiry. The quote is consumed as part of order creation; the order stores the delivery fee in minor currency units.
+3. Customer-facing delivery price and the courier account's wallet cost are stored separately. They may differ; neither is substituted for the other.
+4. A merchant-origin shipment is queued only after the order has a verified paid state. A dropship shipment also waits until the supplier has packed the relevant fulfilment.
+5. Booking claims use database locking and idempotent state transitions. Retryable failures receive bounded backoff. An ambiguous timeout/response is marked for operator verification and is not blindly booked again.
+6. Tracking events are fingerprinted and deduplicated. Older provider events cannot downgrade a terminal delivered/cancelled state.
+7. Workspace roles govern origin management, order/return operations and shipment reads. Shipping tables have RLS, direct client writes are restricted, and sensitive provider calls are made by server/worker code.
+8. Buyer tracking is accessed through a high-entropy public token and returns a limited status payload, not the delivery address or phone number.
 
-Shipbubble documents a REST API at https://api.shipbubble.com/v1. Its documentation covers address validation, rate requests, shipment label creation and tracking. The rate flow returns a request token and courier options; shipment creation uses the request token plus the selected courier's service code and courier ID. The provider's account dashboard issues test and live API keys. Test keys use the sb_sandbox prefix and live keys use sb_prod; requests use a Bearer token.
+The associated SQL tests are `supabase/tests/shipbubble_shipments.sql` and `supabase/tests/commerce_returns_refunds.sql`.
 
-The official documentation also states that its API currently supports shipping from the account's country of origin. Confirm Nigeria account eligibility, required onboarding, carrier coverage, pricing and service terms with Shipbubble before enabling it for merchants.
+## Returns and refunds
 
-Two rate fields must remain separate: the documented rate_card_amount is the amount displayed to the customer, while total is the amount charged from the Shipbubble shipping wallet. They can differ when a courier account is connected. Commerce must convert both NGN major-unit values into kobo and retain the difference for delivery margin reconciliation; never substitute total for the shopper's quote. Shipbubble also documents a seven-day rate-token lifetime and says requests after 6 PM (GMT+1) are scheduled for the following day, so quote expiry and pickup scheduling must be handled explicitly.
+The returns migration `20261218141000_commerce_returns_refunds.sql` adds:
 
-### Sendbox — second adapter candidate
+- `commerce_return_requests`: item-level quantity, reason, status, creator/resolver and restock timestamps.
+- `commerce_refund_requests`: idempotent provider refund request, reserved refund amount, provider references and reconciliation state.
 
-Sendbox documents a staging API at https://sandbox.staging.sendbox.co/shipping and production at https://live.sendbox.co/shipping/. Its developer documentation requires an application and access token, and recommends completing testing on staging before production. Add it after the shared adapter contract and first provider acceptance tests exist.
+A return can be requested only for a fulfilled, paid/refunded order line and only for the remaining unreturned quantity. An authorized operator can approve or reject it. Received goods are restocked only when the operator explicitly selects the restock action; the state transition is locked, audited and one-time. Returns do not automatically mean that a payment refund has been made.
 
-No integration with either company is active until a provider account, credentials, terms and real test bookings are verified.
+Refunds are a separate financial process. Only a verified Paystack or Flutterwave payment can be refunded through this workflow. Amounts reserved by pending/uncertain requests prevent over-refunds. Provider acceptance is not treated as proof of successful repayment; pending outcomes require reconciliation.
 
-## Architecture
+**Reverse logistics limitation:** the application currently records and manages customer return requests and inventory receipt. It does not yet create a Shipbubble reverse-shipment label or arrange a courier pickup for returned goods. Do not describe a return request as a booked return shipment.
 
-Use a server-only provider interface so checkout, merchant orders and dropshipping do not depend on a provider's request/response format.
+## Shipbubble integration boundaries
 
-Proposed responsibilities:
+Shipbubble is the first courier adapter. The source implements address validation, rate lookup, label booking, paginated shipment reads and status normalization. It uses server-only credentials and the official API host; browser input cannot select an arbitrary upstream URL.
 
-- LogisticsProvider: validate/normalize serviceability, request quotes, book a shipment, cancel where supported, retrieve current status and produce a customer-safe tracking URL.
-- ShipbubbleProvider: maps Commerce address/package data to Shipbubble address validation, rate request, and shipment label APIs.
-- SendboxProvider: later adapter using the Sendbox staging and live base URLs.
-- ShipmentService: enforces workspace and fulfilment authorization, idempotency, booking state transitions, provider retries, event deduplication and audit records.
-- Store provider credentials only in server-side Vercel environment variables or the dedicated Supabase Edge Function secrets. Never use NEXT_PUBLIC_ for provider credentials.
+Current limitations that must remain visible:
 
-Suggested environment contract:
-- SHIPBUBBLE_API_KEY — server-only; test key in Preview and live key only after release approval.
-- SHIPBUBBLE_API_BASE_URL — fixed allow-listed provider base URL; default to the official v1 API host.
-- SENDBOX_ACCESS_TOKEN — server-only; staging token in Preview.
-- SENDBOX_API_BASE_URL — server-only, allow-listed staging or production host.
+- A live Nigeria account, supported origin, carrier coverage, merchant onboarding and commercial eligibility must be verified with the provider before activation.
+- No live or sandbox label booking has been evidenced by this source change. A passing unit test or CI build is not a real carrier transaction.
+- Tracking currently uses authenticated server-side polling by the worker. Do not accept unauthenticated browser-supplied carrier status as a delivery event.
+- In-app cancellation is not implemented. Shipbubble's documented cancellation operation is restricted to scheduled future shipments; verify eligibility and current provider state before any manual cancellation.
+- The available public Shipbubble return-rate operation is not equivalent to a reverse-label booking flow. Keep return requests separate until a documented and tested reverse-booking contract exists.
+- Sendbox is a future adapter candidate, not an active production integration.
 
-Do not accept an arbitrary base URL from a browser request. Use an allow-list to prevent server-side request forgery.
+The customer price and provider wallet debit must both be checked during a real sandbox quote/booking. Keep the currency conversion at the API boundary and persist NGN values in minor units.
 
-## Quote-to-delivery workflow
+## Worker deployment and operations
 
-1. Merchant configures a real dispatch/pickup address and package defaults; a dropship supplier uses the supplier's own dispatch location.
-2. Customer enters delivery address at checkout. Validate and normalize the address; do not expose the full address to unrelated merchant staff or other tenants.
-3. Resolve pickup and destination provider address codes. Cache only provider codes and safe address metadata with a documented refresh/expiry rule.
-4. Send actual item description, declared value, quantity, weight and dimensions to the provider. Add product/variant shipping weight and package dimensions before requesting live rates; do not invent package weights.
-5. Show available courier names, total fees, service type and delivery ETA before the customer pays. Keep a quote token and selected service details server-side and bind them to the cart/order, tenant, origin, destination and short expiry.
-6. Recompute or validate the selected quote server-side during order creation. Store the exact shipping amount in minor currency units and include it in the gateway payment amount. Never trust a fee submitted by the browser.
-7. After payment is verified, create one idempotent booking per fulfilment package. For dropshipping, the supplier's address is the sender; the reseller is not the pickup origin.
-8. Save the provider shipment/order ID, courier, service, tracking number, tracking URL, shipment status and timestamps. Only show a shipment as booked after the provider returns a confirmed success response.
-9. Publish status updates to the merchant and a privacy-safe buyer tracking page. A provider event must be deduplicated and authenticated; where webhook signatures or authenticity are not documented/configured, fetch the shipment's current state directly from the provider before applying a transition.
-10. Reconcile stale pending bookings and retry only operations with idempotency protection. Never create duplicate labels because a network request timed out.
+The worker is not an ordinary Next.js route or a Vercel cron endpoint. It must be deployed as the Supabase Edge Function `commerce-payment-webhook-worker` in the dedicated Commerce project. It reads the Shipbubble and payment-provider credentials from Supabase Vault through the restricted worker-secret RPC. A scheduled `pg_cron` job invokes it through `pg_net`.
 
-## Data model to add in a reviewed migration
+Follow the exact secrets, deployment, scheduling and verification procedure in [`supabase/operations/payment-webhook-worker.md`](../../supabase/operations/payment-webhook-worker.md). Before enabling the schedule, verify there is not already a duplicate job. Monitor:
 
-Do not apply this design directly to the shared database. Implement and test the following additive schema in disposable local Supabase first:
+- worker heartbeat success and duration;
+- oldest webhook/queue item age, queue depth and dead-letter count;
+- shipment booking attempts, retry schedule and `booking_unknown` / operator-review count;
+- last successful tracking sync and provider API failures;
+- provider wallet balance/booking failures and shipment exceptions.
 
-- commerce_logistics_providers: provider key, display name, enabled flag, supported regions and non-secret configuration.
-- commerce_shipping_quotes: workspace/store/cart or order scope, provider, origin and destination references, provider quote token (encrypted or minimized where appropriate), selected service, fee in NGN minor units, ETA, expiry and quote state.
-- commerce_shipments: workspace, order, optional dropship fulfilment, provider, provider shipment ID, idempotency key, courier/service, tracking number/URL, fee, status and timestamps.
-- commerce_shipment_events: shipment, provider event ID, normalized status, event time, safe metadata and processing outcome. Unique provider/event identity prevents duplicate updates.
-- Add package weight and dimensions at a clear product-variant or fulfilment-package level; validate positive ranges and explicit units.
+A scheduled job existing is not evidence that it runs successfully. Check `cron.job_run_details`, Edge Function logs and persisted worker heartbeats. Alert on failed heartbeats, old queue items, non-empty dead-letter queues and unresolved ambiguous bookings. Keep provider API keys and worker secrets out of browser bundles, logs, screenshots and commits.
 
-Every workspace-owned table must have RLS. Do not expose raw provider payloads, access tokens, recipient addresses or internal shipment credentials through public storefront queries. Customer tracking should use an opaque high-entropy token and return only safe shipment progress.
+## Required verification and release gates
 
-## Status mapping
+Run the repository CI on the exact PR head. CI must:
 
-Maintain a canonical Commerce status independent of provider vocabulary:
+1. Install pinned dependencies and run high/critical dependency audit.
+2. Run Deno type checking for the worker, ESLint, TypeScript, Vitest and the production Next.js build.
+3. Start a disposable local Supabase project, apply every migration from a clean database, run database lint/advisors and execute every SQL regression file.
+4. Run Playwright against loopback Next.js and disposable Supabase only. Synthetic users, workspaces, addresses, orders and stock must never be seeded in the shared Preview/Production database.
 
-- quote_pending, quoted, booking_pending, booked, picked_up, in_transit, out_for_delivery, delivered, delivery_failed, cancel_pending, cancelled, exception.
+Fulfilment browser acceptance must cover:
 
-Map a provider's statuses in its adapter. Enforce allowed transitions in server/database code. A supplier's manual fulfilment status must not override a provider-confirmed state or mark an order delivered without trusted confirmation.
+- saving a store-specific pickup origin and a state-based delivery price, then reloading and proving persistence;
+- rejecting checkout when a dispatch origin/valid live quote is absent;
+- quote binding, expiry/reuse rejection, invalid address/weight and tampered fee/service input;
+- payment-before-booking, concurrent booking claims, retry limits and ambiguous booking recovery;
+- merchant shipment status/history, privacy-safe buyer tracking and cross-tenant isolation;
+- supplier-origin booking only after the supplier packs;
+- return request quantity limits, approval/rejection, received-goods restock exactly once, and separate refund reconciliation.
 
-## Acceptance gates for the first partner
+A real provider acceptance run must then use a Shipbubble sandbox credential stored only in a protected Preview/server secret store. Verify address validation, a real quote, a real label booking, provider shipment ID, tracking lookup and status synchronization. Do not mark this gate complete from mocked fetch responses alone.
 
-- Sandbox credential is stored only in the Preview server environment.
-- Address validation covers Nigerian phone/address formats and invalid/unserviceable locations.
-- Rate request rejects missing/invalid weight, dimensions, address codes and expired request tokens.
-- Browser cannot change the quote amount, tenant, sender address, selected service or provider booking key.
-- Booking happens only after payment verification and is idempotent under duplicate requests and timeouts.
-- Provider booking failure leaves a visible recoverable state and never falsely marks an order shipped.
-- Duplicate, malformed and untrusted webhook events cannot move a shipment forward; status is verified against the provider.
-- A normal merchant order and a supplier-origin dropshipping order both produce the correct sender/receiver pair.
-- Two-merchant tests prove that one tenant cannot read or alter another tenant's quotes, shipments, addresses or tracking events.
-- Buyer tracking reveals only order reference and safe shipping progress, not supplier costs, merchant-only details or full recipient PII.
-- Cancellation, delivery exceptions, retry and reconciliation are tested before live use.
+## Connected Commerce project snapshot — 24 December 2026
 
-## Delivery sequence
+The connected dedicated project is `ooflgfianrnbgtrnispu`. The live migration ledger was observed through `20261217231545_commerce_storefront_media`; the returns/refunds migration `20261218141000_commerce_returns_refunds` was not present. The project reported no deployed Edge Functions at the time of inspection. Therefore the return/refund tables and automated payment/fulfilment worker must be treated as **not live in that project** until deliberately deployed and verified.
 
-1. Confirm Shipbubble's Nigerian onboarding, carrier coverage, commercial terms and test key.
-2. Implement the normalized adapter and deterministic unit tests.
-3. Add the additive shipment schema and rollback-only RLS/transition tests.
-4. Add merchant shipping settings and checkout quote selection.
-5. Add post-payment shipment booking, supplier-origin dropshipping support and buyer tracking.
-6. Add verified webhook/poll reconciliation and operations visibility.
-7. Run a real provider sandbox shipment end-to-end in Preview; keep Production disabled until reviewed and explicitly approved.
+The project’s health advisor returned no health lints. Its security advisor reported **Leaked Password Protection Disabled**; enable this in Supabase Auth before launch. Preview and Production share this Commerce database, so do not apply migrations, deploy a worker, seed fixtures or switch on production courier/payment processing as part of a code-only PR.
 
-## Release boundaries
-
-- Target only the dedicated Commerce project ooflgfianrnbgtrnispu; never use ProofPort/Bistre or Aivanta resources.
-- The Preview and Production environments currently share the dedicated Commerce Supabase database. Schema changes therefore need deliberate coordination; do not apply migrations casually.
-- Do not create a production deployment, switch on live payments or register production webhooks until CI, database security, provider sandbox, backup/restore and owner release gates pass.
-- Existing merchant-entered delivery rates can remain as a separately labelled manual fallback during the provider rollout; they must not be presented as live courier quotes.
+The connected database has not been changed by this workstream. Do not claim production readiness until migration application, worker/Vault/cron verification, provider sandbox acceptance, backup/restore evidence and browser acceptance are all complete.
