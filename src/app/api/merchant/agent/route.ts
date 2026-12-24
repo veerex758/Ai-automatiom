@@ -5,6 +5,7 @@ import { createCommerceAdminClient } from '@/lib/supabase/admin';
 import { getCommerceAgentSystemPrompt, makeCommerceAgentIdempotencyKey, validateCommerceAgentResponse } from '@/lib/commerce-agent';
 import { parseCommerceAiJson } from '@/lib/commerce-ai-drafts';
 import { canManageCatalogue, type MerchantRole } from '@/lib/merchant-permissions';
+import { getConfiguredPaymentProviderSecret } from '@/lib/payments/config';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -90,15 +91,18 @@ export async function POST(request: Request) {
 
   // Only bounded catalogue and inventory data is sent to the model. Customer PII,
   // delivery addresses, payment references and secrets are deliberately excluded.
-  const [workspaceResult, productsResult, variantsResult, inventoryResult, locationsResult, reorderRulesResult] = await Promise.all([
+  const [workspaceResult, productsResult, variantsResult, inventoryResult, locationsResult, reorderRulesResult, categoriesResult, storesResult, deliveryRatesResult] = await Promise.all([
     supabase.from('commerce_workspaces').select('default_currency').eq('id', membership.workspace_id).single(),
-    supabase.from('commerce_products').select('id,title,description,status,category,tags').eq('workspace_id', membership.workspace_id).limit(100),
+    supabase.from('commerce_products').select('id,title,description,status,category,category_id,tags,media_object_path').eq('workspace_id', membership.workspace_id).limit(100),
     supabase.from('commerce_product_variants').select('id,product_id,sku,title,price_minor,currency,option_values').eq('workspace_id', membership.workspace_id).limit(200),
     supabase.from('commerce_inventory_levels').select('variant_id,location_id,quantity_on_hand,quantity_reserved').eq('workspace_id', membership.workspace_id).limit(500),
     supabase.from('commerce_inventory_locations').select('id,name').eq('workspace_id', membership.workspace_id).order('created_at', { ascending: true }).limit(50),
-    supabase.from('commerce_inventory_reorder_rules').select('variant_id,location_id,reorder_point,target_quantity,lead_time_days,preferred_supplier_name,is_active').eq('workspace_id', membership.workspace_id).limit(500)
+    supabase.from('commerce_inventory_reorder_rules').select('variant_id,location_id,reorder_point,target_quantity,lead_time_days,preferred_supplier_name,is_active').eq('workspace_id', membership.workspace_id).limit(500),
+    supabase.from('commerce_product_categories').select('id,name,slug,parent_id,description,sort_order,is_active').eq('workspace_id', membership.workspace_id).order('sort_order', { ascending: true }).limit(500),
+    supabase.from('commerce_stores').select('id,name,slug,status').eq('workspace_id', membership.workspace_id).order('created_at', { ascending: true }).limit(50),
+    supabase.from('commerce_store_delivery_rates').select('store_id,state,delivery_fee_minor,estimated_days_min,estimated_days_max,is_active').eq('workspace_id', membership.workspace_id).limit(500)
   ]);
-  if (workspaceResult.error || productsResult.error || variantsResult.error || inventoryResult.error || locationsResult.error || reorderRulesResult.error) {
+  if (workspaceResult.error || productsResult.error || variantsResult.error || inventoryResult.error || locationsResult.error || reorderRulesResult.error || categoriesResult.error || storesResult.error || deliveryRatesResult.error) {
     return NextResponse.json({ error: 'Workspace catalogue context could not be loaded safely.' }, { status: 503 });
   }
 
@@ -121,12 +125,23 @@ export async function POST(request: Request) {
       description: product.description,
       status: product.status,
       category: product.category,
+      category_id: product.category_id,
       tags: product.tags,
+      has_image: Boolean(product.media_object_path),
       variants: variantsByProduct.get(product.id) ?? []
     })),
     inventory: inventoryResult.data ?? [],
     locations: locationsResult.data ?? [],
-    reorder_rules: reorderRulesResult.data ?? []
+    reorder_rules: reorderRulesResult.data ?? [],
+    categories: categoriesResult.data ?? [],
+    stores: storesResult.data ?? [],
+    delivery_rates: deliveryRatesResult.data ?? [],
+    payment_checkout_readiness: {
+      paystack_ready: getConfiguredPaymentProviderSecret('paystack') !== null,
+      flutterwave_ready: getConfiguredPaymentProviderSecret('flutterwave') !== null,
+      credentials_included: false,
+      configuration_is_read_only: true
+    }
   };
 
   try {
@@ -142,7 +157,7 @@ export async function POST(request: Request) {
         response_format: { type: 'json_object' },
         messages: [
           { role: 'system', content: getCommerceAgentSystemPrompt() },
-          { role: 'user', content: 'Workspace snapshot (authoritative only for the supplied records): ' + JSON.stringify(context) + '\n\nMerchant task: ' + body.prompt.trim() }
+          { role: 'user', content: 'Workspace snapshot (authoritative only for the supplied records; payment readiness is boolean-only, and no payment credentials, customer PII or dispatch addresses are present): ' + JSON.stringify(context) + '\n\nMerchant task: ' + body.prompt.trim() }
         ]
       })
     });
