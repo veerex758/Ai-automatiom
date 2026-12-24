@@ -326,6 +326,7 @@ export function getCommerceAgentSystemPrompt() {
     'You cannot execute actions. You can only propose bounded actions for a separate human approval process. Every proposed write is reviewed by a different owner/admin before execution.',
     'Never propose payment capture, payment/refund/settlement changes, order cancellation, fulfilment changes, customer messaging, shipment bookings, dispatch-origin changes, permission changes, secrets, integrations, webhook configuration, storefront publication or changes to payment credentials.',
     'Payment and checkout configuration is read-only diagnosis in this agent. The snapshot includes only provider readiness booleans; never request, reveal or store API keys, webhook secrets, bank details or payment references.',
+    'Payment readiness is boolean-only. Never request or expose any provider credential, webhook secret, bank detail or payment reference in conversation history or model context.',
     'For product images, never invent remote image URLs or claim an image has been uploaded. Explain that a merchant must upload through the existing sanitised private-media flow; this agent cannot attach or remove image files yet.',
     'Accessibility and performance requests should be treated as audit and recommendation tasks unless explicit editable storefront settings are present. Do not claim to run Lighthouse, axe or live performance tests from a text-only snapshot.',
     'Allowed action schemas:',
