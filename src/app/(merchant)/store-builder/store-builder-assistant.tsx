@@ -36,6 +36,7 @@ export default function StoreBuilderAssistant({
   }]);
   const [message, setMessage] = useState('');
   const [result, setResult] = useState<AssistantResult | null>(null);
+  const [applied, setApplied] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -57,7 +58,7 @@ export default function StoreBuilderAssistant({
         body: JSON.stringify({
           store_id: storeId,
           message: prompt,
-          base_theme: result?.draftTheme ?? currentTheme
+          base_theme: applied ? currentTheme : result?.draftTheme ?? currentTheme
         })
       });
       const payload = await response.json().catch(() => ({})) as Partial<AssistantResult> & { error?: string };
@@ -69,6 +70,7 @@ export default function StoreBuilderAssistant({
       }
       const next = payload as AssistantResult;
       setResult(next);
+      setApplied(false);
       setMessages((current) => [...current, { role: 'assistant' as const, content: next.message }].slice(-20));
     } catch {
       setError('The Store Builder assistant could not be reached. Your current design is unchanged.');
@@ -80,6 +82,7 @@ export default function StoreBuilderAssistant({
   function applyDraft() {
     if (!result) return;
     onApply(result.draftTheme);
+    setApplied(true);
     setNotice('Applied to the Store Builder editor. Review the editor save status to confirm the private draft autosaved. The live storefront remains unchanged until you publish it separately.');
   }
 
