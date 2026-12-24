@@ -1,6 +1,6 @@
 -- Atomic WhatsApp conversation -> unpaid Commerce order conversion.
--- The caller may only capture a verified WhatsApp conversation. Order creation,
--- inventory reservation and the Social capture row commit in one transaction.
+-- A verified WhatsApp conversation is converted through the existing stock-locking
+-- multi-line order routine. The payment attempt remains pending bank transfer.
 
 alter table public.commerce_social_order_captures
   add column idempotency_key text
@@ -62,7 +62,6 @@ begin
     raise exception 'Each cart line requires a valid variant and quantity' using errcode='22023';
   end if;
 
-  -- Serialize capture retries before checking either the order or capture ledger.
   perform pg_catalog.pg_advisory_xact_lock(
     pg_catalog.hashtextextended(p_workspace_id::text || ':' || p_idempotency_key,0)
   );
@@ -145,9 +144,6 @@ begin
     end if;
     v_order_id:=v_capture.order_id;
   else
-    -- This existing Commerce routine validates catalog, customer, channel and
-    -- location, locks all inventory rows in stable order, reserves stock, and
-    -- creates a pending bank-transfer payment attempt. It never marks payment paid.
     v_order_id:=public.place_commerce_multi_line_order(
       p_workspace_id,
       p_items,
