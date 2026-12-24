@@ -265,6 +265,8 @@ begin
 end;
 $$;
 revoke all on function commerce_private.request_commerce_ai_action_approval_internal(uuid,text,jsonb,text,text)
+  from public, anon, authenticated, service_role;
+
 create or replace function commerce_private.decide_commerce_ai_action_approval_internal(
   p_workspace_id uuid,
   p_approval_id uuid,
