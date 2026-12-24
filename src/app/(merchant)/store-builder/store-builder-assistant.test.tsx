@@ -77,7 +77,8 @@ describe('StoreBuilderAssistant', () => {
     });
     fireEvent.click(screen.getByRole('button', { name: 'Send instruction' }));
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
-    const secondRequest = JSON.parse(fetchMock.mock.calls[1][1].body as string) as { base_theme: typeof manuallyEditedTheme };
+    const calls = fetchMock.mock.calls as unknown as Array<[string, RequestInit]>;
+    const secondRequest = JSON.parse(String(calls[1][1].body)) as { base_theme: typeof manuallyEditedTheme };
     expect(secondRequest.base_theme.heroTitle).toBe('Merchant edited homepage title');
   });
 
