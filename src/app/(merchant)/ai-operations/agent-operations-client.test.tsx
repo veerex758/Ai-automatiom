@@ -55,7 +55,8 @@ describe('AgentOperationsClient approval controls', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Review and approve' }));
     expect(screen.getByRole('group', { name: 'Confirm this exact operation' })).toBeTruthy();
-    expect(fetchMock).not.toHaveBeenCalled();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(fetchMock.mock.calls[0]?.[0]).toBe('/api/merchant/agent');
 
     fireEvent.click(screen.getByRole('button', { name: 'Confirm and execute' }));
     await screen.findByText('No actions waiting');
@@ -132,7 +133,7 @@ describe('AgentOperationsClient approval controls', () => {
     expect(screen.getByText('Test Store')).toBeTruthy();
     expect(screen.getByText('LAGOS')).toBeTruthy();
     expect(screen.getByText('2–4 days')).toBeTruthy();
-    expect(screen.getByText('No existing rate')).toBeTruthy();
+    expect(screen.getAllByText('No existing rate')).toHaveLength(3);
   });
 
 });
