@@ -187,18 +187,22 @@ create policy social_conversations_manage on public.commerce_social_conversation
   with check (commerce_private.has_workspace_permission(workspace_id,'crm.manage'));
 create policy social_messages_read on public.commerce_social_messages for select to authenticated
   using (commerce_private.has_workspace_permission(workspace_id,'crm.read'));
--- Message ingestion and delivery status are server-owned; authenticated clients are read-only.\ncreate policy social_product_shares_read on public.commerce_social_product_shares for select to authenticated
+-- Message ingestion and delivery status are server-owned; authenticated clients are read-only.
+create policy social_product_shares_read on public.commerce_social_product_shares for select to authenticated
   using (commerce_private.has_workspace_permission(workspace_id,'catalogue.read'));
--- Product share publication records are written by the provider integration service.\ncreate policy social_order_captures_read on public.commerce_social_order_captures for select to authenticated
+-- Product share publication records are written by the provider integration service.
+create policy social_order_captures_read on public.commerce_social_order_captures for select to authenticated
   using (commerce_private.has_workspace_permission(workspace_id,'orders.read'));
--- Order capture conversion is performed by validated server-side order actions.\ncreate policy social_automation_rules_read on public.commerce_social_automation_rules for select to authenticated
+-- Order capture conversion is performed by validated server-side order actions.
+create policy social_automation_rules_read on public.commerce_social_automation_rules for select to authenticated
   using (commerce_private.has_workspace_permission(workspace_id,'automation.read'));
 create policy social_automation_rules_manage on public.commerce_social_automation_rules for all to authenticated
   using (commerce_private.has_workspace_permission(workspace_id,'automation.manage'))
   with check (commerce_private.has_workspace_permission(workspace_id,'automation.manage'));
 create policy social_automation_runs_read on public.commerce_social_automation_runs for select to authenticated
   using (commerce_private.has_workspace_permission(workspace_id,'automation.read'));
--- Automation runs and outcomes are written only by the durable worker.\n
+-- Automation runs and outcomes are written only by the durable worker.
+
 revoke all on public.commerce_social_webhook_events from anon,authenticated;
 revoke all on public.commerce_social_webhook_events from public;
 grant select on public.commerce_social_channels,public.commerce_social_contacts,
