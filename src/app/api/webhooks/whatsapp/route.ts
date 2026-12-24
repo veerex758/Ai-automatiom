@@ -85,11 +85,16 @@ export async function POST(request: Request) {
         if (!/^[0-9]{5,40}$/.test(phoneNumberId)) continue;
 
         const { data: integration, error: integrationError } = await admin.from('commerce_whatsapp_integrations')
-          .select('workspace_id,waba_id,phone_number_id,status')
+          .select('workspace_id,waba_id,phone_number_id,display_phone_number,verified_name,status')
           .eq('phone_number_id', phoneNumberId)
           .maybeSingle();
         if (integrationError) throw new Error('integration_lookup_failed');
         if (!integration || integration.status !== 'active' || integration.waba_id !== wabaId) continue;
+        const { error: socialChannelError } = await admin.rpc('sync_commerce_social_whatsapp_channel', {
+          p_workspace_id: integration.workspace_id
+        });
+        if (socialChannelError) throw new Error('social_channel_sync_failed');
+
 
         const eventKey = createHash('sha256')
           .update(`${baseHash}:${entryIndex}:${changeIndex}:${phoneNumberId}`)
@@ -161,6 +166,27 @@ export async function POST(request: Request) {
               occurred_at: timestamp
             }, { onConflict: 'workspace_id,provider_message_id', ignoreDuplicates: true });
             if (messageError) throw new Error('inbound_message_save_failed');
+            const socialMessageType = ['image','video','audio','document'].includes(messageType)
+              ? messageType
+              : (messageType === 'text' || (messageType === 'interactive' && textBody) ? 'text' : 'system');
+            const { error: socialMessageError } = await admin.rpc('record_commerce_social_whatsapp_message', {
+              p_workspace_id: integration.workspace_id,
+              p_phone_number_id: phoneNumberId,
+              p_waba_id: wabaId,
+              p_phone_e164: phone,
+              p_display_name: displayName,
+              p_legacy_whatsapp_contact_id: contact.id,
+              p_provider_message_id: providerMessageId,
+              p_direction: 'inbound',
+              p_message_type: socialMessageType,
+              p_body: textBody,
+              p_delivery_status: 'received',
+              p_provider_created_at: timestamp,
+              p_sent_by: null,
+              p_failure_code: null
+            });
+            if (socialMessageError) throw new Error('social_inbound_sync_failed');
+
             if (textBody && isWhatsAppGlobalOptOutMessage(textBody)) {
               const optedOutAt = new Date().toISOString();
               const { error: optOutError } = await admin.from('commerce_whatsapp_contacts').update({
@@ -208,12 +234,16 @@ export async function POST(request: Request) {
             const timestamp = typeof update.timestamp === 'string' && /^[0-9]{9,12}$/.test(update.timestamp)
               ? new Date(Number(update.timestamp) * 1000).toISOString() : new Date().toISOString();
             const { data: outboundRecord, error: outboundLookupError } = await admin.from('commerce_whatsapp_messages')
-              .select('id')
+              .select('id,contact_id')
               .eq('workspace_id', integration.workspace_id)
               .eq('provider_message_id', providerMessageId)
               .eq('direction', 'outbound')
               .maybeSingle();
             if (outboundLookupError) throw new Error('message_status_lookup_failed');
+            const recipientPhone = typeof update.recipient_id === 'string'
+              ? normalizeWhatsAppPhone(update.recipient_id) : null;
+            let legacyContactId: string | null = outboundRecord?.contact_id ?? null;
+
             if (outboundRecord) {
               const { error: statusError } = await admin.from('commerce_whatsapp_messages')
                 .update({ status, provider_error_code: errorCode, updated_at: new Date().toISOString() })
@@ -231,6 +261,8 @@ export async function POST(request: Request) {
                   updated_at: new Date().toISOString()
                 }, { onConflict: 'workspace_id,phone_e164' }).select('id').single();
                 if (contactError || !contact) throw new Error('status_contact_upsert_failed');
+                legacyContactId = contact.id;
+
                 const { error: messageUpsertError } = await admin.from('commerce_whatsapp_messages').upsert({
                   workspace_id: integration.workspace_id,
                   contact_id: contact.id,
@@ -243,7 +275,26 @@ export async function POST(request: Request) {
                   occurred_at: timestamp
                 }, { onConflict: 'workspace_id,provider_message_id', ignoreDuplicates: true });
                 if (messageUpsertError) throw new Error('status_message_recovery_failed');
-              }
+            }
+            if (recipientPhone) {
+              const { error: socialStatusError } = await admin.rpc('record_commerce_social_whatsapp_message', {
+                p_workspace_id: integration.workspace_id,
+                p_phone_number_id: phoneNumberId,
+                p_waba_id: wabaId,
+                p_phone_e164: recipientPhone,
+                p_display_name: null,
+                p_legacy_whatsapp_contact_id: legacyContactId,
+                p_provider_message_id: providerMessageId,
+                p_direction: 'outbound',
+                p_message_type: 'system',
+                p_body: null,
+                p_delivery_status: status,
+                p_provider_created_at: timestamp,
+                p_sent_by: null,
+                p_failure_code: errorCode
+              });
+              if (socialStatusError) throw new Error('social_delivery_sync_failed');
+
             }
             processed += 1;
           }

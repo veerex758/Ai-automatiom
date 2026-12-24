@@ -78,7 +78,7 @@ export async function POST(request: Request) {
       .select('waba_id,phone_number_id,access_token_ciphertext,access_token_iv,access_token_tag,status')
       .eq('workspace_id', context.workspace.id).maybeSingle(),
     admin.from('commerce_whatsapp_contacts')
-      .select('id,phone_e164,order_updates_opted_in,marketing_opted_in,opted_out_at,service_window_expires_at')
+      .select('id,phone_e164,display_name,order_updates_opted_in,marketing_opted_in,opted_out_at,service_window_expires_at')
       .eq('id', body.contact_id).eq('workspace_id', context.workspace.id).maybeSingle(),
     admin.from('commerce_whatsapp_messages')
       .select('id,status')
@@ -230,6 +230,38 @@ export async function POST(request: Request) {
       error: 'Meta accepted the message, but Commerce could not persist the provider reference. Do not resend; reconcile by checking the WhatsApp conversation.'
     }, { status: 503 });
   }
+
+  const { error: socialChannelError } = await admin.rpc('sync_commerce_social_whatsapp_channel', {
+    p_workspace_id: context.workspace.id
+  });
+  if (socialChannelError) {
+    return NextResponse.json({
+      error: 'Meta accepted the message, but the Social inbox channel could not be synchronized. Do not resend this message.'
+    }, { status: 503 });
+  }
+
+  const { error: socialMessageError } = await admin.rpc('record_commerce_social_whatsapp_message', {
+    p_workspace_id: context.workspace.id,
+    p_phone_number_id: integrationResult.data.phone_number_id,
+    p_waba_id: integrationResult.data.waba_id,
+    p_phone_e164: contactResult.data.phone_e164,
+    p_display_name: contactResult.data.display_name,
+    p_legacy_whatsapp_contact_id: contactResult.data.id,
+    p_provider_message_id: providerMessageId,
+    p_direction: 'outbound',
+    p_message_type: templateName ? 'system' : 'text',
+    p_body: templateName ? '[template:' + templateName + ']' : text,
+    p_delivery_status: 'sent',
+    p_provider_created_at: new Date().toISOString(),
+    p_sent_by: context.user.id,
+    p_failure_code: null
+  });
+  if (socialMessageError) {
+    return NextResponse.json({
+      error: 'Meta accepted the message, but the Social inbox record could not be saved. Do not resend; check the WhatsApp conversation and reconcile the inbox.'
+    }, { status: 503 });
+  }
+
 
   await admin.from('commerce_audit_logs').insert({
     workspace_id: context.workspace.id, actor_user_id: context.user.id, action: 'whatsapp.message_sent',
