@@ -23,7 +23,7 @@ describe('merchant navigation', () => {
   it('keeps all workspace destinations available', () => {
     render(<MerchantNav role="owner" />);
 
-    for (const label of ['Analytics', 'AI operations', 'Payment recovery', 'Shipping & tracking', 'Products', 'Inventory & warehouses', 'Customers', 'Point of sale', 'WhatsApp orders', 'Stores & channels', 'Team & permissions', 'Custom domains']) {
+    for (const label of ['Analytics', 'AI operations', 'Payment recovery', 'Shipping & tracking', 'Products', 'Inventory & warehouses', 'Customers', 'Point of sale', 'Social commerce', 'Stores & channels', 'Team & permissions', 'Custom domains']) {
       expect(screen.getByRole('link', { name: label })).toBeTruthy();
     }
   });
