@@ -14,7 +14,10 @@ alter table public.commerce_ai_action_approvals
     'product_status_update',
     'product_create',
     'product_update',
-    'inventory_reorder_rule_upsert'
+    'inventory_reorder_rule_upsert',
+    'product_category_assign',
+    'category_create',
+    'category_update'
   ));
 
 create or replace function commerce_private.request_commerce_ai_action_approval_internal(
@@ -41,6 +44,7 @@ declare
   v_product public.commerce_products%rowtype;
   v_variant public.commerce_product_variants%rowtype;
   v_inventory public.commerce_inventory_levels%rowtype;
+  v_category public.commerce_product_categories%rowtype;
 begin
   if v_actor is null or p_tool_key is null or not commerce_private.has_workspace_role(
     p_workspace_id, array['owner','admin','manager']::text[]
@@ -49,7 +53,8 @@ begin
   end if;
   if p_tool_key not in (
     'variant_price_update','inventory_adjustment','product_status_update',
-    'product_create','product_update','inventory_reorder_rule_upsert'
+    'product_create','product_update','inventory_reorder_rule_upsert',
+    'product_category_assign','category_create','category_update'
   ) or p_arguments is null or jsonb_typeof(p_arguments) <> 'object'
     or p_rationale is null or char_length(btrim(p_rationale)) not between 10 and 500
     or p_idempotency_key is null or char_length(p_idempotency_key) not between 16 and 128 then
@@ -151,8 +156,8 @@ begin
     end if;
 
   elsif p_tool_key = 'product_create' then
-    if (select count(*) from jsonb_object_keys(p_arguments)) <> 7
-      or not (p_arguments ?& array['title','description','sku','price_minor','initial_stock','location_id','status'])
+    if (select count(*) from jsonb_object_keys(p_arguments)) <> 8
+      or not (p_arguments ?& array['title','description','sku','price_minor','initial_stock','location_id','status','category_id'])
       or coalesce(p_arguments->>'status','') not in ('draft','active')
       or coalesce(p_arguments->>'title','') !~ '^.{2,200}($)'
       or (p_arguments->'description' <> 'null'::jsonb and char_length(coalesce(p_arguments->>'description','')) > 2000)
@@ -160,17 +165,24 @@ begin
       or coalesce(p_arguments->>'price_minor','') !~ '^[0-9]{1,12}$'
       or coalesce(p_arguments->>'initial_stock','') !~ '^[0-9]{1,6}$'
       or (p_arguments->>'initial_stock')::integer > 100000
-      or coalesce(p_arguments->>'location_id','') !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' then
+      or coalesce(p_arguments->>'location_id','') !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+      or (p_arguments->'category_id' <> 'null'::jsonb and coalesce(p_arguments->>'category_id','') !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$') then
       raise exception 'Invalid new product proposal' using errcode = '22023';
     end if;
     v_location_id := (p_arguments->>'location_id')::uuid;
     if not exists (select 1 from public.commerce_inventory_locations l where l.id=v_location_id and l.workspace_id=p_workspace_id) then
       raise exception 'Product inventory location not found in this workspace' using errcode = '23503';
     end if;
+    if p_arguments->'category_id' <> 'null'::jsonb and not exists (
+      select 1 from public.commerce_product_categories c
+      where c.id=(p_arguments->>'category_id')::uuid and c.workspace_id=p_workspace_id and c.is_active
+    ) then
+      raise exception 'Product category must be active in this workspace' using errcode = '23503';
+    end if;
 
   elsif p_tool_key = 'product_update' then
-    if (select count(*) from jsonb_object_keys(p_arguments)) <> 12
-      or not (p_arguments ?& array['product_id','variant_id','expected_title','expected_description','expected_status','expected_sku','expected_price_minor','title','description','status','sku','price_minor'])
+    if (select count(*) from jsonb_object_keys(p_arguments)) <> 14
+      or not (p_arguments ?& array['product_id','variant_id','expected_title','expected_description','expected_status','expected_sku','expected_price_minor','expected_category_id','title','description','status','sku','price_minor','category_id'])
       or coalesce(p_arguments->>'product_id','') !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
       or coalesce(p_arguments->>'variant_id','') !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
       or coalesce(p_arguments->>'expected_title','') !~ '^.{1,200}$'
@@ -182,7 +194,9 @@ begin
       or (p_arguments->'expected_sku' <> 'null'::jsonb and char_length(coalesce(p_arguments->>'expected_sku','')) > 80)
       or (p_arguments->'sku' <> 'null'::jsonb and char_length(coalesce(p_arguments->>'sku','')) > 80)
       or coalesce(p_arguments->>'expected_price_minor','') !~ '^[0-9]{1,12}$'
-      or coalesce(p_arguments->>'price_minor','') !~ '^[0-9]{1,12}$' then
+      or coalesce(p_arguments->>'price_minor','') !~ '^[0-9]{1,12}$'
+      or (p_arguments->'expected_category_id' <> 'null'::jsonb and coalesce(p_arguments->>'expected_category_id','') !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$')
+      or (p_arguments->'category_id' <> 'null'::jsonb and coalesce(p_arguments->>'category_id','') !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$') then
       raise exception 'Invalid full product update proposal' using errcode = '22023';
     end if;
     v_product_id := (p_arguments->>'product_id')::uuid;
@@ -197,8 +211,1461 @@ begin
       or v_product.description is distinct from p_arguments->>'expected_description'
       or v_product.status is distinct from p_arguments->>'expected_status'
       or v_variant.sku is distinct from p_arguments->>'expected_sku'
-      or v_variant.price_minor <> (p_arguments->>'expected_price_minor')::bigint then
+      or v_variant.price_minor <> (p_arguments->>'expected_price_minor')::bigint
+      or v_product.category_id is distinct from (p_arguments->>'expected_category_id')::uuid then
       raise exception 'Product or variant snapshot is stale; refresh the proposal' using errcode = '23514';
+    end if;
+    if p_arguments->'category_id' <> 'null'::jsonb and not exists (
+      select 1 from public.commerce_product_categories c
+      where c.id=(p_arguments->>'category_id')::uuid and c.workspace_id=p_workspace_id and c.is_active
+    ) then
+      raise exception 'Product category must be active in this workspace' using errcode = '23503';
+    end if;
+
+  elsif p_tool_key = 'product_category_assign' then
+    if (select count(*) from jsonb_object_keys(p_arguments)) <> 3
+      or not (p_arguments ?& array['product_id','expected_category_id','category_id'])
+      or coalesce(p_arguments->>'product_id','') !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}
+    if (select count(*) from jsonb_object_keys(p_arguments)) <> 8
+      or not (p_arguments ?& array['variant_id','location_id','reorder_point','target_quantity','lead_time_days','preferred_supplier_name','is_active','expected_rule'])
+      or coalesce(p_arguments->>'variant_id','') !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+      or coalesce(p_arguments->>'location_id','') !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+      or coalesce(p_arguments->>'reorder_point','') !~ '^[0-9]{1,10}$'
+      or coalesce(p_arguments->>'target_quantity','') !~ '^[0-9]{1,10}$'
+      or (p_arguments->>'target_quantity')::bigint <= (p_arguments->>'reorder_point')::bigint
+      or coalesce(p_arguments->>'lead_time_days','') !~ '^[0-9]{1,3}$'
+      or (p_arguments->>'lead_time_days')::integer > 365
+      or (p_arguments->'preferred_supplier_name' <> 'null'::jsonb and char_length(coalesce(p_arguments->>'preferred_supplier_name','')) > 160)
+      or coalesce(p_arguments->>'is_active','') not in ('true','false')
+      or not (p_arguments ? 'expected_rule') then
+      raise exception 'Invalid inventory reorder rule proposal' using errcode = '22023';
+    end if;
+    v_variant_id := (p_arguments->>'variant_id')::uuid;
+    v_location_id := (p_arguments->>'location_id')::uuid;
+    v_expected_rule := p_arguments->'expected_rule';
+    if v_expected_rule <> 'null'::jsonb and (
+      jsonb_typeof(v_expected_rule) <> 'object'
+      or (select count(*) from jsonb_object_keys(v_expected_rule)) <> 5
+      or not (v_expected_rule ?& array['reorder_point','target_quantity','lead_time_days','preferred_supplier_name','is_active'])
+      or coalesce(v_expected_rule->>'reorder_point','') !~ '^[0-9]{1,10}$'
+      or coalesce(v_expected_rule->>'target_quantity','') !~ '^[0-9]{1,10}$'
+      or coalesce(v_expected_rule->>'lead_time_days','') !~ '^[0-9]{1,3}$'
+      or (v_expected_rule->'preferred_supplier_name' <> 'null'::jsonb and char_length(coalesce(v_expected_rule->>'preferred_supplier_name','')) > 160)
+      or coalesce(v_expected_rule->>'is_active','') not in ('true','false')
+    ) then
+      raise exception 'Invalid expected replenishment rule snapshot' using errcode = '22023';
+    end if;
+    if not exists (select 1 from public.commerce_product_variants pv where pv.id=v_variant_id and pv.workspace_id=p_workspace_id)
+      or not exists (select 1 from public.commerce_inventory_locations l where l.id=v_location_id and l.workspace_id=p_workspace_id)
+      or not exists (select 1 from public.commerce_inventory_levels il where il.workspace_id=p_workspace_id and il.variant_id=v_variant_id and il.location_id=v_location_id) then
+      raise exception 'Replenishment rule product/location has no inventory row in this workspace' using errcode = '23503';
+    end if;
+    select * into v_rule
+    from public.commerce_inventory_reorder_rules r
+    where r.workspace_id=p_workspace_id and r.variant_id=v_variant_id and r.location_id=v_location_id;
+    if v_expected_rule = 'null'::jsonb and found then
+      raise exception 'A replenishment rule was created after this proposal; refresh it' using errcode = '23514';
+    elsif v_expected_rule <> 'null'::jsonb and (
+      not found
+      or v_rule.reorder_point <> (v_expected_rule->>'reorder_point')::integer
+      or v_rule.target_quantity <> (v_expected_rule->>'target_quantity')::integer
+      or v_rule.lead_time_days <> (v_expected_rule->>'lead_time_days')::integer
+      or v_rule.preferred_supplier_name is distinct from v_expected_rule->>'preferred_supplier_name'
+      or v_rule.is_active <> (v_expected_rule->>'is_active')::boolean
+    ) then
+      raise exception 'The replenishment rule changed after this proposal; refresh it' using errcode = '23514';
+    end if;
+  end if;
+
+  select a.id into v_id
+  from public.commerce_ai_action_approvals a
+  where a.workspace_id = p_workspace_id and a.idempotency_key = p_idempotency_key;
+  if found then
+    if not exists (
+      select 1 from public.commerce_ai_action_approvals a
+      where a.id = v_id and a.requested_by = v_actor
+        and a.tool_key = p_tool_key and a.arguments = p_arguments
+    ) then
+      raise exception 'Idempotency key was already used for a different proposal' using errcode = '23505';
+    end if;
+    return v_id;
+  end if;
+
+  insert into public.commerce_ai_action_approvals(
+    workspace_id, requested_by, tool_key, arguments, rationale, idempotency_key
+  ) values (
+    p_workspace_id, v_actor, p_tool_key, p_arguments, btrim(p_rationale), p_idempotency_key
+  ) returning id into v_id;
+
+  insert into public.commerce_audit_logs(
+    workspace_id, actor_user_id, action, entity_type, entity_id, metadata
+  ) values (
+    p_workspace_id, v_actor, 'ai_action.proposed', 'ai_action_approval', v_id,
+    jsonb_build_object('tool_key', p_tool_key, 'requester_role', v_role)
+  );
+
+  return v_id;
+end;
+$$;
+revoke all on function commerce_private.request_commerce_ai_action_approval_internal(uuid,text,jsonb,text,text)
+  from public, anon, authenticated, service_role;
+
+
+      or (p_arguments->'expected_category_id' <> 'null'::jsonb and coalesce(p_arguments->>'expected_category_id','') !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}
+    if (select count(*) from jsonb_object_keys(p_arguments)) <> 8
+      or not (p_arguments ?& array['variant_id','location_id','reorder_point','target_quantity','lead_time_days','preferred_supplier_name','is_active','expected_rule'])
+      or coalesce(p_arguments->>'variant_id','') !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+      or coalesce(p_arguments->>'location_id','') !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+      or coalesce(p_arguments->>'reorder_point','') !~ '^[0-9]{1,10}$'
+      or coalesce(p_arguments->>'target_quantity','') !~ '^[0-9]{1,10}$'
+      or (p_arguments->>'target_quantity')::bigint <= (p_arguments->>'reorder_point')::bigint
+      or coalesce(p_arguments->>'lead_time_days','') !~ '^[0-9]{1,3}$'
+      or (p_arguments->>'lead_time_days')::integer > 365
+      or (p_arguments->'preferred_supplier_name' <> 'null'::jsonb and char_length(coalesce(p_arguments->>'preferred_supplier_name','')) > 160)
+      or coalesce(p_arguments->>'is_active','') not in ('true','false')
+      or not (p_arguments ? 'expected_rule') then
+      raise exception 'Invalid inventory reorder rule proposal' using errcode = '22023';
+    end if;
+    v_variant_id := (p_arguments->>'variant_id')::uuid;
+    v_location_id := (p_arguments->>'location_id')::uuid;
+    v_expected_rule := p_arguments->'expected_rule';
+    if v_expected_rule <> 'null'::jsonb and (
+      jsonb_typeof(v_expected_rule) <> 'object'
+      or (select count(*) from jsonb_object_keys(v_expected_rule)) <> 5
+      or not (v_expected_rule ?& array['reorder_point','target_quantity','lead_time_days','preferred_supplier_name','is_active'])
+      or coalesce(v_expected_rule->>'reorder_point','') !~ '^[0-9]{1,10}$'
+      or coalesce(v_expected_rule->>'target_quantity','') !~ '^[0-9]{1,10}$'
+      or coalesce(v_expected_rule->>'lead_time_days','') !~ '^[0-9]{1,3}$'
+      or (v_expected_rule->'preferred_supplier_name' <> 'null'::jsonb and char_length(coalesce(v_expected_rule->>'preferred_supplier_name','')) > 160)
+      or coalesce(v_expected_rule->>'is_active','') not in ('true','false')
+    ) then
+      raise exception 'Invalid expected replenishment rule snapshot' using errcode = '22023';
+    end if;
+    if not exists (select 1 from public.commerce_product_variants pv where pv.id=v_variant_id and pv.workspace_id=p_workspace_id)
+      or not exists (select 1 from public.commerce_inventory_locations l where l.id=v_location_id and l.workspace_id=p_workspace_id)
+      or not exists (select 1 from public.commerce_inventory_levels il where il.workspace_id=p_workspace_id and il.variant_id=v_variant_id and il.location_id=v_location_id) then
+      raise exception 'Replenishment rule product/location has no inventory row in this workspace' using errcode = '23503';
+    end if;
+    select * into v_rule
+    from public.commerce_inventory_reorder_rules r
+    where r.workspace_id=p_workspace_id and r.variant_id=v_variant_id and r.location_id=v_location_id;
+    if v_expected_rule = 'null'::jsonb and found then
+      raise exception 'A replenishment rule was created after this proposal; refresh it' using errcode = '23514';
+    elsif v_expected_rule <> 'null'::jsonb and (
+      not found
+      or v_rule.reorder_point <> (v_expected_rule->>'reorder_point')::integer
+      or v_rule.target_quantity <> (v_expected_rule->>'target_quantity')::integer
+      or v_rule.lead_time_days <> (v_expected_rule->>'lead_time_days')::integer
+      or v_rule.preferred_supplier_name is distinct from v_expected_rule->>'preferred_supplier_name'
+      or v_rule.is_active <> (v_expected_rule->>'is_active')::boolean
+    ) then
+      raise exception 'The replenishment rule changed after this proposal; refresh it' using errcode = '23514';
+    end if;
+  end if;
+
+  select a.id into v_id
+  from public.commerce_ai_action_approvals a
+  where a.workspace_id = p_workspace_id and a.idempotency_key = p_idempotency_key;
+  if found then
+    if not exists (
+      select 1 from public.commerce_ai_action_approvals a
+      where a.id = v_id and a.requested_by = v_actor
+        and a.tool_key = p_tool_key and a.arguments = p_arguments
+    ) then
+      raise exception 'Idempotency key was already used for a different proposal' using errcode = '23505';
+    end if;
+    return v_id;
+  end if;
+
+  insert into public.commerce_ai_action_approvals(
+    workspace_id, requested_by, tool_key, arguments, rationale, idempotency_key
+  ) values (
+    p_workspace_id, v_actor, p_tool_key, p_arguments, btrim(p_rationale), p_idempotency_key
+  ) returning id into v_id;
+
+  insert into public.commerce_audit_logs(
+    workspace_id, actor_user_id, action, entity_type, entity_id, metadata
+  ) values (
+    p_workspace_id, v_actor, 'ai_action.proposed', 'ai_action_approval', v_id,
+    jsonb_build_object('tool_key', p_tool_key, 'requester_role', v_role)
+  );
+
+  return v_id;
+end;
+$$;
+revoke all on function commerce_private.request_commerce_ai_action_approval_internal(uuid,text,jsonb,text,text)
+  from public, anon, authenticated, service_role;
+
+)
+      or (p_arguments->'category_id' <> 'null'::jsonb and coalesce(p_arguments->>'category_id','') !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}
+    if (select count(*) from jsonb_object_keys(p_arguments)) <> 8
+      or not (p_arguments ?& array['variant_id','location_id','reorder_point','target_quantity','lead_time_days','preferred_supplier_name','is_active','expected_rule'])
+      or coalesce(p_arguments->>'variant_id','') !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+      or coalesce(p_arguments->>'location_id','') !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+      or coalesce(p_arguments->>'reorder_point','') !~ '^[0-9]{1,10}$'
+      or coalesce(p_arguments->>'target_quantity','') !~ '^[0-9]{1,10}$'
+      or (p_arguments->>'target_quantity')::bigint <= (p_arguments->>'reorder_point')::bigint
+      or coalesce(p_arguments->>'lead_time_days','') !~ '^[0-9]{1,3}$'
+      or (p_arguments->>'lead_time_days')::integer > 365
+      or (p_arguments->'preferred_supplier_name' <> 'null'::jsonb and char_length(coalesce(p_arguments->>'preferred_supplier_name','')) > 160)
+      or coalesce(p_arguments->>'is_active','') not in ('true','false')
+      or not (p_arguments ? 'expected_rule') then
+      raise exception 'Invalid inventory reorder rule proposal' using errcode = '22023';
+    end if;
+    v_variant_id := (p_arguments->>'variant_id')::uuid;
+    v_location_id := (p_arguments->>'location_id')::uuid;
+    v_expected_rule := p_arguments->'expected_rule';
+    if v_expected_rule <> 'null'::jsonb and (
+      jsonb_typeof(v_expected_rule) <> 'object'
+      or (select count(*) from jsonb_object_keys(v_expected_rule)) <> 5
+      or not (v_expected_rule ?& array['reorder_point','target_quantity','lead_time_days','preferred_supplier_name','is_active'])
+      or coalesce(v_expected_rule->>'reorder_point','') !~ '^[0-9]{1,10}$'
+      or coalesce(v_expected_rule->>'target_quantity','') !~ '^[0-9]{1,10}$'
+      or coalesce(v_expected_rule->>'lead_time_days','') !~ '^[0-9]{1,3}$'
+      or (v_expected_rule->'preferred_supplier_name' <> 'null'::jsonb and char_length(coalesce(v_expected_rule->>'preferred_supplier_name','')) > 160)
+      or coalesce(v_expected_rule->>'is_active','') not in ('true','false')
+    ) then
+      raise exception 'Invalid expected replenishment rule snapshot' using errcode = '22023';
+    end if;
+    if not exists (select 1 from public.commerce_product_variants pv where pv.id=v_variant_id and pv.workspace_id=p_workspace_id)
+      or not exists (select 1 from public.commerce_inventory_locations l where l.id=v_location_id and l.workspace_id=p_workspace_id)
+      or not exists (select 1 from public.commerce_inventory_levels il where il.workspace_id=p_workspace_id and il.variant_id=v_variant_id and il.location_id=v_location_id) then
+      raise exception 'Replenishment rule product/location has no inventory row in this workspace' using errcode = '23503';
+    end if;
+    select * into v_rule
+    from public.commerce_inventory_reorder_rules r
+    where r.workspace_id=p_workspace_id and r.variant_id=v_variant_id and r.location_id=v_location_id;
+    if v_expected_rule = 'null'::jsonb and found then
+      raise exception 'A replenishment rule was created after this proposal; refresh it' using errcode = '23514';
+    elsif v_expected_rule <> 'null'::jsonb and (
+      not found
+      or v_rule.reorder_point <> (v_expected_rule->>'reorder_point')::integer
+      or v_rule.target_quantity <> (v_expected_rule->>'target_quantity')::integer
+      or v_rule.lead_time_days <> (v_expected_rule->>'lead_time_days')::integer
+      or v_rule.preferred_supplier_name is distinct from v_expected_rule->>'preferred_supplier_name'
+      or v_rule.is_active <> (v_expected_rule->>'is_active')::boolean
+    ) then
+      raise exception 'The replenishment rule changed after this proposal; refresh it' using errcode = '23514';
+    end if;
+  end if;
+
+  select a.id into v_id
+  from public.commerce_ai_action_approvals a
+  where a.workspace_id = p_workspace_id and a.idempotency_key = p_idempotency_key;
+  if found then
+    if not exists (
+      select 1 from public.commerce_ai_action_approvals a
+      where a.id = v_id and a.requested_by = v_actor
+        and a.tool_key = p_tool_key and a.arguments = p_arguments
+    ) then
+      raise exception 'Idempotency key was already used for a different proposal' using errcode = '23505';
+    end if;
+    return v_id;
+  end if;
+
+  insert into public.commerce_ai_action_approvals(
+    workspace_id, requested_by, tool_key, arguments, rationale, idempotency_key
+  ) values (
+    p_workspace_id, v_actor, p_tool_key, p_arguments, btrim(p_rationale), p_idempotency_key
+  ) returning id into v_id;
+
+  insert into public.commerce_audit_logs(
+    workspace_id, actor_user_id, action, entity_type, entity_id, metadata
+  ) values (
+    p_workspace_id, v_actor, 'ai_action.proposed', 'ai_action_approval', v_id,
+    jsonb_build_object('tool_key', p_tool_key, 'requester_role', v_role)
+  );
+
+  return v_id;
+end;
+$$;
+revoke all on function commerce_private.request_commerce_ai_action_approval_internal(uuid,text,jsonb,text,text)
+  from public, anon, authenticated, service_role;
+
+)
+      or p_arguments->'expected_category_id' = p_arguments->'category_id' then
+      raise exception 'Invalid product category assignment proposal' using errcode = '22023';
+    end if;
+    v_product_id := (p_arguments->>'product_id')::uuid;
+    select * into v_product from public.commerce_products p
+    where p.id=v_product_id and p.workspace_id=p_workspace_id;
+    if not found then raise exception 'Product not found in this workspace' using errcode = '23503'; end if;
+    if v_product.category_id is distinct from (p_arguments->>'expected_category_id')::uuid then
+      raise exception 'Product category changed after this proposal; refresh it' using errcode = '23514';
+    end if;
+    if p_arguments->'category_id' <> 'null'::jsonb and not exists (
+      select 1 from public.commerce_product_categories c
+      where c.id=(p_arguments->>'category_id')::uuid and c.workspace_id=p_workspace_id and c.is_active
+    ) then
+      raise exception 'Target category must be active in this workspace' using errcode = '23503';
+    end if;
+
+  elsif p_tool_key = 'category_create' then
+    if (select count(*) from jsonb_object_keys(p_arguments)) <> 5
+      or not (p_arguments ?& array['name','slug','parent_id','description','sort_order'])
+      or coalesce(p_arguments->>'name','') !~ '^.{1,80}
+    if (select count(*) from jsonb_object_keys(p_arguments)) <> 8
+      or not (p_arguments ?& array['variant_id','location_id','reorder_point','target_quantity','lead_time_days','preferred_supplier_name','is_active','expected_rule'])
+      or coalesce(p_arguments->>'variant_id','') !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+      or coalesce(p_arguments->>'location_id','') !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+      or coalesce(p_arguments->>'reorder_point','') !~ '^[0-9]{1,10}$'
+      or coalesce(p_arguments->>'target_quantity','') !~ '^[0-9]{1,10}$'
+      or (p_arguments->>'target_quantity')::bigint <= (p_arguments->>'reorder_point')::bigint
+      or coalesce(p_arguments->>'lead_time_days','') !~ '^[0-9]{1,3}$'
+      or (p_arguments->>'lead_time_days')::integer > 365
+      or (p_arguments->'preferred_supplier_name' <> 'null'::jsonb and char_length(coalesce(p_arguments->>'preferred_supplier_name','')) > 160)
+      or coalesce(p_arguments->>'is_active','') not in ('true','false')
+      or not (p_arguments ? 'expected_rule') then
+      raise exception 'Invalid inventory reorder rule proposal' using errcode = '22023';
+    end if;
+    v_variant_id := (p_arguments->>'variant_id')::uuid;
+    v_location_id := (p_arguments->>'location_id')::uuid;
+    v_expected_rule := p_arguments->'expected_rule';
+    if v_expected_rule <> 'null'::jsonb and (
+      jsonb_typeof(v_expected_rule) <> 'object'
+      or (select count(*) from jsonb_object_keys(v_expected_rule)) <> 5
+      or not (v_expected_rule ?& array['reorder_point','target_quantity','lead_time_days','preferred_supplier_name','is_active'])
+      or coalesce(v_expected_rule->>'reorder_point','') !~ '^[0-9]{1,10}$'
+      or coalesce(v_expected_rule->>'target_quantity','') !~ '^[0-9]{1,10}$'
+      or coalesce(v_expected_rule->>'lead_time_days','') !~ '^[0-9]{1,3}$'
+      or (v_expected_rule->'preferred_supplier_name' <> 'null'::jsonb and char_length(coalesce(v_expected_rule->>'preferred_supplier_name','')) > 160)
+      or coalesce(v_expected_rule->>'is_active','') not in ('true','false')
+    ) then
+      raise exception 'Invalid expected replenishment rule snapshot' using errcode = '22023';
+    end if;
+    if not exists (select 1 from public.commerce_product_variants pv where pv.id=v_variant_id and pv.workspace_id=p_workspace_id)
+      or not exists (select 1 from public.commerce_inventory_locations l where l.id=v_location_id and l.workspace_id=p_workspace_id)
+      or not exists (select 1 from public.commerce_inventory_levels il where il.workspace_id=p_workspace_id and il.variant_id=v_variant_id and il.location_id=v_location_id) then
+      raise exception 'Replenishment rule product/location has no inventory row in this workspace' using errcode = '23503';
+    end if;
+    select * into v_rule
+    from public.commerce_inventory_reorder_rules r
+    where r.workspace_id=p_workspace_id and r.variant_id=v_variant_id and r.location_id=v_location_id;
+    if v_expected_rule = 'null'::jsonb and found then
+      raise exception 'A replenishment rule was created after this proposal; refresh it' using errcode = '23514';
+    elsif v_expected_rule <> 'null'::jsonb and (
+      not found
+      or v_rule.reorder_point <> (v_expected_rule->>'reorder_point')::integer
+      or v_rule.target_quantity <> (v_expected_rule->>'target_quantity')::integer
+      or v_rule.lead_time_days <> (v_expected_rule->>'lead_time_days')::integer
+      or v_rule.preferred_supplier_name is distinct from v_expected_rule->>'preferred_supplier_name'
+      or v_rule.is_active <> (v_expected_rule->>'is_active')::boolean
+    ) then
+      raise exception 'The replenishment rule changed after this proposal; refresh it' using errcode = '23514';
+    end if;
+  end if;
+
+  select a.id into v_id
+  from public.commerce_ai_action_approvals a
+  where a.workspace_id = p_workspace_id and a.idempotency_key = p_idempotency_key;
+  if found then
+    if not exists (
+      select 1 from public.commerce_ai_action_approvals a
+      where a.id = v_id and a.requested_by = v_actor
+        and a.tool_key = p_tool_key and a.arguments = p_arguments
+    ) then
+      raise exception 'Idempotency key was already used for a different proposal' using errcode = '23505';
+    end if;
+    return v_id;
+  end if;
+
+  insert into public.commerce_ai_action_approvals(
+    workspace_id, requested_by, tool_key, arguments, rationale, idempotency_key
+  ) values (
+    p_workspace_id, v_actor, p_tool_key, p_arguments, btrim(p_rationale), p_idempotency_key
+  ) returning id into v_id;
+
+  insert into public.commerce_audit_logs(
+    workspace_id, actor_user_id, action, entity_type, entity_id, metadata
+  ) values (
+    p_workspace_id, v_actor, 'ai_action.proposed', 'ai_action_approval', v_id,
+    jsonb_build_object('tool_key', p_tool_key, 'requester_role', v_role)
+  );
+
+  return v_id;
+end;
+$$;
+revoke all on function commerce_private.request_commerce_ai_action_approval_internal(uuid,text,jsonb,text,text)
+  from public, anon, authenticated, service_role;
+
+
+      or coalesce(p_arguments->>'slug','') !~ '^[a-z0-9]+(-[a-z0-9]+)*
+    if (select count(*) from jsonb_object_keys(p_arguments)) <> 8
+      or not (p_arguments ?& array['variant_id','location_id','reorder_point','target_quantity','lead_time_days','preferred_supplier_name','is_active','expected_rule'])
+      or coalesce(p_arguments->>'variant_id','') !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+      or coalesce(p_arguments->>'location_id','') !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+      or coalesce(p_arguments->>'reorder_point','') !~ '^[0-9]{1,10}$'
+      or coalesce(p_arguments->>'target_quantity','') !~ '^[0-9]{1,10}$'
+      or (p_arguments->>'target_quantity')::bigint <= (p_arguments->>'reorder_point')::bigint
+      or coalesce(p_arguments->>'lead_time_days','') !~ '^[0-9]{1,3}$'
+      or (p_arguments->>'lead_time_days')::integer > 365
+      or (p_arguments->'preferred_supplier_name' <> 'null'::jsonb and char_length(coalesce(p_arguments->>'preferred_supplier_name','')) > 160)
+      or coalesce(p_arguments->>'is_active','') not in ('true','false')
+      or not (p_arguments ? 'expected_rule') then
+      raise exception 'Invalid inventory reorder rule proposal' using errcode = '22023';
+    end if;
+    v_variant_id := (p_arguments->>'variant_id')::uuid;
+    v_location_id := (p_arguments->>'location_id')::uuid;
+    v_expected_rule := p_arguments->'expected_rule';
+    if v_expected_rule <> 'null'::jsonb and (
+      jsonb_typeof(v_expected_rule) <> 'object'
+      or (select count(*) from jsonb_object_keys(v_expected_rule)) <> 5
+      or not (v_expected_rule ?& array['reorder_point','target_quantity','lead_time_days','preferred_supplier_name','is_active'])
+      or coalesce(v_expected_rule->>'reorder_point','') !~ '^[0-9]{1,10}$'
+      or coalesce(v_expected_rule->>'target_quantity','') !~ '^[0-9]{1,10}$'
+      or coalesce(v_expected_rule->>'lead_time_days','') !~ '^[0-9]{1,3}$'
+      or (v_expected_rule->'preferred_supplier_name' <> 'null'::jsonb and char_length(coalesce(v_expected_rule->>'preferred_supplier_name','')) > 160)
+      or coalesce(v_expected_rule->>'is_active','') not in ('true','false')
+    ) then
+      raise exception 'Invalid expected replenishment rule snapshot' using errcode = '22023';
+    end if;
+    if not exists (select 1 from public.commerce_product_variants pv where pv.id=v_variant_id and pv.workspace_id=p_workspace_id)
+      or not exists (select 1 from public.commerce_inventory_locations l where l.id=v_location_id and l.workspace_id=p_workspace_id)
+      or not exists (select 1 from public.commerce_inventory_levels il where il.workspace_id=p_workspace_id and il.variant_id=v_variant_id and il.location_id=v_location_id) then
+      raise exception 'Replenishment rule product/location has no inventory row in this workspace' using errcode = '23503';
+    end if;
+    select * into v_rule
+    from public.commerce_inventory_reorder_rules r
+    where r.workspace_id=p_workspace_id and r.variant_id=v_variant_id and r.location_id=v_location_id;
+    if v_expected_rule = 'null'::jsonb and found then
+      raise exception 'A replenishment rule was created after this proposal; refresh it' using errcode = '23514';
+    elsif v_expected_rule <> 'null'::jsonb and (
+      not found
+      or v_rule.reorder_point <> (v_expected_rule->>'reorder_point')::integer
+      or v_rule.target_quantity <> (v_expected_rule->>'target_quantity')::integer
+      or v_rule.lead_time_days <> (v_expected_rule->>'lead_time_days')::integer
+      or v_rule.preferred_supplier_name is distinct from v_expected_rule->>'preferred_supplier_name'
+      or v_rule.is_active <> (v_expected_rule->>'is_active')::boolean
+    ) then
+      raise exception 'The replenishment rule changed after this proposal; refresh it' using errcode = '23514';
+    end if;
+  end if;
+
+  select a.id into v_id
+  from public.commerce_ai_action_approvals a
+  where a.workspace_id = p_workspace_id and a.idempotency_key = p_idempotency_key;
+  if found then
+    if not exists (
+      select 1 from public.commerce_ai_action_approvals a
+      where a.id = v_id and a.requested_by = v_actor
+        and a.tool_key = p_tool_key and a.arguments = p_arguments
+    ) then
+      raise exception 'Idempotency key was already used for a different proposal' using errcode = '23505';
+    end if;
+    return v_id;
+  end if;
+
+  insert into public.commerce_ai_action_approvals(
+    workspace_id, requested_by, tool_key, arguments, rationale, idempotency_key
+  ) values (
+    p_workspace_id, v_actor, p_tool_key, p_arguments, btrim(p_rationale), p_idempotency_key
+  ) returning id into v_id;
+
+  insert into public.commerce_audit_logs(
+    workspace_id, actor_user_id, action, entity_type, entity_id, metadata
+  ) values (
+    p_workspace_id, v_actor, 'ai_action.proposed', 'ai_action_approval', v_id,
+    jsonb_build_object('tool_key', p_tool_key, 'requester_role', v_role)
+  );
+
+  return v_id;
+end;
+$$;
+revoke all on function commerce_private.request_commerce_ai_action_approval_internal(uuid,text,jsonb,text,text)
+  from public, anon, authenticated, service_role;
+
+
+      or char_length(coalesce(p_arguments->>'slug','')) > 80
+      or (p_arguments->'parent_id' <> 'null'::jsonb and coalesce(p_arguments->>'parent_id','') !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}
+    if (select count(*) from jsonb_object_keys(p_arguments)) <> 8
+      or not (p_arguments ?& array['variant_id','location_id','reorder_point','target_quantity','lead_time_days','preferred_supplier_name','is_active','expected_rule'])
+      or coalesce(p_arguments->>'variant_id','') !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+      or coalesce(p_arguments->>'location_id','') !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+      or coalesce(p_arguments->>'reorder_point','') !~ '^[0-9]{1,10}$'
+      or coalesce(p_arguments->>'target_quantity','') !~ '^[0-9]{1,10}$'
+      or (p_arguments->>'target_quantity')::bigint <= (p_arguments->>'reorder_point')::bigint
+      or coalesce(p_arguments->>'lead_time_days','') !~ '^[0-9]{1,3}$'
+      or (p_arguments->>'lead_time_days')::integer > 365
+      or (p_arguments->'preferred_supplier_name' <> 'null'::jsonb and char_length(coalesce(p_arguments->>'preferred_supplier_name','')) > 160)
+      or coalesce(p_arguments->>'is_active','') not in ('true','false')
+      or not (p_arguments ? 'expected_rule') then
+      raise exception 'Invalid inventory reorder rule proposal' using errcode = '22023';
+    end if;
+    v_variant_id := (p_arguments->>'variant_id')::uuid;
+    v_location_id := (p_arguments->>'location_id')::uuid;
+    v_expected_rule := p_arguments->'expected_rule';
+    if v_expected_rule <> 'null'::jsonb and (
+      jsonb_typeof(v_expected_rule) <> 'object'
+      or (select count(*) from jsonb_object_keys(v_expected_rule)) <> 5
+      or not (v_expected_rule ?& array['reorder_point','target_quantity','lead_time_days','preferred_supplier_name','is_active'])
+      or coalesce(v_expected_rule->>'reorder_point','') !~ '^[0-9]{1,10}$'
+      or coalesce(v_expected_rule->>'target_quantity','') !~ '^[0-9]{1,10}$'
+      or coalesce(v_expected_rule->>'lead_time_days','') !~ '^[0-9]{1,3}$'
+      or (v_expected_rule->'preferred_supplier_name' <> 'null'::jsonb and char_length(coalesce(v_expected_rule->>'preferred_supplier_name','')) > 160)
+      or coalesce(v_expected_rule->>'is_active','') not in ('true','false')
+    ) then
+      raise exception 'Invalid expected replenishment rule snapshot' using errcode = '22023';
+    end if;
+    if not exists (select 1 from public.commerce_product_variants pv where pv.id=v_variant_id and pv.workspace_id=p_workspace_id)
+      or not exists (select 1 from public.commerce_inventory_locations l where l.id=v_location_id and l.workspace_id=p_workspace_id)
+      or not exists (select 1 from public.commerce_inventory_levels il where il.workspace_id=p_workspace_id and il.variant_id=v_variant_id and il.location_id=v_location_id) then
+      raise exception 'Replenishment rule product/location has no inventory row in this workspace' using errcode = '23503';
+    end if;
+    select * into v_rule
+    from public.commerce_inventory_reorder_rules r
+    where r.workspace_id=p_workspace_id and r.variant_id=v_variant_id and r.location_id=v_location_id;
+    if v_expected_rule = 'null'::jsonb and found then
+      raise exception 'A replenishment rule was created after this proposal; refresh it' using errcode = '23514';
+    elsif v_expected_rule <> 'null'::jsonb and (
+      not found
+      or v_rule.reorder_point <> (v_expected_rule->>'reorder_point')::integer
+      or v_rule.target_quantity <> (v_expected_rule->>'target_quantity')::integer
+      or v_rule.lead_time_days <> (v_expected_rule->>'lead_time_days')::integer
+      or v_rule.preferred_supplier_name is distinct from v_expected_rule->>'preferred_supplier_name'
+      or v_rule.is_active <> (v_expected_rule->>'is_active')::boolean
+    ) then
+      raise exception 'The replenishment rule changed after this proposal; refresh it' using errcode = '23514';
+    end if;
+  end if;
+
+  select a.id into v_id
+  from public.commerce_ai_action_approvals a
+  where a.workspace_id = p_workspace_id and a.idempotency_key = p_idempotency_key;
+  if found then
+    if not exists (
+      select 1 from public.commerce_ai_action_approvals a
+      where a.id = v_id and a.requested_by = v_actor
+        and a.tool_key = p_tool_key and a.arguments = p_arguments
+    ) then
+      raise exception 'Idempotency key was already used for a different proposal' using errcode = '23505';
+    end if;
+    return v_id;
+  end if;
+
+  insert into public.commerce_ai_action_approvals(
+    workspace_id, requested_by, tool_key, arguments, rationale, idempotency_key
+  ) values (
+    p_workspace_id, v_actor, p_tool_key, p_arguments, btrim(p_rationale), p_idempotency_key
+  ) returning id into v_id;
+
+  insert into public.commerce_audit_logs(
+    workspace_id, actor_user_id, action, entity_type, entity_id, metadata
+  ) values (
+    p_workspace_id, v_actor, 'ai_action.proposed', 'ai_action_approval', v_id,
+    jsonb_build_object('tool_key', p_tool_key, 'requester_role', v_role)
+  );
+
+  return v_id;
+end;
+$$;
+revoke all on function commerce_private.request_commerce_ai_action_approval_internal(uuid,text,jsonb,text,text)
+  from public, anon, authenticated, service_role;
+
+)
+      or (p_arguments->'description' <> 'null'::jsonb and char_length(coalesce(p_arguments->>'description','')) > 500)
+      or coalesce(p_arguments->>'sort_order','') !~ '^-?[0-9]{1,6}
+    if (select count(*) from jsonb_object_keys(p_arguments)) <> 8
+      or not (p_arguments ?& array['variant_id','location_id','reorder_point','target_quantity','lead_time_days','preferred_supplier_name','is_active','expected_rule'])
+      or coalesce(p_arguments->>'variant_id','') !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+      or coalesce(p_arguments->>'location_id','') !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+      or coalesce(p_arguments->>'reorder_point','') !~ '^[0-9]{1,10}$'
+      or coalesce(p_arguments->>'target_quantity','') !~ '^[0-9]{1,10}$'
+      or (p_arguments->>'target_quantity')::bigint <= (p_arguments->>'reorder_point')::bigint
+      or coalesce(p_arguments->>'lead_time_days','') !~ '^[0-9]{1,3}$'
+      or (p_arguments->>'lead_time_days')::integer > 365
+      or (p_arguments->'preferred_supplier_name' <> 'null'::jsonb and char_length(coalesce(p_arguments->>'preferred_supplier_name','')) > 160)
+      or coalesce(p_arguments->>'is_active','') not in ('true','false')
+      or not (p_arguments ? 'expected_rule') then
+      raise exception 'Invalid inventory reorder rule proposal' using errcode = '22023';
+    end if;
+    v_variant_id := (p_arguments->>'variant_id')::uuid;
+    v_location_id := (p_arguments->>'location_id')::uuid;
+    v_expected_rule := p_arguments->'expected_rule';
+    if v_expected_rule <> 'null'::jsonb and (
+      jsonb_typeof(v_expected_rule) <> 'object'
+      or (select count(*) from jsonb_object_keys(v_expected_rule)) <> 5
+      or not (v_expected_rule ?& array['reorder_point','target_quantity','lead_time_days','preferred_supplier_name','is_active'])
+      or coalesce(v_expected_rule->>'reorder_point','') !~ '^[0-9]{1,10}$'
+      or coalesce(v_expected_rule->>'target_quantity','') !~ '^[0-9]{1,10}$'
+      or coalesce(v_expected_rule->>'lead_time_days','') !~ '^[0-9]{1,3}$'
+      or (v_expected_rule->'preferred_supplier_name' <> 'null'::jsonb and char_length(coalesce(v_expected_rule->>'preferred_supplier_name','')) > 160)
+      or coalesce(v_expected_rule->>'is_active','') not in ('true','false')
+    ) then
+      raise exception 'Invalid expected replenishment rule snapshot' using errcode = '22023';
+    end if;
+    if not exists (select 1 from public.commerce_product_variants pv where pv.id=v_variant_id and pv.workspace_id=p_workspace_id)
+      or not exists (select 1 from public.commerce_inventory_locations l where l.id=v_location_id and l.workspace_id=p_workspace_id)
+      or not exists (select 1 from public.commerce_inventory_levels il where il.workspace_id=p_workspace_id and il.variant_id=v_variant_id and il.location_id=v_location_id) then
+      raise exception 'Replenishment rule product/location has no inventory row in this workspace' using errcode = '23503';
+    end if;
+    select * into v_rule
+    from public.commerce_inventory_reorder_rules r
+    where r.workspace_id=p_workspace_id and r.variant_id=v_variant_id and r.location_id=v_location_id;
+    if v_expected_rule = 'null'::jsonb and found then
+      raise exception 'A replenishment rule was created after this proposal; refresh it' using errcode = '23514';
+    elsif v_expected_rule <> 'null'::jsonb and (
+      not found
+      or v_rule.reorder_point <> (v_expected_rule->>'reorder_point')::integer
+      or v_rule.target_quantity <> (v_expected_rule->>'target_quantity')::integer
+      or v_rule.lead_time_days <> (v_expected_rule->>'lead_time_days')::integer
+      or v_rule.preferred_supplier_name is distinct from v_expected_rule->>'preferred_supplier_name'
+      or v_rule.is_active <> (v_expected_rule->>'is_active')::boolean
+    ) then
+      raise exception 'The replenishment rule changed after this proposal; refresh it' using errcode = '23514';
+    end if;
+  end if;
+
+  select a.id into v_id
+  from public.commerce_ai_action_approvals a
+  where a.workspace_id = p_workspace_id and a.idempotency_key = p_idempotency_key;
+  if found then
+    if not exists (
+      select 1 from public.commerce_ai_action_approvals a
+      where a.id = v_id and a.requested_by = v_actor
+        and a.tool_key = p_tool_key and a.arguments = p_arguments
+    ) then
+      raise exception 'Idempotency key was already used for a different proposal' using errcode = '23505';
+    end if;
+    return v_id;
+  end if;
+
+  insert into public.commerce_ai_action_approvals(
+    workspace_id, requested_by, tool_key, arguments, rationale, idempotency_key
+  ) values (
+    p_workspace_id, v_actor, p_tool_key, p_arguments, btrim(p_rationale), p_idempotency_key
+  ) returning id into v_id;
+
+  insert into public.commerce_audit_logs(
+    workspace_id, actor_user_id, action, entity_type, entity_id, metadata
+  ) values (
+    p_workspace_id, v_actor, 'ai_action.proposed', 'ai_action_approval', v_id,
+    jsonb_build_object('tool_key', p_tool_key, 'requester_role', v_role)
+  );
+
+  return v_id;
+end;
+$$;
+revoke all on function commerce_private.request_commerce_ai_action_approval_internal(uuid,text,jsonb,text,text)
+  from public, anon, authenticated, service_role;
+
+
+      or (p_arguments->>'sort_order')::integer not between -100000 and 100000 then
+      raise exception 'Invalid category creation proposal' using errcode = '22023';
+    end if;
+    if p_arguments->'parent_id' <> 'null'::jsonb and not exists (
+      select 1 from public.commerce_product_categories c
+      where c.id=(p_arguments->>'parent_id')::uuid and c.workspace_id=p_workspace_id and c.is_active
+    ) then
+      raise exception 'Parent category must be active in this workspace' using errcode = '23503';
+    end if;
+
+  elsif p_tool_key = 'category_update' then
+    if (select count(*) from jsonb_object_keys(p_arguments)) <> 8
+      or not (p_arguments ?& array['category_id','expected_category','name','slug','parent_id','description','sort_order','is_active'])
+      or coalesce(p_arguments->>'category_id','') !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}
+    if (select count(*) from jsonb_object_keys(p_arguments)) <> 8
+      or not (p_arguments ?& array['variant_id','location_id','reorder_point','target_quantity','lead_time_days','preferred_supplier_name','is_active','expected_rule'])
+      or coalesce(p_arguments->>'variant_id','') !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+      or coalesce(p_arguments->>'location_id','') !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+      or coalesce(p_arguments->>'reorder_point','') !~ '^[0-9]{1,10}$'
+      or coalesce(p_arguments->>'target_quantity','') !~ '^[0-9]{1,10}$'
+      or (p_arguments->>'target_quantity')::bigint <= (p_arguments->>'reorder_point')::bigint
+      or coalesce(p_arguments->>'lead_time_days','') !~ '^[0-9]{1,3}$'
+      or (p_arguments->>'lead_time_days')::integer > 365
+      or (p_arguments->'preferred_supplier_name' <> 'null'::jsonb and char_length(coalesce(p_arguments->>'preferred_supplier_name','')) > 160)
+      or coalesce(p_arguments->>'is_active','') not in ('true','false')
+      or not (p_arguments ? 'expected_rule') then
+      raise exception 'Invalid inventory reorder rule proposal' using errcode = '22023';
+    end if;
+    v_variant_id := (p_arguments->>'variant_id')::uuid;
+    v_location_id := (p_arguments->>'location_id')::uuid;
+    v_expected_rule := p_arguments->'expected_rule';
+    if v_expected_rule <> 'null'::jsonb and (
+      jsonb_typeof(v_expected_rule) <> 'object'
+      or (select count(*) from jsonb_object_keys(v_expected_rule)) <> 5
+      or not (v_expected_rule ?& array['reorder_point','target_quantity','lead_time_days','preferred_supplier_name','is_active'])
+      or coalesce(v_expected_rule->>'reorder_point','') !~ '^[0-9]{1,10}$'
+      or coalesce(v_expected_rule->>'target_quantity','') !~ '^[0-9]{1,10}$'
+      or coalesce(v_expected_rule->>'lead_time_days','') !~ '^[0-9]{1,3}$'
+      or (v_expected_rule->'preferred_supplier_name' <> 'null'::jsonb and char_length(coalesce(v_expected_rule->>'preferred_supplier_name','')) > 160)
+      or coalesce(v_expected_rule->>'is_active','') not in ('true','false')
+    ) then
+      raise exception 'Invalid expected replenishment rule snapshot' using errcode = '22023';
+    end if;
+    if not exists (select 1 from public.commerce_product_variants pv where pv.id=v_variant_id and pv.workspace_id=p_workspace_id)
+      or not exists (select 1 from public.commerce_inventory_locations l where l.id=v_location_id and l.workspace_id=p_workspace_id)
+      or not exists (select 1 from public.commerce_inventory_levels il where il.workspace_id=p_workspace_id and il.variant_id=v_variant_id and il.location_id=v_location_id) then
+      raise exception 'Replenishment rule product/location has no inventory row in this workspace' using errcode = '23503';
+    end if;
+    select * into v_rule
+    from public.commerce_inventory_reorder_rules r
+    where r.workspace_id=p_workspace_id and r.variant_id=v_variant_id and r.location_id=v_location_id;
+    if v_expected_rule = 'null'::jsonb and found then
+      raise exception 'A replenishment rule was created after this proposal; refresh it' using errcode = '23514';
+    elsif v_expected_rule <> 'null'::jsonb and (
+      not found
+      or v_rule.reorder_point <> (v_expected_rule->>'reorder_point')::integer
+      or v_rule.target_quantity <> (v_expected_rule->>'target_quantity')::integer
+      or v_rule.lead_time_days <> (v_expected_rule->>'lead_time_days')::integer
+      or v_rule.preferred_supplier_name is distinct from v_expected_rule->>'preferred_supplier_name'
+      or v_rule.is_active <> (v_expected_rule->>'is_active')::boolean
+    ) then
+      raise exception 'The replenishment rule changed after this proposal; refresh it' using errcode = '23514';
+    end if;
+  end if;
+
+  select a.id into v_id
+  from public.commerce_ai_action_approvals a
+  where a.workspace_id = p_workspace_id and a.idempotency_key = p_idempotency_key;
+  if found then
+    if not exists (
+      select 1 from public.commerce_ai_action_approvals a
+      where a.id = v_id and a.requested_by = v_actor
+        and a.tool_key = p_tool_key and a.arguments = p_arguments
+    ) then
+      raise exception 'Idempotency key was already used for a different proposal' using errcode = '23505';
+    end if;
+    return v_id;
+  end if;
+
+  insert into public.commerce_ai_action_approvals(
+    workspace_id, requested_by, tool_key, arguments, rationale, idempotency_key
+  ) values (
+    p_workspace_id, v_actor, p_tool_key, p_arguments, btrim(p_rationale), p_idempotency_key
+  ) returning id into v_id;
+
+  insert into public.commerce_audit_logs(
+    workspace_id, actor_user_id, action, entity_type, entity_id, metadata
+  ) values (
+    p_workspace_id, v_actor, 'ai_action.proposed', 'ai_action_approval', v_id,
+    jsonb_build_object('tool_key', p_tool_key, 'requester_role', v_role)
+  );
+
+  return v_id;
+end;
+$$;
+revoke all on function commerce_private.request_commerce_ai_action_approval_internal(uuid,text,jsonb,text,text)
+  from public, anon, authenticated, service_role;
+
+
+      or jsonb_typeof(p_arguments->'expected_category') <> 'object'
+      or (select count(*) from jsonb_object_keys(p_arguments->'expected_category')) <> 6
+      or not (p_arguments->'expected_category' ?& array['name','slug','parent_id','description','sort_order','is_active'])
+      or coalesce(p_arguments->>'name','') !~ '^.{1,80}
+    if (select count(*) from jsonb_object_keys(p_arguments)) <> 8
+      or not (p_arguments ?& array['variant_id','location_id','reorder_point','target_quantity','lead_time_days','preferred_supplier_name','is_active','expected_rule'])
+      or coalesce(p_arguments->>'variant_id','') !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+      or coalesce(p_arguments->>'location_id','') !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+      or coalesce(p_arguments->>'reorder_point','') !~ '^[0-9]{1,10}$'
+      or coalesce(p_arguments->>'target_quantity','') !~ '^[0-9]{1,10}$'
+      or (p_arguments->>'target_quantity')::bigint <= (p_arguments->>'reorder_point')::bigint
+      or coalesce(p_arguments->>'lead_time_days','') !~ '^[0-9]{1,3}$'
+      or (p_arguments->>'lead_time_days')::integer > 365
+      or (p_arguments->'preferred_supplier_name' <> 'null'::jsonb and char_length(coalesce(p_arguments->>'preferred_supplier_name','')) > 160)
+      or coalesce(p_arguments->>'is_active','') not in ('true','false')
+      or not (p_arguments ? 'expected_rule') then
+      raise exception 'Invalid inventory reorder rule proposal' using errcode = '22023';
+    end if;
+    v_variant_id := (p_arguments->>'variant_id')::uuid;
+    v_location_id := (p_arguments->>'location_id')::uuid;
+    v_expected_rule := p_arguments->'expected_rule';
+    if v_expected_rule <> 'null'::jsonb and (
+      jsonb_typeof(v_expected_rule) <> 'object'
+      or (select count(*) from jsonb_object_keys(v_expected_rule)) <> 5
+      or not (v_expected_rule ?& array['reorder_point','target_quantity','lead_time_days','preferred_supplier_name','is_active'])
+      or coalesce(v_expected_rule->>'reorder_point','') !~ '^[0-9]{1,10}$'
+      or coalesce(v_expected_rule->>'target_quantity','') !~ '^[0-9]{1,10}$'
+      or coalesce(v_expected_rule->>'lead_time_days','') !~ '^[0-9]{1,3}$'
+      or (v_expected_rule->'preferred_supplier_name' <> 'null'::jsonb and char_length(coalesce(v_expected_rule->>'preferred_supplier_name','')) > 160)
+      or coalesce(v_expected_rule->>'is_active','') not in ('true','false')
+    ) then
+      raise exception 'Invalid expected replenishment rule snapshot' using errcode = '22023';
+    end if;
+    if not exists (select 1 from public.commerce_product_variants pv where pv.id=v_variant_id and pv.workspace_id=p_workspace_id)
+      or not exists (select 1 from public.commerce_inventory_locations l where l.id=v_location_id and l.workspace_id=p_workspace_id)
+      or not exists (select 1 from public.commerce_inventory_levels il where il.workspace_id=p_workspace_id and il.variant_id=v_variant_id and il.location_id=v_location_id) then
+      raise exception 'Replenishment rule product/location has no inventory row in this workspace' using errcode = '23503';
+    end if;
+    select * into v_rule
+    from public.commerce_inventory_reorder_rules r
+    where r.workspace_id=p_workspace_id and r.variant_id=v_variant_id and r.location_id=v_location_id;
+    if v_expected_rule = 'null'::jsonb and found then
+      raise exception 'A replenishment rule was created after this proposal; refresh it' using errcode = '23514';
+    elsif v_expected_rule <> 'null'::jsonb and (
+      not found
+      or v_rule.reorder_point <> (v_expected_rule->>'reorder_point')::integer
+      or v_rule.target_quantity <> (v_expected_rule->>'target_quantity')::integer
+      or v_rule.lead_time_days <> (v_expected_rule->>'lead_time_days')::integer
+      or v_rule.preferred_supplier_name is distinct from v_expected_rule->>'preferred_supplier_name'
+      or v_rule.is_active <> (v_expected_rule->>'is_active')::boolean
+    ) then
+      raise exception 'The replenishment rule changed after this proposal; refresh it' using errcode = '23514';
+    end if;
+  end if;
+
+  select a.id into v_id
+  from public.commerce_ai_action_approvals a
+  where a.workspace_id = p_workspace_id and a.idempotency_key = p_idempotency_key;
+  if found then
+    if not exists (
+      select 1 from public.commerce_ai_action_approvals a
+      where a.id = v_id and a.requested_by = v_actor
+        and a.tool_key = p_tool_key and a.arguments = p_arguments
+    ) then
+      raise exception 'Idempotency key was already used for a different proposal' using errcode = '23505';
+    end if;
+    return v_id;
+  end if;
+
+  insert into public.commerce_ai_action_approvals(
+    workspace_id, requested_by, tool_key, arguments, rationale, idempotency_key
+  ) values (
+    p_workspace_id, v_actor, p_tool_key, p_arguments, btrim(p_rationale), p_idempotency_key
+  ) returning id into v_id;
+
+  insert into public.commerce_audit_logs(
+    workspace_id, actor_user_id, action, entity_type, entity_id, metadata
+  ) values (
+    p_workspace_id, v_actor, 'ai_action.proposed', 'ai_action_approval', v_id,
+    jsonb_build_object('tool_key', p_tool_key, 'requester_role', v_role)
+  );
+
+  return v_id;
+end;
+$$;
+revoke all on function commerce_private.request_commerce_ai_action_approval_internal(uuid,text,jsonb,text,text)
+  from public, anon, authenticated, service_role;
+
+
+      or coalesce(p_arguments->>'slug','') !~ '^[a-z0-9]+(-[a-z0-9]+)*
+    if (select count(*) from jsonb_object_keys(p_arguments)) <> 8
+      or not (p_arguments ?& array['variant_id','location_id','reorder_point','target_quantity','lead_time_days','preferred_supplier_name','is_active','expected_rule'])
+      or coalesce(p_arguments->>'variant_id','') !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+      or coalesce(p_arguments->>'location_id','') !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+      or coalesce(p_arguments->>'reorder_point','') !~ '^[0-9]{1,10}$'
+      or coalesce(p_arguments->>'target_quantity','') !~ '^[0-9]{1,10}$'
+      or (p_arguments->>'target_quantity')::bigint <= (p_arguments->>'reorder_point')::bigint
+      or coalesce(p_arguments->>'lead_time_days','') !~ '^[0-9]{1,3}$'
+      or (p_arguments->>'lead_time_days')::integer > 365
+      or (p_arguments->'preferred_supplier_name' <> 'null'::jsonb and char_length(coalesce(p_arguments->>'preferred_supplier_name','')) > 160)
+      or coalesce(p_arguments->>'is_active','') not in ('true','false')
+      or not (p_arguments ? 'expected_rule') then
+      raise exception 'Invalid inventory reorder rule proposal' using errcode = '22023';
+    end if;
+    v_variant_id := (p_arguments->>'variant_id')::uuid;
+    v_location_id := (p_arguments->>'location_id')::uuid;
+    v_expected_rule := p_arguments->'expected_rule';
+    if v_expected_rule <> 'null'::jsonb and (
+      jsonb_typeof(v_expected_rule) <> 'object'
+      or (select count(*) from jsonb_object_keys(v_expected_rule)) <> 5
+      or not (v_expected_rule ?& array['reorder_point','target_quantity','lead_time_days','preferred_supplier_name','is_active'])
+      or coalesce(v_expected_rule->>'reorder_point','') !~ '^[0-9]{1,10}$'
+      or coalesce(v_expected_rule->>'target_quantity','') !~ '^[0-9]{1,10}$'
+      or coalesce(v_expected_rule->>'lead_time_days','') !~ '^[0-9]{1,3}$'
+      or (v_expected_rule->'preferred_supplier_name' <> 'null'::jsonb and char_length(coalesce(v_expected_rule->>'preferred_supplier_name','')) > 160)
+      or coalesce(v_expected_rule->>'is_active','') not in ('true','false')
+    ) then
+      raise exception 'Invalid expected replenishment rule snapshot' using errcode = '22023';
+    end if;
+    if not exists (select 1 from public.commerce_product_variants pv where pv.id=v_variant_id and pv.workspace_id=p_workspace_id)
+      or not exists (select 1 from public.commerce_inventory_locations l where l.id=v_location_id and l.workspace_id=p_workspace_id)
+      or not exists (select 1 from public.commerce_inventory_levels il where il.workspace_id=p_workspace_id and il.variant_id=v_variant_id and il.location_id=v_location_id) then
+      raise exception 'Replenishment rule product/location has no inventory row in this workspace' using errcode = '23503';
+    end if;
+    select * into v_rule
+    from public.commerce_inventory_reorder_rules r
+    where r.workspace_id=p_workspace_id and r.variant_id=v_variant_id and r.location_id=v_location_id;
+    if v_expected_rule = 'null'::jsonb and found then
+      raise exception 'A replenishment rule was created after this proposal; refresh it' using errcode = '23514';
+    elsif v_expected_rule <> 'null'::jsonb and (
+      not found
+      or v_rule.reorder_point <> (v_expected_rule->>'reorder_point')::integer
+      or v_rule.target_quantity <> (v_expected_rule->>'target_quantity')::integer
+      or v_rule.lead_time_days <> (v_expected_rule->>'lead_time_days')::integer
+      or v_rule.preferred_supplier_name is distinct from v_expected_rule->>'preferred_supplier_name'
+      or v_rule.is_active <> (v_expected_rule->>'is_active')::boolean
+    ) then
+      raise exception 'The replenishment rule changed after this proposal; refresh it' using errcode = '23514';
+    end if;
+  end if;
+
+  select a.id into v_id
+  from public.commerce_ai_action_approvals a
+  where a.workspace_id = p_workspace_id and a.idempotency_key = p_idempotency_key;
+  if found then
+    if not exists (
+      select 1 from public.commerce_ai_action_approvals a
+      where a.id = v_id and a.requested_by = v_actor
+        and a.tool_key = p_tool_key and a.arguments = p_arguments
+    ) then
+      raise exception 'Idempotency key was already used for a different proposal' using errcode = '23505';
+    end if;
+    return v_id;
+  end if;
+
+  insert into public.commerce_ai_action_approvals(
+    workspace_id, requested_by, tool_key, arguments, rationale, idempotency_key
+  ) values (
+    p_workspace_id, v_actor, p_tool_key, p_arguments, btrim(p_rationale), p_idempotency_key
+  ) returning id into v_id;
+
+  insert into public.commerce_audit_logs(
+    workspace_id, actor_user_id, action, entity_type, entity_id, metadata
+  ) values (
+    p_workspace_id, v_actor, 'ai_action.proposed', 'ai_action_approval', v_id,
+    jsonb_build_object('tool_key', p_tool_key, 'requester_role', v_role)
+  );
+
+  return v_id;
+end;
+$$;
+revoke all on function commerce_private.request_commerce_ai_action_approval_internal(uuid,text,jsonb,text,text)
+  from public, anon, authenticated, service_role;
+
+
+      or char_length(coalesce(p_arguments->>'slug','')) > 80
+      or (p_arguments->'parent_id' <> 'null'::jsonb and coalesce(p_arguments->>'parent_id','') !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}
+    if (select count(*) from jsonb_object_keys(p_arguments)) <> 8
+      or not (p_arguments ?& array['variant_id','location_id','reorder_point','target_quantity','lead_time_days','preferred_supplier_name','is_active','expected_rule'])
+      or coalesce(p_arguments->>'variant_id','') !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+      or coalesce(p_arguments->>'location_id','') !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+      or coalesce(p_arguments->>'reorder_point','') !~ '^[0-9]{1,10}$'
+      or coalesce(p_arguments->>'target_quantity','') !~ '^[0-9]{1,10}$'
+      or (p_arguments->>'target_quantity')::bigint <= (p_arguments->>'reorder_point')::bigint
+      or coalesce(p_arguments->>'lead_time_days','') !~ '^[0-9]{1,3}$'
+      or (p_arguments->>'lead_time_days')::integer > 365
+      or (p_arguments->'preferred_supplier_name' <> 'null'::jsonb and char_length(coalesce(p_arguments->>'preferred_supplier_name','')) > 160)
+      or coalesce(p_arguments->>'is_active','') not in ('true','false')
+      or not (p_arguments ? 'expected_rule') then
+      raise exception 'Invalid inventory reorder rule proposal' using errcode = '22023';
+    end if;
+    v_variant_id := (p_arguments->>'variant_id')::uuid;
+    v_location_id := (p_arguments->>'location_id')::uuid;
+    v_expected_rule := p_arguments->'expected_rule';
+    if v_expected_rule <> 'null'::jsonb and (
+      jsonb_typeof(v_expected_rule) <> 'object'
+      or (select count(*) from jsonb_object_keys(v_expected_rule)) <> 5
+      or not (v_expected_rule ?& array['reorder_point','target_quantity','lead_time_days','preferred_supplier_name','is_active'])
+      or coalesce(v_expected_rule->>'reorder_point','') !~ '^[0-9]{1,10}$'
+      or coalesce(v_expected_rule->>'target_quantity','') !~ '^[0-9]{1,10}$'
+      or coalesce(v_expected_rule->>'lead_time_days','') !~ '^[0-9]{1,3}$'
+      or (v_expected_rule->'preferred_supplier_name' <> 'null'::jsonb and char_length(coalesce(v_expected_rule->>'preferred_supplier_name','')) > 160)
+      or coalesce(v_expected_rule->>'is_active','') not in ('true','false')
+    ) then
+      raise exception 'Invalid expected replenishment rule snapshot' using errcode = '22023';
+    end if;
+    if not exists (select 1 from public.commerce_product_variants pv where pv.id=v_variant_id and pv.workspace_id=p_workspace_id)
+      or not exists (select 1 from public.commerce_inventory_locations l where l.id=v_location_id and l.workspace_id=p_workspace_id)
+      or not exists (select 1 from public.commerce_inventory_levels il where il.workspace_id=p_workspace_id and il.variant_id=v_variant_id and il.location_id=v_location_id) then
+      raise exception 'Replenishment rule product/location has no inventory row in this workspace' using errcode = '23503';
+    end if;
+    select * into v_rule
+    from public.commerce_inventory_reorder_rules r
+    where r.workspace_id=p_workspace_id and r.variant_id=v_variant_id and r.location_id=v_location_id;
+    if v_expected_rule = 'null'::jsonb and found then
+      raise exception 'A replenishment rule was created after this proposal; refresh it' using errcode = '23514';
+    elsif v_expected_rule <> 'null'::jsonb and (
+      not found
+      or v_rule.reorder_point <> (v_expected_rule->>'reorder_point')::integer
+      or v_rule.target_quantity <> (v_expected_rule->>'target_quantity')::integer
+      or v_rule.lead_time_days <> (v_expected_rule->>'lead_time_days')::integer
+      or v_rule.preferred_supplier_name is distinct from v_expected_rule->>'preferred_supplier_name'
+      or v_rule.is_active <> (v_expected_rule->>'is_active')::boolean
+    ) then
+      raise exception 'The replenishment rule changed after this proposal; refresh it' using errcode = '23514';
+    end if;
+  end if;
+
+  select a.id into v_id
+  from public.commerce_ai_action_approvals a
+  where a.workspace_id = p_workspace_id and a.idempotency_key = p_idempotency_key;
+  if found then
+    if not exists (
+      select 1 from public.commerce_ai_action_approvals a
+      where a.id = v_id and a.requested_by = v_actor
+        and a.tool_key = p_tool_key and a.arguments = p_arguments
+    ) then
+      raise exception 'Idempotency key was already used for a different proposal' using errcode = '23505';
+    end if;
+    return v_id;
+  end if;
+
+  insert into public.commerce_ai_action_approvals(
+    workspace_id, requested_by, tool_key, arguments, rationale, idempotency_key
+  ) values (
+    p_workspace_id, v_actor, p_tool_key, p_arguments, btrim(p_rationale), p_idempotency_key
+  ) returning id into v_id;
+
+  insert into public.commerce_audit_logs(
+    workspace_id, actor_user_id, action, entity_type, entity_id, metadata
+  ) values (
+    p_workspace_id, v_actor, 'ai_action.proposed', 'ai_action_approval', v_id,
+    jsonb_build_object('tool_key', p_tool_key, 'requester_role', v_role)
+  );
+
+  return v_id;
+end;
+$$;
+revoke all on function commerce_private.request_commerce_ai_action_approval_internal(uuid,text,jsonb,text,text)
+  from public, anon, authenticated, service_role;
+
+)
+      or (p_arguments->'description' <> 'null'::jsonb and char_length(coalesce(p_arguments->>'description','')) > 500)
+      or coalesce(p_arguments->>'sort_order','') !~ '^-?[0-9]{1,6}
+    if (select count(*) from jsonb_object_keys(p_arguments)) <> 8
+      or not (p_arguments ?& array['variant_id','location_id','reorder_point','target_quantity','lead_time_days','preferred_supplier_name','is_active','expected_rule'])
+      or coalesce(p_arguments->>'variant_id','') !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+      or coalesce(p_arguments->>'location_id','') !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+      or coalesce(p_arguments->>'reorder_point','') !~ '^[0-9]{1,10}$'
+      or coalesce(p_arguments->>'target_quantity','') !~ '^[0-9]{1,10}$'
+      or (p_arguments->>'target_quantity')::bigint <= (p_arguments->>'reorder_point')::bigint
+      or coalesce(p_arguments->>'lead_time_days','') !~ '^[0-9]{1,3}$'
+      or (p_arguments->>'lead_time_days')::integer > 365
+      or (p_arguments->'preferred_supplier_name' <> 'null'::jsonb and char_length(coalesce(p_arguments->>'preferred_supplier_name','')) > 160)
+      or coalesce(p_arguments->>'is_active','') not in ('true','false')
+      or not (p_arguments ? 'expected_rule') then
+      raise exception 'Invalid inventory reorder rule proposal' using errcode = '22023';
+    end if;
+    v_variant_id := (p_arguments->>'variant_id')::uuid;
+    v_location_id := (p_arguments->>'location_id')::uuid;
+    v_expected_rule := p_arguments->'expected_rule';
+    if v_expected_rule <> 'null'::jsonb and (
+      jsonb_typeof(v_expected_rule) <> 'object'
+      or (select count(*) from jsonb_object_keys(v_expected_rule)) <> 5
+      or not (v_expected_rule ?& array['reorder_point','target_quantity','lead_time_days','preferred_supplier_name','is_active'])
+      or coalesce(v_expected_rule->>'reorder_point','') !~ '^[0-9]{1,10}$'
+      or coalesce(v_expected_rule->>'target_quantity','') !~ '^[0-9]{1,10}$'
+      or coalesce(v_expected_rule->>'lead_time_days','') !~ '^[0-9]{1,3}$'
+      or (v_expected_rule->'preferred_supplier_name' <> 'null'::jsonb and char_length(coalesce(v_expected_rule->>'preferred_supplier_name','')) > 160)
+      or coalesce(v_expected_rule->>'is_active','') not in ('true','false')
+    ) then
+      raise exception 'Invalid expected replenishment rule snapshot' using errcode = '22023';
+    end if;
+    if not exists (select 1 from public.commerce_product_variants pv where pv.id=v_variant_id and pv.workspace_id=p_workspace_id)
+      or not exists (select 1 from public.commerce_inventory_locations l where l.id=v_location_id and l.workspace_id=p_workspace_id)
+      or not exists (select 1 from public.commerce_inventory_levels il where il.workspace_id=p_workspace_id and il.variant_id=v_variant_id and il.location_id=v_location_id) then
+      raise exception 'Replenishment rule product/location has no inventory row in this workspace' using errcode = '23503';
+    end if;
+    select * into v_rule
+    from public.commerce_inventory_reorder_rules r
+    where r.workspace_id=p_workspace_id and r.variant_id=v_variant_id and r.location_id=v_location_id;
+    if v_expected_rule = 'null'::jsonb and found then
+      raise exception 'A replenishment rule was created after this proposal; refresh it' using errcode = '23514';
+    elsif v_expected_rule <> 'null'::jsonb and (
+      not found
+      or v_rule.reorder_point <> (v_expected_rule->>'reorder_point')::integer
+      or v_rule.target_quantity <> (v_expected_rule->>'target_quantity')::integer
+      or v_rule.lead_time_days <> (v_expected_rule->>'lead_time_days')::integer
+      or v_rule.preferred_supplier_name is distinct from v_expected_rule->>'preferred_supplier_name'
+      or v_rule.is_active <> (v_expected_rule->>'is_active')::boolean
+    ) then
+      raise exception 'The replenishment rule changed after this proposal; refresh it' using errcode = '23514';
+    end if;
+  end if;
+
+  select a.id into v_id
+  from public.commerce_ai_action_approvals a
+  where a.workspace_id = p_workspace_id and a.idempotency_key = p_idempotency_key;
+  if found then
+    if not exists (
+      select 1 from public.commerce_ai_action_approvals a
+      where a.id = v_id and a.requested_by = v_actor
+        and a.tool_key = p_tool_key and a.arguments = p_arguments
+    ) then
+      raise exception 'Idempotency key was already used for a different proposal' using errcode = '23505';
+    end if;
+    return v_id;
+  end if;
+
+  insert into public.commerce_ai_action_approvals(
+    workspace_id, requested_by, tool_key, arguments, rationale, idempotency_key
+  ) values (
+    p_workspace_id, v_actor, p_tool_key, p_arguments, btrim(p_rationale), p_idempotency_key
+  ) returning id into v_id;
+
+  insert into public.commerce_audit_logs(
+    workspace_id, actor_user_id, action, entity_type, entity_id, metadata
+  ) values (
+    p_workspace_id, v_actor, 'ai_action.proposed', 'ai_action_approval', v_id,
+    jsonb_build_object('tool_key', p_tool_key, 'requester_role', v_role)
+  );
+
+  return v_id;
+end;
+$$;
+revoke all on function commerce_private.request_commerce_ai_action_approval_internal(uuid,text,jsonb,text,text)
+  from public, anon, authenticated, service_role;
+
+
+      or (p_arguments->>'sort_order')::integer not between -100000 and 100000
+      or coalesce(p_arguments->>'is_active','') not in ('true','false')
+      or coalesce(p_arguments->'expected_category'->>'name','') !~ '^.{1,80}
+    if (select count(*) from jsonb_object_keys(p_arguments)) <> 8
+      or not (p_arguments ?& array['variant_id','location_id','reorder_point','target_quantity','lead_time_days','preferred_supplier_name','is_active','expected_rule'])
+      or coalesce(p_arguments->>'variant_id','') !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+      or coalesce(p_arguments->>'location_id','') !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+      or coalesce(p_arguments->>'reorder_point','') !~ '^[0-9]{1,10}$'
+      or coalesce(p_arguments->>'target_quantity','') !~ '^[0-9]{1,10}$'
+      or (p_arguments->>'target_quantity')::bigint <= (p_arguments->>'reorder_point')::bigint
+      or coalesce(p_arguments->>'lead_time_days','') !~ '^[0-9]{1,3}$'
+      or (p_arguments->>'lead_time_days')::integer > 365
+      or (p_arguments->'preferred_supplier_name' <> 'null'::jsonb and char_length(coalesce(p_arguments->>'preferred_supplier_name','')) > 160)
+      or coalesce(p_arguments->>'is_active','') not in ('true','false')
+      or not (p_arguments ? 'expected_rule') then
+      raise exception 'Invalid inventory reorder rule proposal' using errcode = '22023';
+    end if;
+    v_variant_id := (p_arguments->>'variant_id')::uuid;
+    v_location_id := (p_arguments->>'location_id')::uuid;
+    v_expected_rule := p_arguments->'expected_rule';
+    if v_expected_rule <> 'null'::jsonb and (
+      jsonb_typeof(v_expected_rule) <> 'object'
+      or (select count(*) from jsonb_object_keys(v_expected_rule)) <> 5
+      or not (v_expected_rule ?& array['reorder_point','target_quantity','lead_time_days','preferred_supplier_name','is_active'])
+      or coalesce(v_expected_rule->>'reorder_point','') !~ '^[0-9]{1,10}$'
+      or coalesce(v_expected_rule->>'target_quantity','') !~ '^[0-9]{1,10}$'
+      or coalesce(v_expected_rule->>'lead_time_days','') !~ '^[0-9]{1,3}$'
+      or (v_expected_rule->'preferred_supplier_name' <> 'null'::jsonb and char_length(coalesce(v_expected_rule->>'preferred_supplier_name','')) > 160)
+      or coalesce(v_expected_rule->>'is_active','') not in ('true','false')
+    ) then
+      raise exception 'Invalid expected replenishment rule snapshot' using errcode = '22023';
+    end if;
+    if not exists (select 1 from public.commerce_product_variants pv where pv.id=v_variant_id and pv.workspace_id=p_workspace_id)
+      or not exists (select 1 from public.commerce_inventory_locations l where l.id=v_location_id and l.workspace_id=p_workspace_id)
+      or not exists (select 1 from public.commerce_inventory_levels il where il.workspace_id=p_workspace_id and il.variant_id=v_variant_id and il.location_id=v_location_id) then
+      raise exception 'Replenishment rule product/location has no inventory row in this workspace' using errcode = '23503';
+    end if;
+    select * into v_rule
+    from public.commerce_inventory_reorder_rules r
+    where r.workspace_id=p_workspace_id and r.variant_id=v_variant_id and r.location_id=v_location_id;
+    if v_expected_rule = 'null'::jsonb and found then
+      raise exception 'A replenishment rule was created after this proposal; refresh it' using errcode = '23514';
+    elsif v_expected_rule <> 'null'::jsonb and (
+      not found
+      or v_rule.reorder_point <> (v_expected_rule->>'reorder_point')::integer
+      or v_rule.target_quantity <> (v_expected_rule->>'target_quantity')::integer
+      or v_rule.lead_time_days <> (v_expected_rule->>'lead_time_days')::integer
+      or v_rule.preferred_supplier_name is distinct from v_expected_rule->>'preferred_supplier_name'
+      or v_rule.is_active <> (v_expected_rule->>'is_active')::boolean
+    ) then
+      raise exception 'The replenishment rule changed after this proposal; refresh it' using errcode = '23514';
+    end if;
+  end if;
+
+  select a.id into v_id
+  from public.commerce_ai_action_approvals a
+  where a.workspace_id = p_workspace_id and a.idempotency_key = p_idempotency_key;
+  if found then
+    if not exists (
+      select 1 from public.commerce_ai_action_approvals a
+      where a.id = v_id and a.requested_by = v_actor
+        and a.tool_key = p_tool_key and a.arguments = p_arguments
+    ) then
+      raise exception 'Idempotency key was already used for a different proposal' using errcode = '23505';
+    end if;
+    return v_id;
+  end if;
+
+  insert into public.commerce_ai_action_approvals(
+    workspace_id, requested_by, tool_key, arguments, rationale, idempotency_key
+  ) values (
+    p_workspace_id, v_actor, p_tool_key, p_arguments, btrim(p_rationale), p_idempotency_key
+  ) returning id into v_id;
+
+  insert into public.commerce_audit_logs(
+    workspace_id, actor_user_id, action, entity_type, entity_id, metadata
+  ) values (
+    p_workspace_id, v_actor, 'ai_action.proposed', 'ai_action_approval', v_id,
+    jsonb_build_object('tool_key', p_tool_key, 'requester_role', v_role)
+  );
+
+  return v_id;
+end;
+$$;
+revoke all on function commerce_private.request_commerce_ai_action_approval_internal(uuid,text,jsonb,text,text)
+  from public, anon, authenticated, service_role;
+
+
+      or coalesce(p_arguments->'expected_category'->>'slug','') !~ '^[a-z0-9]+(-[a-z0-9]+)*
+    if (select count(*) from jsonb_object_keys(p_arguments)) <> 8
+      or not (p_arguments ?& array['variant_id','location_id','reorder_point','target_quantity','lead_time_days','preferred_supplier_name','is_active','expected_rule'])
+      or coalesce(p_arguments->>'variant_id','') !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+      or coalesce(p_arguments->>'location_id','') !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+      or coalesce(p_arguments->>'reorder_point','') !~ '^[0-9]{1,10}$'
+      or coalesce(p_arguments->>'target_quantity','') !~ '^[0-9]{1,10}$'
+      or (p_arguments->>'target_quantity')::bigint <= (p_arguments->>'reorder_point')::bigint
+      or coalesce(p_arguments->>'lead_time_days','') !~ '^[0-9]{1,3}$'
+      or (p_arguments->>'lead_time_days')::integer > 365
+      or (p_arguments->'preferred_supplier_name' <> 'null'::jsonb and char_length(coalesce(p_arguments->>'preferred_supplier_name','')) > 160)
+      or coalesce(p_arguments->>'is_active','') not in ('true','false')
+      or not (p_arguments ? 'expected_rule') then
+      raise exception 'Invalid inventory reorder rule proposal' using errcode = '22023';
+    end if;
+    v_variant_id := (p_arguments->>'variant_id')::uuid;
+    v_location_id := (p_arguments->>'location_id')::uuid;
+    v_expected_rule := p_arguments->'expected_rule';
+    if v_expected_rule <> 'null'::jsonb and (
+      jsonb_typeof(v_expected_rule) <> 'object'
+      or (select count(*) from jsonb_object_keys(v_expected_rule)) <> 5
+      or not (v_expected_rule ?& array['reorder_point','target_quantity','lead_time_days','preferred_supplier_name','is_active'])
+      or coalesce(v_expected_rule->>'reorder_point','') !~ '^[0-9]{1,10}$'
+      or coalesce(v_expected_rule->>'target_quantity','') !~ '^[0-9]{1,10}$'
+      or coalesce(v_expected_rule->>'lead_time_days','') !~ '^[0-9]{1,3}$'
+      or (v_expected_rule->'preferred_supplier_name' <> 'null'::jsonb and char_length(coalesce(v_expected_rule->>'preferred_supplier_name','')) > 160)
+      or coalesce(v_expected_rule->>'is_active','') not in ('true','false')
+    ) then
+      raise exception 'Invalid expected replenishment rule snapshot' using errcode = '22023';
+    end if;
+    if not exists (select 1 from public.commerce_product_variants pv where pv.id=v_variant_id and pv.workspace_id=p_workspace_id)
+      or not exists (select 1 from public.commerce_inventory_locations l where l.id=v_location_id and l.workspace_id=p_workspace_id)
+      or not exists (select 1 from public.commerce_inventory_levels il where il.workspace_id=p_workspace_id and il.variant_id=v_variant_id and il.location_id=v_location_id) then
+      raise exception 'Replenishment rule product/location has no inventory row in this workspace' using errcode = '23503';
+    end if;
+    select * into v_rule
+    from public.commerce_inventory_reorder_rules r
+    where r.workspace_id=p_workspace_id and r.variant_id=v_variant_id and r.location_id=v_location_id;
+    if v_expected_rule = 'null'::jsonb and found then
+      raise exception 'A replenishment rule was created after this proposal; refresh it' using errcode = '23514';
+    elsif v_expected_rule <> 'null'::jsonb and (
+      not found
+      or v_rule.reorder_point <> (v_expected_rule->>'reorder_point')::integer
+      or v_rule.target_quantity <> (v_expected_rule->>'target_quantity')::integer
+      or v_rule.lead_time_days <> (v_expected_rule->>'lead_time_days')::integer
+      or v_rule.preferred_supplier_name is distinct from v_expected_rule->>'preferred_supplier_name'
+      or v_rule.is_active <> (v_expected_rule->>'is_active')::boolean
+    ) then
+      raise exception 'The replenishment rule changed after this proposal; refresh it' using errcode = '23514';
+    end if;
+  end if;
+
+  select a.id into v_id
+  from public.commerce_ai_action_approvals a
+  where a.workspace_id = p_workspace_id and a.idempotency_key = p_idempotency_key;
+  if found then
+    if not exists (
+      select 1 from public.commerce_ai_action_approvals a
+      where a.id = v_id and a.requested_by = v_actor
+        and a.tool_key = p_tool_key and a.arguments = p_arguments
+    ) then
+      raise exception 'Idempotency key was already used for a different proposal' using errcode = '23505';
+    end if;
+    return v_id;
+  end if;
+
+  insert into public.commerce_ai_action_approvals(
+    workspace_id, requested_by, tool_key, arguments, rationale, idempotency_key
+  ) values (
+    p_workspace_id, v_actor, p_tool_key, p_arguments, btrim(p_rationale), p_idempotency_key
+  ) returning id into v_id;
+
+  insert into public.commerce_audit_logs(
+    workspace_id, actor_user_id, action, entity_type, entity_id, metadata
+  ) values (
+    p_workspace_id, v_actor, 'ai_action.proposed', 'ai_action_approval', v_id,
+    jsonb_build_object('tool_key', p_tool_key, 'requester_role', v_role)
+  );
+
+  return v_id;
+end;
+$$;
+revoke all on function commerce_private.request_commerce_ai_action_approval_internal(uuid,text,jsonb,text,text)
+  from public, anon, authenticated, service_role;
+
+
+      or char_length(coalesce(p_arguments->'expected_category'->>'slug','')) > 80
+      or (p_arguments->'expected_category'->'parent_id' <> 'null'::jsonb and coalesce(p_arguments->'expected_category'->>'parent_id','') !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f4}-[0-9a-f]{12}
+    if (select count(*) from jsonb_object_keys(p_arguments)) <> 8
+      or not (p_arguments ?& array['variant_id','location_id','reorder_point','target_quantity','lead_time_days','preferred_supplier_name','is_active','expected_rule'])
+      or coalesce(p_arguments->>'variant_id','') !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+      or coalesce(p_arguments->>'location_id','') !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+      or coalesce(p_arguments->>'reorder_point','') !~ '^[0-9]{1,10}$'
+      or coalesce(p_arguments->>'target_quantity','') !~ '^[0-9]{1,10}$'
+      or (p_arguments->>'target_quantity')::bigint <= (p_arguments->>'reorder_point')::bigint
+      or coalesce(p_arguments->>'lead_time_days','') !~ '^[0-9]{1,3}$'
+      or (p_arguments->>'lead_time_days')::integer > 365
+      or (p_arguments->'preferred_supplier_name' <> 'null'::jsonb and char_length(coalesce(p_arguments->>'preferred_supplier_name','')) > 160)
+      or coalesce(p_arguments->>'is_active','') not in ('true','false')
+      or not (p_arguments ? 'expected_rule') then
+      raise exception 'Invalid inventory reorder rule proposal' using errcode = '22023';
+    end if;
+    v_variant_id := (p_arguments->>'variant_id')::uuid;
+    v_location_id := (p_arguments->>'location_id')::uuid;
+    v_expected_rule := p_arguments->'expected_rule';
+    if v_expected_rule <> 'null'::jsonb and (
+      jsonb_typeof(v_expected_rule) <> 'object'
+      or (select count(*) from jsonb_object_keys(v_expected_rule)) <> 5
+      or not (v_expected_rule ?& array['reorder_point','target_quantity','lead_time_days','preferred_supplier_name','is_active'])
+      or coalesce(v_expected_rule->>'reorder_point','') !~ '^[0-9]{1,10}$'
+      or coalesce(v_expected_rule->>'target_quantity','') !~ '^[0-9]{1,10}$'
+      or coalesce(v_expected_rule->>'lead_time_days','') !~ '^[0-9]{1,3}$'
+      or (v_expected_rule->'preferred_supplier_name' <> 'null'::jsonb and char_length(coalesce(v_expected_rule->>'preferred_supplier_name','')) > 160)
+      or coalesce(v_expected_rule->>'is_active','') not in ('true','false')
+    ) then
+      raise exception 'Invalid expected replenishment rule snapshot' using errcode = '22023';
+    end if;
+    if not exists (select 1 from public.commerce_product_variants pv where pv.id=v_variant_id and pv.workspace_id=p_workspace_id)
+      or not exists (select 1 from public.commerce_inventory_locations l where l.id=v_location_id and l.workspace_id=p_workspace_id)
+      or not exists (select 1 from public.commerce_inventory_levels il where il.workspace_id=p_workspace_id and il.variant_id=v_variant_id and il.location_id=v_location_id) then
+      raise exception 'Replenishment rule product/location has no inventory row in this workspace' using errcode = '23503';
+    end if;
+    select * into v_rule
+    from public.commerce_inventory_reorder_rules r
+    where r.workspace_id=p_workspace_id and r.variant_id=v_variant_id and r.location_id=v_location_id;
+    if v_expected_rule = 'null'::jsonb and found then
+      raise exception 'A replenishment rule was created after this proposal; refresh it' using errcode = '23514';
+    elsif v_expected_rule <> 'null'::jsonb and (
+      not found
+      or v_rule.reorder_point <> (v_expected_rule->>'reorder_point')::integer
+      or v_rule.target_quantity <> (v_expected_rule->>'target_quantity')::integer
+      or v_rule.lead_time_days <> (v_expected_rule->>'lead_time_days')::integer
+      or v_rule.preferred_supplier_name is distinct from v_expected_rule->>'preferred_supplier_name'
+      or v_rule.is_active <> (v_expected_rule->>'is_active')::boolean
+    ) then
+      raise exception 'The replenishment rule changed after this proposal; refresh it' using errcode = '23514';
+    end if;
+  end if;
+
+  select a.id into v_id
+  from public.commerce_ai_action_approvals a
+  where a.workspace_id = p_workspace_id and a.idempotency_key = p_idempotency_key;
+  if found then
+    if not exists (
+      select 1 from public.commerce_ai_action_approvals a
+      where a.id = v_id and a.requested_by = v_actor
+        and a.tool_key = p_tool_key and a.arguments = p_arguments
+    ) then
+      raise exception 'Idempotency key was already used for a different proposal' using errcode = '23505';
+    end if;
+    return v_id;
+  end if;
+
+  insert into public.commerce_ai_action_approvals(
+    workspace_id, requested_by, tool_key, arguments, rationale, idempotency_key
+  ) values (
+    p_workspace_id, v_actor, p_tool_key, p_arguments, btrim(p_rationale), p_idempotency_key
+  ) returning id into v_id;
+
+  insert into public.commerce_audit_logs(
+    workspace_id, actor_user_id, action, entity_type, entity_id, metadata
+  ) values (
+    p_workspace_id, v_actor, 'ai_action.proposed', 'ai_action_approval', v_id,
+    jsonb_build_object('tool_key', p_tool_key, 'requester_role', v_role)
+  );
+
+  return v_id;
+end;
+$$;
+revoke all on function commerce_private.request_commerce_ai_action_approval_internal(uuid,text,jsonb,text,text)
+  from public, anon, authenticated, service_role;
+
+)
+      or (p_arguments->'expected_category'->'description' <> 'null'::jsonb and char_length(coalesce(p_arguments->'expected_category'->>'description','')) > 500)
+      or coalesce(p_arguments->'expected_category'->>'sort_order','') !~ '^-?[0-9]{1,6}
+    if (select count(*) from jsonb_object_keys(p_arguments)) <> 8
+      or not (p_arguments ?& array['variant_id','location_id','reorder_point','target_quantity','lead_time_days','preferred_supplier_name','is_active','expected_rule'])
+      or coalesce(p_arguments->>'variant_id','') !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+      or coalesce(p_arguments->>'location_id','') !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+      or coalesce(p_arguments->>'reorder_point','') !~ '^[0-9]{1,10}$'
+      or coalesce(p_arguments->>'target_quantity','') !~ '^[0-9]{1,10}$'
+      or (p_arguments->>'target_quantity')::bigint <= (p_arguments->>'reorder_point')::bigint
+      or coalesce(p_arguments->>'lead_time_days','') !~ '^[0-9]{1,3}$'
+      or (p_arguments->>'lead_time_days')::integer > 365
+      or (p_arguments->'preferred_supplier_name' <> 'null'::jsonb and char_length(coalesce(p_arguments->>'preferred_supplier_name','')) > 160)
+      or coalesce(p_arguments->>'is_active','') not in ('true','false')
+      or not (p_arguments ? 'expected_rule') then
+      raise exception 'Invalid inventory reorder rule proposal' using errcode = '22023';
+    end if;
+    v_variant_id := (p_arguments->>'variant_id')::uuid;
+    v_location_id := (p_arguments->>'location_id')::uuid;
+    v_expected_rule := p_arguments->'expected_rule';
+    if v_expected_rule <> 'null'::jsonb and (
+      jsonb_typeof(v_expected_rule) <> 'object'
+      or (select count(*) from jsonb_object_keys(v_expected_rule)) <> 5
+      or not (v_expected_rule ?& array['reorder_point','target_quantity','lead_time_days','preferred_supplier_name','is_active'])
+      or coalesce(v_expected_rule->>'reorder_point','') !~ '^[0-9]{1,10}$'
+      or coalesce(v_expected_rule->>'target_quantity','') !~ '^[0-9]{1,10}$'
+      or coalesce(v_expected_rule->>'lead_time_days','') !~ '^[0-9]{1,3}$'
+      or (v_expected_rule->'preferred_supplier_name' <> 'null'::jsonb and char_length(coalesce(v_expected_rule->>'preferred_supplier_name','')) > 160)
+      or coalesce(v_expected_rule->>'is_active','') not in ('true','false')
+    ) then
+      raise exception 'Invalid expected replenishment rule snapshot' using errcode = '22023';
+    end if;
+    if not exists (select 1 from public.commerce_product_variants pv where pv.id=v_variant_id and pv.workspace_id=p_workspace_id)
+      or not exists (select 1 from public.commerce_inventory_locations l where l.id=v_location_id and l.workspace_id=p_workspace_id)
+      or not exists (select 1 from public.commerce_inventory_levels il where il.workspace_id=p_workspace_id and il.variant_id=v_variant_id and il.location_id=v_location_id) then
+      raise exception 'Replenishment rule product/location has no inventory row in this workspace' using errcode = '23503';
+    end if;
+    select * into v_rule
+    from public.commerce_inventory_reorder_rules r
+    where r.workspace_id=p_workspace_id and r.variant_id=v_variant_id and r.location_id=v_location_id;
+    if v_expected_rule = 'null'::jsonb and found then
+      raise exception 'A replenishment rule was created after this proposal; refresh it' using errcode = '23514';
+    elsif v_expected_rule <> 'null'::jsonb and (
+      not found
+      or v_rule.reorder_point <> (v_expected_rule->>'reorder_point')::integer
+      or v_rule.target_quantity <> (v_expected_rule->>'target_quantity')::integer
+      or v_rule.lead_time_days <> (v_expected_rule->>'lead_time_days')::integer
+      or v_rule.preferred_supplier_name is distinct from v_expected_rule->>'preferred_supplier_name'
+      or v_rule.is_active <> (v_expected_rule->>'is_active')::boolean
+    ) then
+      raise exception 'The replenishment rule changed after this proposal; refresh it' using errcode = '23514';
+    end if;
+  end if;
+
+  select a.id into v_id
+  from public.commerce_ai_action_approvals a
+  where a.workspace_id = p_workspace_id and a.idempotency_key = p_idempotency_key;
+  if found then
+    if not exists (
+      select 1 from public.commerce_ai_action_approvals a
+      where a.id = v_id and a.requested_by = v_actor
+        and a.tool_key = p_tool_key and a.arguments = p_arguments
+    ) then
+      raise exception 'Idempotency key was already used for a different proposal' using errcode = '23505';
+    end if;
+    return v_id;
+  end if;
+
+  insert into public.commerce_ai_action_approvals(
+    workspace_id, requested_by, tool_key, arguments, rationale, idempotency_key
+  ) values (
+    p_workspace_id, v_actor, p_tool_key, p_arguments, btrim(p_rationale), p_idempotency_key
+  ) returning id into v_id;
+
+  insert into public.commerce_audit_logs(
+    workspace_id, actor_user_id, action, entity_type, entity_id, metadata
+  ) values (
+    p_workspace_id, v_actor, 'ai_action.proposed', 'ai_action_approval', v_id,
+    jsonb_build_object('tool_key', p_tool_key, 'requester_role', v_role)
+  );
+
+  return v_id;
+end;
+$$;
+revoke all on function commerce_private.request_commerce_ai_action_approval_internal(uuid,text,jsonb,text,text)
+  from public, anon, authenticated, service_role;
+
+
+      or (p_arguments->'expected_category'->>'sort_order')::integer not between -100000 and 100000
+      or coalesce(p_arguments->'expected_category'->>'is_active','') not in ('true','false') then
+      raise exception 'Invalid category update proposal' using errcode = '22023';
+    end if;
+    v_expected_rule := p_arguments->'expected_category';
+    select * into v_category from public.commerce_product_categories c
+    where c.id=(p_arguments->>'category_id')::uuid and c.workspace_id=p_workspace_id;
+    if not found then raise exception 'Category not found in this workspace' using errcode = '23503'; end if;
+    if v_category.name is distinct from v_expected_rule->>'name'
+      or v_category.slug is distinct from v_expected_rule->>'slug'
+      or v_category.parent_id is distinct from (v_expected_rule->>'parent_id')::uuid
+      or v_category.description is distinct from v_expected_rule->>'description'
+      or v_category.sort_order <> (v_expected_rule->>'sort_order')::integer
+      or v_category.is_active <> (v_expected_rule->>'is_active')::boolean then
+      raise exception 'Category changed after this proposal; refresh it' using errcode = '23514';
+    end if;
+    if p_arguments->'parent_id' <> 'null'::jsonb and not exists (
+      select 1 from public.commerce_product_categories c
+      where c.id=(p_arguments->>'parent_id')::uuid and c.workspace_id=p_workspace_id and c.is_active
+    ) then
+      raise exception 'Parent category must be active in this workspace' using errcode = '23503';
     end if;
 
   elsif p_tool_key = 'inventory_reorder_rule_upsert' then
@@ -314,6 +1781,9 @@ declare
   v_rule_id uuid;
   v_created_product_id uuid;
   v_created_variant_id uuid;
+  v_category_id uuid;
+  v_created_category_id uuid;
+  v_category public.commerce_product_categories%rowtype;
 begin
   if v_actor is null or not commerce_private.has_workspace_role(
     p_workspace_id, array['owner','admin']::text[]
@@ -447,6 +1917,11 @@ begin
         v_approval.arguments->>'status',v_variant.sku,v_variant.price_minor
       );
     end if;
+    if v_approval.arguments->'category_id' <> 'null'::jsonb then
+      perform public.set_commerce_product_category(
+        p_workspace_id,v_created_product_id,(v_approval.arguments->>'category_id')::uuid
+      );
+    end if;
     v_result := jsonb_build_object(
       'product_id',v_created_product_id,'variant_id',v_variant.id,
       'title',v_approval.arguments->>'title','status',v_approval.arguments->>'status',
@@ -477,12 +1952,77 @@ begin
       v_approval.arguments->>'status',v_approval.arguments->>'sku',
       (v_approval.arguments->>'price_minor')::bigint
     );
+    if v_approval.arguments->'category_id' is distinct from v_approval.arguments->'expected_category_id' then
+      perform public.set_commerce_product_category(
+        p_workspace_id,v_product_id,(v_approval.arguments->>'category_id')::uuid
+      );
+    end if;
     v_result := jsonb_build_object(
       'product_id',v_product_id,'variant_id',v_variant_id,
       'previous_title',v_product.title,'title',v_approval.arguments->>'title',
       'previous_status',v_product.status,'status',v_approval.arguments->>'status',
       'previous_sku',v_variant.sku,'sku',v_approval.arguments->>'sku',
       'previous_price_minor',v_variant.price_minor,'price_minor',(v_approval.arguments->>'price_minor')::bigint
+    );
+
+  elsif v_approval.tool_key = 'product_category_assign' then
+    v_product_id := (v_approval.arguments->>'product_id')::uuid;
+    v_category_id := (v_approval.arguments->>'category_id')::uuid;
+    select * into v_product from public.commerce_products p
+    where p.id=v_product_id and p.workspace_id=p_workspace_id for update;
+    if not found then raise exception 'Product no longer exists in this workspace' using errcode = '23503'; end if;
+    if v_product.category_id is distinct from (v_approval.arguments->>'expected_category_id')::uuid then
+      raise exception 'Product category changed after this proposal; refresh it' using errcode = '23514';
+    end if;
+    perform public.set_commerce_product_category(p_workspace_id,v_product_id,v_category_id);
+    v_result := jsonb_build_object(
+      'product_id',v_product_id,'previous_category_id',v_product.category_id,'category_id',v_category_id
+    );
+
+  elsif v_approval.tool_key = 'category_create' then
+    perform public.create_commerce_product_category(
+      p_workspace_id,
+      v_approval.arguments->>'name',
+      v_approval.arguments->>'slug',
+      (v_approval.arguments->>'parent_id')::uuid,
+      v_approval.arguments->>'description',
+      (v_approval.arguments->>'sort_order')::integer
+    );
+    select c.id into v_created_category_id
+    from public.commerce_product_categories c
+    where c.workspace_id=p_workspace_id and c.slug=v_approval.arguments->>'slug';
+    v_result := jsonb_build_object(
+      'category_id',v_created_category_id,'name',v_approval.arguments->>'name',
+      'slug',v_approval.arguments->>'slug','parent_id',v_approval.arguments->'parent_id'
+    );
+
+  elsif v_approval.tool_key = 'category_update' then
+    v_category_id := (v_approval.arguments->>'category_id')::uuid;
+    v_expected_rule := v_approval.arguments->'expected_category';
+    select * into v_category from public.commerce_product_categories c
+    where c.id=v_category_id and c.workspace_id=p_workspace_id for update;
+    if not found then raise exception 'Category no longer exists in this workspace' using errcode = '23503'; end if;
+    if v_category.name is distinct from v_expected_rule->>'name'
+      or v_category.slug is distinct from v_expected_rule->>'slug'
+      or v_category.parent_id is distinct from (v_expected_rule->>'parent_id')::uuid
+      or v_category.description is distinct from v_expected_rule->>'description'
+      or v_category.sort_order <> (v_expected_rule->>'sort_order')::integer
+      or v_category.is_active <> (v_expected_rule->>'is_active')::boolean then
+      raise exception 'Category changed after this proposal; review the current category' using errcode = '23514';
+    end if;
+    perform public.update_commerce_product_category(
+      p_workspace_id,v_category_id,
+      v_approval.arguments->>'name',
+      v_approval.arguments->>'slug',
+      (v_approval.arguments->>'parent_id')::uuid,
+      v_approval.arguments->>'description',
+      (v_approval.arguments->>'sort_order')::integer,
+      (v_approval.arguments->>'is_active')::boolean
+    );
+    v_result := jsonb_build_object(
+      'category_id',v_category_id,'previous_name',v_category.name,
+      'name',v_approval.arguments->>'name','previous_is_active',v_category.is_active,
+      'is_active',(v_approval.arguments->>'is_active')::boolean
     );
 
   elsif v_approval.tool_key = 'inventory_reorder_rule_upsert' then
