@@ -47,7 +47,7 @@ export default function StoreBuilderAssistant({
     setBusy(true);
     setError('');
     setNotice('');
-    setMessages((current) => [...current, { role: 'merchant', content: prompt }].slice(-20));
+    setMessages((current) => [...current, { role: 'merchant' as const, content: prompt }].slice(-20));
     setMessage('');
     try {
       const response = await fetch('/api/merchant/store-builder/assistant', {
@@ -69,7 +69,7 @@ export default function StoreBuilderAssistant({
       }
       const next = payload as AssistantResult;
       setResult(next);
-      setMessages((current) => [...current, { role: 'assistant', content: next.message }].slice(-20));
+      setMessages((current) => [...current, { role: 'assistant' as const, content: next.message }].slice(-20));
     } catch {
       setError('The Store Builder assistant could not be reached. Your current design is unchanged.');
     } finally {
