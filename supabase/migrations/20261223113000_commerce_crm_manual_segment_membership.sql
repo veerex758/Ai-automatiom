@@ -12,7 +12,7 @@ declare
   v_actor uuid := (select auth.uid());
 begin
   if v_actor is null then raise exception 'Authentication required' using errcode='42501'; end if;
-  commerce_private.require_workspace_permission(p_workspace_id,'crm.manage');
+  perform commerce_private.require_workspace_permission(p_workspace_id,'crm.manage');
   if not exists (
     select 1 from public.commerce_customer_segments s
     where s.id=p_segment_id and s.workspace_id=p_workspace_id and s.match_mode='manual'
@@ -50,7 +50,7 @@ as $$
 declare v_actor uuid := (select auth.uid());
 begin
   if v_actor is null then raise exception 'Authentication required' using errcode='42501'; end if;
-  commerce_private.require_workspace_permission(p_workspace_id,'crm.manage');
+  perform commerce_private.require_workspace_permission(p_workspace_id,'crm.manage');
   delete from public.commerce_customer_segment_members m
   where m.workspace_id=p_workspace_id and m.segment_id=p_segment_id and m.customer_id=p_customer_id;
   if not found then return false; end if;
