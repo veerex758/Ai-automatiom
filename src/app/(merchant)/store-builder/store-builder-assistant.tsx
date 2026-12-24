@@ -1,0 +1,176 @@
+'use client';
+
+import { useState, type FormEvent } from 'react';
+import type { StorefrontTheme } from '@/lib/storefront-theme';
+
+type AssistantMessage = { role: 'merchant' | 'assistant'; content: string };
+type CatalogueSuggestion = { title: string; description: string; category: string | null; tags: string[] };
+type AssistantResult = {
+  message: string;
+  businessProfile: { industry: string; targetCustomers: string; brandVoice: string; valueProposition?: string };
+  draftTheme: StorefrontTheme;
+  catalogueSuggestions: CatalogueSuggestion[];
+  setupChecklist: string[];
+  actionsExecuted: 0;
+  publicationChanged: false;
+};
+
+type Props = {
+  storeId: string;
+  storeName: string;
+  workspaceName: string;
+  currentTheme: StorefrontTheme;
+  onApply: (theme: StorefrontTheme) => void;
+};
+
+export default function StoreBuilderAssistant({
+  storeId,
+  storeName,
+  workspaceName,
+  currentTheme,
+  onApply
+}: Props) {
+  const [messages, setMessages] = useState<AssistantMessage[]>([{
+    role: 'assistant',
+    content: 'Tell me what kind of business you are building and how you want your store to look. I will prepare a complete private storefront draft, suggest catalogue copy and list the setup checks that still need your decision.'
+  }]);
+  const [message, setMessage] = useState('');
+  const [result, setResult] = useState<AssistantResult | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const prompt = message.trim();
+    if (prompt.length < 5 || prompt.length > 1500 || busy) return;
+    setBusy(true);
+    setError('');
+    setNotice('');
+    setMessages((current) => [...current, { role: 'merchant', content: prompt }].slice(-20));
+    setMessage('');
+    try {
+      const response = await fetch('/api/merchant/store-builder/assistant', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        cache: 'no-store',
+        body: JSON.stringify({
+          store_id: storeId,
+          message: prompt,
+          base_theme: result?.draftTheme ?? currentTheme
+        })
+      });
+      const payload = await response.json().catch(() => ({})) as Partial<AssistantResult> & { error?: string };
+      if (!response.ok || !payload.draftTheme || !payload.message || !payload.businessProfile
+        || !Array.isArray(payload.catalogueSuggestions) || !Array.isArray(payload.setupChecklist)
+        || payload.publicationChanged !== false || payload.actionsExecuted !== 0) {
+        setError(payload.error ?? 'The assistant could not prepare a valid storefront draft. Your current design is unchanged.');
+        return;
+      }
+      const next = payload as AssistantResult;
+      setResult(next);
+      setMessages((current) => [...current, { role: 'assistant', content: next.message }].slice(-20));
+    } catch {
+      setError('The Store Builder assistant could not be reached. Your current design is unchanged.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function applyDraft() {
+    if (!result) return;
+    onApply(result.draftTheme);
+    setNotice('Applied to the Store Builder editor. The design is saved as a private draft; customers still see the published version until you publish it separately.');
+  }
+
+  return (
+    <section className="surface-card store-builder-ai" aria-labelledby="store-builder-assistant-title">
+      <div className="section-heading">
+        <div>
+          <p className="eyebrow">CONVERSATIONAL STORE BUILDER</p>
+          <h2 id="store-builder-assistant-title">Build your store with AI</h2>
+          <p className="muted">Describe the business, audience and experience you want. Continue refining the draft in plain language.</p>
+        </div>
+        <span className="status-pill status-draft">Private draft only</span>
+      </div>
+
+      <div className="store-builder-assistant-context">
+        <strong>{storeName}</strong>
+        <span>{workspaceName}</span>
+        <span>AI suggestions are checked against Commerce's supported theme and page schema.</span>
+      </div>
+
+      <div className="store-builder-assistant-thread" aria-live="polite" aria-label="Store Builder conversation">
+        {messages.map((entry, index) => (
+          <article className={'store-builder-assistant-message is-' + entry.role} key={entry.role + '-' + index}>
+            <strong>{entry.role === 'merchant' ? 'You' : 'Commerce AI'}</strong>
+            <p>{entry.content}</p>
+          </article>
+        ))}
+      </div>
+
+      <form onSubmit={submit} className="store-builder-assistant-form">
+        <label className="store-builder-label" htmlFor="store-builder-assistant-prompt">What should I build or change?</label>
+        <textarea
+          id="store-builder-assistant-prompt"
+          value={message}
+          onChange={(event) => setMessage(event.target.value)}
+          maxLength={1500}
+          rows={4}
+          minLength={5}
+          placeholder="Example: Build a modern Nigerian skincare store for students and young professionals. Use warm neutral colours, explain our brand story, create all five information pages and suggest starter product listings. Do not invent prices or delivery promises."
+        />
+        <div className="store-builder-assistant-actions">
+          <span className="muted">{message.trim().length}/1,500 characters</span>
+          <button className="primary-button" type="submit" disabled={busy || message.trim().length < 5}>
+            {busy ? 'Preparing storefront…' : 'Send instruction'}
+          </button>
+        </div>
+      </form>
+
+      {error ? <p className="notice-error" role="alert">{error}</p> : null}
+      {result ? (
+        <div className="store-builder-assistant-result">
+          <div className="section-heading">
+            <div><h3>Your proposed store direction</h3><p className="muted">Review the plan before applying it to the editor.</p></div>
+          </div>
+          <dl className="store-builder-assistant-profile">
+            <div><dt>Industry</dt><dd>{result.businessProfile.industry}</dd></div>
+            <div><dt>Target customers</dt><dd>{result.businessProfile.targetCustomers}</dd></div>
+            <div><dt>Brand voice</dt><dd>{result.businessProfile.brandVoice}</dd></div>
+            {result.businessProfile.valueProposition ? <div><dt>Positioning</dt><dd>{result.businessProfile.valueProposition}</dd></div> : null}
+          </dl>
+          <div className="store-builder-assistant-preview">
+            <div><small>HOMEPAGE</small><h3>{result.draftTheme.heroTitle}</h3><p>{result.draftTheme.heroSubtitle}</p></div>
+            <div><strong>{result.draftTheme.preset} theme · {result.draftTheme.accent} accent</strong><span>{result.draftTheme.sections.filter((section) => section.enabled).length} enabled homepage sections</span></div>
+          </div>
+          <div className="store-builder-assistant-pages">
+            <strong>Pages prepared</strong>
+            <div>{result.draftTheme.pages.filter((page) => page.enabled).map((page) => <span key={page.slug}>{page.title}</span>)}</div>
+          </div>
+          {result.catalogueSuggestions.length ? (
+            <div className="store-builder-assistant-catalogue">
+              <strong>Catalogue copy suggestions — not created</strong>
+              {result.catalogueSuggestions.map((item, index) => (
+                <article key={item.title + '-' + index}>
+                  <b>{item.title}</b><p>{item.description}</p>
+                  <small>{item.category || 'Uncategorised'}{item.tags.length ? ' · ' + item.tags.join(', ') : ''}</small>
+                </article>
+              ))}
+              <p className="muted">Review every suggestion and enter verified prices, variants, images and opening stock in Products. The assistant has not created catalogue records.</p>
+            </div>
+          ) : null}
+          <div className="store-builder-assistant-checklist">
+            <strong>Before launch</strong>
+            <ul>{result.setupChecklist.map((item, index) => <li key={index}>{item}</li>)}</ul>
+          </div>
+          <div className="store-builder-ai-actions">
+            <button type="button" className="primary-button" onClick={applyDraft}>Apply design to editor</button>
+            <span className="muted">This cannot publish the store or change checkout, prices, stock or delivery settings.</span>
+          </div>
+          {notice ? <p className="notice-success" role="status">{notice}</p> : null}
+        </div>
+      ) : null}
+    </section>
+  );
+}
