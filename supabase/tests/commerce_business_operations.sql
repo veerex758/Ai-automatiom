@@ -437,7 +437,7 @@ begin
 end;
 $$;
 
--- Exercise the service-only queue API and prove it rejects authenticated users.
+-- Exercise the service-only queue API, retry backoff, dead-letter alerts and recovery.
 reset role;
 set local role service_role;
 select set_config('request.jwt.claims','{"role":"service_role"}',true);
@@ -445,29 +445,29 @@ update public.commerce_automation_schedules
 set next_run_at=now()-interval '1 minute'
 where workspace_id='e1200000-0000-4000-8000-000000000101' and schedule_key='purchase_order_review';
 select public.enqueue_due_commerce_automation_jobs(20);
-do $
-declare v_job record;
+
+do $$
+declare
+  v_job record;
+  v_retry_job uuid;
+  v_lease_job uuid;
+  v_status text;
 begin
   select * into v_job from public.claim_commerce_operations_jobs('business-ops-test-worker',10) limit 1;
   if v_job.id is null then raise exception 'Due operations schedule did not enqueue a job'; end if;
   if public.complete_commerce_operations_job(v_job.id,'business-ops-test-worker') is not true then
     raise exception 'Worker could not complete its own leased job';
   end if;
-end;
-$;
 
--- Retryable failures must back off, then enter dead-letter after the final attempt.
-insert into public.commerce_operations_jobs(
-  workspace_id,job_type,idempotency_key,payload,scheduled_at,max_attempts
-) values (
-  'e1200000-0000-4000-8000-000000000101','finance_integrity_check',
-  'business-ops-retry-test','{}'::jsonb,now()-interval '1 minute',2
-) returning id into v_retry_job;
-do $
-declare v_job record; v_status text;
-begin
+  insert into public.commerce_operations_jobs(
+    workspace_id,job_type,idempotency_key,payload,scheduled_at,max_attempts
+  ) values (
+    'e1200000-0000-4000-8000-000000000101','finance_integrity_check',
+    'business-ops-retry-test','{}'::jsonb,now()-interval '1 minute',2
+  ) returning id into v_retry_job;
+
   select * into v_job from public.claim_commerce_operations_jobs('business-ops-test-worker',20)
-  where id=(select id from public.commerce_operations_jobs where id=v_retry_job);
+  where id=v_retry_job;
   if v_job.id is null or v_job.attempts<>1 then raise exception 'Operations retry test job was not claimed once'; end if;
   v_status:=public.fail_commerce_operations_job(v_job.id,'business-ops-test-worker','transient_network');
   if v_status<>'retry' then raise exception 'First operations failure did not schedule a retry'; end if;
@@ -482,19 +482,13 @@ begin
       and notification_key='dead-letter:'||v_retry_job::text and severity='critical') then
     raise exception 'Dead-letter transition did not emit a critical notification';
   end if;
-end;
-$;
 
--- A worker that disappears after consuming its final lease must also be dead-lettered.
-insert into public.commerce_operations_jobs(
-  workspace_id,job_type,idempotency_key,payload,scheduled_at,max_attempts
-) values (
-  'e1200000-0000-4000-8000-000000000101','finance_integrity_check',
-  'business-ops-expired-lease-test','{}'::jsonb,now()-interval '1 minute',1
-) returning id into v_lease_job;
-do $
-declare v_job record;
-begin
+  insert into public.commerce_operations_jobs(
+    workspace_id,job_type,idempotency_key,payload,scheduled_at,max_attempts
+  ) values (
+    'e1200000-0000-4000-8000-000000000101','finance_integrity_check',
+    'business-ops-expired-lease-test','{}'::jsonb,now()-interval '1 minute',1
+  ) returning id into v_lease_job;
   select * into v_job from public.claim_commerce_operations_jobs('business-ops-test-worker',20)
   where id=v_lease_job;
   if v_job.id is null or v_job.attempts<>1 then raise exception 'Final-lease test job was not claimed'; end if;
@@ -506,23 +500,23 @@ begin
     or (select last_error_code from public.commerce_operations_jobs where id=v_lease_job)<>'lease_expired_final_attempt' then
     raise exception 'An expired final worker lease was not moved to dead-letter';
   end if;
-end;
-$;
+  if not exists (select 1 from public.commerce_operations_notifications
+    where workspace_id='e1200000-0000-4000-8000-000000000101'
+      and notification_key='dead-letter:'||v_lease_job::text and severity='critical') then
+    raise exception 'Expired final lease did not emit a critical notification';
+  end if;
 
-reset role;
-set local role authenticated;
-select set_config('request.jwt.claim.sub','e1200000-0000-4000-8000-000000000001',true);
-select set_config('request.jwt.claims','{"sub":"e1200000-0000-4000-8000-000000000001","role":"authenticated","aud":"authenticated"}',true);
-do $
-begin
+  perform set_config('request.jwt.claim.sub','e1200000-0000-4000-8000-000000000001',true);
+  perform set_config('request.jwt.claims','{"sub":"e1200000-0000-4000-8000-000000000001","role":"authenticated","aud":"authenticated"}',true);
   if public.retry_commerce_operations_job(
     'e1200000-0000-4000-8000-000000000101',v_retry_job
   ) is not true then raise exception 'Owner could not manually retry a dead-letter job'; end if;
-  if (select status from public.commerce_operations_jobs where id=v_retry_job)<>'queued' then
+  if (select status from public.commerce_operations_jobs where id=v_retry_job)<>'queued'
+    or (select attempts from public.commerce_operations_jobs where id=v_retry_job)<>0 then
     raise exception 'Manual dead-letter retry did not reset the job state';
   end if;
 end;
-$;
+$$;
 
 reset role;
 rollback;
