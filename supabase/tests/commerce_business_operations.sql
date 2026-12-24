@@ -304,6 +304,14 @@ begin
     or (v_history->0->>'item_count')::integer<>1 then
     raise exception 'CRM customer order history did not return the linked order and item count';
   end if;
+
+  -- Sales agents can read CRM history but cannot read finance journals.
+  -- Switch to the finance manager before asserting revenue and COGS postings.
+  reset role;
+  set local role authenticated;
+  perform set_config('request.jwt.claim.sub','e1200000-0000-4000-8000-000000000005',true);
+  perform set_config('request.jwt.claims','{"sub":"e1200000-0000-4000-8000-000000000005","role":"authenticated","aud":"authenticated"}',true);
+
   if not exists (select 1 from public.commerce_journal_entries
     where workspace_id='e1200000-0000-4000-8000-000000000101'
       and source_type='order_payment' and source_id=v_order and status='posted') then
