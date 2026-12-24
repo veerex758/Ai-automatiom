@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_STOREFRONT_THEME } from '@/lib/storefront-theme';
 import StoreBuilderAssistant from './store-builder-assistant';
@@ -40,6 +40,45 @@ describe('StoreBuilderAssistant', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Apply design to editor' }));
     expect(onApply).toHaveBeenCalledWith(draftTheme);
     expect(screen.getByRole('status').textContent).toContain('private draft');
+  });
+
+  it('uses the latest editor theme for follow-up instructions after the merchant applies a proposal', async () => {
+    const onApply = vi.fn();
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        message: 'Draft prepared.',
+        businessProfile: { industry: 'Retail', targetCustomers: 'Local shoppers', brandVoice: 'Helpful' },
+        draftTheme: { ...DEFAULT_STOREFRONT_THEME, preset: 'studio' as const },
+        catalogueSuggestions: [],
+        setupChecklist: ['Verify the catalogue.'],
+        actionsExecuted: 0,
+        publicationChanged: false
+      })
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    const view = render(<StoreBuilderAssistant storeId="store-1" storeName="Store" workspaceName="Workspace"
+      currentTheme={DEFAULT_STOREFRONT_THEME} onApply={onApply} />);
+    fireEvent.change(screen.getByLabelText('What should I build or change?'), {
+      target: { value: 'Build a minimal modern storefront.' }
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Send instruction' }));
+    await screen.findByText('Draft prepared.');
+    fireEvent.click(screen.getByRole('button', { name: 'Apply design to editor' }));
+
+    const manuallyEditedTheme = {
+      ...DEFAULT_STOREFRONT_THEME,
+      heroTitle: 'Merchant edited homepage title'
+    };
+    view.rerender(<StoreBuilderAssistant storeId="store-1" storeName="Store" workspaceName="Workspace"
+      currentTheme={manuallyEditedTheme} onApply={onApply} />);
+    fireEvent.change(screen.getByLabelText('What should I build or change?'), {
+      target: { value: 'Rewrite the homepage subtitle in a warmer voice.' }
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Send instruction' }));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+    const secondRequest = JSON.parse(fetchMock.mock.calls[1][1].body as string) as { base_theme: typeof manuallyEditedTheme };
+    expect(secondRequest.base_theme.heroTitle).toBe('Merchant edited homepage title');
   });
 
   it('shows provider errors and does not apply a missing draft', async () => {
