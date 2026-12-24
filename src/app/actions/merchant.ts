@@ -914,7 +914,7 @@ export async function initializePaymentAction(formData: FormData) {
     .maybeSingle();
   const buyerEmail = typeof orderCustomer?.email === 'string' ? orderCustomer.email.trim().toLowerCase() : '';
   if (orderCustomerError || buyerEmail.length > 254
-    || !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(buyerEmail)) {
+    || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(buyerEmail)) {
     redirect(`/orders/${orderId}/checkout?error=customer_email`);
   }
   if (order.payment_status === 'paid' || order.status === 'cancelled' || order.status === 'fulfilled') {
@@ -1069,7 +1069,7 @@ export async function captureWhatsAppOrderAction(formData: FormData) {
   }
 
   if (provider === 'paystack' || provider === 'flutterwave') {
-    if (!email || email.length > 254 || !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)) {
+    if (!email || email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
       redirect('/whatsapp?error=customer_email');
     }
     if (!getConfiguredPaymentProviderSecret(provider)) redirect('/whatsapp?error=payment_not_configured');
@@ -1206,7 +1206,7 @@ export async function placeMultiLineOrderAction(formData: FormData) {
       .eq('workspace_id', workspace.id)
       .maybeSingle();
     const buyerEmail = typeof buyer?.email === 'string' ? buyer.email.trim() : '';
-    if (buyerError || buyerEmail.length > 254 || !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(buyerEmail)) {
+    if (buyerError || buyerEmail.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(buyerEmail)) {
       redirect('/pos?error=customer_email');
     }
   }
