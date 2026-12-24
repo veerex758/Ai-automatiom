@@ -52,7 +52,7 @@ export default function MerchantNav({ role, showOperations = false }: Props) {
       label: 'WORKSPACE',
       items: [
         { href: '/dashboard', label: 'Overview', icon: '◫' },
-        ...(showReports ? [{ href: '/analytics', label: 'Analytics', icon: '▥' }, { href: '/reports', label: 'Business reports', icon: '▤' }] : []),
+        ...(showReports ? [{ href: '/business-intelligence', label: 'Business intelligence', icon: '✧' }, { href: '/analytics', label: 'Analytics', icon: '▥' }, { href: '/reports', label: 'Business reports', icon: '▤' }] : []),
         ...(canManageOrders(role) ? [{ href: '/ai-operations', label: 'AI operations', icon: '✧' }, { href: '/payments/recovery', label: 'Payment recovery', icon: '↻' }] : []),
         ...(showTeam ? [{ href: '/team', label: 'Team & permissions', icon: '♧' }] : []),
         ...(showIntegrations ? [{ href: '/integrations', label: 'Integrations', icon: '⌘' }] : []),
