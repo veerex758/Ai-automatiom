@@ -37,7 +37,33 @@ export async function GET() {
     .order('created_at', { ascending: false })
     .limit(50);
   if (error) return NextResponse.json({ error: 'Agent approvals are unavailable. Apply the AI approvals migration first.' }, { status: 503 });
-  return NextResponse.json({ data: data ?? [], can_decide: context.role === 'owner' || context.role === 'admin' }, {
+
+  const approvals = data ?? [];
+  const productIds = [...new Set(approvals.map(item => typeof item.arguments.product_id === 'string' ? item.arguments.product_id : null).filter((id): id is string => Boolean(id)))];
+  const variantIds = [...new Set(approvals.map(item => typeof item.arguments.variant_id === 'string' ? item.arguments.variant_id : null).filter((id): id is string => Boolean(id)))];
+  const locationIds = [...new Set(approvals.map(item => typeof item.arguments.location_id === 'string' ? item.arguments.location_id : null).filter((id): id is string => Boolean(id)))];
+  const [productsResult, variantsResult, locationsResult] = await Promise.all([
+    productIds.length ? context.supabase.from('commerce_products').select('id,title').eq('workspace_id', context.workspaceId).in('id', productIds) : Promise.resolve({ data: [], error: null }),
+    variantIds.length ? context.supabase.from('commerce_product_variants').select('id,title,product_id').eq('workspace_id', context.workspaceId).in('id', variantIds) : Promise.resolve({ data: [], error: null }),
+    locationIds.length ? context.supabase.from('commerce_inventory_locations').select('id,name').eq('workspace_id', context.workspaceId).in('id', locationIds) : Promise.resolve({ data: [], error: null })
+  ]);
+  const productNames = new Map((productsResult.data ?? []).map(item => [item.id, item.title]));
+  const variants = new Map((variantsResult.data ?? []).map(item => [item.id, item]));
+  const locationNames = new Map((locationsResult.data ?? []).map(item => [item.id, item.name]));
+  const dataWithLabels = approvals.map(item => {
+    const args = item.arguments as Record<string, unknown>;
+    const variant = typeof args.variant_id === 'string' ? variants.get(args.variant_id) : undefined;
+    const productId = typeof args.product_id === 'string' ? args.product_id : variant?.product_id;
+    return {
+      ...item,
+      display: {
+        product_title: productId ? productNames.get(productId) ?? '' : '',
+        variant_title: variant?.title ?? '',
+        location_name: typeof args.location_id === 'string' ? locationNames.get(args.location_id) ?? '' : ''
+      }
+    };
+  });
+  return NextResponse.json({ data: dataWithLabels, can_decide: context.role === 'owner' || context.role === 'admin' }, {
     headers: { 'Cache-Control': 'no-store' }
   });
 }
