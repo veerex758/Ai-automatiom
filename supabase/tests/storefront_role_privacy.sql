@@ -72,9 +72,7 @@ declare
   v_draft jsonb := '{"heroTitle":"Owner private draft"}'::jsonb;
 begin
   select settings into v_current
-  from public.commerce_storefront_editor_settings
-  where workspace_id = 'da320000-0000-4000-8000-000000000101'
-    and kind = 'online_store';
+  from public.get_commerce_storefront_editor_settings('da320000-0000-4000-8000-000000000101');
   v_expected := jsonb_build_object(
     'published', v_current -> 'storefronts' -> 'da320000-0000-4000-8000-000000000201',
     'draft', v_current -> 'storefrontDrafts' -> 'da320000-0000-4000-8000-000000000201',
@@ -100,9 +98,7 @@ declare
   v_publish_settings jsonb;
 begin
   select settings into v_current
-  from public.commerce_storefront_editor_settings
-  where workspace_id = 'da320000-0000-4000-8000-000000000101'
-    and kind = 'online_store';
+  from public.get_commerce_storefront_editor_settings('da320000-0000-4000-8000-000000000101');
   v_expected := jsonb_build_object(
     'published', v_current -> 'storefronts' -> 'da320000-0000-4000-8000-000000000201',
     'draft', v_current -> 'storefrontDrafts' -> 'da320000-0000-4000-8000-000000000201',
@@ -116,9 +112,7 @@ begin
   );
 
   select settings into v_current
-  from public.commerce_storefront_editor_settings
-  where workspace_id = 'da320000-0000-4000-8000-000000000101'
-    and kind = 'online_store';
+  from public.get_commerce_storefront_editor_settings('da320000-0000-4000-8000-000000000101');
   v_expected := jsonb_build_object(
     'published', v_current -> 'storefronts' -> 'da320000-0000-4000-8000-000000000201',
     'draft', v_current -> 'storefrontDrafts' -> 'da320000-0000-4000-8000-000000000201',
@@ -259,11 +253,9 @@ begin
     end if;
 
     select count(*) into v_editor_settings_a
-    from public.commerce_storefront_editor_settings
-    where workspace_id = 'da320000-0000-4000-8000-000000000101';
+    from public.get_commerce_storefront_editor_settings('da320000-0000-4000-8000-000000000101');
     select count(*) into v_editor_settings_b
-    from public.commerce_storefront_editor_settings
-    where workspace_id = 'da320000-0000-4000-8000-000000000102';
+    from public.get_commerce_storefront_editor_settings('da320000-0000-4000-8000-000000000102');
     if v_case.role_name in ('owner', 'admin') then
       if v_editor_settings_a <> 1 or v_editor_settings_b <> 0 then
         raise exception '% did not get owner/admin-only settings for Workspace A', v_case.role_name;
@@ -459,8 +451,7 @@ begin
   end;
 
   begin
-    perform (select settings from public.commerce_storefront_editor_settings
-      where workspace_id = 'da320000-0000-4000-8000-000000000101');
+    perform (select settings from public.get_commerce_storefront_editor_settings('da320000-0000-4000-8000-000000000101'));
     raise exception 'Anonymous visitor queried owner/admin storefront settings';
   exception when insufficient_privilege then
     null;
