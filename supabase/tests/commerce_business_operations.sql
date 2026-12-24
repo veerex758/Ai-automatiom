@@ -448,7 +448,7 @@ begin
 
   -- Custom roles use explicit permissions, not implied broad access.
   v_custom_role:=public.create_commerce_workspace_role(
-    'e1200000-0000-4000-8000-000000000101','Report Reader','report-reader','Read-only reporting
+    'e1200000-0000-4000-8000-000000000101','Report Reader','report-reader','Read-only reporting',array['reports.read']
   );
   perform public.set_commerce_workspace_member_role(
     'e1200000-0000-4000-8000-000000000101','e1200000-0000-4000-8000-000000000006','custom',v_custom_role
