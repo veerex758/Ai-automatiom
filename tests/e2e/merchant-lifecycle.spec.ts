@@ -209,7 +209,7 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
   test('signed WhatsApp webhooks synchronize a deduplicated Social inbox conversation', async ({ page, request }) => {
     expect(admin).toBeDefined();
     expect(workspaceId).toBeTruthy();
-    const testAdmin = admin as unknown as SupabaseClient<any>;
+    const testAdmin = admin as unknown as SupabaseClient;
 
     const { error: integrationError } = await testAdmin.from('commerce_whatsapp_integrations').insert({
       workspace_id: workspaceId,
