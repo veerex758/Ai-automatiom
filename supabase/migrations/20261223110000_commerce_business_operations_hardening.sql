@@ -21,7 +21,7 @@ declare
   v_id uuid;
 begin
   if v_actor is null then raise exception 'Authentication required' using errcode='42501'; end if;
-  commerce_private.require_workspace_permission(p_workspace_id,'finance.manage');
+  perform commerce_private.require_workspace_permission(p_workspace_id,'finance.manage');
   if p_name is null or char_length(btrim(p_name)) not between 2 and 120
     or (p_account_last4 is not null and p_account_last4 !~ '^[0-9]{4}$')
     or p_currency is null or upper(p_currency) !~ '^[A-Z]{3}$'
@@ -61,7 +61,7 @@ declare
   v_recon public.commerce_bank_reconciliations%rowtype;
 begin
   if v_actor is null then raise exception 'Authentication required' using errcode='42501'; end if;
-  commerce_private.require_workspace_permission(p_workspace_id,'finance.reconcile');
+  perform commerce_private.require_workspace_permission(p_workspace_id,'finance.reconcile');
   select * into v_recon
   from public.commerce_bank_reconciliations
   where id=p_reconciliation_id and workspace_id=p_workspace_id and status='in_progress'
@@ -146,7 +146,7 @@ declare
   v_lines jsonb;
 begin
   if v_actor is null then raise exception 'Authentication required' using errcode='42501'; end if;
-  commerce_private.require_workspace_permission(p_workspace_id,'finance.manage');
+  perform commerce_private.require_workspace_permission(p_workspace_id,'finance.manage');
   if p_reason is null or char_length(btrim(p_reason)) not between 3 and 240 then
     raise exception 'A reason is required to reverse a journal entry' using errcode='22023';
   end if;
@@ -307,7 +307,7 @@ as $$
 declare v_actor uuid := (select auth.uid());
 begin
   if v_actor is null then raise exception 'Authentication required' using errcode='42501'; end if;
-  commerce_private.require_workspace_permission(p_workspace_id,'integrations.manage');
+  perform commerce_private.require_workspace_permission(p_workspace_id,'integrations.manage');
   if p_provider not in ('paystack','flutterwave','whatsapp','outbound_webhooks')
     or p_environment not in ('sandbox','production')
     or (p_environment='production' and not commerce_private.has_workspace_role(p_workspace_id,array['owner','admin']))
@@ -389,7 +389,7 @@ declare
   v_currency text;
 begin
   if (select auth.uid()) is null then raise exception 'Authentication required' using errcode='42501'; end if;
-  commerce_private.require_workspace_permission(p_workspace_id,'reports.read');
+  perform commerce_private.require_workspace_permission(p_workspace_id,'reports.read');
   if p_start_date is null or p_end_date is null or p_end_date<p_start_date or p_end_date-p_start_date>366 then
     raise exception 'Report date range must be between one day and one year' using errcode='22023';
   end if;
