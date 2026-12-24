@@ -13,7 +13,7 @@ import {
 import { getMerchantContext } from '@/lib/merchant';
 import { canAccessFinance } from '@/lib/merchant-permissions';
 
-type Props = { searchParams: Promise<{ error?: string; expense?: string; approved?: string; journal?: string; reversed?: string; bank?: string; reconciliation?: string; statement?: string; matched?: string; reconciled?: string }> };
+type Props = { searchParams: Promise<{ error?: string; expense?: string; approved?: string; journal?: string; reversed?: string; bank?: string; reconciliation?: string; statement?: string; matched?: string; reconciled?: string; start?: string; end?: string }> };
 type Account = { id: string; code: string; name: string; account_type: string; normal_balance: string };
 type Expense = { id: string; expense_date: string; vendor: string | null; description: string; amount_minor: number; currency: string; status: string; submitted_by: string; category_account_id: string; payment_account_id: string; journal_entry_id: string | null };
 type BankAccount = { id: string; name: string; bank_name: string | null; account_last4: string | null; ledger_account_id: string; currency: string };
@@ -24,6 +24,21 @@ type JournalLine = { id: string; journal_entry_id: string; account_id: string; d
 type BalanceRow = { account_id: string; code: string; name: string; account_type: string; debit_total_minor: number; credit_total_minor: number; net_debit_minor: number };
 type ProfitRow = { code: string; name: string; account_type: string; net_amount_minor: number };
 type SheetRow = { code: string; name: string; account_type: string; balance_minor: number };
+type FinancialStatements = {
+  trial_balance?: BalanceRow[];
+  profit_loss?: ProfitRow[];
+  balance_sheet?: SheetRow[];
+  period_debits_minor?: number;
+  period_credits_minor?: number;
+  period_balanced?: boolean;
+  start_date?: string;
+  end_date?: string;
+  currency?: string;
+};
+
+function validDate(value?: string) {
+  return Boolean(value && /^\\d{4}-\\d{2}-\\d{2}$/.test(value) && !Number.isNaN(Date.parse(value)));
+}
 
 function money(minor: number, currency: string) {
   return new Intl.NumberFormat('en-NG', { style: 'currency', currency, maximumFractionDigits: 2 }).format(minor / 100);
@@ -33,10 +48,17 @@ export default async function FinancePage({ searchParams }: Props) {
   const params = await searchParams;
   const { supabase, workspace, role } = await getMerchantContext();
   if (!canAccessFinance(role)) redirect('/dashboard');
+  const end = validDate(params.end) ? params.end! : new Date().toISOString().slice(0, 10);
+  const defaultStartDate = new Date(end + 'T00:00:00.000Z');
+  defaultStartDate.setUTCDate(defaultStartDate.getUTCDate() - 29);
+  const start = validDate(params.start) ? params.start! : defaultStartDate.toISOString().slice(0, 10);
+  if (Date.parse(end) < Date.parse(start) || (Date.parse(end) - Date.parse(start)) / 86400000 > 366) {
+    redirect('/finance');
+  }
 
   const [
     accountsResult, expensesResult, bankAccountsResult, reconciliationsResult,
-    statementLinesResult, journalEntriesResult, trialResult, pnlResult, sheetResult
+    statementLinesResult, journalEntriesResult, statementResult
   ] = await Promise.all([
     supabase.from('commerce_chart_of_accounts')
       .select('id,code,name,account_type,normal_balance')
@@ -56,15 +78,9 @@ export default async function FinancePage({ searchParams }: Props) {
     supabase.from('commerce_journal_entries')
       .select('id,entry_number,entry_date,description,reference,source_type,status,currency')
       .eq('workspace_id', workspace.id).order('entry_date', { ascending: false }).limit(50),
-    supabase.from('commerce_trial_balance')
-      .select('account_id,code,name,account_type,debit_total_minor,credit_total_minor,net_debit_minor')
-      .eq('workspace_id', workspace.id).order('code'),
-    supabase.from('commerce_profit_and_loss')
-      .select('code,name,account_type,net_amount_minor')
-      .eq('workspace_id', workspace.id).order('code'),
-    supabase.from('commerce_balance_sheet')
-      .select('code,name,account_type,balance_minor')
-      .eq('workspace_id', workspace.id).order('code')
+    supabase.rpc('get_commerce_financial_statements', {
+      p_workspace_id: workspace.id, p_start_date: start, p_end_date: end
+    })
   ]);
 
   const accounts = (accountsResult.data ?? []) as Account[];
@@ -73,9 +89,10 @@ export default async function FinancePage({ searchParams }: Props) {
   const reconciliations = (reconciliationsResult.data ?? []) as Reconciliation[];
   const statementLines = (statementLinesResult.data ?? []) as StatementLine[];
   const journalEntries = (journalEntriesResult.data ?? []) as JournalEntry[];
-  const trialBalance = (trialResult.data ?? []) as BalanceRow[];
-  const profitLoss = (pnlResult.data ?? []) as ProfitRow[];
-  const balanceSheet = (sheetResult.data ?? []) as SheetRow[];
+  const statements = (statementResult.data ?? {}) as FinancialStatements;
+  const trialBalance = statements.trial_balance ?? [];
+  const profitLoss = statements.profit_loss ?? [];
+  const balanceSheet = statements.balance_sheet ?? [];
 
   const journalEntryIds = journalEntries.map((entry) => entry.id);
   const journalLinesResult = journalEntryIds.length
@@ -94,7 +111,7 @@ export default async function FinancePage({ searchParams }: Props) {
 
   const errors = [accountsResult.error, expensesResult.error, bankAccountsResult.error,
     reconciliationsResult.error, statementLinesResult.error, journalEntriesResult.error,
-    trialResult.error, pnlResult.error, sheetResult.error].some(Boolean);
+    statementResult.error].some(Boolean);
 
   return (
     <>
@@ -118,7 +135,21 @@ export default async function FinancePage({ searchParams }: Props) {
       {errors ? <p className="notice-error">Some accounting records could not be loaded.</p> : null}
 
       <section className="surface-card">
-        <div className="section-heading"><div><h2>Trial balance</h2><p className="muted">Totals should balance before reporting periods are closed.</p></div></div>
+        <div className="section-heading"><div><h2>Financial reporting period</h2><p className="muted">Trial balance and profit & loss use this period. The balance sheet is cumulative through the selected end date.</p></div></div>
+        <form className="content-columns" action="/finance" method="get">
+          <label>Period start<input type="date" name="start" defaultValue={start} required /></label>
+          <label>Period end<input type="date" name="end" defaultValue={end} required /></label>
+          <button className="primary-button" type="submit">Update statements</button>
+        </form>
+        <div className="metric-grid">
+          <div><small>Period debits</small><strong>{money(Number(statements.period_debits_minor ?? 0),workspace.default_currency)}</strong></div>
+          <div><small>Period credits</small><strong>{money(Number(statements.period_credits_minor ?? 0),workspace.default_currency)}</strong></div>
+          <div><small>Period integrity</small><strong>{statements.period_balanced ? 'Balanced' : 'Needs review'}</strong></div>
+        </div>
+        <p className="fine-print">Selected period: {start} to {end}. Only posted, non-reversed entries are included.</p>
+      </section>
+      <section className="surface-card">
+        <div className="section-heading"><div><h2>Trial balance</h2><p className="muted">Period activity. Total debits must equal total credits.</p></div></div>
         {trialBalance.length ? (
           <div className="table-wrap">
             <table>
@@ -224,7 +255,7 @@ export default async function FinancePage({ searchParams }: Props) {
         </section>
 
         <section className="surface-card">
-          <div className="section-heading"><div><h2>Financial statements</h2><p className="muted">Current posted balances, grouped by account.</p></div></div>
+          <div className="section-heading"><div><h2>Financial statements</h2><p className="muted">Profit & loss for {start} to {end}; balance sheet as of {end}.</p></div></div>
           <h3>Profit & loss</h3>
           <div className="table-wrap"><table><thead><tr><th>Account</th><th>Type</th><th>Net amount</th></tr></thead>
             <tbody>{profitLoss.map((row) => <tr key={row.code}><td>{row.code} · {row.name}</td><td>{row.account_type}</td><td>{money(row.net_amount_minor,workspace.default_currency)}</td></tr>)}</tbody>
