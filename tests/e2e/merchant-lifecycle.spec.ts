@@ -285,7 +285,7 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
       .eq('provider', 'whatsapp_business')
       .eq('provider_account_id', socialPhoneNumberId)
       .single();
-    expect(channelError).toBeNull();
+    if (channelError || !channel) throw new Error('Verified Social Commerce WhatsApp channel was not persisted.');
     expect(channel.connection_status).toBe('connected');
 
     const { data: contact, error: contactError } = await testAdmin.from('commerce_social_contacts')
@@ -294,7 +294,7 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
       .eq('provider', 'whatsapp_business')
       .eq('provider_contact_id', socialBuyerPhone)
       .single();
-    expect(contactError).toBeNull();
+    if (contactError || !contact) throw new Error('Social Commerce contact was not persisted.');
     expect(contact.display_name).toBe('Social E2E Buyer');
     expect(contact.phone_e164).toBe(socialBuyerPhone);
     expect(contact.customer_id).toBeTruthy();
@@ -305,7 +305,7 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
       .eq('workspace_id', workspaceId)
       .eq('id', contact.customer_id)
       .single();
-    expect(customerError).toBeNull();
+    if (customerError || !customer) throw new Error('CRM customer was not synchronized.');
     expect(customer.phone).toBe(socialBuyerPhone);
 
     const { data: conversation, error: conversationError } = await testAdmin.from('commerce_social_conversations')
@@ -314,7 +314,7 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
       .eq('channel_id', channel.id)
       .eq('contact_id', contact.id)
       .single();
-    expect(conversationError).toBeNull();
+    if (conversationError || !conversation) throw new Error('Unified inbox conversation was not persisted.');
     expect(conversation.unread_count).toBe(1);
     expect(conversation.last_message_preview).toBe('I would like to place an order from WhatsApp.');
 
@@ -323,7 +323,7 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
       .eq('workspace_id', workspaceId)
       .eq('conversation_id', conversation.id)
       .eq('provider_message_id', socialProviderMessageId);
-    expect(messagesError).toBeNull();
+    if (messagesError || !messages) throw new Error('Unified inbox message history could not be read.');
     expect(messages).toHaveLength(1);
     expect(messages[0].direction).toBe('inbound');
     expect(messages[0].delivery_status).toBe('received');
