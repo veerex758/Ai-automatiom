@@ -40,6 +40,16 @@ The database and server enforce the following:
 
 The associated SQL tests are `supabase/tests/shipbubble_shipments.sql` and `supabase/tests/commerce_returns_refunds.sql`.
 
+### Delivery handoff OTP
+
+When the carrier reports a shipment delivered, Commerce keeps it in `out_for_delivery` and records the carrier-reported timestamp. The buyer can request a six-digit handoff code from the private order-status page. Commerce sends it out-of-band by SMS to the phone number already saved on the order using Termii's transactional DND route. The code is never returned to the browser, placed in a URL, or shown in the merchant dashboard.
+
+The code expires after 15 minutes, allows at most five incorrect attempts, and can be issued at most three times per shipment with a 60-second resend cooldown. Only an HMAC-SHA-256 hash is stored, keyed by the server-only `COMMERCE_HANDOFF_OTP_SECRET`. The verification transaction locks the shipment and OTP rows, checks tenant scope and payment state, and atomically marks the shipment delivered only after a correct code. Supplier-fulfilment delivery timestamps are updated in the same transaction. Provider delivery alone is not sufficient.
+
+Required server-only settings are `TERMII_BASE_URL` (the per-account base URL from the Termii dashboard), `TERMII_API_KEY`, `TERMII_SENDER_ID` (an approved sender ID) and `COMMERCE_HANDOFF_OTP_SECRET` (at least 32 random bytes). Termii documents the DND route for transactional OTPs and says it must be enabled on the account; generic SMS is not used as a fallback. A provider acceptance response is not proof of handset delivery. SMS delivery receipts are not yet reconciled into Commerce.
+
+The OTP proves access to the saved phone's SMS channel and a successful recipient handoff-code exchange. It does not prove legal identity, age, payment or residence. The private order-status token is still a bearer capability, so keep it confidential; possession of that page alone cannot reveal the OTP. Do not mark an order delivered manually from the order status dropdown; the shipment's handoff verification controls the final shipment state.
+
 ### Optional location-assisted delivery validation
 
 At checkout, a customer may tap **Use my current location**. The browser requests geolocation permission only after that direct action. A single reading with device-reported accuracy of 250 metres or better is included in the Shipbubble address-validation request to help resolve the courier destination. The customer may deny permission or continue with the typed address; GPS is not required for checkout.
@@ -68,6 +78,7 @@ Shipbubble is the first courier adapter. The source implements address validatio
 Current limitations that must remain visible:
 
 - A live Nigeria account, supported origin, carrier coverage, merchant onboarding and commercial eligibility must be verified with the provider before activation.
+- Termii DND transactional SMS must be activated for the account and the sender ID approved. The repository does not contain credentials, and live SMS delivery has not been demonstrated by CI.
 - No live or sandbox label booking has been evidenced by this source change. A passing unit test or CI build is not a real carrier transaction.
 - Tracking currently uses authenticated server-side polling by the worker. Do not accept unauthenticated browser-supplied carrier status as a delivery event.
 - In-app cancellation is not implemented. Shipbubble's documented cancellation operation is restricted to scheduled future shipments; verify eligibility and current provider state before any manual cancellation.
@@ -106,10 +117,11 @@ Fulfilment browser acceptance must cover:
 - quote binding, expiry/reuse rejection, invalid address/weight and tampered fee/service input;
 - payment-before-booking, concurrent booking claims, retry limits and ambiguous booking recovery;
 - merchant shipment status/history, privacy-safe buyer tracking and cross-tenant isolation;
+- handoff SMS generation only after the carrier reports out-for-delivery/delivery, expiry, five-attempt lockout, resend limits, tenant isolation and final delivery transition only after OTP verification;
 - supplier-origin booking only after the supplier packs;
 - return request quantity limits, approval/rejection, received-goods restock exactly once, and separate refund reconciliation.
 
-A real provider acceptance run must then use a Shipbubble sandbox credential stored only in a protected Preview/server secret store. Verify address validation, a real quote, a real label booking, provider shipment ID, tracking lookup and status synchronization. Do not mark this gate complete from mocked fetch responses alone.
+A real provider acceptance run must then use a Shipbubble sandbox credential stored only in a protected Preview/server secret store. Configure a Termii DND-enabled account, approved sender ID and the four handoff server secrets before running SMS acceptance tests. Verify address validation, a real quote, a real label booking, provider shipment ID, tracking lookup and status synchronization. Do not mark this gate complete from mocked fetch responses alone.
 
 ## Connected Commerce project snapshot — 24 December 2026
 

@@ -10,6 +10,7 @@ import { createCommerceProviderReference } from '@/lib/payments/references';
 import { getCommerceSiteUrl } from '@/lib/site-url';
 import { createCommerceAdminClient } from '@/lib/supabase/admin';
 import { randomUUID } from 'node:crypto';
+import { createShipmentHandoffCodeHash } from '@/lib/logistics/handoff-otp';
 import { inspectProductImage, sanitizeProductImage, MAX_PRODUCT_IMAGE_BYTES, PRODUCT_MEDIA_BUCKET } from '@/lib/product-media';
 import { makeCatalogueSlug, normalizeProductCategory, parseProductTags } from '@/lib/catalogue-taxonomy';
 import { parseProductVariantOptions } from '@/lib/catalogue-options';
@@ -875,6 +876,37 @@ export async function updateOrderStatusAction(formData: FormData) {
   revalidatePath('/inventory');
   revalidatePath('/dashboard');
   redirect('/orders?updated=1');
+}
+
+export async function verifyShipmentHandoffOtpAction(formData: FormData) {
+  const { workspace, role } = await getMerchantContext();
+  if (!canManageOrders(role)) redirect('/orders?error=permission');
+
+  const shipmentId = field(formData, 'shipment_id');
+  const code = field(formData, 'handoff_code');
+  const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  if (!uuid.test(shipmentId) || !/^[0-9]{6}$/.test(code)) redirect('/orders?error=handoff_invalid');
+
+  const secret = process.env.COMMERCE_HANDOFF_OTP_SECRET;
+  if (!secret || Buffer.byteLength(secret, 'utf8') < 32) redirect('/orders?error=handoff_unavailable');
+
+  const codeHash = createShipmentHandoffCodeHash(shipmentId, code, secret);
+  const admin = createCommerceAdminClient();
+  const { data, error } = await admin.rpc('verify_commerce_shipment_handoff_otp', {
+    p_workspace_id: workspace.id,
+    p_shipment_id: shipmentId,
+    p_code_hash: codeHash
+  });
+  const result = data as { status?: string } | null;
+  if (error || result?.status !== 'verified') {
+    const safeStatuses = new Set(['invalid','locked','expired','not_ready','not_found','not_issued','already_verified']);
+    const status = result?.status && safeStatuses.has(result.status) ? result.status : 'failed';
+    redirect('/orders?error=handoff_' + status);
+  }
+
+  revalidatePath('/orders');
+  revalidatePath('/shipping');
+  redirect('/orders?handoff=verified');
 }
 
 export async function initializePaymentAction(formData: FormData) {

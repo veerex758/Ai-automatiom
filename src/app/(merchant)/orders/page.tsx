@@ -1,12 +1,12 @@
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
-import { confirmCommerceBankTransferAction, reconcileCommerceRefundAction, requestCommerceRefundAction, requestCommerceReturnAction, transitionCommerceReturnAction, updateOrderStatusAction } from '@/app/actions/merchant';
+import { confirmCommerceBankTransferAction, reconcileCommerceRefundAction, requestCommerceRefundAction, requestCommerceReturnAction, transitionCommerceReturnAction, updateOrderStatusAction, verifyShipmentHandoffOtpAction } from '@/app/actions/merchant';
 import { getMerchantContext } from '@/lib/merchant';
 import { canManageOrders, canOperatePos } from '@/lib/merchant-permissions';
 import { formatMinorAmount } from '@/lib/money';
 import { randomUUID } from 'node:crypto';
 
-type Props = { searchParams: Promise<{ error?: string; created?: string; updated?: string; refund?: string; return?: string; bank_transfer?: string }> };
+type Props = { searchParams: Promise<{ error?: string; created?: string; updated?: string; refund?: string; return?: string; bank_transfer?: string; handoff?: string }> };
 
 type DeliveryAddressRow = {
   recipient_name: string;
@@ -51,6 +51,8 @@ type ShipmentRow = {
   courier_name: string;
   tracking_reference: string | null;
   tracking_url: string | null;
+  handoff_verified_at: string | null;
+  provider_delivered_at: string | null;
   customer_fee_minor: number;
   provider_cost_minor: number;
   currency: string;
@@ -94,7 +96,7 @@ export default async function OrdersPage({ searchParams }: Props) {
   const shipmentResult = canUpdateOrders && orderIds.length
     ? await supabase
         .from('commerce_shipments')
-        .select('id,order_id,origin_workspace_id,status,courier_name,tracking_reference,tracking_url,customer_fee_minor,provider_cost_minor,currency,created_at,commerce_shipment_events(normalized_status,message,location,happened_at,received_at)')
+        .select('id,order_id,origin_workspace_id,status,courier_name,tracking_reference,tracking_url,handoff_verified_at,provider_delivered_at,customer_fee_minor,provider_cost_minor,currency,created_at,commerce_shipment_events(normalized_status,message,location,happened_at,received_at)')
         .eq('workspace_id', workspace.id)
         .in('order_id', orderIds)
         .order('created_at', { ascending: false })
@@ -136,6 +138,8 @@ export default async function OrdersPage({ searchParams }: Props) {
       {params.error ? <p className="notice-error">That order action could not be completed. Check the order state and try again.</p> : null}
       {params.created ? <p className="notice-success">Order created successfully.</p> : null}
       {params.updated ? <p className="notice-success">Order status updated.</p> : null}
+      {params.handoff === 'verified' ? <p className="notice-success">Recipient handoff verified. The shipment is now marked delivered.</p> : null}
+      {params.error?.startsWith('handoff') ? <p className="notice-error">The handoff code could not be verified. Check that it is current and correct; expired codes and codes with five failed attempts cannot be reused.</p> : null}
       {params.bank_transfer === 'confirmed' ? <p className="notice-success">Bank transfer recorded as received. The order is now marked paid.</p> : null}
       {params.error?.startsWith('bank_transfer') ? <p className="notice-error">The bank transfer could not be confirmed. Check the order, payment attempt and statement reference; do not mark a transfer paid based only on a customer screenshot or SMS.</p> : null}
       {params.refund === 'completed' ? <p className="notice-success">The payment provider confirmed the refund.</p> : null}
@@ -316,6 +320,22 @@ export default async function OrdersPage({ searchParams }: Props) {
                               ? <small>Carrier wallet cost: {formatMinorAmount(shipment.provider_cost_minor, shipment.currency)}</small>
                               : null}
                             {shipment.tracking_reference ? <small>Tracking: {shipment.tracking_reference}</small> : null}
+                            {shipment.provider_delivered_at && !shipment.handoff_verified_at
+                              ? <p className="notice-info">The courier has reported delivery. Final delivery confirmation is waiting for the recipient's SMS code.</p>
+                              : null}
+                            {shipment.handoff_verified_at
+                              ? <small>Recipient handoff verified: {new Date(shipment.handoff_verified_at).toLocaleString()}</small>
+                              : null}
+                            {shipment.status === 'out_for_delivery' && canUpdateOrders ? (
+                              <form action={verifyShipmentHandoffOtpAction} className="stack-form order-inline-workflow">
+                                <input type="hidden" name="shipment_id" value={shipment.id} />
+                                <label>Recipient's six-digit handoff code
+                                  <input name="handoff_code" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" minLength={6} maxLength={6} required placeholder="000000" />
+                                </label>
+                                <small>Verify only after the recipient has physically received the parcel. A successful check marks the shipment delivered.</small>
+                                <button className="table-action" type="submit">Verify handoff &amp; mark delivered</button>
+                              </form>
+                            ) : null}
                             {shipment.tracking_url
                               ? <a className="table-action" href={shipment.tracking_url} target="_blank" rel="noreferrer">Track shipment</a>
                               : shipment.status === 'booking_pending' || shipment.status === 'booking' || shipment.status === 'retry_scheduled'
