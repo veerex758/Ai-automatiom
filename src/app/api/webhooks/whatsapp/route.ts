@@ -300,7 +300,8 @@ export async function POST(request: Request) {
                 p_delivery_status: status,
                 p_provider_created_at: timestamp,
                 p_sent_by: null,
-                p_failure_code: errorCode
+                p_failure_code: errorCode,
+                p_status_only: true
               });
               if (socialStatusError) throw new Error('social_delivery_sync_failed');
             }
