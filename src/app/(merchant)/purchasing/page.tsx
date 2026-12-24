@@ -108,7 +108,7 @@ export default async function PurchasingPage({ searchParams }: Props) {
               <label>Destination warehouse<select name="destination_location_id" required>
                 {locations.map((location) => <option key={location.id} value={location.id}>{location.name}</option>)}
               </select></label>
-              <div className="section-heading"><div><h3>Purchase line items</h3><p className="muted">Add up to four variants to this purchase order. Unit costs are entered in the workspace currency's minor units.</p></div></div>
+              <div className="section-heading"><div><h3>Purchase line items</h3><p className="muted">Add up to four variants to this purchase order. Unit costs are entered in the workspace currency&apos;s minor units.</p></div></div>
               {Array.from({ length: 4 }, (_, index) => (
                 <div className="content-columns" key={index}>
                   <label>Product variant {index + 1}<select name="variant_id" required={index === 0} defaultValue=""><option value="">Choose a variant</option>
