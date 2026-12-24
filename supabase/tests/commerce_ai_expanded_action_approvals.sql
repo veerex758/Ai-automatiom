@@ -17,6 +17,12 @@ values
 insert into public.commerce_inventory_locations(id,workspace_id,name)
 values ('fa190000-0000-4000-8000-000000000401','fa190000-0000-4000-8000-000000000101','Main');
 
+insert into public.commerce_stores(id,workspace_id,name,slug,status)
+values ('fa190000-0000-4000-8000-000000000301','fa190000-0000-4000-8000-000000000101','Test Store','test-store','active');
+
+insert into public.commerce_product_categories(id,workspace_id,name,slug,description,sort_order,is_active)
+values ('fa190000-0000-4000-8000-000000000402','fa190000-0000-4000-8000-000000000101','General','general',null,10,true);
+
 insert into public.commerce_products(id,workspace_id,title,description,status)
 values ('fa190000-0000-4000-8000-000000000501','fa190000-0000-4000-8000-000000000101','Existing Shirt',null,'active');
 
@@ -36,6 +42,10 @@ declare
   v_update uuid;
   v_reorder uuid;
   v_stale_price uuid;
+  v_category_create uuid;
+  v_category_update uuid;
+  v_category_assign uuid;
+  v_delivery_rate uuid;
   v_product_id uuid;
   v_variant_id uuid;
   v_result jsonb;
@@ -72,11 +82,13 @@ begin
         'expected_status','active',
         'expected_sku','SHIRT-OLD',
         'expected_price_minor',10000,
+        'expected_category_id',null,
         'title','New title',
         'description',null,
         'status','active',
         'sku','SHIRT-OLD',
-        'price_minor',10000
+        'price_minor',10000,
+        'category_id',null
       ),
       'Reject this proposal because the product snapshot is stale.',
       'fa190000-0000-4000-8000-000000000798'
@@ -96,7 +108,8 @@ begin
       'price_minor',125000,
       'initial_stock',6,
       'location_id','fa190000-0000-4000-8000-000000000401',
-      'status','draft'
+      'status','draft',
+      'category_id',null
     ),
     'Create the merchant-requested draft listing and its opening stock.',
     'fa190000-0000-4000-8000-000000000701'
@@ -113,11 +126,13 @@ begin
       'expected_status','active',
       'expected_sku','SHIRT-OLD',
       'expected_price_minor',10000,
+      'expected_category_id',null,
       'title','Everyday Cotton Shirt',
       'description','An updated everyday cotton shirt description.',
       'status','active',
       'sku','SHIRT-NEW-001',
-      'price_minor',12000
+      'price_minor',12000,
+      'category_id',null
     ),
     'Update the product title, description, SKU and price exactly as requested.',
     'fa190000-0000-4000-8000-000000000702'
@@ -140,6 +155,67 @@ begin
     'fa190000-0000-4000-8000-000000000703'
   );
 
+  v_category_create := public.request_commerce_ai_action_approval(
+    'fa190000-0000-4000-8000-000000000101',
+    'category_create',
+    jsonb_build_object(
+      'name','Accessories',
+      'slug','accessories',
+      'parent_id',null,
+      'description','Accessories and add-ons.',
+      'sort_order',20
+    ),
+    'Create the requested Accessories category in the workspace taxonomy.',
+    'fa190000-0000-4000-8000-000000000705'
+  );
+
+  v_category_update := public.request_commerce_ai_action_approval(
+    'fa190000-0000-4000-8000-000000000101',
+    'category_update',
+    jsonb_build_object(
+      'category_id','fa190000-0000-4000-8000-000000000402',
+      'expected_category',jsonb_build_object(
+        'name','General','slug','general','parent_id',null,'description',null,'sort_order',10,'is_active',true
+      ),
+      'name','Apparel',
+      'slug','apparel',
+      'parent_id',null,
+      'description','Clothing and apparel.',
+      'sort_order',10,
+      'is_active',true
+    ),
+    'Rename the General category to Apparel with its reviewed category details.',
+    'fa190000-0000-4000-8000-000000000706'
+  );
+
+  v_category_assign := public.request_commerce_ai_action_approval(
+    'fa190000-0000-4000-8000-000000000101',
+    'product_category_assign',
+    jsonb_build_object(
+      'product_id','fa190000-0000-4000-8000-000000000501',
+      'expected_category_id',null,
+      'category_id','fa190000-0000-4000-8000-000000000402'
+    ),
+    'Assign the existing shirt product to the Apparel catalogue category.',
+    'fa190000-0000-4000-8000-000000000707'
+  );
+
+  v_delivery_rate := public.request_commerce_ai_action_approval(
+    'fa190000-0000-4000-8000-000000000101',
+    'delivery_rate_upsert',
+    jsonb_build_object(
+      'store_id','fa190000-0000-4000-8000-000000000301',
+      'state','LAGOS',
+      'delivery_fee_minor',185000,
+      'estimated_days_min',2,
+      'estimated_days_max',4,
+      'is_active',true,
+      'expected_rate',null
+    ),
+    'Set the approved Lagos delivery charge and two-to-four-day delivery estimate.',
+    'fa190000-0000-4000-8000-000000000708'
+  );
+
   v_stale_price := public.request_commerce_ai_action_approval(
     'fa190000-0000-4000-8000-000000000101',
     'variant_price_update',
@@ -154,12 +230,28 @@ begin
   );
 
   if (select count(*) from public.commerce_ai_action_approvals
-      where workspace_id='fa190000-0000-4000-8000-000000000101' and status='pending') <> 4 then
+      where workspace_id='fa190000-0000-4000-8000-000000000101' and status='pending') <> 8 then
     raise exception 'Expanded actions were not saved as pending approvals';
   end if;
 
   perform set_config('request.jwt.claim.sub','fa190000-0000-4000-8000-000000000001',true);
   perform set_config('request.jwt.claims','{"sub":"fa190000-0000-4000-8000-000000000001","role":"authenticated","aud":"authenticated"}',true);
+
+  v_result := public.decide_commerce_ai_action_approval('fa190000-0000-4000-8000-000000000101',v_category_create,'approve');
+  if v_result->>'status' <> 'approved'
+    or not exists (select 1 from public.commerce_product_categories
+      where workspace_id='fa190000-0000-4000-8000-000000000101'
+        and slug='accessories' and name='Accessories') then
+    raise exception 'Approved category creation did not use Commerce taxonomy validation';
+  end if;
+
+  v_result := public.decide_commerce_ai_action_approval('fa190000-0000-4000-8000-000000000101',v_category_update,'approve');
+  if v_result->>'status' <> 'approved'
+    or not exists (select 1 from public.commerce_product_categories
+      where id='fa190000-0000-4000-8000-000000000402'
+        and name='Apparel' and slug='apparel') then
+    raise exception 'Approved category update did not use Commerce taxonomy validation';
+  end if;
 
   v_result := public.decide_commerce_ai_action_approval('fa190000-0000-4000-8000-000000000101',v_create,'approve');
   if v_result->>'status' <> 'approved' then raise exception 'Product creation did not execute after owner approval'; end if;
@@ -187,6 +279,14 @@ begin
     raise exception 'Approved full product update did not use Commerce product validation';
   end if;
 
+  v_result := public.decide_commerce_ai_action_approval('fa190000-0000-4000-8000-000000000101',v_category_assign,'approve');
+  if v_result->>'status' <> 'approved'
+    or not exists (select 1 from public.commerce_products
+      where id='fa190000-0000-4000-8000-000000000501'
+        and category_id='fa190000-0000-4000-8000-000000000402' and category='Apparel') then
+    raise exception 'Approved product category assignment did not use Commerce taxonomy validation';
+  end if;
+
   v_result := public.decide_commerce_ai_action_approval('fa190000-0000-4000-8000-000000000101',v_reorder,'approve');
   if v_result->>'status' <> 'approved'
     or not exists (select 1 from public.commerce_inventory_reorder_rules
@@ -196,6 +296,16 @@ begin
         and reorder_point=5 and target_quantity=20 and lead_time_days=7
         and preferred_supplier_name='Northstar Supplies' and is_active) then
     raise exception 'Approved replenishment rule did not use Commerce reorder-rule validation';
+  end if;
+
+  v_result := public.decide_commerce_ai_action_approval('fa190000-0000-4000-8000-000000000101',v_delivery_rate,'approve');
+  if v_result->>'status' <> 'approved'
+    or not exists (select 1 from public.commerce_store_delivery_rates
+      where workspace_id='fa190000-0000-4000-8000-000000000101'
+        and store_id='fa190000-0000-4000-8000-000000000301'
+        and state='LAGOS' and delivery_fee_minor=185000
+        and estimated_days_min=2 and estimated_days_max=4 and is_active) then
+    raise exception 'Approved delivery-rate change did not use Commerce delivery validation';
   end if;
 
   perform public.update_commerce_product(
