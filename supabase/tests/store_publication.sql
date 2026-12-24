@@ -119,8 +119,9 @@ begin
     'd6600000-0000-4000-8000-000000000701',
     'Initial named release'
   );
-  select settings into v_settings from public.commerce_storefront_editor_settings
-  where id = 'd6600000-0000-4000-8000-000000000301';
+  select editor.settings into v_settings
+  from public.get_commerce_storefront_editor_settings('d6600000-0000-4000-8000-000000000101') editor
+  where editor.id = 'd6600000-0000-4000-8000-000000000301';
   if v_settings #>> '{storefronts,d6600000-0000-4000-8000-000000000202,heroTitle}'
       <> 'Second store theme must be preserved' then
     raise exception 'Saving Store A overwrote Store B theme settings in the same workspace';
