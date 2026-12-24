@@ -167,10 +167,11 @@ begin
   end;
   if not v_denied then raise exception 'Warehouse operator was allowed to adjust inventory valuation'; end if;
 
+  -- Valuation adjustments remain restricted to the workspace owner/admin.
   reset role;
   set local role authenticated;
-  perform set_config('request.jwt.claim.sub','e1200000-0000-4000-8000-000000000003',true);
-  perform set_config('request.jwt.claims','{"sub":"e1200000-0000-4000-8000-000000000003","role":"authenticated","aud":"authenticated"}',true);
+  perform set_config('request.jwt.claim.sub','e1200000-0000-4000-8000-000000000001',true);
+  perform set_config('request.jwt.claims','{"sub":"e1200000-0000-4000-8000-000000000001","role":"authenticated","aud":"authenticated"}',true);
   perform public.adjust_commerce_inventory(
     'e1200000-0000-4000-8000-000000000101',
     'e1200000-0000-4000-8000-000000000302',
