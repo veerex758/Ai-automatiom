@@ -238,9 +238,18 @@ begin
     or (select payment_terms_days from public.commerce_suppliers where id=v_supplier)<>30 then
     raise exception 'Supplier edit or deactivation was not persisted';
   end if;
-  if not exists (select 1 from public.commerce_audit_logs where entity_type='supplier'
-    and entity_id=v_supplier and action='supplier.updated') then
-    raise exception 'Supplier edit did not create an audit event';
+  if exists (select 1 from public.commerce_audit_logs where workspace_id='e1200000-0000-4000-8000-000000000101'
+    and entity_type='supplier' and entity_id=v_supplier and action='supplier.updated') then
+    raise exception 'Purchasing agent unexpectedly read a restricted audit event';
+  end if;
+
+  reset role;
+  set local role authenticated;
+  perform set_config('request.jwt.claim.sub','e1200000-0000-4000-8000-000000000001',true);
+  perform set_config('request.jwt.claims','{"sub":"e1200000-0000-4000-8000-000000000001","role":"authenticated","aud":"authenticated"}',true);
+  if not exists (select 1 from public.commerce_audit_logs where workspace_id='e1200000-0000-4000-8000-000000000101'
+    and entity_type='supplier' and entity_id=v_supplier and action='supplier.updated') then
+    raise exception 'Supplier edit did not create an owner-visible audit event';
   end if;
 
   -- CRM stores auditable customer interactions and tag-based segments.
