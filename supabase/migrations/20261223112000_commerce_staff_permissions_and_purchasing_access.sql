@@ -106,7 +106,7 @@ set search_path = ''
 as $$
 begin
   if (select auth.uid()) is null then raise exception 'Authentication required' using errcode='42501'; end if;
-  commerce_private.require_workspace_permission(p_workspace_id,'purchasing.pay');
+  perform commerce_private.require_workspace_permission(p_workspace_id,'purchasing.pay');
   return query
   select a.id,a.code,a.name,w.default_currency
   from public.commerce_chart_of_accounts a
