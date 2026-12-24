@@ -183,15 +183,15 @@ export default function AgentOperationsClient({ initialApprovals, workspaceName,
   return (
     <div className="agent-operations-layout">
       <section className="surface-card agent-console">
-        <div className="section-heading"><div><h2>Operational assistant</h2><p className="muted">Workspace: {workspaceName}. The agent can inspect catalogue and stock, then prepare bounded proposals.</p></div><span className="agent-mode-chip">Approval required</span></div>
+        <div className="section-heading"><div><h2>Operational assistant</h2><p className="muted">Workspace: {workspaceName}. The agent can inspect the catalogue, variants, warehouse stock and replenishment settings, then prepare specific change proposals.</p></div><span className="agent-mode-chip">Approval required</span></div>
         <form className="agent-prompt-form" onSubmit={submitTask}>
           <label htmlFor="commerce-agent-prompt">What should the agent investigate or prepare?</label>
-          <textarea id="commerce-agent-prompt" value={prompt} onChange={(event) => setPrompt(event.target.value)} maxLength={2000} rows={4} placeholder="Example: Review the current stock for variant ABC and propose an adjustment of +5 units at the Main location. Do not make the change without approval." />
-          <div className="agent-prompt-footer"><small>Up to 2,000 characters. Catalogue and inventory context only; no customer data is sent.</small><button className="primary-button" type="submit" disabled={busy || prompt.trim().length < 5}>{busy ? 'Reviewing workspace…' : 'Ask Commerce agent'}</button></div>
+          <textarea id="commerce-agent-prompt" value={prompt} onChange={(event) => setPrompt(event.target.value)} maxLength={2000} rows={4} placeholder="Example: Create a product with these verified details, update this listing, correct stock after a cycle count, or set a reorder point. Do not execute anything without approval." />
+          <div className="agent-prompt-footer"><small>Up to 2,000 characters. Catalogue, product pricing/status, warehouse stock and reorder-rule context only; customer data and payment credentials are excluded.</small><button className="primary-button" type="submit" disabled={busy || prompt.trim().length < 5}>{busy ? 'Reviewing workspace…' : 'Ask Commerce agent'}</button></div>
         </form>
         {error ? <p className="notice-error" role="alert">{error}</p> : null}
         {message ? <div className="agent-response" role="status"><strong>Agent response</strong><p>{message}</p></div> : null}
-        <div className="agent-safety-note"><strong>Human approval is mandatory.</strong><span>The agent cannot directly update prices, adjust stock or change product status. Approved changes are revalidated and recorded in the database audit log. The person who requests an action cannot approve it.</span></div>
+        <div className="agent-safety-note"><strong>Human approval is mandatory.</strong><span>The agent cannot write directly. Product creation/edits, price and listing changes, stock corrections and replenishment rules must be reviewed and approved by a different workspace owner/admin. The database rechecks the current values and records the execution in the audit log. Payments, refunds, orders, customer messages and provider credentials remain outside this agent.</span></div>
       </section>
 
       <section className="surface-card agent-approval-panel">
