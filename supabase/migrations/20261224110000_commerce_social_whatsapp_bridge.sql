@@ -191,7 +191,8 @@ create or replace function public.record_commerce_social_whatsapp_message(
   p_delivery_status text,
   p_provider_created_at timestamptz,
   p_sent_by uuid,
-  p_failure_code text
+  p_failure_code text,
+  p_status_only boolean default false
 )
 returns jsonb
 language plpgsql
@@ -220,7 +221,9 @@ begin
     or p_message_type not in ('text','image','video','audio','document','product','order','system')
     or p_delivery_status not in ('received','queued','sent','delivered','read','failed')
     or (p_body is not null and char_length(p_body)>4096)
-    or (p_failure_code is not null and char_length(p_failure_code)>80) then
+    or (p_failure_code is not null and char_length(p_failure_code)>80)
+    or p_status_only is null
+    or (p_status_only and p_direction<>'outbound') then
     raise exception 'Invalid WhatsApp social message details' using errcode='22023';
   end if;
   if p_direction='inbound' and p_delivery_status<>'received' then
@@ -310,15 +313,20 @@ begin
     contact_id=excluded.contact_id,
     status=case when p_direction='inbound' and public.commerce_social_conversations.status in ('resolved','archived')
       then 'open' else public.commerce_social_conversations.status end,
-    last_message_at=greatest(
-      coalesce(public.commerce_social_conversations.last_message_at,excluded.last_message_at),
-      excluded.last_message_at
-    ),
-    last_message_preview=excluded.last_message_preview,
-    last_customer_message_at=case when p_direction='inbound' then greatest(
-      coalesce(public.commerce_social_conversations.last_customer_message_at,excluded.last_customer_message_at),
-      excluded.last_customer_message_at
-    ) else public.commerce_social_conversations.last_customer_message_at end,
+    last_message_at=case when p_status_only
+      then public.commerce_social_conversations.last_message_at
+      else greatest(
+        coalesce(public.commerce_social_conversations.last_message_at,excluded.last_message_at),
+        excluded.last_message_at
+      ) end,
+    last_message_preview=case when p_status_only
+      then public.commerce_social_conversations.last_message_preview else excluded.last_message_preview end,
+    last_customer_message_at=case when p_status_only or p_direction<>'inbound'
+      then public.commerce_social_conversations.last_customer_message_at
+      else greatest(
+        coalesce(public.commerce_social_conversations.last_customer_message_at,excluded.last_customer_message_at),
+        excluded.last_customer_message_at
+      ) end,
     updated_at=now()
   returning id into v_conversation_id;
 
@@ -387,14 +395,14 @@ end;
 $function$;
 
 revoke all on function public.record_commerce_social_whatsapp_message(
-  uuid,text,text,text,text,uuid,text,text,text,text,text,timestamptz,uuid,text
+  uuid,text,text,text,text,uuid,text,text,text,text,text,timestamptz,uuid,text,boolean
 ) from public,anon,authenticated,service_role;
 grant execute on function public.record_commerce_social_whatsapp_message(
-  uuid,text,text,text,text,uuid,text,text,text,text,text,timestamptz,uuid,text
+  uuid,text,text,text,text,uuid,text,text,text,text,text,timestamptz,uuid,text,boolean
 ) to service_role;
 
 comment on table public.commerce_social_channels is 'Verified social channels. WhatsApp credential_secret_ref points only to an encrypted server-side integration row.';
 comment on function public.record_commerce_social_whatsapp_message(
-  uuid,text,text,text,text,uuid,text,text,text,text,text,timestamptz,uuid,text
+  uuid,text,text,text,text,uuid,text,text,text,text,text,timestamptz,uuid,text,boolean
 ) is 'Idempotently synchronizes a verified WhatsApp provider message into CRM and the Social Commerce inbox.';
 commit;
