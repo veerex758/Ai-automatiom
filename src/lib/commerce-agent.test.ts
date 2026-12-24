@@ -31,12 +31,14 @@ describe('Commerce agent tool proposals', () => {
           sku: 'SHIRT-001',
           price_minor: 1250000,
           initial_stock: 12,
-          location_id: locationId
+          location_id: locationId,
+          status: 'draft'
         },
         rationale: 'Create the requested active listing at 12,500 NGN with 12 verified units in Main location.'
       }]
     });
     expect(result?.actions[0].tool_key).toBe('product_create');
+    expect(result?.actions[0].arguments.status).toBe('draft');
   });
 
   it('accepts a full product update with the exact existing snapshot and proposed values', () => {
@@ -92,7 +94,7 @@ describe('Commerce agent tool proposals', () => {
       { tool_key: 'variant_price_update', arguments: { variant_id: variantId, expected_price_minor: 10000, price_minor: 10000, reason: 'Update price after supplier review' }, rationale: 'The proposed price does not change the current price.' },
       { tool_key: 'inventory_adjustment', arguments: { variant_id: variantId, location_id: locationId, expected_quantity_on_hand: 10, delta: -11, reason: 'Cycle count found a stock difference' }, rationale: 'Correct stock after a verified cycle count.' },
       { tool_key: 'product_status_update', arguments: { product_id: productId, expected_status: 'active', status: 'deleted' }, rationale: 'Remove the product from the live catalogue.' },
-      { tool_key: 'product_create', arguments: { title: 'New item', description: null, sku: null, price_minor: -100, initial_stock: 0, location_id: locationId }, rationale: 'Create a new product with a price from the merchant.' },
+      { tool_key: 'product_create', arguments: { title: 'New item', description: null, sku: null, price_minor: -100, initial_stock: 0, location_id: locationId, status: 'draft' }, rationale: 'Create a new product with a price from the merchant.' },
       { tool_key: 'product_update', arguments: { product_id: productId, variant_id: variantId, expected_title: 'x'.repeat(201), expected_description: null, expected_status: 'active', expected_sku: 'AI-001', expected_price_minor: 10000, title: 'New title', description: null, status: 'active', sku: 'AI-001', price_minor: 10000 }, rationale: 'Update the product using a bounded state snapshot.' },
       { tool_key: 'inventory_reorder_rule_upsert', arguments: { variant_id: variantId, location_id: locationId, reorder_point: 15, target_quantity: 10, lead_time_days: 7, preferred_supplier_name: null, is_active: true, expected_rule: null }, rationale: 'Set a stock rule with the target above the reorder point.' }
     ];
