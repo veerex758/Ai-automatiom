@@ -267,7 +267,8 @@ export async function POST(request: Request) {
       proposals.push({ id: data, tool_key: action.tool_key, rationale: action.rationale, status: 'pending' });
     }
 
-    const { error: assistantMessageError } = await supabase.from('commerce_ai_conversation_messages').insert({
+    const historyAdmin = createCommerceAdminClient();
+    const { error: assistantMessageError } = await historyAdmin.from('commerce_ai_conversation_messages').insert({
       workspace_id: membership.workspace_id, conversation_id: conversationId, user_id: user.id,
       role: 'assistant', content: plan.message, request_id: requestId
     });
