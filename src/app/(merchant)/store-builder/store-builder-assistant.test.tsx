@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_STOREFRONT_THEME } from '@/lib/storefront-theme';
 import StoreBuilderAssistant from './store-builder-assistant';
