@@ -45,9 +45,9 @@ describe('AgentOperationsClient approval controls', () => {
       defaultCurrency="NGN"
     />);
 
-    expect(screen.getByText('Everyday cotton shirt · ACTIVE listing')).toBeTruthy();
+    expect(screen.getByText('Everyday cotton shirt · DRAFT listing')).toBeTruthy();
     expect(screen.getByText('12 units at Main warehouse')).toBeTruthy();
-    expect(screen.getByText(/creates an active listing/i)).toBeTruthy();
+    expect(screen.getByText(/creates a private draft listing/i)).toBeTruthy();
 
     fireEvent.click(screen.getByRole('button', { name: 'Review and approve' }));
     expect(screen.getByRole('group', { name: 'Confirm this exact operation' })).toBeTruthy();
