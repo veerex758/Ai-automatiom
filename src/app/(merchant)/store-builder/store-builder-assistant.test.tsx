@@ -39,7 +39,7 @@ describe('StoreBuilderAssistant', () => {
     expect(await screen.findByText('A considered collection for everyday life')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Apply design to editor' }));
     expect(onApply).toHaveBeenCalledWith(draftTheme);
-    expect(screen.getByRole('status')).toHaveTextContent('private draft');
+    expect(screen.getByRole('status').textContent).toContain('private draft');
   });
 
   it('shows provider errors and does not apply a missing draft', async () => {
@@ -54,7 +54,7 @@ describe('StoreBuilderAssistant', () => {
       target: { value: 'Make the homepage more minimal.' }
     });
     fireEvent.click(screen.getByRole('button', { name: 'Send instruction' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent('AI assistance is not configured.');
+    expect((await screen.findByRole('alert')).textContent).toContain('AI assistance is not configured.');
     expect(onApply).not.toHaveBeenCalled();
   });
 });
