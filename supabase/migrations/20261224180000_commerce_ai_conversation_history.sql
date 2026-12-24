@@ -41,7 +41,7 @@ alter table public.commerce_ai_conversation_messages enable row level security;
 
 revoke all on public.commerce_ai_conversations, public.commerce_ai_conversation_messages
   from public, anon, authenticated, service_role;
-grant select, insert, update on public.commerce_ai_conversations to authenticated;
+grant select, insert on public.commerce_ai_conversations to authenticated;
 grant select, insert on public.commerce_ai_conversation_messages to authenticated;
 
 create policy "users read their own commerce ai conversations"
@@ -52,18 +52,15 @@ create policy "users create their own commerce ai conversations"
   on public.commerce_ai_conversations for insert to authenticated
   with check (user_id = (select auth.uid()) and (select commerce_private.is_workspace_member(workspace_id)));
 
-create policy "users update their own commerce ai conversations"
-  on public.commerce_ai_conversations for update to authenticated
-  using (user_id = (select auth.uid()) and (select commerce_private.is_workspace_member(workspace_id)))
-  with check (user_id = (select auth.uid()) and (select commerce_private.is_workspace_member(workspace_id)));
-
 create policy "users read their own commerce ai messages"
   on public.commerce_ai_conversation_messages for select to authenticated
   using (
     user_id = (select auth.uid())
     and exists (
       select 1 from public.commerce_ai_conversations c
-      where c.id = conversation_id and c.workspace_id = workspace_id and c.user_id = (select auth.uid())
+      where c.id = public.commerce_ai_conversation_messages.conversation_id
+        and c.workspace_id = public.commerce_ai_conversation_messages.workspace_id
+        and c.user_id = (select auth.uid())
     )
   );
 
@@ -71,9 +68,12 @@ create policy "users add messages to their own commerce ai conversations"
   on public.commerce_ai_conversation_messages for insert to authenticated
   with check (
     user_id = (select auth.uid())
+    and role = 'user'
     and exists (
       select 1 from public.commerce_ai_conversations c
-      where c.id = conversation_id and c.workspace_id = workspace_id and c.user_id = (select auth.uid())
+      where c.id = public.commerce_ai_conversation_messages.conversation_id
+        and c.workspace_id = public.commerce_ai_conversation_messages.workspace_id
+        and c.user_id = (select auth.uid())
     )
   );
 
