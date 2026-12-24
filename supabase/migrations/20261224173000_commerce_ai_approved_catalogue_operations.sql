@@ -467,6 +467,9 @@ begin
     v_variant_id := (v_approval.arguments->>'variant_id')::uuid;
     v_location_id := (v_approval.arguments->>'location_id')::uuid;
     v_expected_rule := v_approval.arguments->'expected_rule';
+    perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(
+      p_workspace_id::text || ':' || v_variant_id::text || ':' || v_location_id::text || ':reorder-rule', 0
+    ));
     select * into v_rule from public.commerce_inventory_reorder_rules r
     where r.workspace_id=p_workspace_id and r.variant_id=v_variant_id and r.location_id=v_location_id
     for update;
