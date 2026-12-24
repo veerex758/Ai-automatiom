@@ -291,6 +291,7 @@ declare
   v_product public.commerce_products%rowtype;
   v_variant public.commerce_product_variants%rowtype;
   v_rule public.commerce_inventory_reorder_rules%rowtype;
+  v_expected_rule jsonb;
   v_rule_id uuid;
   v_created_product_id uuid;
   v_created_variant_id uuid;
