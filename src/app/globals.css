@@ -1776,3 +1776,24 @@ td strong { color: #263b2d; }
 .store-builder-publication-history article form button{font-size:11px}
 .store-builder-publish-form .store-builder-label{max-width:360px}
 @media(max-width:640px){.store-builder-named-revision{grid-template-columns:1fr}.store-builder-named-revision>small{grid-column:auto}}
+
+/* Social Commerce unified inbox */
+.social-message-list{list-style:none;display:grid;gap:12px;margin:0;padding:0}
+.social-message{display:flex;min-width:0}
+.social-message-inbound{justify-content:flex-start}
+.social-message-outbound{justify-content:flex-end}
+.social-message-bubble{display:grid;gap:7px;max-width:min(720px,92%);min-width:0;padding:13px 15px;border:1px solid var(--line);border-radius:13px;background:#f8faf8}
+.social-message-outbound .social-message-bubble{background:#edf5ef;border-color:#d7e6d9}
+.social-message-bubble p{margin:0;overflow-wrap:anywhere;white-space:pre-wrap;font-size:13px;line-height:1.65}
+.social-message-bubble .social-message-direction{font-size:10px;font-weight:750;color:var(--forest)}
+.social-message-bubble small{font-size:9px;color:var(--muted);line-height:1.5;overflow-wrap:anywhere}
+.social-message-form{display:grid;gap:10px}
+.social-message-form label{font-size:11px;font-weight:700}
+.social-message-form textarea{width:100%;min-height:100px;resize:vertical;padding:12px;border:1px solid var(--line);border-radius:9px;background:var(--surface);color:var(--ink);font:inherit;font-size:13px;line-height:1.6}
+.social-message-form textarea:focus{outline:2px solid var(--forest);outline-offset:2px}
+.social-message-form p{margin:0}
+.social-message-form button{width:max-content;max-width:100%}
+@media(max-width:620px){
+  .social-message-bubble{max-width:96%;padding:11px 12px}
+  .social-message-form button{width:100%}
+}

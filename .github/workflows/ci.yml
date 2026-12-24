@@ -77,6 +77,7 @@ jobs:
             printf 'NEXT_PUBLIC_COMMERCE_SUPABASE_URL=%s\n' "$API_URL"
             printf 'NEXT_PUBLIC_COMMERCE_SUPABASE_PUBLISHABLE_KEY=%s\n' "$ANON_KEY"
             printf 'COMMERCE_SUPABASE_SECRET_KEY=%s\n' "$SERVICE_ROLE_KEY"
+            printf 'COMMERCE_WHATSAPP_APP_SECRET=%s\n' 'commerce-e2e-meta-webhook-secret-2026'
           } >> "$GITHUB_ENV"
       - name: Install Playwright Chromium
         shell: bash

@@ -1,4 +1,4 @@
-import { createHash, randomUUID } from 'node:crypto';
+import { createHash, createHmac, randomUUID } from 'node:crypto';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { expect, test, type Page } from '@playwright/test';
 
@@ -28,6 +28,12 @@ const e2eCustomerEmail = 'commerce-e2e-buyer-' + randomUUID() + '@example.test';
 const e2eCustomerPhone = '+2348012345678';
 const invitedManagerEmail = 'commerce-e2e-manager-' + randomUUID() + '@example.test';
 const ownerEmail = 'commerce-e2e-' + randomUUID() + '@example.test';
+const socialMetaAppSecret = 'commerce-e2e-meta-webhook-secret-2026';
+const socialNumericId = BigInt('0x' + randomUUID().replaceAll('-', '').slice(0, 12)).toString().padStart(12, '0');
+const socialPhoneNumberId = '1' + socialNumericId;
+const socialWabaId = '2' + socialNumericId;
+const socialBuyerPhone = '+23480' + BigInt('0x' + randomUUID().replaceAll('-', '').slice(0, 8)).toString().padStart(8, '0').slice(-8);
+const socialProviderMessageId = 'wamid.' + randomUUID().replaceAll('-', '').toUpperCase();
 
 type TestTable<Row> = { Row: Row; Insert: Partial<Row>; Update: Partial<Row>; Relationships: [] };
 type TestDatabase = {
@@ -198,6 +204,137 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
       .single();
     expect(error).toBeNull();
     expect(membership?.role).toBe('owner');
+  });
+
+  test('signed WhatsApp webhooks synchronize a deduplicated Social inbox conversation', async ({ page, request }) => {
+    expect(admin).toBeDefined();
+    expect(workspaceId).toBeTruthy();
+    const testAdmin = admin as unknown as SupabaseClient<any>;
+
+    const { error: integrationError } = await testAdmin.from('commerce_whatsapp_integrations').insert({
+      workspace_id: workspaceId,
+      waba_id: socialWabaId,
+      phone_number_id: socialPhoneNumberId,
+      display_phone_number: '+1 555 0100',
+      verified_name: 'Commerce E2E WhatsApp',
+      access_token_ciphertext: 'synthetic-encrypted-token',
+      access_token_iv: 'synthetic-iv',
+      access_token_tag: 'synthetic-tag',
+      status: 'active',
+      connected_by: ownerUserId,
+      last_verified_at: new Date().toISOString()
+    });
+    expect(integrationError).toBeNull();
+
+    const payload = {
+      object: 'whatsapp_business_account',
+      entry: [{
+        id: socialWabaId,
+        changes: [{
+          field: 'messages',
+          value: {
+            messaging_product: 'whatsapp',
+            metadata: {
+              display_phone_number: '+1 555 0100',
+              phone_number_id: socialPhoneNumberId
+            },
+            contacts: [{
+              profile: { name: 'Social E2E Buyer' },
+              wa_id: socialBuyerPhone.slice(1)
+            }],
+            messages: [{
+              from: socialBuyerPhone.slice(1),
+              id: socialProviderMessageId,
+              timestamp: String(Math.floor(Date.now() / 1000)),
+              type: 'text',
+              text: { body: 'I would like to place an order from WhatsApp.' }
+            }]
+          }
+        }]
+      }]
+    };
+    const rawBody = JSON.stringify(payload);
+    const invalidSignature = 'sha256=' + '0'.repeat(64);
+    const invalidResponse = await request.post('/api/webhooks/whatsapp', {
+      data: rawBody,
+      headers: { 'Content-Type': 'application/json', 'x-hub-signature-256': invalidSignature }
+    });
+    expect(invalidResponse.status()).toBe(401);
+
+    const signature = 'sha256=' + createHmac('sha256', socialMetaAppSecret).update(rawBody).digest('hex');
+    const acceptedResponse = await request.post('/api/webhooks/whatsapp', {
+      data: rawBody,
+      headers: { 'Content-Type': 'application/json', 'x-hub-signature-256': signature }
+    });
+    expect(acceptedResponse.status()).toBe(200);
+    const accepted = await acceptedResponse.json() as { received: boolean; processed: number };
+    expect(accepted.received).toBe(true);
+    expect(accepted.processed).toBe(1);
+
+    const replayResponse = await request.post('/api/webhooks/whatsapp', {
+      data: rawBody,
+      headers: { 'Content-Type': 'application/json', 'x-hub-signature-256': signature }
+    });
+    expect(replayResponse.status()).toBe(200);
+    const replay = await replayResponse.json() as { received: boolean; processed: number };
+    expect(replay.processed).toBe(0);
+
+    const { data: channel, error: channelError } = await testAdmin.from('commerce_social_channels')
+      .select('id,provider,connection_status')
+      .eq('workspace_id', workspaceId)
+      .eq('provider', 'whatsapp_business')
+      .eq('provider_account_id', socialPhoneNumberId)
+      .single();
+    expect(channelError).toBeNull();
+    expect(channel.connection_status).toBe('connected');
+
+    const { data: contact, error: contactError } = await testAdmin.from('commerce_social_contacts')
+      .select('id,customer_id,legacy_whatsapp_contact_id,display_name,phone_e164')
+      .eq('workspace_id', workspaceId)
+      .eq('provider', 'whatsapp_business')
+      .eq('provider_contact_id', socialBuyerPhone)
+      .single();
+    expect(contactError).toBeNull();
+    expect(contact.display_name).toBe('Social E2E Buyer');
+    expect(contact.phone_e164).toBe(socialBuyerPhone);
+    expect(contact.customer_id).toBeTruthy();
+    expect(contact.legacy_whatsapp_contact_id).toBeTruthy();
+
+    const { data: customer, error: customerError } = await testAdmin.from('commerce_customers')
+      .select('id,phone')
+      .eq('workspace_id', workspaceId)
+      .eq('id', contact.customer_id)
+      .single();
+    expect(customerError).toBeNull();
+    expect(customer.phone).toBe(socialBuyerPhone);
+
+    const { data: conversation, error: conversationError } = await testAdmin.from('commerce_social_conversations')
+      .select('id,unread_count,last_message_preview')
+      .eq('workspace_id', workspaceId)
+      .eq('channel_id', channel.id)
+      .eq('contact_id', contact.id)
+      .single();
+    expect(conversationError).toBeNull();
+    expect(conversation.unread_count).toBe(1);
+    expect(conversation.last_message_preview).toBe('I would like to place an order from WhatsApp.');
+
+    const { data: messages, error: messagesError } = await testAdmin.from('commerce_social_messages')
+      .select('id,provider_message_id,direction,body,delivery_status')
+      .eq('workspace_id', workspaceId)
+      .eq('conversation_id', conversation.id)
+      .eq('provider_message_id', socialProviderMessageId);
+    expect(messagesError).toBeNull();
+    expect(messages).toHaveLength(1);
+    expect(messages[0].direction).toBe('inbound');
+    expect(messages[0].delivery_status).toBe('received');
+
+    await page.goto('/social');
+    await expect(page.getByRole('heading', { name: 'Social commerce', exact: true })).toBeVisible();
+    await expect(page.getByText('WhatsApp Business')).toBeVisible();
+    await page.getByRole('link', { name: 'Social E2E Buyer' }).click();
+    await expect(page.getByRole('heading', { name: 'Social E2E Buyer', exact: true })).toBeVisible();
+    await expect(page.getByText('I would like to place an order from WhatsApp.')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Send WhatsApp reply' })).toBeVisible();
   });
 
   test('merchant creates a product and variant, activates the item, and rejects a corrupt image', async ({ page }) => {
