@@ -22,32 +22,91 @@ type Props = {
   workspaceName: string;
   userId: string;
   canDecide: boolean;
+  defaultCurrency: string;
 };
 
 function toolLabel(tool: string) {
   switch (tool) {
     case 'variant_price_update': return 'Change variant price';
-    case 'inventory_adjustment': return 'Adjust inventory';
-    case 'product_status_update': return 'Change product status';
+    case 'inventory_adjustment': return 'Adjust on-hand inventory';
+    case 'product_status_update': return 'Change product listing status';
+    case 'product_create': return 'Create product listing';
+    case 'product_update': return 'Update product and variant';
+    case 'inventory_reorder_rule_upsert': return 'Set inventory replenishment rule';
     default: return tool;
   }
 }
 
-function readableArguments(value: Record<string, unknown>) {
-  return Object.entries(value).map(([key, item]) => `${key.replaceAll('_', ' ')}: ${String(item)}`).join(' · ');
+type ChangeRow = { label: string; before?: string; after: string };
+
+function formatMoney(value: unknown, currency: string) {
+  if (typeof value !== 'number' || !Number.isSafeInteger(value)) return String(value ?? 'Not set');
+  try {
+    return new Intl.NumberFormat(undefined, { style: 'currency', currency }).format(value / 100);
+  } catch {
+    return (value / 100).toFixed(2) + ' ' + currency;
+  }
+}
+
+function changeRows(approval: AgentApprovalView, currency: string): ChangeRow[] {
+  const args = approval.arguments;
+  switch (approval.tool_key) {
+    case 'variant_price_update':
+      return [{ label: 'Variant price', before: args.expected_price_minor === undefined ? 'Current value not recorded' : formatMoney(args.expected_price_minor, currency), after: formatMoney(args.price_minor, currency) }];
+    case 'inventory_adjustment': {
+      const before = typeof args.expected_quantity_on_hand === 'number' ? args.expected_quantity_on_hand : null;
+      const delta = typeof args.delta === 'number' ? args.delta : 0;
+      return [
+        { label: 'On-hand stock', before: before === null ? 'Current value not recorded' : String(before) + ' units', after: before === null ? (delta > 0 ? '+' : '') + delta + ' units' : String(before + delta) + ' units' },
+        { label: 'Adjustment reason', after: String(args.reason ?? 'Not supplied') }
+      ];
+    }
+    case 'product_status_update':
+      return [{ label: 'Listing status', before: String(args.expected_status ?? 'Current value not recorded'), after: String(args.status ?? 'Not supplied') }];
+    case 'product_create':
+      return [
+        { label: 'Product listing', after: String(args.title ?? 'Untitled') + ' · ACTIVE listing' },
+        { label: 'Description', after: String(args.description ?? 'No description') },
+        { label: 'SKU', after: String(args.sku ?? 'Not set') },
+        { label: 'Selling price', after: formatMoney(args.price_minor, currency) },
+        { label: 'Opening stock', after: String(args.initial_stock ?? 0) + ' units at location ' + String(args.location_id ?? 'unknown') }
+      ];
+    case 'product_update':
+      return [
+        { label: 'Product title', before: String(args.expected_title ?? ''), after: String(args.title ?? '') },
+        { label: 'Description', before: String(args.expected_description ?? 'Not set'), after: String(args.description ?? 'Not set') },
+        { label: 'Listing status', before: String(args.expected_status ?? ''), after: String(args.status ?? '') },
+        { label: 'SKU', before: String(args.expected_sku ?? 'Not set'), after: String(args.sku ?? 'Not set') },
+        { label: 'Variant price', before: formatMoney(args.expected_price_minor, currency), after: formatMoney(args.price_minor, currency) }
+      ].filter((row) => row.before !== row.after);
+    case 'inventory_reorder_rule_upsert': {
+      const expected = args.expected_rule && typeof args.expected_rule === 'object'
+        ? args.expected_rule as Record<string, unknown> : null;
+      return [
+        { label: 'Reorder point', before: expected ? String(expected.reorder_point) + ' units' : 'No existing rule', after: String(args.reorder_point) + ' units' },
+        { label: 'Target stock', before: expected ? String(expected.target_quantity) + ' units' : 'No existing rule', after: String(args.target_quantity) + ' units' },
+        { label: 'Lead time', before: expected ? String(expected.lead_time_days) + ' days' : 'No existing rule', after: String(args.lead_time_days) + ' days' },
+        { label: 'Preferred supplier', before: expected ? String(expected.preferred_supplier_name ?? 'Not set') : 'No existing rule', after: String(args.preferred_supplier_name ?? 'Not set') },
+        { label: 'Rule active', before: expected ? String(expected.is_active) : 'No existing rule', after: String(args.is_active) }
+      ];
+    }
+    default:
+      return Object.entries(args).map(([key, item]) => ({ label: key.replaceAll('_', ' '), after: String(item) }));
+  }
 }
 
 function statusLabel(status: AgentApprovalView['status']) {
   return status === 'approved' ? 'Approved and executed' : status[0].toUpperCase() + status.slice(1);
 }
 
-export default function AgentOperationsClient({ initialApprovals, workspaceName, userId, canDecide }: Props) {
+export default function AgentOperationsClient({ initialApprovals, workspaceName, userId, canDecide, defaultCurrency }: Props) {
   const [prompt, setPrompt] = useState('');
   const [approvals, setApprovals] = useState(initialApprovals);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [actingOn, setActingOn] = useState<string | null>(null);
+  const [confirming, setConfirming] = useState<string | null>(null);
   const requestRef = useRef<{ prompt: string; id: string } | null>(null);
 
   async function refreshApprovals() {
@@ -88,6 +147,7 @@ export default function AgentOperationsClient({ initialApprovals, workspaceName,
 
   async function decide(id: string, decision: 'approve' | 'reject') {
     setActingOn(id);
+    setConfirming(null);
     setError('');
     try {
       const response = await fetch('/api/merchant/agent-approvals', {
@@ -129,9 +189,10 @@ export default function AgentOperationsClient({ initialApprovals, workspaceName,
           return <article className="agent-approval-card" key={approval.id}>
             <div className="agent-approval-top"><strong>{toolLabel(approval.tool_key)}</strong><span className="agent-status agent-status-pending">Pending</span></div>
             <p>{approval.rationale}</p>
-            <div className="agent-proposal-values">{readableArguments(approval.arguments)}</div>
+            {approval.tool_key === 'product_create' ? <p className="agent-action-warning"><strong>Customer-facing impact:</strong> approval creates an active listing. It may appear on a published storefront immediately.</p> : null}
+            <dl className="agent-proposal-details">{changeRows(approval, defaultCurrency).map((row, index) => <div key={row.label + '-' + index}><dt>{row.label}</dt><dd>{row.before !== undefined ? <><span>{row.before}</span><b aria-hidden="true">→</b></> : null}<strong>{row.after}</strong></dd></div>)}</dl>
             <small>Requested {new Date(approval.created_at).toLocaleString()} · Expires {new Date(approval.expires_at).toLocaleString()}</small>
-            {canApproveThis ? <div className="agent-decision-actions"><button type="button" className="primary-button" disabled={actingOn === approval.id} onClick={() => void decide(approval.id, 'approve')}>{actingOn === approval.id ? 'Saving…' : 'Approve and execute'}</button><button type="button" className="secondary-button" disabled={actingOn === approval.id} onClick={() => void decide(approval.id, 'reject')}>Reject</button></div>
+            {canApproveThis ? <div className="agent-decision-actions">{confirming === approval.id ? <div className="agent-decision-confirm" role="group" aria-label="Confirm this exact operation"><strong>Execute these exact changes?</strong><button type="button" className="primary-button" disabled={actingOn === approval.id} onClick={() => void decide(approval.id, 'approve')}>{actingOn === approval.id ? 'Executing…' : 'Confirm and execute'}</button><button type="button" className="secondary-button" disabled={actingOn === approval.id} onClick={() => setConfirming(null)}>Go back</button></div> : <button type="button" className="primary-button" disabled={actingOn === approval.id} onClick={() => setConfirming(approval.id)}>Review and approve</button>}<button type="button" className="secondary-button" disabled={actingOn === approval.id} onClick={() => void decide(approval.id, 'reject')}>Reject</button></div>
               : <p className="fine-print">{canDecide ? 'You cannot approve your own proposal. Another owner or admin must decide it.' : 'Only a different workspace owner or admin can approve this action.'}</p>}
           </article>;
         })}</div> : <div className="empty-state"><strong>No actions waiting</strong><p>Ask the agent to review a catalogue or inventory task. Any proposed write will appear here before it can run.</p></div>}
