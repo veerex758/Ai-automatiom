@@ -281,6 +281,7 @@ export default function StorefrontClient({ catalog }: Props) {
             postal_code: postalCode,
             country_code: 'NG'
           },
+          ...(deliveryLocation ? { delivery_location: deliveryLocation } : {}),
           items: cartLines.map((line) => ({ variant_id: line.variant.id, quantity: line.quantity }))
         })
       });
