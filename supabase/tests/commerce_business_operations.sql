@@ -58,6 +58,7 @@ declare
   v_reversal uuid;
   v_expense uuid;
   v_reports jsonb;
+  v_statements jsonb;
   v_custom_role uuid;
   v_inventory integer;
   v_denied boolean;
@@ -285,13 +286,13 @@ begin
     'e1200000-0000-4000-8000-000000000101',
     'e1200000-0000-4000-8000-000000000201',
     jsonb_build_array(
-      jsonb_build_object('variant_id','e1200000-0000-4000-8000-000000000302','counted_on_hand',3),
+      jsonb_build_object('variant_id','e1200000-0000-4000-8000-000000000302','counted_on_hand',2),
       jsonb_build_object('variant_id','e1200000-0000-4000-8000-000000000303','counted_on_hand',2)
     ),
     'Two-SKU cycle count'
   );
   if (select count(*) from public.commerce_inventory_count_lines where count_id=v_batch_count)<>2
-    or (select quantity_on_hand from public.commerce_inventory_levels where variant_id='e1200000-0000-4000-8000-000000000302' and location_id='e1200000-0000-4000-8000-000000000201')<>3
+    or (select quantity_on_hand from public.commerce_inventory_levels where variant_id='e1200000-0000-4000-8000-000000000302' and location_id='e1200000-0000-4000-8000-000000000201')<>2
     or (select quantity_on_hand from public.commerce_inventory_levels where variant_id='e1200000-0000-4000-8000-000000000303' and location_id='e1200000-0000-4000-8000-000000000201')<>2 then
     raise exception 'Multi-item inventory cycle count did not atomically reconcile all variants';
   end if;
@@ -373,6 +374,15 @@ begin
      <> (select coalesce(sum(credit_total_minor),0) from public.commerce_trial_balance
       where workspace_id='e1200000-0000-4000-8000-000000000101') then
     raise exception 'Trial balance is not balanced';
+  end if;
+  v_statements:=public.get_commerce_financial_statements(
+    'e1200000-0000-4000-8000-000000000101',current_date,current_date
+  );
+  if coalesce((v_statements->>'period_balanced')::boolean,false) is not true
+    or jsonb_typeof(v_statements->'profit_loss')<>'array'
+    or jsonb_typeof(v_statements->'balance_sheet')<>'array'
+    or v_statements->>'start_date'<>current_date::text then
+    raise exception 'Date-scoped financial statements are incomplete or out of balance';
   end if;
   v_bank_account:=public.create_commerce_bank_account(
     'e1200000-0000-4000-8000-000000000101','Test Bank','Test Bank','4455',v_payment_account,'NGN'
