@@ -1686,7 +1686,7 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
       await secondPage.getByLabel('Business name').fill('Other Synthetic Merchant');
       await secondPage.getByLabel('Workspace address').fill(otherSlug);
       await secondPage.getByLabel('Default currency').selectOption('NGN');
-      await secondPage.getByRole('button', { name: 'Create workspace' }).click();
+      await secondPage.getByRole('button', { name: 'Create my workspace' }).click();
       await expect(secondPage.getByRole('heading', { name: 'Welcome back, Commerce.', exact: true })).toBeVisible();
       const { data: secondWorkspace, error: secondWorkspaceError } = await admin!
         .from('commerce_workspaces')
