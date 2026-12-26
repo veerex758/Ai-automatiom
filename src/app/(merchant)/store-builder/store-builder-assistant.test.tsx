@@ -28,8 +28,8 @@ describe('StoreBuilderAssistant', () => {
 
   it('restores saved conversation history and continues the same private conversation', async () => {
     const onApply = vi.fn();
-    const fetchMock = vi.fn().mockImplementation((_input: RequestInfo | URL, init?: RequestInit) => {
-      if (String(_input).includes('?store_id=')) {
+    const fetchMock = vi.fn().mockImplementation((input: RequestInfo | URL) => {
+      if (String(input).includes('?store_id=')) {
         return Promise.resolve(jsonResponse({
           conversationId: 'conversation-1',
           messages: [
@@ -73,8 +73,8 @@ describe('StoreBuilderAssistant', () => {
 
   it('uses the latest editor theme and persisted conversation id for follow-up instructions', async () => {
     const onApply = vi.fn();
-    const fetchMock = vi.fn().mockImplementation((_input: RequestInfo | URL, init?: RequestInit) => {
-      if (init?.method === 'GET') {
+    const fetchMock = vi.fn().mockImplementation((input: RequestInfo | URL) => {
+      if (String(input).includes('?store_id=')) {
         return Promise.resolve(jsonResponse({ conversationId: 'conversation-1', messages: [] }));
       }
       return Promise.resolve(jsonResponse(successfulDraft()));
@@ -129,8 +129,8 @@ describe('StoreBuilderAssistant', () => {
 
   it('shows provider errors and does not apply a missing draft', async () => {
     const onApply = vi.fn();
-    const fetchMock = vi.fn().mockImplementation((_input: RequestInfo | URL, init?: RequestInit) => {
-      if (init?.method === 'GET') {
+    const fetchMock = vi.fn().mockImplementation((input: RequestInfo | URL) => {
+      if (String(input).includes('?store_id=')) {
         return Promise.resolve(jsonResponse({ conversationId: null, messages: [] }));
       }
       return Promise.resolve(jsonResponse({ error: 'AI assistance is not configured.' }, false));
