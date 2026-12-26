@@ -776,7 +776,7 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
     const originalViewport = page.viewportSize() ?? { width: 1280, height: 800 };
     await page.setViewportSize({ width: 390, height: 844 });
     const mobileGridColumns = await page.locator('.store-starter-template-grid').evaluate((element) =>
-      window.getComputedStyle(element).gridTemplateColumns.trim().split(/\\s+/).length
+      window.getComputedStyle(element).gridTemplateColumns.trim().split(/\s+/).length
     );
     expect(mobileGridColumns).toBe(1);
     await page.setViewportSize(originalViewport);
