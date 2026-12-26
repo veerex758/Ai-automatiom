@@ -117,7 +117,11 @@ begin
 
   if v_email !~ '^[^[:space:]@]+@[^[:space:]@]+\.[^[:space:]@]+$'
     or char_length(v_email) > 254
-    or p_role not in ('manager','staff')
+    or p_role not in (
+      'manager','cashier','staff','warehouse_operator','inventory_clerk',
+      'purchasing_agent','purchasing_manager','finance_manager','accountant',
+      'sales_agent','customer_support','analyst'
+    )
     or p_token_hash is null
     or p_token_hash !~ '^[0-9a-f]{64}$' then
     raise exception 'Invalid invitation details' using errcode = '22023';
