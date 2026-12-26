@@ -49,3 +49,12 @@ Email notifications and official WhatsApp Business Platform notifications are no
 ## Verification boundary
 
 The feature branch must pass Application CI, Database CI and browser acceptance before merge. A safe payment end-to-end test also requires an isolated Preview database; the current Preview environment shares the Commerce database with Production, so it must not be used to create test orders or charges. No Production migration, merge, production deployment, real payment or outbound SMS is performed by this implementation branch.
+
+
+## Campaign drafts and AI copy
+
+- Campaign drafts persist their store, channel, copy, optional tracked-link reference and audience notes in a tenant-scoped table.
+- A merchant owner/admin/manager can save a draft, then explicitly approve it for sharing. Approval is audited and does not automatically send messages, publish posts or spend advertising budget.
+- The campaign copy assistant uses the configured Groq OpenAI-compatible chat-completions endpoint. It requires server-side GROQ_API_KEY and GROQ_MODEL values. The model receives only the selected store name, optional active product facts, channel, requested goal and tone.
+- The assistant returns draft copy only. It must not invent stock, prices, discount terms, shipping promises, guarantees, testimonials or product features. The merchant reviews and copies the generated text into a persisted campaign draft before approving it.
+- If the Groq configuration is absent, the UI reports that the assistant is not configured; it does not return fabricated AI output.
