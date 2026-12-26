@@ -69,6 +69,12 @@ begin
     'unverified@example.invalid','staff',repeat('e',64)
   );
 
+  -- A member of Workspace B may also be invited into this distinct workspace.
+  perform public.create_commerce_workspace_invitation(
+    'd8800000-0000-4000-8000-000000000101',
+    'second-owner@example.invalid','staff',repeat('9',64)
+  );
+
   v_denied := false;
   begin
     perform public.create_commerce_workspace_invitation(
