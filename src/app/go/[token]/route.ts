@@ -14,8 +14,8 @@ export async function GET(request: Request, { params }: Props) {
     const { data, error } = await supabase.rpc('resolve_commerce_share_link', { p_token: token });
     if (error || !data || data.ok !== true) return new NextResponse('This link is unavailable.', { status: 404 });
     const destination = data.target_type === 'product'
-      ? \`/p/\${encodeURIComponent(data.workspace_slug)}/\${encodeURIComponent(data.store_slug)}/\${encodeURIComponent(data.product_slug)}\`
-      : \`/s/\${encodeURIComponent(data.workspace_slug)}/\${encodeURIComponent(data.store_slug)}\`;
+      ? `/p/${encodeURIComponent(data.workspace_slug)}/${encodeURIComponent(data.store_slug)}/${encodeURIComponent(data.product_slug)}`
+      : `/s/${encodeURIComponent(data.workspace_slug)}/${encodeURIComponent(data.store_slug)}`;
     const url = new URL(destination, new URL(request.url).origin);
     url.searchParams.set('commerce_ref', token);
     if (typeof data.source === 'string') url.searchParams.set('utm_source', data.source);
