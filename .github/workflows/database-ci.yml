@@ -60,5 +60,8 @@ jobs:
             echo "::endgroup::"
           done
 
+      - name: Verify a real PostgreSQL backup can be restored
+        run: bash supabase/tests/backup_restore_smoke.sh
+
       - name: Verify competing webhook workers and lease recovery
         run: bash supabase/tests/durable_payment_worker_competition.sh
