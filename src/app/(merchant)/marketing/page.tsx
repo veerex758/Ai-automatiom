@@ -21,7 +21,7 @@ type OrderRow = { id:string; total_minor:number };
 type ReviewRow = { id:string; product_id:string; rating:number; title:string|null; body:string; created_at:string };
 
 export default async function MarketingPage(){
-  const {supabase,workspace,user,role}=await getMerchantContext();
+  const {supabase,workspace,role}=await getMerchantContext();
   const canManage=['owner','admin','manager'].includes(role);
   const canManageMarketplace=['owner','admin'].includes(role);
   const admin=createCommerceAdminClient();
