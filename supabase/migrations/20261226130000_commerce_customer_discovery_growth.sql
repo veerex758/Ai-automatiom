@@ -18,7 +18,8 @@ as $$
     coalesce(nullif(trim(both '-' from regexp_replace(lower(coalesce(p_title,'')), '[^a-z0-9]+', '-', 'g')), ''), 'product')
     || '-' || substr(replace(p_id::text, '-', ''), 1, 8);
 $$;
-revoke all on function commerce_private.make_commerce_product_public_slug(text,uuid) from public, anon, authenticated, service_role;
+revoke all on function commerce_private.make_commerce_product_public_slug(text,uuid) from public, anon;
+grant execute on function commerce_private.make_commerce_product_public_slug(text,uuid) to authenticated, service_role;
 
 update public.commerce_products
 set public_slug = commerce_private.make_commerce_product_public_slug(title,id)
@@ -134,7 +135,7 @@ as $$
         or p.title ilike '%' || left(btrim(p_query),80) || '%'
         or s.name ilike '%' || left(btrim(p_query),80) || '%')
     group by p.id,p.public_slug,p.title,p.description,c.name,p.category,p.media_object_path,
-      s.name,s.slug,w.name,w.slug,p.updated_at,stock.available_units
+      s.name,s.slug,w.name,w.slug,p.updated_at
   )
   select
     e.product_id,e.product_slug,e.product_title,e.product_description,e.product_category,
@@ -185,6 +186,94 @@ as $$
 $$;
 revoke all on function public.get_commerce_discovery(text,text,text,integer,integer) from public;
 grant execute on function public.get_commerce_discovery(text,text,text,integer,integer) to anon, authenticated;
+
+-- ---------------------------------------------------------------------------
+-- Verified purchase reviews. Only delivered, paid order items qualify.
+-- Reviews are private until moderated and approved by the merchant.
+-- ---------------------------------------------------------------------------
+create table public.commerce_product_reviews (
+  id uuid primary key default gen_random_uuid(),
+  workspace_id uuid not null references public.commerce_workspaces(id) on delete cascade,
+  store_id uuid not null,
+  product_id uuid not null,
+  order_id uuid not null,
+  order_item_id uuid not null,
+  customer_id uuid,
+  rating smallint not null check(rating between 1 and 5),
+  title text check(title is null or char_length(title)<=100),
+  body text not null check(char_length(btrim(body)) between 5 and 2000),
+  moderation_status text not null default 'pending' check(moderation_status in ('pending','approved','rejected')),
+  created_at timestamptz not null default now(),
+  moderated_at timestamptz,
+  moderated_by uuid references auth.users(id) on delete set null,
+  foreign key(store_id,workspace_id) references public.commerce_stores(id,workspace_id) on delete cascade,
+  foreign key(product_id,workspace_id) references public.commerce_products(id,workspace_id) on delete cascade,
+  foreign key(order_id,workspace_id) references public.commerce_orders(id,workspace_id) on delete cascade,
+  foreign key(order_item_id,workspace_id) references public.commerce_order_items(id,workspace_id) on delete cascade,
+  unique(order_item_id)
+);
+create index commerce_product_reviews_product_public_idx
+  on public.commerce_product_reviews(product_id,created_at desc)
+  where moderation_status='approved';
+create index commerce_product_reviews_workspace_moderation_idx
+  on public.commerce_product_reviews(workspace_id,moderation_status,created_at desc);
+
+create or replace function commerce_private.submit_guest_commerce_product_review(
+  p_public_token text,p_order_item_id uuid,p_rating integer,p_title text,p_body text
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_order public.commerce_orders%rowtype; v_item public.commerce_order_items%rowtype; v_product_id uuid;
+  v_review_id uuid;
+begin
+  if p_public_token is null or p_public_token !~ '^[a-f0-9]{32}$'
+    or p_order_item_id is null or p_rating not between 1 and 5
+    or p_title is not null and char_length(p_title)>100
+    or p_body is null or char_length(btrim(p_body)) not between 5 and 2000 then
+    return jsonb_build_object('ok',false,'error','invalid_review');
+  end if;
+  select * into v_order from public.commerce_orders where public_token=p_public_token and payment_status='paid';
+  if not found then return jsonb_build_object('ok',false,'error','order_not_eligible'); end if;
+  if not exists(
+    select 1 from public.commerce_shipments sh
+    where sh.order_id=v_order.id and sh.workspace_id=v_order.workspace_id and sh.status='delivered'
+  ) then
+    return jsonb_build_object('ok',false,'error','delivery_not_confirmed');
+  end if;
+  select * into v_item from public.commerce_order_items oi
+  where oi.id=p_order_item_id and oi.order_id=v_order.id and oi.workspace_id=v_order.workspace_id;
+  if not found then return jsonb_build_object('ok',false,'error','order_item_not_found'); end if;
+  select product_id into v_product_id from public.commerce_product_variants
+  where id=v_item.variant_id and workspace_id=v_item.workspace_id;
+  if v_product_id is null then return jsonb_build_object('ok',false,'error','product_not_found'); end if;
+  insert into public.commerce_product_reviews(
+    workspace_id,store_id,product_id,order_id,order_item_id,customer_id,rating,title,body
+  ) values (
+    v_order.workspace_id,v_order.store_id,v_product_id,v_order.id,v_item.id,v_order.customer_id,
+    p_rating,nullif(btrim(coalesce(p_title,'')),''),btrim(p_body)
+  )
+  on conflict(order_item_id) do nothing
+  returning id into v_review_id;
+  if v_review_id is null then return jsonb_build_object('ok',false,'error','review_already_submitted'); end if;
+  return jsonb_build_object('ok',true,'review_id',v_review_id,'status','pending');
+exception when others then
+  return jsonb_build_object('ok',false,'error','review_submission_failed');
+end;
+$$;
+revoke all on function commerce_private.submit_guest_commerce_product_review(text,uuid,integer,text,text) from public,anon,authenticated;
+grant execute on function commerce_private.submit_guest_commerce_product_review(text,uuid,integer,text,text) to service_role;
+
+create or replace function public.submit_guest_commerce_product_review(p_public_token text,p_order_item_id uuid,p_rating integer,p_title text,p_body text)
+returns jsonb language sql security invoker set search_path='' as $$
+  select commerce_private.submit_guest_commerce_product_review(p_public_token,p_order_item_id,p_rating,p_title,p_body);
+$$;
+revoke all on function public.submit_guest_commerce_product_review(text,uuid,integer,text,text) from public,anon,authenticated;
+grant execute on function public.submit_guest_commerce_product_review(text,uuid,integer,text,text) to service_role;
+
 
 create or replace function commerce_private.get_commerce_public_product(p_public_slug text)
 returns jsonb
@@ -318,8 +407,8 @@ create table public.commerce_marketing_events (
   safe_metadata jsonb not null default '{}'::jsonb check(jsonb_typeof(safe_metadata)='object'),
   occurred_at timestamptz not null default now(),
   foreign key(store_id,workspace_id) references public.commerce_stores(id,workspace_id) on delete cascade,
-  foreign key(product_id,workspace_id) references public.commerce_products(id,workspace_id) on delete set null,
-  foreign key(share_link_id,workspace_id) references public.commerce_store_share_links(id,workspace_id) on delete set null
+  foreign key(product_id,workspace_id) references public.commerce_products(id,workspace_id) on delete set null (product_id),
+  foreign key(share_link_id,workspace_id) references public.commerce_store_share_links(id,workspace_id) on delete set null (share_link_id)
 );
 create index commerce_marketing_events_workspace_time_idx
   on public.commerce_marketing_events(workspace_id,occurred_at desc);
@@ -382,7 +471,7 @@ alter table public.commerce_orders
 
 alter table public.commerce_orders
   add constraint commerce_orders_coupon_workspace_fk
-  foreign key(coupon_id,workspace_id) references public.commerce_coupons(id,workspace_id) on delete set null;
+  foreign key(coupon_id,workspace_id) references public.commerce_coupons(id,workspace_id) on delete set null (coupon_id);
 
 create table public.commerce_coupon_redemptions (
   id uuid primary key default gen_random_uuid(),
@@ -664,93 +753,6 @@ drop trigger if exists commerce_orders_coupon_payment_transition on public.comme
 create trigger commerce_orders_coupon_payment_transition
 after update of payment_status,status on public.commerce_orders
 for each row execute function commerce_private.update_commerce_coupon_on_order_payment();
-
--- ---------------------------------------------------------------------------
--- Verified purchase reviews. Only delivered, paid order items qualify.
--- Reviews are private until moderated and approved by the merchant.
--- ---------------------------------------------------------------------------
-create table public.commerce_product_reviews (
-  id uuid primary key default gen_random_uuid(),
-  workspace_id uuid not null references public.commerce_workspaces(id) on delete cascade,
-  store_id uuid not null,
-  product_id uuid not null,
-  order_id uuid not null,
-  order_item_id uuid not null,
-  customer_id uuid,
-  rating smallint not null check(rating between 1 and 5),
-  title text check(title is null or char_length(title)<=100),
-  body text not null check(char_length(btrim(body)) between 5 and 2000),
-  moderation_status text not null default 'pending' check(moderation_status in ('pending','approved','rejected')),
-  created_at timestamptz not null default now(),
-  moderated_at timestamptz,
-  moderated_by uuid references auth.users(id) on delete set null,
-  foreign key(store_id,workspace_id) references public.commerce_stores(id,workspace_id) on delete cascade,
-  foreign key(product_id,workspace_id) references public.commerce_products(id,workspace_id) on delete cascade,
-  foreign key(order_id,workspace_id) references public.commerce_orders(id,workspace_id) on delete cascade,
-  foreign key(order_item_id,workspace_id) references public.commerce_order_items(id,workspace_id) on delete cascade,
-  unique(order_item_id)
-);
-create index commerce_product_reviews_product_public_idx
-  on public.commerce_product_reviews(product_id,created_at desc)
-  where moderation_status='approved';
-create index commerce_product_reviews_workspace_moderation_idx
-  on public.commerce_product_reviews(workspace_id,moderation_status,created_at desc);
-
-create or replace function commerce_private.submit_guest_commerce_product_review(
-  p_public_token text,p_order_item_id uuid,p_rating integer,p_title text,p_body text
-)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
-declare
-  v_order public.commerce_orders%rowtype; v_item public.commerce_order_items%rowtype; v_product_id uuid;
-  v_review_id uuid;
-begin
-  if p_public_token is null or p_public_token !~ '^[a-f0-9]{32}$'
-    or p_order_item_id is null or p_rating not between 1 and 5
-    or p_title is not null and char_length(p_title)>100
-    or p_body is null or char_length(btrim(p_body)) not between 5 and 2000 then
-    return jsonb_build_object('ok',false,'error','invalid_review');
-  end if;
-  select * into v_order from public.commerce_orders where public_token=p_public_token and payment_status='paid';
-  if not found then return jsonb_build_object('ok',false,'error','order_not_eligible'); end if;
-  if not exists(
-    select 1 from public.commerce_shipments sh
-    where sh.order_id=v_order.id and sh.workspace_id=v_order.workspace_id and sh.status='delivered'
-  ) then
-    return jsonb_build_object('ok',false,'error','delivery_not_confirmed');
-  end if;
-  select * into v_item from public.commerce_order_items oi
-  where oi.id=p_order_item_id and oi.order_id=v_order.id and oi.workspace_id=v_order.workspace_id;
-  if not found then return jsonb_build_object('ok',false,'error','order_item_not_found'); end if;
-  select product_id into v_product_id from public.commerce_product_variants
-  where id=v_item.variant_id and workspace_id=v_item.workspace_id;
-  if v_product_id is null then return jsonb_build_object('ok',false,'error','product_not_found'); end if;
-  insert into public.commerce_product_reviews(
-    workspace_id,store_id,product_id,order_id,order_item_id,customer_id,rating,title,body
-  ) values (
-    v_order.workspace_id,v_order.store_id,v_product_id,v_order.id,v_item.id,v_order.customer_id,
-    p_rating,nullif(btrim(coalesce(p_title,'')),''),btrim(p_body)
-  )
-  on conflict(order_item_id) do nothing
-  returning id into v_review_id;
-  if v_review_id is null then return jsonb_build_object('ok',false,'error','review_already_submitted'); end if;
-  return jsonb_build_object('ok',true,'review_id',v_review_id,'status','pending');
-exception when others then
-  return jsonb_build_object('ok',false,'error','review_submission_failed');
-end;
-$$;
-revoke all on function commerce_private.submit_guest_commerce_product_review(text,uuid,integer,text,text) from public,anon,authenticated;
-grant execute on function commerce_private.submit_guest_commerce_product_review(text,uuid,integer,text,text) to service_role;
-
-create or replace function public.submit_guest_commerce_product_review(p_public_token text,p_order_item_id uuid,p_rating integer,p_title text,p_body text)
-returns jsonb language sql security invoker set search_path='' as $$
-  select commerce_private.submit_guest_commerce_product_review(p_public_token,p_order_item_id,p_rating,p_title,p_body);
-$$;
-revoke all on function public.submit_guest_commerce_product_review(text,uuid,integer,text,text) from public,anon,authenticated;
-grant execute on function public.submit_guest_commerce_product_review(text,uuid,integer,text,text) to service_role;
 
 -- ---------------------------------------------------------------------------
 -- All new growth tables are service-role-only. Application server routes and
