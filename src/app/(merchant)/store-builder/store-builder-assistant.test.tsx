@@ -29,7 +29,7 @@ describe('StoreBuilderAssistant', () => {
   it('restores saved conversation history and continues the same private conversation', async () => {
     const onApply = vi.fn();
     const fetchMock = vi.fn().mockImplementation((_input: RequestInfo | URL, init?: RequestInit) => {
-      if (init?.method === 'GET') {
+      if (String(_input).includes('?store_id=')) {
         return Promise.resolve(jsonResponse({
           conversationId: 'conversation-1',
           messages: [
