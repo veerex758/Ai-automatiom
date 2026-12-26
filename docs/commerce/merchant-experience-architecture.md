@@ -26,7 +26,7 @@ Groups expose only routes permitted by the signed-in user's existing merchant ro
 Each destination should have one primary job and a small number of secondary actions. Avoid putting unrelated workflows into one long page.
 
 - **Overview:** concise business snapshot, recent activity and a few next steps. Operational identifiers stay behind a disclosure.
-- **Sales / Orders:** list, search and filter orders. A dedicated order detail view should own payment history, fulfilment transitions, delivery proof, returns and refunds rather than expanding every action inside the table.
+- **Sales / Orders:** list, search and filter orders. Complex payment and courier actions are revealed only when a row is opened. A dedicated order detail view remains the next step for payment history, fulfilment transitions, delivery proof, returns and refunds.
 - **Catalogue / Products:** catalogue search, status and taxonomy filters live on the products page. Product creation has its own `/products/new` route with sections for product details, price and stock, and catalogue/delivery information. Product editing, variants and media remain progressive disclosures on each product row until their dedicated detail route is introduced.
 - **Inventory:** stock levels and locations first; adjustments, transfers, counts and replenishment should be opened as focused tasks with clear confirmation.
 - **Storefront:** store identity and publication overview stays on the primary page. Pickup addresses and Nigerian delivery zones are collapsed until needed; store design, domain connection and sales-channel authorisation remain separate focused tasks.

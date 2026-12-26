@@ -2289,3 +2289,31 @@ td strong { color: #263b2d; }
   .store-settings-summary-action { padding:7px 8px; gap:6px; font-size:8px; }
   .store-settings-disclosure-body { padding:13px; }
 }
+
+
+/* Keep the order table scannable while exposing exceptional workflows on demand. */
+.order-row-disclosure { min-width:115px; max-width:290px; border:1px solid #e7ede7; border-radius:9px; background:#fff; }
+.order-row-disclosure>summary {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:9px;
+  min-height:34px;
+  padding:7px 9px;
+  color:#315c42;
+  cursor:pointer;
+  font-size:9px;
+  font-weight:750;
+  line-height:1.4;
+  list-style-position:inside;
+}
+.order-row-disclosure[open]>summary { border-bottom:1px solid #edf1ed; background:#fbfcfa; }
+.order-row-disclosure-content { display:grid; gap:11px; padding:10px; font-size:9px; line-height:1.55; }
+.order-row-disclosure-content .order-inline-workflow { margin:0; }
+.order-row-disclosure-content .stack-form { gap:9px; }
+.order-delivery-disclosure { max-width:320px; }
+.order-delivery-disclosure .shipment-timeline { padding-left:17px; }
+@media(max-width:720px){
+  .order-row-disclosure { min-width:100px; max-width:260px; }
+  .order-row-disclosure-content { min-width:220px; }
+}

@@ -230,6 +230,17 @@ export default async function OrdersPage({ searchParams }: Props) {
                       : order.status === 'processing'
                         ? 'fulfilled'
                         : null;
+                  const nextActionLabel = canUpdateOrders && next && order.payment_status === 'paid'
+                    ? `Mark ${next}`
+                    : canUpdateOrders && order.payment_status !== 'paid' && pendingGateway
+                      ? `Continue ${pendingGateway}`
+                      : canUpdateOrders && pendingBankTransfer
+                        ? 'Confirm bank transfer'
+                        : canUpdateOrders && order.payment_status !== 'paid' && !pendingAttempt
+                          ? 'Payment options'
+                          : canUpdateOrders && order.payment_status !== 'paid'
+                            ? 'Awaiting payment'
+                            : 'Manager action required';
                   const delivery = canUpdateOrders ? order.commerce_order_addresses?.[0] : undefined;
                   const shipment = shipmentByOrder.get(order.id);
                   const pendingAttempt = [...(order.commerce_payment_attempts ?? [])]
@@ -264,6 +275,9 @@ export default async function OrdersPage({ searchParams }: Props) {
                         {order.delivery_fee_minor > 0 ? <small>Includes {formatMinorAmount(order.delivery_fee_minor, order.currency)} delivery</small> : null}
                       </td>
                       <td>
+                        <details className="order-row-disclosure">
+                          <summary>{nextActionLabel}</summary>
+                          <div className="order-row-disclosure-content">
                         {canUpdateOrders && next && order.payment_status === 'paid'
                           ? <form action={updateOrderStatusAction} className="inline-action">
                               <input type="hidden" name="order_id" value={order.id} />
@@ -288,6 +302,8 @@ export default async function OrdersPage({ searchParams }: Props) {
                               : canUpdateOrders && order.payment_status !== 'paid'
                                 ? <span>Awaiting payment confirmation</span>
                                 : 'Manager action required'}
+                          </div>
+                        </details>
                       </td>
                       <td>
                         {canUpdateOrders && (order.payment_status === 'paid' || order.payment_status === 'refunded') ? (
@@ -357,6 +373,9 @@ export default async function OrdersPage({ searchParams }: Props) {
                       </td>
                       <td>
                         {shipment ? (
+                          <details className="order-row-disclosure order-delivery-disclosure">
+                            <summary>Delivery · {shipmentStatusCopy[shipment.status] ?? shipment.status.replaceAll('_', ' ')}</summary>
+                            <div className="order-row-disclosure-content">
                           <div className="stack-form">
                             <strong>{shipment.courier_name || 'Courier shipment'}</strong>
                             <span className={'status-pill status-' + shipment.status}>{shipmentStatusCopy[shipment.status] ?? shipment.status.replaceAll('_', ' ')}</span>
@@ -405,6 +424,8 @@ export default async function OrdersPage({ searchParams }: Props) {
                               </details>
                             ) : null}
                           </div>
+                            </div>
+                          </details>
                         ) : order.payment_status === 'paid' && order.currency === 'NGN'
                           ? <small>Live courier options are selected by the customer during storefront checkout. POS and legacy orders need a delivery quote workflow before courier booking.</small>
                           : <small>Courier booking becomes available after a verified NGN checkout with a delivery address.</small>}
