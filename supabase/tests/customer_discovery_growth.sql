@@ -141,6 +141,7 @@ $fn$;
 -- Create a tracked public link and resolve it through the safe internal redirect contract.
 reset role;
 set local role service_role;
+select set_config('request.jwt.claims','{"role":"service_role"}',true);
 insert into public.commerce_store_share_links(
   id,workspace_id,store_id,token,target_type,campaign_name,source,medium,campaign,created_by
 ) values (
