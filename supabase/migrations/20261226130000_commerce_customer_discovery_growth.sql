@@ -128,7 +128,8 @@ as $$
     ) stock on true
     where p.status='active'
       and (nullif(btrim(coalesce(p_category,'')),'') is null
-        or lower(coalesce(c.name,p.category,''))=lower(btrim(p_category)))
+        or lower(coalesce(c.name,p.category,''))=lower(btrim(p_category))
+        or lower(coalesce(c.slug,trim(both '-' from regexp_replace(lower(coalesce(p.category,'')),'[^a-z0-9]+','-','g'))))=lower(btrim(p_category)))
       and (nullif(btrim(coalesce(p_query,'')),'') is null
         or to_tsvector('simple',coalesce(p.title,'') || ' ' || coalesce(p.description,'') || ' ' || coalesce(p.category,'') || ' ' || s.name)
            @@ plainto_tsquery('simple',left(btrim(p_query),80))
@@ -303,6 +304,44 @@ returns jsonb language sql security invoker set search_path='' as $
 $;
 revoke all on function public.get_guest_commerce_review_candidates(text) from public,anon,authenticated;
 grant execute on function public.get_guest_commerce_review_candidates(text) to service_role;
+
+create or replace function commerce_private.get_commerce_discovery_categories(p_limit integer default 48)
+returns table(category_slug text,category_name text,product_count bigint)
+language sql
+stable
+security definer
+set search_path=''
+as $
+  select
+    coalesce(c.slug,trim(both '-' from regexp_replace(lower(p.category),'[^a-z0-9]+','-','g'))) as category_slug,
+    coalesce(c.name,p.category) as category_name,
+    count(distinct p.id)::bigint as product_count
+  from public.commerce_products p
+  join public.commerce_workspaces w on w.id=p.workspace_id
+  join public.commerce_stores s on s.workspace_id=w.id and s.status='active' and s.discovery_enabled
+  join public.commerce_sales_channels ch on ch.workspace_id=w.id and ch.kind='online_store' and ch.status='active'
+  join public.commerce_product_variants v on v.product_id=p.id and v.workspace_id=p.workspace_id
+  join public.commerce_inventory_levels il on il.variant_id=v.id and il.workspace_id=v.workspace_id
+  left join public.commerce_product_categories c on c.id=p.category_id and c.workspace_id=p.workspace_id and c.is_active
+  where p.status='active'
+    and greatest(0,il.quantity_on_hand-il.quantity_reserved)>0
+    and nullif(btrim(coalesce(c.name,p.category,'')),'') is not null
+  group by coalesce(c.slug,trim(both '-' from regexp_replace(lower(p.category),'[^a-z0-9]+','-','g'))),coalesce(c.name,p.category)
+  order by category_name
+  limit greatest(1,least(coalesce(p_limit,48),100));
+$;
+revoke all on function commerce_private.get_commerce_discovery_categories(integer) from public,anon,authenticated;
+grant execute on function commerce_private.get_commerce_discovery_categories(integer) to anon,authenticated,service_role;
+
+create or replace function public.get_commerce_discovery_categories(p_limit integer default 48)
+returns table(category_slug text,category_name text,product_count bigint)
+language sql
+stable
+security invoker
+set search_path=''
+as $ select * from commerce_private.get_commerce_discovery_categories(p_limit); $;
+revoke all on function public.get_commerce_discovery_categories(integer) from public;
+grant execute on function public.get_commerce_discovery_categories(integer) to anon,authenticated;
 
 create or replace function commerce_private.get_commerce_public_product(p_workspace_slug text,p_store_slug text,p_public_slug text)
 returns jsonb
