@@ -5,6 +5,7 @@ import { createCommercePaymentService } from '@/lib/payments/service';
 import { formatMinorAmount } from '@/lib/money';
 import GuestPaymentRetry from './guest-payment-retry';
 import DeliveryHandoffCode from './delivery-handoff-code';
+import ReviewSubmission from '@/components/marketing/review-submission';
 
 export const dynamic = 'force-dynamic';
 export const metadata = { robots: { index: false, follow: false } };
@@ -69,6 +70,12 @@ export default async function GuestOrderStatusPage({ params }: Props) {
   const shipments = Array.isArray(trackingResult.data)
     ? trackingResult.data as PublicShipment[]
     : [];
+  const reviewCandidatesResult = order.payment_status === 'paid' && shipments.some((shipment) => shipment.status === 'delivered')
+    ? await shipmentService.rpc('get_guest_commerce_review_candidates', { p_public_token: publicToken })
+    : { data: null, error: null };
+  const reviewCandidates = Array.isArray(reviewCandidatesResult.data)
+    ? reviewCandidatesResult.data as Array<{ order_item_id: string; product_title: string; review_submitted: boolean }>
+    : [];
 
   return (
     <main className="auth-page">
@@ -127,6 +134,7 @@ export default async function GuestOrderStatusPage({ params }: Props) {
         ) : order.payment_status === 'paid' ? (
           <p className="notice-info">Payment is confirmed. Shipment details will appear when your seller or supplier dispatches the parcel.</p>
         ) : null}
+        {reviewCandidates.length ? <ReviewSubmission publicToken={publicToken} candidates={reviewCandidates} /> : null}
         {order.payment_status === 'pending' ? (
           <p className="notice-info">Payment confirmation may take a moment. Refresh this page to check for an update. Do not pay again while this payment is pending.</p>
         ) : order.payment_status === 'paid' ? (
