@@ -2317,3 +2317,53 @@ td strong { color: #263b2d; }
   .order-row-disclosure { min-width:100px; max-width:260px; }
   .order-row-disclosure-content { min-width:220px; }
 }
+
+
+/* Inventory: keep stock visibility first; reveal less frequent operations as focused tools. */
+.inventory-tool-disclosure { padding:0; overflow:hidden; }
+.inventory-tool-disclosure>summary {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:14px;
+  min-height:68px;
+  padding:14px 17px;
+  cursor:pointer;
+  list-style:none;
+}
+.inventory-tool-disclosure>summary::-webkit-details-marker,
+.inventory-inline-disclosure>summary::-webkit-details-marker,
+.inventory-reservation-disclosure>summary::-webkit-details-marker { display:none; }
+.inventory-tool-disclosure>summary>span { display:grid; gap:4px; }
+.inventory-tool-disclosure>summary strong { color:#253d2e; font:750 11px Manrope,sans-serif; }
+.inventory-tool-disclosure>summary small { color:#839087; font-size:9px; line-height:1.45; }
+.inventory-tool-disclosure>summary>b { flex:0 0 auto; color:#315f43; font-size:9px; font-weight:750; }
+.inventory-tool-disclosure[open]>summary,
+.inventory-reservation-disclosure[open]>summary { border-bottom:1px solid #edf1ed; background:#fbfcfa; }
+.inventory-tool-body { display:grid; gap:14px; padding:16px 18px 19px; }
+.inventory-inline-disclosure { margin:12px 0 16px; border:1px solid #e6ece6; border-radius:11px; background:#fbfcfa; }
+.inventory-inline-disclosure>summary,
+.inventory-reservation-disclosure>summary {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:12px;
+  padding:12px 14px;
+  color:#2d5139;
+  cursor:pointer;
+  font-size:10px;
+  font-weight:750;
+  list-style:none;
+}
+.inventory-inline-disclosure>summary span,
+.inventory-reservation-disclosure>summary span { color:#849087; font-size:9px; font-weight:500; }
+.inventory-inline-disclosure[open]>summary { border-bottom:1px solid #e8eee8; }
+.inventory-inline-disclosure>form { padding:15px; }
+.inventory-reservation-disclosure { padding:0; overflow:hidden; }
+.inventory-reservation-disclosure .inventory-tool-body { padding:14px 17px; }
+.inventory-reservation-disclosure p { margin:0; font-size:10px; line-height:1.65; }
+@media(max-width:600px){
+  .inventory-tool-disclosure>summary { align-items:flex-start; padding:13px; }
+  .inventory-inline-disclosure>summary,.inventory-reservation-disclosure>summary { align-items:flex-start; flex-wrap:wrap; }
+  .inventory-tool-body { padding:13px; }
+}

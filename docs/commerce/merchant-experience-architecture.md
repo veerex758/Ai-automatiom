@@ -28,7 +28,7 @@ Each destination should have one primary job and a small number of secondary act
 - **Overview:** concise business snapshot, recent activity and a few next steps. Operational identifiers stay behind a disclosure.
 - **Sales / Orders:** list, search and filter orders. Complex payment and courier actions are revealed only when a row is opened. A dedicated order detail view remains the next step for payment history, fulfilment transitions, delivery proof, returns and refunds.
 - **Catalogue / Products:** catalogue search, status and taxonomy filters live on the products page. Product creation has its own `/products/new` route with sections for product details, price and stock, and catalogue/delivery information. Product editing, variants and media remain progressive disclosures on each product row until their dedicated detail route is introduced.
-- **Inventory:** stock levels and locations first; adjustments, transfers, counts and replenishment should be opened as focused tasks with clear confirmation.
+- **Inventory:** stock levels remain visible first. Adjustments, warehouse creation, transfers, cycle counts, replenishment rules and technical reservation recovery are progressively disclosed.
 - **Storefront:** store identity and publication overview stays on the primary page. Pickup addresses and Nigerian delivery zones are collapsed until needed; store design, domain connection and sales-channel authorisation remain separate focused tasks.
 - **Customers:** customer records and order history. Relationship notes and segmentation belong in the CRM area.
 - **Operations:** shipping, supplier records and purchase orders should each have their own list/detail flow.
@@ -58,4 +58,4 @@ The dashboard should use the merchant's supplied name when available, prioritise
 
 ## Scope of the navigation refinement
 
-The navigation, responsive menu interaction, semantic application shell, personalised first-workspace welcome, compact dashboard hierarchy, separated product-creation route, focused product form and collapsible store delivery configuration are included in this refinement. The page-focus rules above define the next route-by-route UI work; business operations, permissions, payment flows and database behavior must remain unchanged and must not be described as complete unless their own tests and live verification support that claim.
+The navigation, responsive menu interaction, semantic application shell, personalised first-workspace welcome, compact dashboard hierarchy, separated product-creation route, focused product form, collapsible store delivery configuration and progressive disclosure for inventory operations are included in this refinement. The page-focus rules above define the next route-by-route UI work; business operations, permissions, payment flows and database behavior must remain unchanged and must not be described as complete unless their own tests and live verification support that claim.

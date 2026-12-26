@@ -219,8 +219,8 @@ export default async function InventoryPage({ searchParams }: Props) {
 
       {canAdjustStock ? (
         <div className="content-columns">
-          <section className="surface-card form-card">
-            <div className="section-heading"><div><h2>Adjust stock</h2><p className="muted">Corrections and receipts require an audit reason.</p></div></div>
+          <details className="surface-card form-card inventory-tool-disclosure">
+            <summary><span><strong>Adjust stock</strong><small>Corrections and receipts require an audit reason.</small></span><b>Open tool ⌄</b></summary><div className="inventory-tool-body">
             <form action={adjustInventoryAction} className="stack-form">
               <label>Product variant<select name="variant_id" required>{variantOptions.map((item) => <option key={item.id} value={item.id}>{item.title} · {item.sku}</option>)}</select></label>
               <label>Location<select name="location_id" required>{inventoryLocations.map((location) => <option key={location.id} value={location.id}>{location.name}</option>)}</select></label>
@@ -228,15 +228,15 @@ export default async function InventoryPage({ searchParams }: Props) {
               <label>Reason<input name="reason" maxLength={240} required placeholder="e.g. Damaged stock or supplier receipt" /></label>
               <button className="primary-button" type="submit">Save adjustment</button>
             </form>
-          </section>
+          </div></details>
 
-          <section className="surface-card form-card">
-            <div className="section-heading"><div><h2>Add a warehouse or stock location</h2><p className="muted">Create a warehouse, branch or shop floor to track inventory separately.</p></div></div>
+          <details className="surface-card form-card inventory-tool-disclosure">
+            <summary><span><strong>Add a warehouse or stock location</strong><small>Create a warehouse, branch or shop floor to track inventory separately.</small></span><b>Open tool ⌄</b></summary><div className="inventory-tool-body">
             <form action={createInventoryLocationAction} className="stack-form">
               <label>Location name<input name="name" minLength={2} maxLength={120} required placeholder="e.g. Kano central warehouse" /></label>
               <button className="secondary-button" type="submit">Add location</button>
             </form>
-          </section>
+          </div></details>
         </div>
       ) : (
         <p className="notice-info">Your role cannot make general stock adjustments or create stock locations. Transfer, count and replenishment permissions are shown separately below.</p>
@@ -247,7 +247,7 @@ export default async function InventoryPage({ searchParams }: Props) {
           <div><h2>Warehouse transfers</h2><p className="muted">Create a transfer, dispatch it out of the source location, then confirm receipt at the destination.</p></div>
         </div>
         {canTransferStock ? (
-          <form action={createInventoryTransferAction} className="stack-form">
+          <details className="inventory-inline-disclosure"><summary>Create a warehouse transfer<span>Add up to four product variants</span></summary><form action={createInventoryTransferAction} className="stack-form">
             <div className="content-columns">
               <label>From warehouse<select name="source_location_id" required>{inventoryLocations.map((location) => <option key={location.id} value={location.id}>{location.name}</option>)}</select></label>
               <label>To warehouse<select name="destination_location_id" required>{inventoryLocations.map((location) => <option key={location.id} value={location.id}>{location.name}</option>)}</select></label>
@@ -261,7 +261,7 @@ export default async function InventoryPage({ searchParams }: Props) {
             ))}
             <label>Transfer note<input name="notes" maxLength={500} placeholder="Optional transfer instruction" /></label>
             <button className="primary-button" type="submit" disabled={inventoryLocations.length < 2 || variantOptions.length === 0}>Create transfer draft</button>
-          </form>
+          </form></details>
         ) : null}
         {transfers.length ? (
           <div className="invitation-list">
@@ -295,7 +295,7 @@ export default async function InventoryPage({ searchParams }: Props) {
         <section className="surface-card form-card">
           <div className="section-heading"><div><h2>Cycle count & reconciliation</h2><p className="muted">Enter the physical quantity. The system records the original snapshot and variance before applying the adjustment.</p></div></div>
           {canCountStock ? (
-            <form action={recordInventoryCountAction} className="stack-form">
+            <details className="inventory-inline-disclosure"><summary>Start a cycle count<span>Record a physical stock check</span></summary><form action={recordInventoryCountAction} className="stack-form">
               <label>Warehouse<select name="location_id" required>{inventoryLocations.map((location) => <option key={location.id} value={location.id}>{location.name}</option>)}</select></label>
               <div className="section-heading"><div><h3>Count line items</h3><p className="muted">Record up to four variants in one atomic cycle-count record. Leave unused rows empty.</p></div></div>
               {Array.from({ length: 4 }, (_, index) => (
@@ -306,7 +306,7 @@ export default async function InventoryPage({ searchParams }: Props) {
               ))}
               <label>Count note<input name="notes" maxLength={500} placeholder="e.g. End-of-day count" /></label>
               <button className="primary-button" type="submit">Reconcile cycle count</button>
-            </form>
+            </form></details>
           ) : <p className="notice-info">Your role cannot post cycle counts. Inventory clerks and warehouse operators can reconcile physical stock.</p>}
         </section>
 
@@ -335,7 +335,7 @@ export default async function InventoryPage({ searchParams }: Props) {
       <section className="surface-card">
         <div className="section-heading"><div><h2>Replenishment planning</h2><p className="muted">Set a reorder point and target available stock. Suggested quantities account for existing reservations.</p></div></div>
         {canReplenish ? (
-          <form action={saveInventoryReorderRuleAction} className="stack-form">
+          <details className="inventory-inline-disclosure"><summary>Set a replenishment rule<span>Choose a reorder point and target quantity</span></summary><form action={saveInventoryReorderRuleAction} className="stack-form">
             <div className="content-columns">
               <label>Product variant<select name="variant_id" required>{variantOptions.map((item) => <option key={item.id} value={item.id}>{item.title} · {item.sku}</option>)}</select></label>
               <label>Warehouse<select name="location_id" required>{inventoryLocations.map((location) => <option key={location.id} value={location.id}>{location.name}</option>)}</select></label>
@@ -345,7 +345,7 @@ export default async function InventoryPage({ searchParams }: Props) {
               <label>Lead time (days)<input name="lead_time_days" type="number" min="0" max="365" defaultValue="3" required /></label>
             </div>
             <button className="primary-button" type="submit" disabled={variantOptions.length === 0 || inventoryLocations.length === 0}>Save replenishment rule</button>
-          </form>
+          </form></details>
         ) : null}
         {suggestions.length ? (
           <div className="table-wrap">
@@ -384,10 +384,13 @@ export default async function InventoryPage({ searchParams }: Props) {
         {rules.length ? <p className="fine-print">{rules.length} active replenishment rule{rules.length === 1 ? '' : 's'} configured.</p> : null}
       </section>
 
-      <section className="surface-card">
-        <div className="section-heading"><div><h2>Reservation recovery</h2><p className="muted">Unpaid failed-checkout reservations expire after 30 minutes. Recovery releases stock only when payment attempts are terminal; pending or succeeded attempts keep their stock protected.</p></div></div>
-        <p className="fine-print">Expired reservations are processed by the protected recovery worker. Any order with a stock-reservation mismatch is held for manual review instead of being partially released. A released order cannot be retried; the customer must create a fresh checkout.</p>
-      </section>
+      <details className="surface-card inventory-reservation-disclosure">
+        <summary>How stock reservations are recovered <span>Operational information</span></summary>
+        <div className="inventory-tool-body">
+          <p className="muted">Unpaid failed-checkout reservations expire after 30 minutes. Recovery releases stock only when payment attempts are terminal; pending or succeeded attempts keep their stock protected.</p>
+          <p className="fine-print">Expired reservations are processed by the protected recovery worker. Any order with a stock-reservation mismatch is held for manual review instead of being partially released. A released order cannot be retried; the customer must create a fresh checkout.</p>
+        </div>
+      </details>
 
       <p className="fine-print">Workspace: {workspace.name}. Inventory movements, counts, transfers and replenishment-rule changes are workspace-scoped and audited.</p>
     </>
