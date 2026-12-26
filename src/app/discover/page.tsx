@@ -78,9 +78,9 @@ export default async function DiscoverPage({ searchParams }: Props) {
         {items.length ? (
           <div className="discover-grid">
             {items.map((item) => {
-              const productUrl = \`/p/\${encodeURIComponent(item.workspace_slug)}/\${encodeURIComponent(item.store_slug)}/\${encodeURIComponent(item.product_slug)}\`;
+              const productUrl = `/p/${encodeURIComponent(item.workspace_slug)}/${encodeURIComponent(item.store_slug)}/${encodeURIComponent(item.product_slug)}`;
               return (
-                <article className="discover-product-card" key={\`\${item.product_id}:\${item.store_slug}\`}>
+                <article className="discover-product-card" key={`${item.product_id}:${item.store_slug}`}>
                   <Link href={productUrl} className="discover-product-image">
                     {item.product_image_url ? <Image src={item.product_image_url} alt={item.product_title} width={640} height={480} sizes="(max-width: 600px) 50vw, 25vw" /> : <span aria-hidden="true">{item.product_title.slice(0,1).toUpperCase()}</span>}
                   </Link>
@@ -89,7 +89,7 @@ export default async function DiscoverPage({ searchParams }: Props) {
                     <h3><Link href={productUrl}>{item.product_title}</Link></h3>
                     <p>{item.product_description || 'See product details and available options.'}</p>
                     <strong>{formatMinorAmount(Number(item.price_minor),item.currency)}</strong>
-                    <Link className="discover-store-link" href={\`/s/\${encodeURIComponent(item.workspace_slug)}/\${encodeURIComponent(item.store_slug)}\`}>{item.store_name} · {item.workspace_name}</Link>
+                    <Link className="discover-store-link" href={`/s/${encodeURIComponent(item.workspace_slug)}/${encodeURIComponent(item.store_slug)}`}>{item.store_name} · {item.workspace_name}</Link>
                   </div>
                 </article>
               );
