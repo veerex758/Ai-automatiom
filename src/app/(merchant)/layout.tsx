@@ -30,7 +30,7 @@ export default async function MerchantLayout({ children }: { children: React.Rea
         </div>
       </aside>
       <section className="main-area">
-        <header className="topbar">
+        <header className="topbar" data-workspace-count={availableWorkspaces.length}>
           <span className="topbar-context">Merchant workspace <span>/</span> {workspace.name}</span>
           {availableWorkspaces.length > 1 ? (
             <form action={setActiveWorkspaceAction} className="workspace-switcher">
