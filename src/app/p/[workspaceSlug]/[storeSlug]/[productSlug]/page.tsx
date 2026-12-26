@@ -73,7 +73,7 @@ export default async function PublicProductPage({ params }: Props) {
           <p>{data.product.description || 'Contact the store for more product information.'}</p>
           {available.length ? <div className="public-product-price">{formatMinorAmount(Math.min(...available.map((variant) => Number(variant.price_minor))),available[0].currency)} <small>starting price</small></div> : <p className="notice-info">Currently unavailable</p>}
           <ProductDetailActions workspaceSlug={workspaceSlug} storeSlug={storeSlug} storeName={data.store.name}
-            productTitle={data.product.title} productDescription={data.product.description}
+            productSlug={productSlug} productTitle={data.product.title} productDescription={data.product.description}
             variants={data.product.variants} publicUrl={publicUrl} />
           {data.product.tags.length ? <div className="public-product-tags">{data.product.tags.map((tag) => <span key={tag}>{tag}</span>)}</div> : null}
           <p className="fine-print">Checkout is completed on the merchant&apos;s own Commerce storefront. Delivery price and timing are confirmed at checkout.</p>
