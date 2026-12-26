@@ -318,6 +318,7 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
 
     await page.goto('/dashboard');
     await expect(page.getByText(workspaceName, { exact: true })).toBeVisible();
+    await expect(page.locator('.topbar')).toHaveAttribute('data-workspace-count', '2');
     await expect(page.getByLabel('Business')).toHaveValue(workspaceId);
 
     await page.getByLabel('Business').selectOption(additionalWorkspaceId);
