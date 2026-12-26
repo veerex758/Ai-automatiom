@@ -68,7 +68,7 @@ describe('merchant navigation', () => {
     manager.unmount();
 
     render(<MerchantNav role="staff" />);
-    openGroup('Customers & insights');
+    expect(screen.queryByRole('button', { name: /Customers & insights/i })).toBeNull();
     expect(screen.queryByRole('link', { name: 'Analytics' })).toBeNull();
     expect(screen.queryByRole('link', { name: 'Business reports' })).toBeNull();
   });
@@ -77,6 +77,7 @@ describe('merchant navigation', () => {
     render(<MerchantNav role="analyst" />);
     openGroup('Customers & insights');
     expect(screen.getByRole('link', { name: 'Business reports' })).toBeTruthy();
+    openGroup('Sales');
     expect(screen.queryByRole('link', { name: 'Orders' })).toBeNull();
   });
 

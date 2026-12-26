@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import {
   canAccessCrm,
   canAccessFinance,
@@ -123,22 +123,23 @@ export default function MerchantNav({ role, showOperations = false }: Props) {
     section.items.some((item) => isActivePath(pathname, item.href))
   )?.id ?? null;
 
-  const [openSection, setOpenSection] = useState<string | null | undefined>(undefined);
-  const [mobileOpen, setMobileOpen] = useState(false);
-
-  useEffect(() => {
-    setOpenSection(activeSection);
-    setMobileOpen(false);
-  }, [pathname, activeSection]);
+  // Key manual state by pathname so browser back/forward always reveals the active route's group.
+  const [expandedState, setExpandedState] = useState<{ pathname: string; sectionId: string | null } | null>(null);
+  const [mobileState, setMobileState] = useState<{ pathname: string; open: boolean } | null>(null);
+  const openSection = expandedState?.pathname === pathname ? expandedState.sectionId : activeSection;
+  const mobileOpen = mobileState?.pathname === pathname && mobileState.open;
+  const overviewActive = pathname === '/dashboard';
 
   function toggleSection(sectionId: string) {
-    setOpenSection((current) => {
-      const currentlyOpen = current === undefined ? activeSection === sectionId : current === sectionId;
-      return currentlyOpen ? null : sectionId;
+    setExpandedState({
+      pathname,
+      sectionId: openSection === sectionId ? null : sectionId
     });
   }
 
-  const overviewActive = pathname === '/dashboard';
+  function toggleMobileMenu() {
+    setMobileState({ pathname, open: !mobileOpen });
+  }
 
   return (
     <nav className={mobileOpen ? 'side-nav side-nav-open' : 'side-nav'} aria-label="Main navigation">
@@ -148,7 +149,7 @@ export default function MerchantNav({ role, showOperations = false }: Props) {
         aria-expanded={mobileOpen}
         aria-controls="merchant-navigation-links"
         aria-label={mobileOpen ? 'Close navigation' : 'Open navigation'}
-        onClick={() => setMobileOpen((open) => !open)}
+        onClick={toggleMobileMenu}
       >
         <span className="mobile-nav-toggle-copy">
           <strong>Workspace menu</strong>
@@ -163,7 +164,6 @@ export default function MerchantNav({ role, showOperations = false }: Props) {
             className={overviewActive ? 'navItem navItemActive nav-overview' : 'navItem nav-overview'}
             href="/dashboard"
             aria-current={overviewActive ? 'page' : undefined}
-            onClick={() => setMobileOpen(false)}
           >
             <span className="navIcon" aria-hidden="true">◫</span>
             <span>Overview</span>
@@ -175,13 +175,12 @@ export default function MerchantNav({ role, showOperations = false }: Props) {
             className={isActivePath(pathname, '/pos') ? 'navItem navItemActive' : 'navItem'}
             href="/pos"
             aria-current={isActivePath(pathname, '/pos') ? 'page' : undefined}
-            onClick={() => setMobileOpen(false)}
           >
             <span className="navIcon" aria-hidden="true">▣</span>
             <span>Point of sale</span>
           </Link>
         ) : sections.map((section) => {
-          const expanded = openSection === undefined ? section.id === activeSection : openSection === section.id;
+          const expanded = openSection === section.id;
           const hasActiveItem = section.items.some((item) => isActivePath(pathname, item.href));
 
           return (
@@ -207,7 +206,6 @@ export default function MerchantNav({ role, showOperations = false }: Props) {
                       href={item.href}
                       key={item.href}
                       aria-current={active ? 'page' : undefined}
-                      onClick={() => setMobileOpen(false)}
                     >
                       <span className="navIcon" aria-hidden="true">{item.icon}</span>
                       <span>{item.label}</span>
