@@ -562,6 +562,13 @@ label { color: #35483d; line-height: 1.4; }
 }
 .topbar-context { font-weight: 600; }
 .topbar-status { color: #6e7c72; font-size: 10px; }
+.workspace-switcher { display: flex; align-items: center; gap: 8px; margin-left: auto; }
+.workspace-switcher label { color: #718176; font-size: 9px; font-weight: 700; }
+.workspace-switcher select { max-width: 210px; min-width: 125px; height: 34px; border: 1px solid #dce5dc; border-radius: 9px; padding: 0 10px; background: #fff; color: #20392c; font: 600 10px/1.2 inherit; }
+.workspace-switcher button { height: 34px; border: 1px solid #174b37; border-radius: 9px; padding: 0 12px; background: #174b37; color: #fff; font-size: 10px; font-weight: 700; cursor: pointer; }
+.workspace-switcher button:hover { background: #236045; }
+.workspace-switcher button:focus-visible, .workspace-switcher select:focus-visible { outline: 3px solid #d1ad78; outline-offset: 2px; }
+
 .status-dot { width: 7px; height: 7px; background: #7aa889; box-shadow: 0 0 0 4px rgba(122,168,137,.13); }
 .page-content { max-width: 1480px; padding: 38px clamp(22px,4vw,58px) 64px; }
 .page-heading { margin-bottom: 28px; }
@@ -767,7 +774,7 @@ td strong { color: #263b2d; }
   .navItem { white-space: nowrap; min-height: 36px; padding: 0 10px; font-size: 10px; }
   .navIcon { display: none; }
   .sidebar-bottom { display: none; }
-  .topbar { position: relative; height: 54px; }
+  .topbar { position: relative; height: auto; min-height: 54px; gap: 10px; flex-wrap: wrap; padding-top: 8px; padding-bottom: 8px; }
   .page-content { padding: 26px 20px 48px; }
   .storefront-hero { padding: 60px 42px; }
   .storefront-body { padding-left: 22px; padding-right: 22px; }
@@ -801,9 +808,13 @@ td strong { color: #263b2d; }
   .workspace-chip strong { max-width: 220px; }
   .side-nav { margin: 0 -2px; }
   .navItem { flex: none; padding: 0 10px; min-height: 34px; }
-  .topbar { padding: 0 15px; }
-  .topbar-context { max-width: 75%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .topbar { padding: 8px 15px; }
+  .topbar-context { max-width: 100%; width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .workspace-switcher { width: 100%; justify-content: flex-start; }
+  .workspace-switcher select { flex: 1; max-width: none; min-width: 0; }
   .topbar-status { display: none; }
+  .workspace-switcher { margin-left: 0; max-width: 100%; }
+  .workspace-switcher select { max-width: min(48vw, 210px); min-width: 115px; }
   .page-content { padding: 24px 15px 43px; }
   .page-heading { align-items: flex-start; flex-direction: column; gap: 13px; }
   .page-heading h1 { font-size: 27px; }
