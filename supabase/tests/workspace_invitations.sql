@@ -53,6 +53,16 @@ begin
     'd8800000-0000-4000-8000-000000000101',
     'new-staff@example.invalid','staff',repeat('b',64)
   );
+  -- Operational roles exposed by the Team screen must remain invitable after
+  -- the multi-business migration replaces the invitation RPC.
+  perform public.create_commerce_workspace_invitation(
+    'd8800000-0000-4000-8000-000000000101',
+    'new-cashier@example.invalid','cashier',repeat('6',64)
+  );
+  perform public.create_commerce_workspace_invitation(
+    'd8800000-0000-4000-8000-000000000101',
+    'new-finance-manager@example.invalid','finance_manager',repeat('7',64)
+  );
   select id into v_revoked_invite
   from public.create_commerce_workspace_invitation(
     'd8800000-0000-4000-8000-000000000101',
@@ -119,6 +129,16 @@ begin
   ) then
     raise exception 'Invite token hash or seven-day expiry was not persisted';
   end if;
+  if not exists (
+    select 1 from public.commerce_workspace_invitations
+    where email='new-cashier@example.invalid' and role='cashier'
+      and token_hash=repeat('6',64) and status='pending'
+  ) then raise exception 'Cashier invitation role was rejected or not persisted'; end if;
+  if not exists (
+    select 1 from public.commerce_workspace_invitations
+    where email='new-finance-manager@example.invalid' and role='finance_manager'
+      and token_hash=repeat('7',64) and status='pending'
+  ) then raise exception 'Finance manager invitation role was rejected or not persisted'; end if;
 end;
 $invite_hash_check$;
 
@@ -137,7 +157,7 @@ begin
   select count(id) into v_count
   from public.commerce_workspace_invitations
   where workspace_id='d8800000-0000-4000-8000-000000000101';
-  if v_count <> 6 then raise exception 'Workspace admin can see % invitations; expected 6', v_count; end if;
+  if v_count <> 8 then raise exception 'Workspace admin can see % invitations; expected 8', v_count; end if;
 end;
 $$;
 
