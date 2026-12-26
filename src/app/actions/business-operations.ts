@@ -686,3 +686,19 @@ export async function addCustomerToSegmentAction(formData: FormData) {
   revalidatePath('/crm');
   redirect('/crm?segment=updated');
 }
+
+export async function acknowledgeOperationsNotificationAction(formData: FormData) {
+  const { supabase, workspace, role } = await getMerchantContext();
+  const id = field(formData, 'notification_id');
+  if (!validUuid(id)) redirect('/automation?error=invalid');
+  if (!['owner', 'admin', 'manager'].includes(role)) redirect('/automation?error=permission');
+
+  const { data, error } = await supabase.rpc('acknowledge_commerce_operations_notification', {
+    p_workspace_id: workspace.id,
+    p_notification_id: id
+  });
+  if (error || data !== true) redirect('/automation?error=notification_acknowledgement');
+
+  revalidatePath('/automation');
+  redirect('/automation?acknowledged=1');
+}

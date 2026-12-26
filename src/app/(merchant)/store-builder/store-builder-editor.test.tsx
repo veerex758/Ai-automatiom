@@ -41,7 +41,12 @@ const baseProps = {
 };
 
 beforeEach(() => {
-  vi.stubGlobal('fetch', vi.fn());
+  vi.stubGlobal('fetch', vi.fn((input: RequestInfo | URL) => {
+    if (String(input).includes('/api/merchant/store-builder/assistant?store_id=')) {
+      return Promise.resolve(new Response(JSON.stringify({ conversationId: null, messages: [] }), { status: 200 }));
+    }
+    return Promise.resolve(new Response(JSON.stringify({ error: 'Unexpected fetch request.' }), { status: 500 }));
+  }));
   vi.mocked(autosaveStorefrontThemeDraftAction).mockResolvedValue({
     ok: true, expectedState: { published: null, draft: DEFAULT_STOREFRONT_THEME, history: [] }, savedAt: '2026-12-21T12:00:00.000Z'
   });
@@ -136,21 +141,32 @@ describe('Store Builder editor', () => {
   });
 
   it('uploads a logo and applies the returned asset ID to the brand', async () => {
-    vi.mocked(fetch).mockResolvedValueOnce(new Response(JSON.stringify({ asset_id: '12345678-1234-4234-8234-123456789abc' }), { status: 201 }));
+    vi.mocked(fetch).mockImplementation((input: RequestInfo | URL) => {
+      if (String(input).includes('/api/merchant/store-builder/assistant?store_id=')) {
+        return Promise.resolve(new Response(JSON.stringify({ conversationId: null, messages: [] }), { status: 200 }));
+      }
+      return Promise.resolve(new Response(JSON.stringify({ asset_id: '12345678-1234-4234-8234-123456789abc' }), { status: 201 }));
+    });
     const { container } = render(<StoreBuilderEditor {...baseProps} />);
     const file = new File(['logo'], 'logo.png', { type: 'image/png' });
     const input = container.querySelector('input[type="file"]') as HTMLInputElement;
     fireEvent.change(input, { target: { files: [file] } });
 
     await waitFor(() => expect(screen.getByAltText('Current store logo')).toBeTruthy());
-    expect(fetch).toHaveBeenCalledTimes(1);
-    const request = vi.mocked(fetch).mock.calls[0][1];
+    const uploadCall = vi.mocked(fetch).mock.calls.find(([input]) => String(input).includes('/api/merchant/storefront-media'));
+    expect(uploadCall).toBeDefined();
+    const request = uploadCall?.[1];
     expect(request?.method).toBe('POST');
     expect(request?.body).toBeInstanceOf(FormData);
   });
 
   it('uploads section imagery independently from the store logo', async () => {
-    vi.mocked(fetch).mockResolvedValueOnce(new Response(JSON.stringify({ asset_id: '12345678-1234-4234-8234-123456789abd' }), { status: 201 }));
+    vi.mocked(fetch).mockImplementation((input: RequestInfo | URL) => {
+      if (String(input).includes('/api/merchant/store-builder/assistant?store_id=')) {
+        return Promise.resolve(new Response(JSON.stringify({ conversationId: null, messages: [] }), { status: 200 }));
+      }
+      return Promise.resolve(new Response(JSON.stringify({ asset_id: '12345678-1234-4234-8234-123456789abd' }), { status: 201 }));
+    });
     const { container } = render(<StoreBuilderEditor {...baseProps} />);
     const fileInputs = container.querySelectorAll('input[type="file"]');
     expect(fileInputs.length).toBeGreaterThan(1);
@@ -160,7 +176,12 @@ describe('Store Builder editor', () => {
   });
 
   it('shows upload errors without changing the design', async () => {
-    vi.mocked(fetch).mockResolvedValueOnce(new Response(JSON.stringify({ error: 'Unsupported image type.' }), { status: 415 }));
+    vi.mocked(fetch).mockImplementation((input: RequestInfo | URL) => {
+      if (String(input).includes('/api/merchant/store-builder/assistant?store_id=')) {
+        return Promise.resolve(new Response(JSON.stringify({ conversationId: null, messages: [] }), { status: 200 }));
+      }
+      return Promise.resolve(new Response(JSON.stringify({ error: 'Unsupported image type.' }), { status: 415 }));
+    });
     const { container } = render(<StoreBuilderEditor {...baseProps} />);
     const input = container.querySelector('input[type="file"]') as HTMLInputElement;
     fireEvent.change(input, { target: { files: [new File(['bad'], 'logo.gif', { type: 'image/gif' })] } });

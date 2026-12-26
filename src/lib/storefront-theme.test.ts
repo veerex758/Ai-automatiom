@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
   DEFAULT_STOREFRONT_THEME,
+  STOREFRONT_STARTER_TEMPLATES,
+  applyStorefrontStarterTemplate,
   createStorefrontSection,
   saveStorefrontThemeVariant,
   duplicateStorefrontThemeVariant,
@@ -372,8 +374,48 @@ describe('storefront theme settings', () => {
     expect(summarizeStorefrontThemeChanges(next, next)).toEqual([]);
   });
 
+  it('provides three complete merchant starter templates with safe policy defaults', () => {
+    expect(STOREFRONT_STARTER_TEMPLATES.map((item) => item.id)).toEqual([
+      'everyday-retail', 'fashion-lifestyle', 'food-grocery'
+    ]);
+    for (const template of STOREFRONT_STARTER_TEMPLATES) {
+      expect(template.pages.map((page) => page.slug)).toEqual(['about', 'contact', 'shipping', 'returns', 'faq']);
+      expect(template.pages.every((page) => page.enabled === false)).toBe(true);
+      expect(template.sections.some((section) => section.type === 'hero' && section.enabled)).toBe(true);
+      expect(template.sections.some((section) => section.type === 'featured_products' && section.enabled)).toBe(true);
+      expect(template.sections.some((section) => section.type === 'category_list' && section.enabled)).toBe(true);
+      expect(template.sections.some((section) => section.type === 'benefits' && section.enabled)).toBe(true);
+      expect(JSON.stringify(template)).not.toMatch(/\b(?:₦|NGN\s*\d|\$\d|5-star|five-star|guaranteed delivery|free delivery|10,000 customers)\b/i);
+    }
+  });
+
+  it('applies a complete starter layout without changing business records or other store-specific settings', () => {
+    const theme = {
+      ...DEFAULT_STOREFRONT_THEME,
+      seo: { ...DEFAULT_STOREFRONT_THEME.seo, title: 'Existing store SEO title' },
+      redirects: [{ id: 'old-landing', from: '/old-landing', to: '/about', permanent: true }],
+      savedThemes: [{
+        id: 'saved-brand',
+        name: 'Saved brand styling',
+        preset: 'luxe' as const,
+        accent: 'plum' as const,
+        brand: { ...DEFAULT_STOREFRONT_THEME.brand, headingFont: 'serif' as const }
+      }]
+    };
+    const next = applyStorefrontStarterTemplate(theme, 'food-grocery');
+    expect(next.starterTemplateId).toBe('food-grocery');
+    expect(next.heroTitle).toBe('Stock up on what you need.');
+    expect(next.pages.find((page) => page.slug === 'shipping')?.enabled).toBe(false);
+    expect(next.pages.find((page) => page.slug === 'returns')?.enabled).toBe(false);
+    expect(next.seo).toEqual(theme.seo);
+    expect(next.redirects).toEqual(theme.redirects);
+    expect(next.savedThemes).toEqual(theme.savedThemes);
+    expect(theme.pages).toEqual(DEFAULT_STOREFRONT_THEME.pages);
+  });
+
   it('rejects malformed or unsafe theme values', () => {
     expect(parseStorefrontThemeJson('{"preset":"unknown"}')).toBeNull();
+    expect(parseStorefrontTheme({ ...DEFAULT_STOREFRONT_THEME, starterTemplateId: 'unknown-template' })).toBeNull();
     expect(parseStorefrontThemeJson('not-json')).toBeNull();
     expect(parseStorefrontThemeJson(JSON.stringify({
       ...DEFAULT_STOREFRONT_THEME,
