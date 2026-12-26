@@ -625,6 +625,41 @@ export default function StoreBuilderEditor({
         onApply={(nextTheme) => commitTheme(() => nextTheme)}
       />
 
+      <section className="surface-card store-starter-template-panel" aria-labelledby="store-starter-template-heading">
+        <div className="section-heading">
+          <div>
+            <p className="eyebrow">START QUICKLY</p>
+            <h2 id="store-starter-template-heading">Choose a complete store template</h2>
+            <p className="muted">Start with a ready-made homepage and useful page drafts, then add your real products, photos, contact details and business policies.</p>
+          </div>
+        </div>
+        <div className="store-starter-template-grid">
+          {STOREFRONT_STARTER_TEMPLATES.map((template) => (
+            <article className={theme.starterTemplateId === template.id ? 'store-starter-template is-selected' : 'store-starter-template'} key={template.id}>
+              <div className={'store-starter-template-art starter-art-' + template.id} aria-hidden="true">
+                <span /><strong /><i /><em />
+              </div>
+              <div className="store-starter-template-copy">
+                <strong>{template.name}</strong>
+                <small>{template.audience}</small>
+                <p>{template.description}</p>
+              </div>
+              <button
+                type="button"
+                className={theme.starterTemplateId === template.id ? 'secondary-button' : 'primary-button'}
+                aria-pressed={theme.starterTemplateId === template.id}
+                onClick={() => applyStarterTemplate(template.id)}
+              >
+                {theme.starterTemplateId === template.id ? 'Apply again' : 'Use this template'}
+              </button>
+            </article>
+          ))}
+        </div>
+        <p className="store-builder-help"><strong>Recommended default:</strong> Everyday Retail is the most flexible starting point for a new general store. Choose Fashion &amp; Lifestyle or Food &amp; Grocery when those better match what you sell.</p>
+        <p className="store-builder-help">Applying a template replaces the current private draft's page and section layout. It never creates products, invents prices or reviews, changes inventory, or publishes the design. Delivery and returns pages stay disabled until you review their wording.</p>
+        {starterTemplateNotice ? <p className="notice-success" role="status">{starterTemplateNotice}</p> : null}
+      </section>
+
       <div className="store-builder-layout">
         <section className="surface-card store-builder-controls">
           <div className="section-heading"><div><h2>Design settings</h2><p className="muted">Editing {storeName}</p></div></div>
@@ -633,35 +668,6 @@ export default function StoreBuilderEditor({
             <input type="hidden" name="theme_json" value={themeJson} />
             <input type="hidden" name="expected_state_json" value={JSON.stringify(storefrontState)} />
 
-            <fieldset className="store-builder-fieldset store-starter-template-fieldset">
-              <legend>Choose a complete store template</legend>
-              <p className="store-builder-help">Start with a complete homepage layout and useful page drafts. Add your real products, photos, contact details and business policies before publishing.</p>
-              <div className="store-starter-template-grid">
-                {STOREFRONT_STARTER_TEMPLATES.map((template) => (
-                  <article className={theme.starterTemplateId === template.id ? 'store-starter-template is-selected' : 'store-starter-template'} key={template.id}>
-                    <div className={'store-starter-template-art starter-art-' + template.id} aria-hidden="true">
-                      <span /><strong /><i /><em />
-                    </div>
-                    <div className="store-starter-template-copy">
-                      <strong>{template.name}</strong>
-                      <small>{template.audience}</small>
-                      <p>{template.description}</p>
-                    </div>
-                    <button
-                      type="button"
-                      className={theme.starterTemplateId === template.id ? 'secondary-button' : 'primary-button'}
-                      aria-pressed={theme.starterTemplateId === template.id}
-                      onClick={() => applyStarterTemplate(template.id)}
-                    >
-                      {theme.starterTemplateId === template.id ? 'Apply again' : 'Use this template'}
-                    </button>
-                  </article>
-                ))}
-              </div>
-              <p className="store-builder-help"><strong>Recommended default:</strong> Everyday Retail is the most flexible starting point for a new general store. Choose Fashion &amp; Lifestyle or Food &amp; Grocery when those better match what you sell.</p>
-              <p className="store-builder-help">Applying a template replaces the current private draft's page and section layout. It never creates products, invents prices or reviews, changes inventory, or publishes the design. Delivery and returns pages stay disabled until you review their wording.</p>
-              {starterTemplateNotice ? <p className="notice-success" role="status">{starterTemplateNotice}</p> : null}
-            </fieldset>
 
             <fieldset className="store-builder-fieldset">
               <legend>Visual style</legend>
