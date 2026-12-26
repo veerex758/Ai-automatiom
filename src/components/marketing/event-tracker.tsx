@@ -35,7 +35,7 @@ export default function MarketingEventTracker({workspaceSlug,storeSlug,eventType
       const params=new URLSearchParams(window.location.search);
       shareToken=params.get('commerce_ref')||undefined;
       if(shareToken&&/^[a-f0-9]{48}$/.test(shareToken)){
-        window.sessionStorage.setItem(\`commerce-ref:\${workspaceSlug}:\${storeSlug}\`,shareToken);
+        window.sessionStorage.setItem(`commerce-ref:${workspaceSlug}:${storeSlug}`,shareToken);
       }
     }catch{
       // Analytics must not interrupt a customer visit.
