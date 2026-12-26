@@ -763,7 +763,24 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
     await expect(page).toHaveURL(/\/store-builder\?store=.*&created=1$/);
     await expect(page.getByRole('heading', { name: 'Store Builder', exact: true })).toBeVisible();
     await expect(page.getByText('Store created. Your Store Builder is ready: customise the design and save it as a private draft.')).toBeVisible();
-    await expect(page.locator('article.store-starter-template')).toHaveCount(3);
+    await expect(page.getByRole('heading', { name: 'Choose a complete store template' })).toBeVisible();
+    const templateCards = page.locator('article.store-starter-template');
+    await expect(templateCards).toHaveCount(3);
+    const templateControls = await templateCards.locator('button').evaluateAll((buttons) => buttons.map((button) => ({
+      accessibleName: button.textContent?.trim() || button.getAttribute('aria-label') || '',
+      pressedState: button.getAttribute('aria-pressed')
+    })));
+    expect(templateControls).toHaveLength(3);
+    expect(templateControls.every((control) => control.accessibleName.length > 0 && control.pressedState === 'false')).toBe(true);
+
+    const originalViewport = page.viewportSize() ?? { width: 1280, height: 800 };
+    await page.setViewportSize({ width: 390, height: 844 });
+    const mobileGridColumns = await page.locator('.store-starter-template-grid').evaluate((element) =>
+      window.getComputedStyle(element).gridTemplateColumns.trim().split(/\\s+/).length
+    );
+    expect(mobileGridColumns).toBe(1);
+    await page.setViewportSize(originalViewport);
+
     const foodTemplate = page.locator('article.store-starter-template').filter({ hasText: 'Food & Grocery' });
     await foodTemplate.getByRole('button', { name: 'Use this template' }).click();
     await expect(page.getByText('Stock up on what you need.', { exact: true }).first()).toBeVisible();
