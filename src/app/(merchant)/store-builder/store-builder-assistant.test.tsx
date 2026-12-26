@@ -15,6 +15,12 @@ describe('StoreBuilderAssistant', () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
       ok: true,
       json: async () => ({
+        conversationId: 'conversation-1',
+        messages: [],
+        conversationId: 'conversation-1',
+        messages: [],
+        conversationId: 'conversation-1',
+        messages: [],
         message: 'I prepared a private store design.',
         businessProfile: { industry: 'Retail', targetCustomers: 'Local shoppers', brandVoice: 'Warm and clear' },
         draftTheme,
@@ -33,6 +39,7 @@ describe('StoreBuilderAssistant', () => {
       onApply={onApply}
     />);
 
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Send instruction' })).not.toBeDisabled());
     fireEvent.change(screen.getByLabelText('What should I build or change?'), {
       target: { value: 'Build a modern fashion storefront for young professionals.' }
     });
@@ -50,6 +57,10 @@ describe('StoreBuilderAssistant', () => {
     const fetchMock = vi.fn().mockResolvedValue({
       ok: true,
       json: async () => ({
+        conversationId: 'conversation-1',
+        messages: [],
+        conversationId: 'conversation-1',
+        messages: [],
         message: 'Draft prepared.',
         businessProfile: { industry: 'Retail', targetCustomers: 'Local shoppers', brandVoice: 'Helpful' },
         draftTheme: { ...DEFAULT_STOREFRONT_THEME, preset: 'studio' as const },
@@ -62,6 +73,8 @@ describe('StoreBuilderAssistant', () => {
     vi.stubGlobal('fetch', fetchMock);
     const view = render(<StoreBuilderAssistant storeId="store-1" storeName="Store" workspaceName="Workspace"
       currentTheme={DEFAULT_STOREFRONT_THEME} onApply={onApply} />);
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Send instruction' })).not.toBeDisabled());
     fireEvent.change(screen.getByLabelText('What should I build or change?'), {
       target: { value: 'Build a minimal modern storefront.' }
     });
@@ -79,15 +92,17 @@ describe('StoreBuilderAssistant', () => {
       target: { value: 'Rewrite the homepage subtitle in a warmer voice.' }
     });
     fireEvent.click(screen.getByRole('button', { name: 'Send instruction' }));
-    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(3));
     const calls = fetchMock.mock.calls as unknown as Array<[string, RequestInit]>;
-    const secondRequest = JSON.parse(String(calls[1][1].body)) as {
+    const secondRequest = JSON.parse(String(calls[2][1].body)) as {
       base_theme: typeof manuallyEditedTheme;
-      history: Array<{ role: string; content: string }>;
+      conversation_id: string;
       business_profile: { industry: string };
+      history?: unknown;
     };
     expect(secondRequest.base_theme.heroTitle).toBe('Merchant edited homepage title');
-    expect(secondRequest.history.some((entry) => entry.content === 'Draft prepared.')).toBe(true);
+    expect(secondRequest.conversation_id).toBe('conversation-1');
+    expect(secondRequest.history).toBeUndefined();
     expect(secondRequest.business_profile.industry).toBe('Retail');
   });
 
@@ -99,6 +114,7 @@ describe('StoreBuilderAssistant', () => {
     }));
     render(<StoreBuilderAssistant storeId="store-1" storeName="Store" workspaceName="Workspace"
       currentTheme={DEFAULT_STOREFRONT_THEME} onApply={onApply} />);
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Send instruction' })).not.toBeDisabled());
     fireEvent.change(screen.getByLabelText('What should I build or change?'), {
       target: { value: 'Make the homepage more minimal.' }
     });
