@@ -192,6 +192,39 @@ begin
 end;
 $$;
 
+-- An account that already owns Workspace B may join Workspace A without
+-- losing its owner membership in Workspace B.
+select set_config('request.jwt.claim.sub','d8800000-0000-4000-8000-000000000009',true);
+select set_config('request.jwt.claims','{"sub":"d8800000-0000-4000-8000-000000000009","role":"authenticated","aud":"authenticated"}',true);
+
+do $
+declare
+  v_workspace uuid;
+  v_count integer;
+begin
+  v_workspace := public.accept_commerce_workspace_invitation(repeat('9',64));
+  if v_workspace <> 'd8800000-0000-4000-8000-000000000101'::uuid then
+    raise exception 'Existing member accepted an invitation into the wrong workspace';
+  end if;
+  if not exists (
+    select 1 from public.commerce_workspace_members
+    where workspace_id = 'd8800000-0000-4000-8000-000000000102'
+      and user_id = 'd8800000-0000-4000-8000-000000000009'
+      and role = 'owner'
+  ) then raise exception 'Existing Workspace B owner membership was lost'; end if;
+  if not exists (
+    select 1 from public.commerce_workspace_members
+    where workspace_id = 'd8800000-0000-4000-8000-000000000101'
+      and user_id = 'd8800000-0000-4000-8000-000000000009'
+      and role = 'staff'
+  ) then raise exception 'Existing member did not receive the invited Workspace A role'; end if;
+  select count(*) into v_count from public.commerce_workspaces;
+  if v_count <> 2 then
+    raise exception 'Multi-workspace member can read % workspaces; expected 2', v_count;
+  end if;
+end;
+$;
+
 select set_config('request.jwt.claim.sub','d8800000-0000-4000-8000-000000000007',true);
 select set_config('request.jwt.claims','{"sub":"d8800000-0000-4000-8000-000000000007","role":"authenticated","aud":"authenticated"}',true);
 
