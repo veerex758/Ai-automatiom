@@ -67,6 +67,30 @@ type Props = {
   catalog: StorefrontCatalog;
 };
 
+function recordGrowthEvent(eventType: 'add_to_cart' | 'checkout_started' | 'coupon_applied', workspaceSlug: string, storeSlug: string) {
+  try {
+    const visitorKey = 'commerce-marketing-visitor';
+    const visitorId = window.localStorage.getItem(visitorKey) || crypto.randomUUID();
+    window.localStorage.setItem(visitorKey, visitorId);
+    const shareToken = window.sessionStorage.getItem(`commerce-ref:${workspaceSlug}:${storeSlug}`);
+    void fetch('/api/growth/events', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      cache: 'no-store',
+      keepalive: true,
+      body: JSON.stringify({
+        workspace_slug: workspaceSlug,
+        store_slug: storeSlug,
+        event_type: eventType,
+        visitor_id: visitorId,
+        ...(shareToken && /^[a-f0-9]{48}$/.test(shareToken) ? { share_token: shareToken } : {})
+      })
+    }).catch(() => undefined);
+  } catch {
+    // Growth analytics must never block the cart or checkout.
+  }
+}
+
 export default function StorefrontClient({ catalog }: Props) {
   const theme = catalog.theme ?? DEFAULT_STOREFRONT_THEME;
   const storefrontAssetUrl = (assetId: string) => '/api/storefront/brand-media/' + encodeURIComponent(catalog.workspace.slug) + '/' + encodeURIComponent(catalog.store.slug) + '/' + encodeURIComponent(assetId);
@@ -94,6 +118,11 @@ export default function StorefrontClient({ catalog }: Props) {
   const [idempotencyKey, setIdempotencyKey] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
+  const [couponCode, setCouponCode] = useState('');
+  const [couponDiscountMinor, setCouponDiscountMinor] = useState(0);
+  const [couponApplied, setCouponApplied] = useState(false);
+  const [couponMessage, setCouponMessage] = useState('');
+  const [validatingCoupon, setValidatingCoupon] = useState(false);
 
   const variants = useMemo(() => {
     return catalog.products.flatMap((product) =>
@@ -175,7 +204,7 @@ export default function StorefrontClient({ catalog }: Props) {
     selectedCourierKey === option.courier_id + ':' + option.service_code
   );
   const deliveryFeeMinor = selectedShippingOption?.customer_price_minor ?? 0;
-  const orderTotalMinor = totalMinor + deliveryFeeMinor;
+  const orderTotalMinor = Math.max(0, totalMinor - (couponApplied ? couponDiscountMinor : 0)) + deliveryFeeMinor;
 
   function invalidateShippingQuote() {
     setShippingQuoteId('');
@@ -198,6 +227,52 @@ export default function StorefrontClient({ catalog }: Props) {
     });
     invalidateShippingQuote();
     setError('');
+    if (amount > 0) recordGrowthEvent('add_to_cart', catalog.workspace.slug, catalog.store.slug);
+    setCouponApplied(false);
+    setCouponDiscountMinor(0);
+    if (couponCode) setCouponMessage('Cart changed. Apply the coupon again to recheck eligibility.');
+  }
+
+  async function applyCoupon() {
+    const code = couponCode.trim().toUpperCase();
+    if (!code || validatingCoupon || !cartLines.length) return;
+    setValidatingCoupon(true);
+    setCouponMessage('');
+    try {
+      const response = await fetch('/api/storefront/coupons/preview', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        cache: 'no-store',
+        body: JSON.stringify({
+          workspace_slug: catalog.workspace.slug,
+          store_slug: catalog.store.slug,
+          code,
+          items: cartLines.map((line) => ({ variant_id: line.variant.id, quantity: line.quantity }))
+        })
+      });
+      const result = await response.json().catch(() => ({})) as {
+        valid?: boolean; discount_minor?: number; error?: string;
+      };
+      if (!response.ok || result.valid !== true || !Number.isSafeInteger(Number(result.discount_minor))) {
+        setCouponApplied(false);
+        setCouponDiscountMinor(0);
+        setCouponMessage(result.error ?? 'This coupon is not valid for the current cart.');
+        setIdempotencyKey('');
+        return;
+      }
+      setCouponCode(code);
+      setCouponDiscountMinor(Math.max(0, Number(result.discount_minor)));
+      setCouponApplied(true);
+      setCouponMessage('Coupon checked. The final discount is revalidated and reserved securely at checkout.');
+      setIdempotencyKey('');
+      recordGrowthEvent('coupon_applied', catalog.workspace.slug, catalog.store.slug);
+    } catch {
+      setCouponApplied(false);
+      setCouponDiscountMinor(0);
+      setCouponMessage('Coupon validation is temporarily unavailable. Please retry.');
+    } finally {
+      setValidatingCoupon(false);
+    }
   }
 
   function changeDeliveryAddress(setter: (value: string) => void, value: string) {
@@ -320,6 +395,7 @@ export default function StorefrontClient({ catalog }: Props) {
     setIdempotencyKey(key);
     setSubmitting(true);
     setError('');
+    recordGrowthEvent('checkout_started', catalog.workspace.slug, catalog.store.slug);
 
     try {
       const response = await fetch('/api/storefront/checkout', {
@@ -351,7 +427,11 @@ export default function StorefrontClient({ catalog }: Props) {
           shipping_quote_id: shippingQuoteId,
           selected_courier_id: selectedShippingOption.courier_id,
           selected_service_code: selectedShippingOption.service_code,
-          idempotency_key: key
+          idempotency_key: key,
+          ...(couponApplied && couponCode ? { coupon_code: couponCode } : {}),
+          ...(window.sessionStorage.getItem(`commerce-ref:${catalog.workspace.slug}:${catalog.store.slug}`)
+            ? { attribution_token: window.sessionStorage.getItem(`commerce-ref:${catalog.workspace.slug}:${catalog.store.slug}`) }
+            : {})
         })
       });
 
@@ -470,6 +550,7 @@ export default function StorefrontClient({ catalog }: Props) {
                 </div>
               ))}
               <div className="storefront-total"><span>Subtotal</span><strong data-testid="storefront-subtotal">{formatMinorAmount(totalMinor, catalog.workspace.currency)}</strong></div>
+              {couponApplied ? <div className="storefront-total storefront-discount"><span>Coupon discount</span><strong>−{formatMinorAmount(couponDiscountMinor, catalog.workspace.currency)}</strong></div> : null}
               <div className="storefront-total"><span>Delivery</span><strong>{selectedShippingOption ? formatMinorAmount(deliveryFeeMinor, 'NGN') : 'Get a live quote below'}</strong></div>
               {selectedShippingOption?.delivery_eta ? <p className="storefront-field-hint">Estimated delivery: {selectedShippingOption.delivery_eta}</p> : null}
               <div className="storefront-total storefront-grand-total"><span>Total</span><strong>{formatMinorAmount(orderTotalMinor, catalog.workspace.currency)}</strong></div>
@@ -479,6 +560,26 @@ export default function StorefrontClient({ catalog }: Props) {
           )}
 
           <form className="storefront-form" onSubmit={submitCheckout}>
+            <section className="storefront-coupon" aria-label="Discount code">
+              <h3>Discount code</h3>
+              <div className="storefront-coupon-row">
+                <label htmlFor="storefront-coupon-code">Coupon code</label>
+                <input id="storefront-coupon-code" value={couponCode}
+                  onChange={(event) => {
+                    setCouponCode(event.target.value.toUpperCase().slice(0,32));
+                    setCouponApplied(false);
+                    setCouponDiscountMinor(0);
+                    setCouponMessage('');
+                    setIdempotencyKey('');
+                  }}
+                  maxLength={32} autoComplete="off" placeholder="Enter coupon code" />
+                <button type="button" className="secondary-button" onClick={applyCoupon}
+                  disabled={!couponCode.trim() || !cartLines.length || validatingCoupon || submitting}>
+                  {validatingCoupon ? 'Checking…' : couponApplied ? 'Recheck code' : 'Apply code'}
+                </button>
+              </div>
+              {couponMessage ? <p className="storefront-field-hint" role="status" aria-live="polite">{couponMessage}</p> : null}
+            </section>
             <h3>Delivery contact</h3>
             <label>Your name<input value={customerName} onChange={(event) => { setCustomerName(event.target.value); invalidateShippingQuote(); }} required minLength={2} maxLength={120} autoComplete="name" placeholder="Full name" /></label>
             <label>Email address<input value={customerEmail} onChange={(event) => { setCustomerEmail(event.target.value); invalidateShippingQuote(); }} required type="email" maxLength={254} autoComplete="email" placeholder="you@example.com" /></label>
