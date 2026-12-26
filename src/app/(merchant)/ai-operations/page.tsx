@@ -23,7 +23,7 @@ export default async function AiOperationsPage({ searchParams }: Props) {
       <div className="page-heading">
         <div><p className="eyebrow">ASSISTED COMMERCE OPERATIONS</p><h1>AI operations</h1><p className="muted">Ask the agent to prepare product creation or edits, price/status changes, stock corrections and replenishment rules. Every write is reviewed first and requires approval from a different owner/admin.</p></div>
       </div>
-      {error ? <p className="notice-info">The approval workflow migration has not been applied to this database yet. The agent remains unavailable until the migration passes database CI.</p> : null}
+      {error ? <p className="notice-info" role="status">AI proposal approvals are not available in this database yet. Sending a task also requires the AI conversation-history, catalogue-operations and related Commerce migrations. The send button will report the exact missing prerequisite; no changes can be made until the required migrations are applied.</p> : null}
       <AgentOperationsClient
         initialApprovals={(data ?? []) as AgentApprovalView[]}
         workspaceName={workspace.name}

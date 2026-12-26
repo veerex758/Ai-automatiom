@@ -41,6 +41,12 @@ function safeErrorCode(error: unknown) {
   return 'save';
 }
 
+function isMissingSchemaObject(error: unknown) {
+  if (!error || typeof error !== 'object' || !('code' in error)) return false;
+  const code = String((error as { code?: unknown }).code ?? '');
+  return ['PGRST202', 'PGRST204', 'PGRST205', '42P01', '42703', '42883'].includes(code);
+}
+
 export async function createSupplierAction(formData: FormData) {
   const { supabase, workspace } = await getMerchantContext();
   const displayName = field(formData, 'display_name');
@@ -423,7 +429,7 @@ export async function saveIntegrationSettingsAction(formData: FormData) {
     p_credential_reference: field(formData, 'credential_reference') || null,
     p_webhook_url: field(formData, 'webhook_url') || null
   });
-  if (error) redirect('/integrations?error=' + safeErrorCode(error));
+  if (error) redirect('/integrations?error=' + (isMissingSchemaObject(error) ? 'storage' : safeErrorCode(error)));
   revalidatePath('/integrations');
   redirect('/integrations?saved=1');
 }
@@ -437,7 +443,7 @@ export async function startProviderSandboxTestAction(formData: FormData) {
   const { data: testRunId, error: createError } = await supabase.rpc('create_commerce_integration_test_run', {
     p_workspace_id: workspace.id, p_provider: provider, p_environment: 'sandbox', p_amount_minor: amount
   });
-  if (createError || !testRunId) redirect('/integrations?error=permission');
+  if (createError || !testRunId) redirect('/integrations?error=' + (isMissingSchemaObject(createError) ? 'storage' : 'permission'));
 
   const { data: run, error: runError } = await supabase.from('commerce_integration_test_runs')
     .select('id,amount_minor,currency')

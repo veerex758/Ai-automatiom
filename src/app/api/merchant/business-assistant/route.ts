@@ -13,6 +13,12 @@ type JsonRecord = Record<string, unknown>;
 function isRecord(value: unknown): value is JsonRecord {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
+
+function isMissingSchemaObject(error: unknown) {
+  if (!error || typeof error !== 'object' || !('code' in error)) return false;
+  const code = String((error as { code?: unknown }).code ?? '');
+  return ['PGRST202', 'PGRST204', 'PGRST205', '42P01', '42703', '42883'].includes(code);
+}
 function sameOrigin(request: Request): boolean {
   const origin = request.headers.get('origin');
   if (!origin) return true;
@@ -162,7 +168,11 @@ export async function POST(request: Request) {
   const { data, error } = await supabase.rpc('get_commerce_business_intelligence', {
     p_workspace_id: activeWorkspaceId
   });
-  if (error) return response({ error: 'Business intelligence data could not be loaded for this workspace.' }, 503);
+  if (error) return response({
+    error: isMissingSchemaObject(error)
+      ? 'The Business Intelligence reporting migration is not installed in this database yet. Apply the Commerce Business Intelligence migrations after Database CI passes, then ask your question again.'
+      : 'Business intelligence data could not be loaded for this workspace.'
+  }, 503);
   const context = buildAssistantContext(data);
   if (!context) return response({ error: 'Business intelligence data is not ready yet. Run the first scheduled intelligence scan.' }, 409);
 
