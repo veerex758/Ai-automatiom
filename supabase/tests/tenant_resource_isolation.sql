@@ -14,6 +14,9 @@ values
    '{"provider":"email","providers":["email"]}', '{}', now(), now()),
   ('d9900000-0000-4000-8000-000000000002', 'authenticated', 'authenticated',
    'commerce-tenant-b@example.invalid', '', now(),
+   '{"provider":"email","providers":["email"]}', '{}', now(), now()),
+  ('d9900000-0000-4000-8000-000000000003', 'authenticated', 'authenticated',
+   'commerce-tenant-a-staff@example.invalid', '', now(),
    '{"provider":"email","providers":["email"]}', '{}', now(), now());
 
 insert into public.commerce_workspaces(id, name, slug, default_currency, created_by)
@@ -26,7 +29,8 @@ values
 insert into public.commerce_workspace_members(workspace_id, user_id, role)
 values
   ('d9900000-0000-4000-8000-000000000101', 'd9900000-0000-4000-8000-000000000001', 'owner'),
-  ('d9900000-0000-4000-8000-000000000102', 'd9900000-0000-4000-8000-000000000002', 'owner');
+  ('d9900000-0000-4000-8000-000000000102', 'd9900000-0000-4000-8000-000000000002', 'owner'),
+  ('d9900000-0000-4000-8000-000000000101', 'd9900000-0000-4000-8000-000000000003', 'staff');
 
 insert into public.commerce_stores(id, workspace_id, name, slug, status)
 values
@@ -133,6 +137,26 @@ values
   ('d9900000-0000-4000-8000-000000000102',
    'd9900000-0000-4000-8000-000000000802', 'bank_transfer', 35000, 'NGN', 'pending');
 
+insert into public.commerce_storefront_publications(
+  id, workspace_id, store_id, revision_id, published_theme, published_by,
+  revision_name, change_summary
+)
+values
+  ('d9900000-0000-4000-8000-000000000901',
+   'd9900000-0000-4000-8000-000000000101',
+   'd9900000-0000-4000-8000-000000000201',
+   'd9900000-0000-4000-8000-000000000701',
+   '{"heroTitle":"Tenant A live theme"}',
+   'd9900000-0000-4000-8000-000000000001',
+   'Tenant A release', '["Tenant A theme change"]'),
+  ('d9900000-0000-4000-8000-000000000902',
+   'd9900000-0000-4000-8000-000000000102',
+   'd9900000-0000-4000-8000-000000000202',
+   'd9900000-0000-4000-8000-000000000702',
+   '{"heroTitle":"Tenant B live theme"}',
+   'd9900000-0000-4000-8000-000000000002',
+   'Tenant B release', '["Tenant B theme change"]');
+
 insert into public.commerce_audit_logs(
   workspace_id, actor_user_id, action, entity_type, entity_id, metadata
 )
@@ -193,10 +217,15 @@ begin
     'commerce_order_items',
     'commerce_payment_attempts',
     'commerce_audit_logs',
-    'commerce_order_addresses'
+    'commerce_order_addresses',
+    'commerce_storefront_publications'
   ] loop
     execute format('select count(*) from public.%I', v_table) into v_count;
-    if v_count <> 1 then
+    if v_table = 'commerce_workspace_members' then
+      if v_count <> 2 then
+        raise exception 'Tenant A sees % workspace memberships, expected its owner and staff rows', v_count;
+      end if;
+    elsif v_count <> 1 then
       raise exception 'Tenant A sees % rows in %, expected exactly its own 1 row', v_count, v_table;
     end if;
   end loop;
@@ -301,7 +330,8 @@ begin
     'commerce_order_items',
     'commerce_payment_attempts',
     'commerce_audit_logs',
-    'commerce_order_addresses'
+    'commerce_order_addresses',
+    'commerce_storefront_publications'
   ] loop
     execute format('select count(*) from public.%I', v_table) into v_count;
     if v_count <> 1 then
@@ -320,6 +350,41 @@ begin
   end;
 end;
 $$;
+
+reset role;
+set local role authenticated;
+select set_config('request.jwt.claim.sub', 'd9900000-0000-4000-8000-000000000003', true);
+select set_config(
+  'request.jwt.claims',
+  '{"sub":"d9900000-0000-4000-8000-000000000003","role":"authenticated","aud":"authenticated"}',
+  true
+);
+
+do $staff$
+declare
+  v_count integer;
+begin
+  select count(*) into v_count from public.commerce_storefront_publications;
+  if v_count <> 0 then raise exception 'Workspace staff can read owner-only storefront publication history'; end if;
+
+  select count(*) into v_count from public.commerce_audit_logs;
+  if v_count <> 0 then raise exception 'Workspace staff can read owner/admin audit logs'; end if;
+
+  begin
+    insert into public.commerce_storefront_publications(
+      workspace_id, store_id, revision_id, published_theme, published_by
+    ) values (
+      'd9900000-0000-4000-8000-000000000101',
+      'd9900000-0000-4000-8000-000000000201',
+      'd9900000-0000-4000-8000-000000000703',
+      '{"heroTitle":"Staff attempted write"}',
+      'd9900000-0000-4000-8000-000000000003'
+    );
+    raise exception 'Workspace staff inserted a storefront publication directly';
+  exception when insufficient_privilege then null;
+  end;
+end;
+$staff$;
 
 reset role;
 rollback;

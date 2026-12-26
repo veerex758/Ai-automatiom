@@ -395,7 +395,7 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
     // The isolated DB-backed server action can take slightly over five seconds
     // under mobile Chromium load; keep the exact rejection redirect assertion.
     await expect(page).toHaveURL(/\/inventory\?error=adjust$/, { timeout: 15_000 });
-    await expect(page.getByText(/Stock could not be adjusted/)).toBeVisible();
+    await expect(page.getByText(/Stock could not be adjusted/)).toBeVisible({ timeout: 15_000 });
 
     await page.getByLabel('Product variant').selectOption(baseVariantId!);
     await page.locator('select[name="location_id"]').selectOption(locationId!);
@@ -523,27 +523,29 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
       bodyFont: (node as HTMLElement).style.getPropertyValue('--storefront-body-font')
     }));
     const editorContentPageClass = await editorContentPage.getAttribute('class');
-    await page.getByRole('button', { name: 'Save design draft' }).click();
-    await expect(page).toHaveURL(/\/store-builder\?.*saved=1/);
+    await expect(page.locator('.store-builder-save-status'))
+      .toContainText('All changes saved privately', { timeout: 20_000 });
     await expect(page.locator('.store-builder-page-editor').last().getByLabel('Visible')).toBeChecked();
     await expectStoryPageInDraft();
 
+    await page.getByLabel('Name this revision').fill('Northstar launch baseline');
+    await page.getByRole('button', { name: 'Save named revision' }).click();
+    const namedBaseline = page.locator('.store-builder-version-history article').filter({ hasText: 'Northstar launch baseline' });
+    await expect(namedBaseline).toBeVisible();
+
     await page.getByLabel('Store background').selectOption('warm');
     await expect(page.getByRole('button', { name: 'Publish design' })).toBeDisabled();
-    // The URL already contains saved=1 from the first save. Wait for the actual
-    // second server action, otherwise the database assertion can race the write.
-    const secondSaveRequestPromise = page.waitForRequest((request) =>
-      request.method() === 'POST' && request.headers()['next-action'] !== undefined
-    );
-    await page.getByRole('button', { name: 'Save design draft' }).click();
-    const secondSaveRequest = await secondSaveRequestPromise;
-    const secondSaveResponse = await secondSaveRequest.response();
-    expect(secondSaveResponse?.status()).toBeLessThan(400);
+    await expect(page.locator('.store-builder-save-status'))
+      .toContainText('All changes saved privately', { timeout: 20_000 });
     await page.reload();
     await expect(page.getByLabel('Store background')).toHaveValue('warm');
     await expect(page.locator('.store-builder-page-editor').last().getByLabel('Visible')).toBeChecked();
     await expectStoryPageInDraft();
-    await expect(page.locator('.store-builder-version-history')).toContainText('Before save');
+    await expect(page.locator('.store-builder-version-history')).toContainText('Northstar launch baseline');
+    const savedBaseline = page.locator('.store-builder-version-history article').filter({ hasText: 'Northstar launch baseline' });
+    await savedBaseline.getByRole('button', { name: 'Compare' }).click();
+    await expect(savedBaseline.locator('.store-builder-change-summary'))
+      .toContainText('Brand identity, typography or layout changed');
     // Restore the exact persisted snapshot that contains the enabled custom page.
     // Do not rely on presentation order when multiple snapshots share the same label.
     const { data: storeRecord, error: storeLookupError } = await admin!
@@ -612,8 +614,10 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
     await expect(page.locator('.store-builder-page-editor').last().getByLabel('SEO title')).toHaveValue('Our story | Northstar');
     await expect(page.locator('.store-builder-page-editor').last().getByLabel('Allow search engines to index this page')).not.toBeChecked();
 
+    await page.getByLabel('Publication name').fill('Northstar launch baseline');
     await page.getByRole('button', { name: 'Publish design' }).click();
     await expect(page).toHaveURL(/\/store-builder\?.*published=1/);
+    await expect(page.locator('.store-builder-publication-history')).toContainText('Northstar launch baseline');
     const publishedLogoResponse = page.waitForResponse((response) => {
       const responseUrl = new URL(response.url());
       const sourceUrl = responseUrl.searchParams.get('url');
@@ -671,6 +675,88 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
     expect(liveShellStyle).toEqual(editorShellStyle);
     await expect(page.locator('main.storefront-shell .storefront-page-nav').getByRole('link', { name: 'Home' })).toBeVisible();
     await expect(page.locator('main.storefront-shell .storefront-cart-link')).toHaveCount(0);
+
+    // Publish a second version, then roll the live storefront back to the first.
+    await page.goto('/store-builder');
+    await page.getByLabel(/Store title/).fill('Northstar temporary release');
+    await expect(page.locator('.store-builder-save-status'))
+      .toContainText('All changes saved privately', { timeout: 20_000 });
+    await page.getByLabel('Publication name').fill('Temporary storefront release');
+    await page.getByRole('button', { name: 'Publish design' }).click();
+    await expect(page).toHaveURL(/\/store-builder\?.*published=1/);
+    const olderRelease = page.locator('.store-builder-publication-history article')
+      .filter({ hasText: 'Northstar launch baseline' });
+    await expect(olderRelease).toBeVisible();
+    await expect(olderRelease.getByRole('button', { name: 'Rollback live to this version' })).toBeEnabled();
+    await olderRelease.getByRole('button', { name: 'Rollback live to this version' }).click();
+    await expect(page).toHaveURL(/\/store-builder\?.*rolled_back=1/);
+    await expect(page.locator('.store-builder-publication-history')).toContainText('Rollback');
+    await page.goto('/s/' + workspaceSlug + '/main');
+    await expect(page).toHaveTitle('Northstar official store');
+    await expect(page.getByRole('heading', { name: 'Thoughtful finds. Easy ordering.' })).toBeVisible();
+  });
+
+  test('concurrent Store Builder sessions reject stale edits without overwriting the latest draft', async ({ page, browser }) => {
+    expect(admin).toBeDefined();
+    expect(workspaceId).toBeTruthy();
+
+    await page.goto('/store-builder');
+    await expect(page.getByRole('heading', { name: 'Store Builder', exact: true })).toBeVisible();
+    const primaryEditorTitle = page.getByLabel('Store title');
+    const originalTitle = await primaryEditorTitle.inputValue();
+    const primaryRevisionToken = await page.locator('form.store-builder-form input[name="expected_state_json"]').inputValue();
+
+    const secondContext = await browser.newContext();
+    try {
+      const secondPage = await secondContext.newPage();
+      await signIn(secondPage, ownerEmail);
+      await secondPage.goto('/store-builder');
+      await expect(secondPage.getByRole('heading', { name: 'Store Builder', exact: true })).toBeVisible();
+      const staleEditorTitle = secondPage.getByLabel('Store title');
+      const staleRevisionToken = await secondPage.locator('form.store-builder-form input[name="expected_state_json"]').inputValue();
+      expect(staleRevisionToken).toBe(primaryRevisionToken);
+
+      await primaryEditorTitle.fill('Concurrent edit accepted from primary session');
+      await expect(page.locator('.store-builder-save-status'))
+        .toContainText('All changes saved privately', { timeout: 20_000 });
+
+      await staleEditorTitle.fill('Stale concurrent edit must not persist');
+      await expect(secondPage.locator('.store-builder-save-status'))
+        .toContainText('Editing conflict', { timeout: 20_000 });
+      await expect(secondPage.locator('.store-builder-save-status'))
+        .toContainText('This storefront changed in another editor');
+
+      const { data: store, error: storeError } = await admin!
+        .from('commerce_stores')
+        .select('id')
+        .eq('workspace_id', workspaceId)
+        .eq('slug', 'main')
+        .single();
+      expect(storeError).toBeNull();
+      expect(store).toBeTruthy();
+      const { data: channel, error: channelError } = await admin!
+        .from('commerce_sales_channels')
+        .select('settings')
+        .eq('workspace_id', workspaceId)
+        .eq('kind', 'online_store')
+        .single();
+      expect(channelError).toBeNull();
+      const settings = channel?.settings as {
+        storefrontDrafts?: Record<string, { seo?: { title?: string } }>;
+      } | undefined;
+      expect(settings?.storefrontDrafts?.[store!.id]?.seo?.title)
+        .toBe('Concurrent edit accepted from primary session');
+      expect(settings?.storefrontDrafts?.[store!.id]?.seo?.title)
+        .not.toBe('Stale concurrent edit must not persist');
+
+      // Restore the editor's previous value so this isolated regression does
+      // not leave synthetic draft content for the following browser scenario.
+      await primaryEditorTitle.fill(originalTitle);
+      await expect(page.locator('.store-builder-save-status'))
+        .toContainText('All changes saved privately', { timeout: 20_000 });
+    } finally {
+      await secondContext.close();
+    }
   });
 
   test('store publication, storefront search, cart persistence, and delivery-gated checkout fail safely', async ({ page }) => {

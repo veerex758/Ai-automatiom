@@ -1763,3 +1763,16 @@ td strong { color: #263b2d; }
 .store-builder-publication-history article small,.publication-status-details span{font-size:10px;color:var(--muted);overflow-wrap:anywhere}
 .publication-status-details{display:flex;gap:7px;flex-wrap:wrap}
 .publication-status-details span{padding:4px 7px;border:1px solid var(--line);border-radius:999px}
+
+/* Storefront autosave, named revisions, comparisons and rollback controls */
+.store-builder-save-status{display:grid;gap:4px;min-width:0}
+.store-builder-save-status strong{font-size:12px}
+.store-builder-save-status small{font-size:11px;color:var(--muted);line-height:1.45;overflow-wrap:anywhere}
+.store-builder-named-revision{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;gap:10px;margin-top:12px;padding-top:12px;border-top:1px solid var(--line)}
+.store-builder-named-revision>small{grid-column:1/-1;color:var(--muted);font-size:10px}
+.store-builder-history-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.store-builder-change-summary{display:grid;gap:4px;margin:8px 0;padding-left:18px;color:var(--muted);font-size:11px;line-height:1.5}
+.store-builder-publication-history article form{margin-top:8px}
+.store-builder-publication-history article form button{font-size:11px}
+.store-builder-publish-form .store-builder-label{max-width:360px}
+@media(max-width:640px){.store-builder-named-revision{grid-template-columns:1fr}.store-builder-named-revision>small{grid-column:auto}}

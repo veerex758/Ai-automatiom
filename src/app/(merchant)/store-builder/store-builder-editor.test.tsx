@@ -4,7 +4,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createElement } from 'react';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import StoreBuilderEditor from './store-builder-editor';
+import { autosaveStorefrontThemeDraftAction, saveNamedStorefrontThemeRevisionAction } from '@/app/actions/merchant';
 import { DEFAULT_STOREFRONT_THEME } from '@/lib/storefront-theme';
+
+vi.mock('next/navigation', () => ({
+  useRouter: () => ({ refresh: vi.fn() })
+}));
 
 vi.mock('next/image', () => ({
   default: (props: React.ImgHTMLAttributes<HTMLImageElement> & { unoptimized?: boolean }) => {
@@ -15,9 +20,12 @@ vi.mock('next/image', () => ({
 }));
 
 vi.mock('@/app/actions/merchant', () => ({
+  autosaveStorefrontThemeDraftAction: vi.fn(),
+  saveNamedStorefrontThemeRevisionAction: vi.fn(),
   saveStorefrontThemeAction: vi.fn(),
   publishStorefrontThemeAction: vi.fn(),
-  restoreStorefrontThemeRevisionAction: vi.fn()
+  restoreStorefrontThemeRevisionAction: vi.fn(),
+  rollbackStorefrontPublicationAction: vi.fn()
 }));
 
 const baseProps = {
@@ -28,11 +36,18 @@ const baseProps = {
   workspaceName: 'Northstar Retail',
   storeStatus: 'active',
   initialTheme: DEFAULT_STOREFRONT_THEME,
+  initialStorefrontState: { published: null, draft: null, history: [] },
   products: [{ title: 'Everyday Trainers', price: '₦25,000' }]
 };
 
 beforeEach(() => {
   vi.stubGlobal('fetch', vi.fn());
+  vi.mocked(autosaveStorefrontThemeDraftAction).mockResolvedValue({
+    ok: true, expectedState: { published: null, draft: DEFAULT_STOREFRONT_THEME, history: [] }, savedAt: '2026-12-21T12:00:00.000Z'
+  });
+  vi.mocked(saveNamedStorefrontThemeRevisionAction).mockResolvedValue({
+    ok: true, expectedState: { published: null, draft: DEFAULT_STOREFRONT_THEME, history: [] }, savedAt: '2026-12-21T12:00:00.000Z'
+  });
 });
 afterEach(() => {
   cleanup();
@@ -175,6 +190,77 @@ describe('Store Builder editor', () => {
     expect(screen.getByText('Before save')).toBeTruthy();
     expect(document.querySelector('.store-builder-version-history')?.textContent).toContain('Restore as draft');
   });
+  it('automatically saves editor changes and reports the persisted draft state', async () => {
+    render(<StoreBuilderEditor {...baseProps} />);
+    fireEvent.change(screen.getByLabelText('Heading font'), { target: { value: 'serif' } });
+    await waitFor(() => {
+      expect(autosaveStorefrontThemeDraftAction).toHaveBeenCalled();
+      expect(screen.getByText('All changes saved privately')).toBeTruthy();
+    }, { timeout: 3_000 });
+    const payload = vi.mocked(autosaveStorefrontThemeDraftAction).mock.calls.at(-1)?.[0];
+    expect(payload?.storeId).toBe(baseProps.storeId);
+    expect(payload?.expectedState).toEqual({ published: null, draft: null, history: [] });
+    expect(JSON.stringify(payload?.theme)).toContain('"headingFont":"serif"');
+  });
+
+  it('shows named revision comparison against the current editor draft', () => {
+    const oldTheme = { ...DEFAULT_STOREFRONT_THEME, heroTitle: 'Earlier live heading' };
+    const revisionList = [{
+      id: '12345678-1234-4234-8234-123456789abc',
+      createdAt: '2026-12-17T10:00:00.000Z',
+      label: 'Northstar launch baseline',
+      theme: oldTheme
+    }];
+    render(<StoreBuilderEditor
+      {...baseProps}
+      initialTheme={{ ...DEFAULT_STOREFRONT_THEME, heroTitle: 'Current draft heading' }}
+      hasDraft={true}
+      revisions={revisionList}
+    />);
+    const revision = document.querySelector('.store-builder-version-history article');
+    expect(revision?.textContent).toContain('Northstar launch baseline');
+    fireEvent.click(screen.getByRole('button', { name: 'Compare' }));
+    expect(revision?.textContent).toContain('Homepage headline or description changed');
+  });
+
+  it('labels the latest publication as live and only offers rollback for older publications', () => {
+    const publications = [
+      {
+        id: 'publication-live',
+        revisionId: '12345678-1234-4234-8234-123456789001',
+        revisionName: 'Current live',
+        changeSummary: ['Homepage headline changed'],
+        isRollback: false,
+        rollbackFromPublicationId: null,
+        publishedBy: 'owner',
+        environment: 'live',
+        publicationStatus: 'published',
+        deploymentStatus: 'not_required',
+        publishedAt: '2026-12-21T11:00:00.000Z'
+      },
+      {
+        id: 'publication-old',
+        revisionId: '12345678-1234-4234-8234-123456789002',
+        revisionName: 'Previous live',
+        changeSummary: ['Initial storefront'],
+        isRollback: false,
+        rollbackFromPublicationId: null,
+        publishedBy: 'owner',
+        environment: 'live',
+        publicationStatus: 'published',
+        deploymentStatus: 'not_required',
+        publishedAt: '2026-12-20T11:00:00.000Z'
+      }
+    ];
+    render(<StoreBuilderEditor {...baseProps} publications={publications} />);
+    const articles = document.querySelectorAll('.store-builder-publication-history article');
+    expect(articles).toHaveLength(2);
+    expect(articles[0].textContent).toContain('Currently live');
+    const rollbackButtons = screen.getAllByRole('button', { name: /Currently live|Rollback live to this version/ });
+    expect((rollbackButtons[0] as HTMLButtonElement).disabled).toBe(true);
+    expect((rollbackButtons[1] as HTMLButtonElement).disabled).toBe(false);
+  });
+
   it('edits storefront SEO, page indexing and redirects in the saved draft payload', () => {
     render(<StoreBuilderEditor {...baseProps} />);
     fireEvent.change(screen.getByLabelText(/Store title/), { target: { value: 'Northstar official store' } });
