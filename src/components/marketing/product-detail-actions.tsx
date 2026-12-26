@@ -14,12 +14,12 @@ export default function ProductDetailActions(props: Props) {
   const [variantId, setVariantId] = useState(props.variants.find((item) => item.in_stock)?.id ?? '');
   const [message, setMessage] = useState('');
   const selected = props.variants.find((item) => item.id === variantId);
-  const storePath = \`/s/\${encodeURIComponent(props.workspaceSlug)}/\${encodeURIComponent(props.storeSlug)}\`;
+  const storePath = `/s/${encodeURIComponent(props.workspaceSlug)}/${encodeURIComponent(props.storeSlug)}`;
 
   function addToCart() {
     if (!selected?.in_stock) return;
     try {
-      const key = \`commerce-cart:\${props.workspaceSlug}:\${props.storeSlug}\`;
+      const key = `commerce-cart:${props.workspaceSlug}:${props.storeSlug}`;
       const raw = window.localStorage.getItem(key);
       const current = raw ? JSON.parse(raw) as Record<string, number> : {};
       const quantity = Number(current[selected.id] ?? 0);
