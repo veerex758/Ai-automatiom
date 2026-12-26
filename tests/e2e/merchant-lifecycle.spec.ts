@@ -296,6 +296,10 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
     });
     expect(productInsertError).toBeNull();
 
+    // The dashboard loaded before the isolated product fixture was inserted.
+    // Reload so the metrics are rendered from the persisted second-workspace data.
+    await page.reload();
+
     const { data: visibleMemberships, error: membershipReadError } = await authenticatedClient
       .from('commerce_workspace_members')
       .select('workspace_id,role')
