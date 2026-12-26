@@ -478,6 +478,8 @@ create index commerce_share_links_workspace_created_idx
 
 create table public.commerce_marketing_events (
   id uuid primary key default gen_random_uuid(),
+  event_id uuid not null default gen_random_uuid() unique,
+  schema_version smallint not null default 1 check(schema_version>0),
   workspace_id uuid not null references public.commerce_workspaces(id) on delete cascade,
   store_id uuid not null,
   product_id uuid,
@@ -866,6 +868,70 @@ revoke all on public.commerce_store_share_links,public.commerce_marketing_events
 grant all on public.commerce_store_share_links,public.commerce_marketing_events,
   public.commerce_order_attributions,public.commerce_coupons,public.commerce_coupon_redemptions,
   public.commerce_product_reviews to service_role;
+
+create or replace function commerce_private.get_commerce_marketing_summary(
+  p_workspace_id uuid,p_since timestamptz,p_until timestamptz default now()
+)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path=''
+as $
+begin
+  if coalesce(auth.role(),'')<>'service_role' then
+    raise exception 'Marketing summary is available only to the authenticated server service'
+      using errcode='42501';
+  end if;
+  if p_workspace_id is null or p_since is null or p_until is null or p_until<=p_since then
+    raise exception 'Invalid marketing reporting period' using errcode='22023';
+  end if;
+  return jsonb_build_object(
+    'store_views',(select count(*) from public.commerce_marketing_events e
+      where e.workspace_id=p_workspace_id and e.event_type='store_view'
+        and e.occurred_at>=p_since and e.occurred_at<p_until),
+    'product_views',(select count(*) from public.commerce_marketing_events e
+      where e.workspace_id=p_workspace_id and e.event_type='product_view'
+        and e.occurred_at>=p_since and e.occurred_at<p_until),
+    'add_to_cart',(select count(*) from public.commerce_marketing_events e
+      where e.workspace_id=p_workspace_id and e.event_type='add_to_cart'
+        and e.occurred_at>=p_since and e.occurred_at<p_until),
+    'checkout_started',(select count(*) from public.commerce_marketing_events e
+      where e.workspace_id=p_workspace_id and e.event_type='checkout_started'
+        and e.occurred_at>=p_since and e.occurred_at<p_until),
+    'paid_orders',(select count(*) from public.commerce_orders o
+      where o.workspace_id=p_workspace_id and o.payment_status='paid'
+        and o.created_at>=p_since and o.created_at<p_until),
+    'paid_revenue_minor',(select coalesce(sum(o.total_minor),0) from public.commerce_orders o
+      where o.workspace_id=p_workspace_id and o.payment_status='paid'
+        and o.created_at>=p_since and o.created_at<p_until),
+    'tagged_paid_orders',(select count(*) from public.commerce_orders o
+      join public.commerce_order_attributions a on a.order_id=o.id and a.workspace_id=o.workspace_id
+      where o.workspace_id=p_workspace_id and o.payment_status='paid'
+        and o.created_at>=p_since and o.created_at<p_until and a.attribution_type='tagged'),
+    'tagged_paid_revenue_minor',(select coalesce(sum(o.total_minor),0) from public.commerce_orders o
+      join public.commerce_order_attributions a on a.order_id=o.id and a.workspace_id=o.workspace_id
+      where o.workspace_id=p_workspace_id and o.payment_status='paid'
+        and o.created_at>=p_since and o.created_at<p_until and a.attribution_type='tagged'),
+    'attribution_model','last_touched_valid_share_link_v1',
+    'financial_source','commerce_orders.payment_status=paid'
+  );
+end;
+$;
+revoke all on function commerce_private.get_commerce_marketing_summary(uuid,timestamptz,timestamptz) from public,anon,authenticated;
+grant execute on function commerce_private.get_commerce_marketing_summary(uuid,timestamptz,timestamptz) to service_role;
+
+create or replace function public.get_commerce_marketing_summary(
+  p_workspace_id uuid,p_since timestamptz,p_until timestamptz default now()
+)
+returns jsonb
+language sql
+stable
+security invoker
+set search_path=''
+as $ select commerce_private.get_commerce_marketing_summary(p_workspace_id,p_since,p_until); $;
+revoke all on function public.get_commerce_marketing_summary(uuid,timestamptz,timestamptz) from public,anon,authenticated;
+grant execute on function public.get_commerce_marketing_summary(uuid,timestamptz,timestamptz) to service_role;
 
 -- Prevent public execution of private helper routines. The narrow public wrappers above
 -- expose only explicitly approved fields and operations.
