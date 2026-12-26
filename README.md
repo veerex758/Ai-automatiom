@@ -14,6 +14,8 @@ A multi-tenant commerce workspace for merchants, social sellers, SMEs and retail
 
 ## Local setup
 
+See [the environment configuration inventory](docs/commerce/environment-configuration.md) for the complete variable reference, current Preview/Production gaps, and GitHub Actions requirements.
+
     npm install
     cp .env.example .env.local
     npm run dev
