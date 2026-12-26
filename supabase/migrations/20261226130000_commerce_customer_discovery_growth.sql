@@ -13,11 +13,11 @@ returns text
 language sql
 immutable
 set search_path = ''
-as $$
+as $fn$
   select
     coalesce(nullif(trim(both '-' from regexp_replace(lower(coalesce(p_title,'')), '[^a-z0-9]+', '-', 'g')), ''), 'product')
     || '-' || substr(replace(p_id::text, '-', ''), 1, 8);
-$;
+$fn$;
 revoke all on function commerce_private.make_commerce_product_public_slug(text,uuid) from public, anon;
 grant execute on function commerce_private.make_commerce_product_public_slug(text,uuid) to authenticated, service_role;
 
@@ -35,14 +35,14 @@ create or replace function commerce_private.assign_commerce_product_public_slug(
 returns trigger
 language plpgsql
 set search_path = ''
-as $$
+as $fn$
 begin
   if new.public_slug is null or btrim(new.public_slug) = '' then
     new.public_slug := commerce_private.make_commerce_product_public_slug(new.title,new.id);
   end if;
   return new;
 end;
-$;
+$fn$;
 revoke all on function commerce_private.assign_commerce_product_public_slug() from public, anon, authenticated, service_role;
 
 drop trigger if exists commerce_products_public_slug_guard on public.commerce_products;
@@ -89,7 +89,7 @@ language sql
 stable
 security definer
 set search_path = ''
-as $$
+as $fn$
   with eligible as (
     select
       p.id as product_id,
@@ -152,7 +152,7 @@ as $$
     e.updated_at desc,e.product_id
   limit greatest(1,least(coalesce(p_limit,24),48))
   offset greatest(0,least(coalesce(p_offset,0),5000));
-$;
+$fn$;
 revoke all on function commerce_private.search_commerce_discovery(text,text,text,integer,integer) from public, anon, authenticated;
 grant execute on function commerce_private.search_commerce_discovery(text,text,text,integer,integer) to anon, authenticated, service_role;
 
@@ -182,9 +182,9 @@ returns table (
 language sql
 stable
 set search_path = ''
-as $$
+as $fn$
   select * from commerce_private.search_commerce_discovery(p_query,p_category,p_sort,p_limit,p_offset);
-$;
+$fn$;
 revoke all on function public.get_commerce_discovery(text,text,text,integer,integer) from public;
 grant execute on function public.get_commerce_discovery(text,text,text,integer,integer) to anon, authenticated;
 
@@ -226,7 +226,7 @@ returns jsonb
 language plpgsql
 security definer
 set search_path = ''
-as $$
+as $fn$
 declare
   v_order public.commerce_orders%rowtype; v_item public.commerce_order_items%rowtype; v_product_id uuid;
   v_review_id uuid;
@@ -264,14 +264,14 @@ begin
 exception when others then
   return jsonb_build_object('ok',false,'error','review_submission_failed');
 end;
-$;
+$fn$;
 revoke all on function commerce_private.submit_guest_commerce_product_review(text,uuid,integer,text,text) from public,anon,authenticated;
 grant execute on function commerce_private.submit_guest_commerce_product_review(text,uuid,integer,text,text) to service_role;
 
 create or replace function public.submit_guest_commerce_product_review(p_public_token text,p_order_item_id uuid,p_rating integer,p_title text,p_body text)
-returns jsonb language sql security invoker set search_path='' as $$
+returns jsonb language sql security invoker set search_path='' as $fn$
   select commerce_private.submit_guest_commerce_product_review(p_public_token,p_order_item_id,p_rating,p_title,p_body);
-$;
+$fn$;
 revoke all on function public.submit_guest_commerce_product_review(text,uuid,integer,text,text) from public,anon,authenticated;
 grant execute on function public.submit_guest_commerce_product_review(text,uuid,integer,text,text) to service_role;
 
@@ -294,14 +294,14 @@ as $fn$
     and o.payment_status='paid'
     and exists(select 1 from public.commerce_shipments sh
       where sh.order_id=o.id and sh.workspace_id=o.workspace_id and sh.status='delivered');
-$fn$;
+$fn$fn$;
 revoke all on function commerce_private.get_guest_commerce_review_candidates(text) from public,anon,authenticated;
 grant execute on function commerce_private.get_guest_commerce_review_candidates(text) to service_role;
 
 create or replace function public.get_guest_commerce_review_candidates(p_public_token text)
 returns jsonb language sql security invoker set search_path='' as $fn$
   select commerce_private.get_guest_commerce_review_candidates(p_public_token);
-$fn$;
+$fn$fn$;
 revoke all on function public.get_guest_commerce_review_candidates(text) from public,anon,authenticated;
 grant execute on function public.get_guest_commerce_review_candidates(text) to service_role;
 
@@ -329,7 +329,7 @@ as $fn$
   group by coalesce(c.slug,trim(both '-' from regexp_replace(lower(p.category),'[^a-z0-9]+','-','g'))),coalesce(c.name,p.category)
   order by category_name
   limit greatest(1,least(coalesce(p_limit,48),100));
-$fn$;
+$fn$fn$;
 revoke all on function commerce_private.get_commerce_discovery_categories(integer) from public,anon,authenticated;
 grant execute on function commerce_private.get_commerce_discovery_categories(integer) to anon,authenticated,service_role;
 
@@ -339,7 +339,7 @@ language sql
 stable
 security invoker
 set search_path=''
-as $fn$ select * from commerce_private.get_commerce_discovery_categories(p_limit); $fn$;
+as $fn$ select * from commerce_private.get_commerce_discovery_categories(p_limit); $fn$fn$;
 revoke all on function public.get_commerce_discovery_categories(integer) from public;
 grant execute on function public.get_commerce_discovery_categories(integer) to anon,authenticated;
 
@@ -349,7 +349,7 @@ language sql
 stable
 security definer
 set search_path = ''
-as $$
+as $fn$
   select jsonb_build_object(
     'product',jsonb_build_object(
       'id',p.id,'slug',p.public_slug,'title',p.title,'description',p.description,
@@ -394,7 +394,7 @@ as $$
         and greatest(0,il.quantity_on_hand-il.quantity_reserved)>0
     )
   limit 1;
-$;
+$fn$;
 revoke all on function commerce_private.get_commerce_public_product(text,text,text) from public, anon, authenticated;
 grant execute on function commerce_private.get_commerce_public_product(text,text,text) to anon, authenticated, service_role;
 
@@ -403,9 +403,9 @@ returns jsonb
 language sql
 stable
 set search_path = ''
-as $$
+as $fn$
   select commerce_private.get_commerce_public_product(p_workspace_slug,p_store_slug,p_public_slug);
-$;
+$fn$;
 revoke all on function public.get_commerce_public_product(text,text,text) from public;
 grant execute on function public.get_commerce_public_product(text,text,text) to anon, authenticated;
 
@@ -414,7 +414,7 @@ returns boolean
 language plpgsql
 security definer
 set search_path = ''
-as $$
+as $fn$
 begin
   if (select auth.uid()) is null
     or not commerce_private.has_workspace_role(p_workspace_id,array['owner','admin']::text[]) then
@@ -431,7 +431,7 @@ begin
     jsonb_build_object('enabled',p_enabled));
   return true;
 end;
-$;
+$fn$;
 revoke all on function public.set_commerce_store_discovery_opt_in(uuid,uuid,boolean) from public,anon;
 grant execute on function public.set_commerce_store_discovery_opt_in(uuid,uuid,boolean) to authenticated;
 
@@ -471,7 +471,7 @@ as $fn$
   group by s.id,s.name,s.slug,w.name,w.slug
   order by s.name,s.id
   limit greatest(1,least(coalesce(p_limit,24),48));
-$fn$;
+$fn$fn$;
 revoke all on function commerce_private.search_commerce_discovery_stores(text,integer) from public,anon,authenticated;
 grant execute on function commerce_private.search_commerce_discovery_stores(text,integer) to anon,authenticated,service_role;
 
@@ -483,7 +483,7 @@ returns table (
 language sql
 stable
 set search_path=''
-as $fn$ select * from commerce_private.search_commerce_discovery_stores(p_query,p_limit); $fn$;
+as $fn$ select * from commerce_private.search_commerce_discovery_stores(p_query,p_limit); $fn$fn$;
 revoke all on function public.get_commerce_discovery_stores(text,integer) from public;
 grant execute on function public.get_commerce_discovery_stores(text,integer) to anon,authenticated;
 
@@ -621,7 +621,7 @@ returns jsonb
 language plpgsql
 security definer
 set search_path = ''
-as $$
+as $fn$
 declare
   v_workspace_id uuid; v_store_id uuid; v_currency char(3); v_coupon public.commerce_coupons%rowtype;
   v_subtotal bigint; v_discount bigint; v_quantity_count integer;
@@ -670,16 +670,16 @@ begin
 exception when others then
   return jsonb_build_object('valid',false,'error','coupon_validation_failed');
 end;
-$;
+$fn$;
 revoke all on function commerce_private.preview_commerce_coupon(text,text,text,jsonb) from public,anon,authenticated;
 grant execute on function commerce_private.preview_commerce_coupon(text,text,text,jsonb) to service_role;
 
 create or replace function public.preview_commerce_coupon(
   p_workspace_slug text,p_store_slug text,p_code text,p_items jsonb
 )
-returns jsonb language sql security invoker set search_path='' as $$
+returns jsonb language sql security invoker set search_path='' as $fn$
   select commerce_private.preview_commerce_coupon(p_workspace_slug,p_store_slug,p_code,p_items);
-$;
+$fn$;
 revoke all on function public.preview_commerce_coupon(text,text,text,jsonb) from public,anon,authenticated;
 grant execute on function public.preview_commerce_coupon(text,text,text,jsonb) to service_role;
 
@@ -690,7 +690,7 @@ returns jsonb
 language plpgsql
 security definer
 set search_path = ''
-as $$
+as $fn$
 declare
   v_workspace_id uuid; v_store_id uuid; v_currency char(3); v_coupon public.commerce_coupons%rowtype;
   v_existing public.commerce_coupon_redemptions%rowtype;
@@ -757,16 +757,16 @@ begin
 exception when others then
   return jsonb_build_object('valid',false,'error','coupon_reservation_failed');
 end;
-$;
+$fn$;
 revoke all on function commerce_private.reserve_commerce_coupon(text,text,text,jsonb,text) from public,anon,authenticated;
 grant execute on function commerce_private.reserve_commerce_coupon(text,text,text,jsonb,text) to service_role;
 
 create or replace function public.reserve_commerce_coupon(
   p_workspace_slug text,p_store_slug text,p_code text,p_items jsonb,p_idempotency_key text
 )
-returns jsonb language sql security invoker set search_path='' as $$
+returns jsonb language sql security invoker set search_path='' as $fn$
   select commerce_private.reserve_commerce_coupon(p_workspace_slug,p_store_slug,p_code,p_items,p_idempotency_key);
-$;
+$fn$;
 revoke all on function public.reserve_commerce_coupon(text,text,text,jsonb,text) from public,anon,authenticated;
 grant execute on function public.reserve_commerce_coupon(text,text,text,jsonb,text) to service_role;
 
@@ -775,21 +775,21 @@ returns boolean
 language plpgsql
 security definer
 set search_path = ''
-as $$
+as $fn$
 begin
   update public.commerce_coupon_redemptions
   set status='released'
   where idempotency_key=p_idempotency_key and status='reserved' and order_id is null;
   return true;
 end;
-$;
+$fn$;
 revoke all on function commerce_private.release_commerce_coupon_reservation(text) from public,anon,authenticated;
 grant execute on function commerce_private.release_commerce_coupon_reservation(text) to service_role;
 
 create or replace function public.release_commerce_coupon_reservation(p_idempotency_key text)
-returns boolean language sql security invoker set search_path='' as $$
+returns boolean language sql security invoker set search_path='' as $fn$
   select commerce_private.release_commerce_coupon_reservation(p_idempotency_key);
-$;
+$fn$;
 revoke all on function public.release_commerce_coupon_reservation(text) from public,anon,authenticated;
 grant execute on function public.release_commerce_coupon_reservation(text) to service_role;
 
@@ -800,7 +800,7 @@ returns jsonb
 language plpgsql
 security definer
 set search_path = ''
-as $$
+as $fn$
 declare
   v_order public.commerce_orders%rowtype;
   v_redemption public.commerce_coupon_redemptions%rowtype;
@@ -867,19 +867,19 @@ begin
 exception when others then
   return jsonb_build_object('ok',false,'error','coupon_attach_failed');
 end;
-$;
+$fn$;
 revoke all on function commerce_private.attach_commerce_coupon_to_guest_order(text,text,uuid) from public,anon,authenticated;
 grant execute on function commerce_private.attach_commerce_coupon_to_guest_order(text,text,uuid) to service_role;
 
 create or replace function public.attach_commerce_coupon_to_guest_order(p_public_token text,p_idempotency_key text,p_order_id uuid)
-returns jsonb language sql security invoker set search_path='' as $$
+returns jsonb language sql security invoker set search_path='' as $fn$
   select commerce_private.attach_commerce_coupon_to_guest_order(p_public_token,p_idempotency_key,p_order_id);
-$;
+$fn$;
 revoke all on function public.attach_commerce_coupon_to_guest_order(text,text,uuid) from public,anon,authenticated;
 grant execute on function public.attach_commerce_coupon_to_guest_order(text,text,uuid) to service_role;
 
 create or replace function commerce_private.update_commerce_coupon_on_order_payment()
-returns trigger language plpgsql security definer set search_path='' as $$
+returns trigger language plpgsql security definer set search_path='' as $fn$
 begin
   if new.payment_status='paid' and old.payment_status is distinct from new.payment_status then
     update public.commerce_coupon_redemptions set status='redeemed'
@@ -890,7 +890,7 @@ begin
   end if;
   return new;
 end;
-$;
+$fn$;
 revoke all on function commerce_private.update_commerce_coupon_on_order_payment() from public,anon,authenticated,service_role;
 drop trigger if exists commerce_orders_coupon_payment_transition on public.commerce_orders;
 create trigger commerce_orders_coupon_payment_transition
@@ -976,7 +976,7 @@ begin
     'financial_source','commerce_orders.payment_status=paid'
   );
 end;
-$fn$;
+$fn$fn$;
 revoke all on function commerce_private.get_commerce_marketing_summary(uuid,timestamptz,timestamptz) from public,anon,authenticated;
 grant execute on function commerce_private.get_commerce_marketing_summary(uuid,timestamptz,timestamptz) to service_role;
 
@@ -988,7 +988,7 @@ language sql
 stable
 security invoker
 set search_path=''
-as $fn$ select commerce_private.get_commerce_marketing_summary(p_workspace_id,p_since,p_until); $fn$;
+as $fn$ select commerce_private.get_commerce_marketing_summary(p_workspace_id,p_since,p_until); $fn$fn$;
 revoke all on function public.get_commerce_marketing_summary(uuid,timestamptz,timestamptz) from public,anon,authenticated;
 grant execute on function public.get_commerce_marketing_summary(uuid,timestamptz,timestamptz) to service_role;
 
@@ -1021,14 +1021,14 @@ grant execute on function public.get_commerce_marketing_summary(uuid,timestamptz
     'source',v_link.source,'medium',v_link.medium,'campaign',v_link.campaign,'content',v_link.content
   );
 end;
-$fn$;
+$fn$fn$;
 revoke all on function commerce_private.resolve_commerce_share_link(text) from public,anon,authenticated;
 grant execute on function commerce_private.resolve_commerce_share_link(text) to service_role;
 
 create or replace function public.resolve_commerce_share_link(p_token text)
 returns jsonb language sql security invoker set search_path='' as $fn$
   select commerce_private.resolve_commerce_share_link(p_token);
-$fn$;
+$fn$fn$;
 revoke all on function public.resolve_commerce_share_link(text) from public,anon,authenticated;
 grant execute on function public.resolve_commerce_share_link(text) to service_role;
 
@@ -1089,14 +1089,14 @@ grant all on public.commerce_store_share_links,public.commerce_marketing_events,
   on conflict(order_id) do nothing;
   return true;
 end;
-$fn$;
+$fn$fn$;
 revoke all on function commerce_private.attach_commerce_order_attribution(text,text,uuid) from public,anon,authenticated;
 grant execute on function commerce_private.attach_commerce_order_attribution(text,text,uuid) to service_role;
 
 create or replace function public.attach_commerce_order_attribution(p_public_token text,p_share_token text,p_order_id uuid)
 returns boolean language sql security invoker set search_path='' as $fn$
   select commerce_private.attach_commerce_order_attribution(p_public_token,p_share_token,p_order_id);
-$fn$;
+$fn$fn$;
 revoke all on function public.attach_commerce_order_attribution(text,text,uuid) from public,anon,authenticated;
 grant execute on function public.attach_commerce_order_attribution(text,text,uuid) to service_role;
 
@@ -1189,14 +1189,14 @@ grant all on public.commerce_store_share_links,public.commerce_marketing_events,
   returning attempt_count into v_count;
   return v_count<=p_max_requests;
 end;
-$fn$;
+$fn$fn$;
 revoke all on function commerce_private.consume_commerce_coupon_preview_rate_limit(text,integer) from public,anon,authenticated;
 grant execute on function commerce_private.consume_commerce_coupon_preview_rate_limit(text,integer) to service_role;
 
 create or replace function public.consume_commerce_coupon_preview_rate_limit(p_rate_key text,p_max_requests integer default 20)
 returns boolean language sql security invoker set search_path='' as $fn$
   select commerce_private.consume_commerce_coupon_preview_rate_limit(p_rate_key,p_max_requests);
-$fn$;
+$fn$fn$;
 revoke all on function public.consume_commerce_coupon_preview_rate_limit(text,integer) from public,anon,authenticated;
 grant execute on function public.consume_commerce_coupon_preview_rate_limit(text,integer) to service_role;
 
