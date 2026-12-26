@@ -64,7 +64,7 @@ begin
     raise exception 'Product public slug was not generated deterministically: %',v_slug;
   end if;
 end;
-$$fn$;
+$;
 
 -- Before opt-in, active inventory must not leak into Discover.
 set local role anon;
@@ -75,7 +75,7 @@ begin
   where product_id='fa260000-0000-4000-8000-000000000501';
   if v_count<>0 then raise exception 'A merchant product was discoverable before explicit opt-in'; end if;
 end;
-$$fn$;
+$;
 
 reset role;
 set local role authenticated;
@@ -90,7 +90,7 @@ begin
     true
   );
 end;
-$$fn$;
+$;
 
 reset role;
 set local role anon;
@@ -118,7 +118,7 @@ begin
     raise exception 'Public product projection leaked customer or tenant identity data';
   end if;
 end;
-$$fn$;
+$;
 
 -- A non-member cannot change a store's discovery visibility.
 reset role;
@@ -137,7 +137,7 @@ begin
   exception when insufficient_privilege then null;
   end;
 end;
-$$fn$;
+$;
 
 -- Create a tracked public link and resolve it through the safe internal redirect contract.
 reset role;
@@ -162,7 +162,7 @@ begin
   where share_link_id='fa260000-0000-4000-8000-000000000701' and event_type='share_link_clicked';
   if v_clicks<>1 then raise exception 'Share link click was not recorded'; end if;
 end;
-$$fn$;
+$;
 
 -- Coupon usage reservation is idempotent and enforces the configured cap.
 insert into public.commerce_coupons(
@@ -205,7 +205,7 @@ begin
     raise exception 'Coupon usage limit was exceeded by a second checkout: %',v_second;
   end if;
 end;
-$$fn$;
+$;
 
 -- Coupon preview brute-force protection is server-only and bounded.
 do $fn$
@@ -228,7 +228,7 @@ begin
     'fa260000-0000-4000-8000-000000000601',5,null,'Synthetic invalid order review');
   if v_review->>'ok'<>'false' then raise exception 'Review accepted without a paid delivered order'; end if;
 end;
-$$fn$;
+$;
 
 -- New growth records cannot be read directly by anonymous users or regular customers.
 reset role;
@@ -264,6 +264,6 @@ begin
     raise exception 'Coupon reservation RPC is not server-only';
   end if;
 end;
-$$fn$;
+$;
 
 rollback;
