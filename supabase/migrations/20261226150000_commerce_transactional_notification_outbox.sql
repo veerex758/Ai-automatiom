@@ -251,3 +251,33 @@ returns text language sql security invoker set search_path=''
 as $$ select commerce_private.fail_commerce_transactional_notification(p_id,p_worker_id,p_error_code); $$;
 revoke all on function public.fail_commerce_transactional_notification(uuid,text,text) from public,anon,authenticated;
 grant execute on function public.fail_commerce_transactional_notification(uuid,text,text) to service_role;
+
+
+create or replace function commerce_private.suppress_commerce_transactional_notification(
+  p_id uuid,p_worker_id text,p_reason text
+)
+returns boolean
+language plpgsql security definer set search_path=''
+as $fn$
+begin
+  if coalesce(auth.role(),'')<>'service_role' then
+    raise exception 'Service role required' using errcode='42501';
+  end if;
+  if p_reason not in ('customer_opted_out','invalid_contact','provider_unconfigured') then
+    raise exception 'Invalid suppression reason' using errcode='22023';
+  end if;
+  update public.commerce_transactional_notification_outbox
+  set status='suppressed',suppressed_reason=p_reason,lease_owner=null,lease_expires_at=null,
+      last_error_code=null,updated_at=now()
+  where id=p_id and status='processing' and lease_owner=p_worker_id;
+  return found;
+end;
+$fn$;
+revoke all on function commerce_private.suppress_commerce_transactional_notification(uuid,text,text) from public,anon,authenticated;
+grant execute on function commerce_private.suppress_commerce_transactional_notification(uuid,text,text) to service_role;
+
+create or replace function public.suppress_commerce_transactional_notification(p_id uuid,p_worker_id text,p_reason text)
+returns boolean language sql security invoker set search_path=''
+as $$ select commerce_private.suppress_commerce_transactional_notification(p_id,p_worker_id,p_reason); $$;
+revoke all on function public.suppress_commerce_transactional_notification(uuid,text,text) from public,anon,authenticated;
+grant execute on function public.suppress_commerce_transactional_notification(uuid,text,text) to service_role;
