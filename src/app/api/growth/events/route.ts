@@ -41,11 +41,12 @@ export async function POST(request: Request) {
 
   try {
     const admin = createCommerceAdminClient();
-    const [{ data: workspace }, { data: store }] = await Promise.all([
-      admin.from('commerce_workspaces').select('id').eq('slug', workspaceSlug).maybeSingle(),
-      admin.from('commerce_stores').select('id,workspace_id,status').eq('slug', storeSlug).maybeSingle()
-    ]);
-    if (!workspace || !store || store.workspace_id !== workspace.id || store.status !== 'active') {
+    const { data: workspace } = await admin.from('commerce_workspaces')
+      .select('id').eq('slug', workspaceSlug).maybeSingle();
+    if (!workspace) return NextResponse.json({ ok: true }, { status: 202 });
+    const { data: store } = await admin.from('commerce_stores')
+      .select('id,workspace_id,status').eq('workspace_id', workspace.id).eq('slug', storeSlug).maybeSingle();
+    if (!store || store.workspace_id !== workspace.id || store.status !== 'active') {
       return NextResponse.json({ ok: true }, { status: 202 });
     }
 
