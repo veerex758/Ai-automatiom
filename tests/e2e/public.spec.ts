@@ -82,7 +82,7 @@ test('guest checkout fails closed before order creation when Paystack sandbox cr
   });
   expect(response.status()).toBe(503);
   await expect(response.json()).resolves.toMatchObject({
-    error: expect.stringMatching(/Paystack checkout is not configured|Online checkout is not configured|Online payment mode is not configured/)
+    error: expect.stringMatching(/Online payments are not enabled until the payment worker is verified|Paystack checkout is not configured|Online checkout is not configured|Online payment mode is not configured/)
   });
 });
 
