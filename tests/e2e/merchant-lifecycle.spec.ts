@@ -1,6 +1,7 @@
 import { createHash, createHmac, randomUUID } from 'node:crypto';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { expect, test, type Page } from '@playwright/test';
+import { DEFAULT_STOREFRONT_THEME } from '../../src/lib/storefront-theme';
 
 const baseUrl = process.env.PLAYWRIGHT_BASE_URL ?? 'http://127.0.0.1:3000';
 const supabaseUrl = process.env.PLAYWRIGHT_SUPABASE_URL ?? '';
@@ -39,7 +40,7 @@ type TestTable<Row> = { Row: Row; Insert: Partial<Row>; Update: Partial<Row>; Re
 type TestDatabase = {
   public: {
     Tables: {
-      commerce_workspaces: TestTable<{ id: string; slug: string }>;
+      commerce_workspaces: TestTable<{ id: string; name: string; slug: string; default_currency: string; created_by: string }>;
       commerce_workspace_members: TestTable<{ workspace_id: string; user_id: string; role: string }>;
       commerce_customers: TestTable<{ id: string; workspace_id: string; full_name: string | null; email: string | null; phone: string | null }>;
       commerce_products: TestTable<{ id: string; workspace_id: string; title: string; description: string | null; status: string }>;
@@ -52,6 +53,7 @@ type TestDatabase = {
       commerce_payment_attempts: TestTable<{ id: string; workspace_id: string; order_id: string; provider: string; amount_minor: number; currency: string; status: string; verified_at: string | null; cash_tendered_minor: number | null; cash_change_minor: number | null }>;
       commerce_stores: TestTable<{ id: string; workspace_id: string; slug: string }>;
       commerce_sales_channels: TestTable<{ id: string; workspace_id: string; kind: string; settings: Record<string, unknown> }>;
+      commerce_ai_conversations: TestTable<{ id: string; workspace_id: string; user_id: string; assistant_type: 'operations' | 'store_builder'; store_id: string | null; title: string; last_message_at: string; created_at: string; updated_at: string }>;
     };
     Views: Record<never, never>;
     Functions: Record<never, never>;
@@ -65,6 +67,7 @@ let ownerUserId = '';
 let secondUserId = '';
 let invitedUserId = '';
 let secondWorkspaceId = '';
+let additionalWorkspaceId = '';
 let workspaceId = '';
 let baseVariantId = '';
 let locationId = '';
@@ -114,6 +117,47 @@ async function loadBaseVariantRecord() {
   baseVariantId = variant.id;
 }
 
+async function auditPublishedStorefrontQuality(page: Page) {
+  const quality = await page.evaluate(async () => {
+    await document.fonts.ready;
+    await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+    const controls = Array.from(document.querySelectorAll('button,a[href],input:not([type="hidden"]),select,textarea'));
+    const unnamedControls = controls.filter((element) => {
+      const label = element.getAttribute('aria-label');
+      const labelledBy = element.getAttribute('aria-labelledby');
+      const formLabels = 'labels' in element ? (element as HTMLInputElement).labels?.length : 0;
+      const wrappedLabel = Boolean(element.closest('label'));
+      const descendantImageText = Array.from(element.querySelectorAll('img[alt]')).map((image) => image.getAttribute('alt') ?? '').join(' ').trim();
+      const text = (element.textContent ?? '').trim();
+      return !label?.trim() && !labelledBy?.trim() && !formLabels && !wrappedLabel && !text && !descendantImageText;
+    }).map((element) => element.tagName.toLowerCase() + (element.getAttribute('type') ? '[type=' + element.getAttribute('type') + ']' : ''));
+    const navigation = performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined;
+    const windowWithLcp = window as Window & { __commerceLcp?: number };
+    return {
+      language: document.documentElement.lang,
+      mainLandmarks: document.querySelectorAll('main').length,
+      headingCount: document.querySelectorAll('h1').length,
+      imagesMissingAlt: Array.from(document.images).filter((image) => !image.hasAttribute('alt')).map((image) => image.currentSrc || image.src),
+      unnamedControls,
+      horizontalOverflow: document.documentElement.scrollWidth > window.innerWidth + 2,
+      domContentLoadedMs: navigation?.domContentLoadedEventEnd ?? 0,
+      loadEventEndMs: navigation?.loadEventEnd ?? 0,
+      largestContentfulPaintMs: windowWithLcp.__commerceLcp ?? 0
+    };
+  });
+  expect(quality.language, 'published storefront must declare its document language').toBeTruthy();
+  expect(quality.mainLandmarks, 'published storefront must expose one main landmark').toBe(1);
+  expect(quality.headingCount, 'published storefront must expose a primary heading').toBeGreaterThan(0);
+  expect(quality.imagesMissingAlt, 'every storefront image must declare alt text (empty alt is allowed for decorative images)').toEqual([]);
+  expect(quality.unnamedControls, 'interactive controls must have accessible names').toEqual([]);
+  expect(quality.horizontalOverflow, 'storefront must not overflow its viewport horizontally').toBe(false);
+  expect(quality.domContentLoadedMs, 'DOM content should load within the storefront smoke budget').toBeGreaterThan(0);
+  expect(quality.domContentLoadedMs).toBeLessThan(15000);
+  expect(quality.loadEventEndMs, 'full storefront load should complete within the smoke budget').toBeLessThan(20000);
+  expect(quality.largestContentfulPaintMs, 'LCP should be recorded for the published storefront').toBeGreaterThan(0);
+  expect(quality.largestContentfulPaintMs).toBeLessThan(15000);
+}
+
 test.describe.serial('Commerce end-to-end merchant and customer acceptance', () => {
   test.skip(!isolatedEnvironment, 'Requires a loopback app and a disposable local Supabase service-role key.');
   test.setTimeout(120_000);
@@ -143,6 +187,7 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
     // synthetic workspaces/users as a convenience for local developers.
     if (workspaceId) await admin.from('commerce_workspaces').delete().eq('id', workspaceId);
     if (secondWorkspaceId) await admin.from('commerce_workspaces').delete().eq('id', secondWorkspaceId);
+    if (additionalWorkspaceId) await admin.from('commerce_workspaces').delete().eq('id', additionalWorkspaceId);
     if (secondUserId) await admin.auth.admin.deleteUser(secondUserId);
     if (invitedUserId) await admin.auth.admin.deleteUser(invitedUserId);
     if (ownerUserId) await admin.auth.admin.deleteUser(ownerUserId);
@@ -204,6 +249,237 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
       .single();
     expect(error).toBeNull();
     expect(membership?.role).toBe('owner');
+  });
+
+  test('merchant can switch businesses without mixing data or AI conversations', async ({ page }) => {
+    expect(admin).toBeDefined();
+    expect(workspaceId).toBeTruthy();
+
+    additionalWorkspaceId = randomUUID();
+    const secondBusinessName = 'Second E2E Business';
+    const secondBusinessSlug = 'e2e-second-' + randomUUID().replaceAll('-', '').slice(0, 10);
+    const publishableKey = process.env.NEXT_PUBLIC_COMMERCE_SUPABASE_PUBLISHABLE_KEY;
+    expect(publishableKey).toBeTruthy();
+    const authenticatedClient = createClient(supabaseUrl, publishableKey!, {
+      auth: { autoRefreshToken: false, persistSession: false }
+    });
+    const { error: signInError } = await authenticatedClient.auth.signInWithPassword({
+      email: ownerEmail,
+      password
+    });
+    expect(signInError).toBeNull();
+
+    // Create the second business through the merchant UI and authenticated
+    // action rather than abusing the idempotent first-time onboarding RPC.
+    await page.getByRole('link', { name: 'Add business' }).click();
+    await expect(page).toHaveURL(/\/businesses\/new$/);
+    await page.getByLabel('Business name').fill(secondBusinessName);
+    await page.getByLabel('Workspace address').fill(secondBusinessSlug);
+    await page.getByLabel('Default currency').selectOption('NGN');
+    await page.getByRole('button', { name: 'Create business' }).click();
+    await expect(page).toHaveURL(/\/dashboard$/);
+
+    const { data: secondWorkspace, error: secondWorkspaceError } = await admin!
+      .from('commerce_workspaces')
+      .select('id')
+      .eq('slug', secondBusinessSlug)
+      .single();
+    if (secondWorkspaceError || !secondWorkspace) throw new Error('Additional business was not persisted.');
+    additionalWorkspaceId = secondWorkspace.id;
+    expect(additionalWorkspaceId).not.toBe(workspaceId);
+
+    const { error: productInsertError } = await admin!.from('commerce_products').insert({
+      workspace_id: additionalWorkspaceId,
+      title: 'Second Business Only Product',
+      description: 'A private workspace-isolation fixture.',
+      status: 'draft'
+    });
+    expect(productInsertError).toBeNull();
+
+    // The dashboard loaded before the isolated product fixture was inserted.
+    // Reload so the metrics are rendered from the persisted second-workspace data.
+    await page.reload();
+
+    const { data: visibleMemberships, error: membershipReadError } = await authenticatedClient
+      .from('commerce_workspace_members')
+      .select('workspace_id,role')
+      .eq('user_id', ownerUserId);
+    expect(membershipReadError).toBeNull();
+    expect(visibleMemberships?.map((item) => item.workspace_id)).toContain(workspaceId);
+    expect(visibleMemberships?.map((item) => item.workspace_id)).toContain(additionalWorkspaceId);
+
+    const { data: visibleWorkspaces, error: workspaceReadError } = await authenticatedClient
+      .from('commerce_workspaces')
+      .select('id')
+      .in('id', [workspaceId, additionalWorkspaceId]);
+    expect(workspaceReadError).toBeNull();
+    expect(visibleWorkspaces?.map((item) => item.id)).toEqual(expect.arrayContaining([workspaceId, additionalWorkspaceId]));
+
+    const { data: privateConversation, error: conversationInsertError } = await authenticatedClient
+      .from('commerce_ai_conversations')
+      .insert({
+        workspace_id: workspaceId,
+        user_id: ownerUserId,
+        assistant_type: 'operations',
+        store_id: null,
+        title: 'First business private conversation'
+      })
+      .select('id')
+      .single();
+    expect(conversationInsertError).toBeNull();
+    expect(privateConversation).toBeTruthy();
+
+    // The add-business flow activates the newly created workspace after the
+    // authenticated RPC confirms the new owner membership.
+    await expect(page).toHaveURL(/\/dashboard$/);
+    await expect(page.locator('.topbar')).toHaveAttribute('data-workspace-count', '2');
+    await expect(page.getByLabel('Business')).toHaveValue(additionalWorkspaceId);
+    await expect(page.locator('.topbar-context')).toContainText(secondBusinessName);
+    await expect(page.locator('.metric-card').filter({ hasText: 'Products' }).locator('strong')).toHaveText('1');
+
+    const secondBusinessAgentResponse = await page.request.get('/api/merchant/agent');
+    expect(secondBusinessAgentResponse.status()).toBe(200);
+    const secondBusinessAgentData = await secondBusinessAgentResponse.json() as {
+      conversations: Array<{ id: string; title: string }>;
+      active_conversation_id: string | null;
+    };
+    expect(secondBusinessAgentData.conversations.some((item) => item.id === privateConversation!.id)).toBe(false);
+
+    await page.getByLabel('Business').selectOption(workspaceId);
+    await page.getByRole('button', { name: 'Switch' }).click();
+    await expect(page.getByLabel('Business')).toHaveValue(workspaceId);
+    await expect(page.locator('.topbar-context')).toContainText(workspaceName);
+    await expect(page.locator('.metric-card').filter({ hasText: 'Products' }).locator('strong')).toHaveText('0');
+
+    const firstBusinessAgentResponse = await page.request.get('/api/merchant/agent');
+    expect(firstBusinessAgentResponse.status()).toBe(200);
+    const firstBusinessAgentData = await firstBusinessAgentResponse.json() as {
+      conversations: Array<{ id: string; title: string }>;
+    };
+    expect(firstBusinessAgentData.conversations.some((item) => item.id === privateConversation!.id)).toBe(true);
+ 
+    // A forged workspace preference must never override the authenticated
+    // membership set. The earliest still-valid membership is selected instead.
+    const forgedWorkspaceId = randomUUID();
+    await page.context().addCookies([{
+      name: 'commerce-active-workspace',
+      value: forgedWorkspaceId,
+      url: baseUrl,
+      httpOnly: true,
+      sameSite: 'Lax'
+    }]);
+    await page.reload();
+    await expect(page.locator('.topbar')).toHaveAttribute('data-workspace-count', '2');
+    await expect(page.locator('.topbar-context')).toContainText(workspaceName);
+
+    // Membership revocation takes effect on the next server request. A stale
+    // cookie for the revoked workspace is ignored and data access is denied.
+    const { data: revokedMembership, error: revokeError } = await admin!
+      .from('commerce_workspace_members')
+      .delete()
+      .eq('workspace_id', additionalWorkspaceId)
+      .eq('user_id', ownerUserId)
+      .select('workspace_id');
+    expect(revokeError).toBeNull();
+    expect(revokedMembership).toHaveLength(1);
+
+    await page.context().addCookies([{
+      name: 'commerce-active-workspace',
+      value: additionalWorkspaceId,
+      url: baseUrl,
+      httpOnly: true,
+      sameSite: 'Lax'
+    }]);
+    await page.reload();
+    await expect(page.locator('.topbar')).toHaveAttribute('data-workspace-count', '1');
+    await expect(page.locator('.topbar-context')).toContainText(workspaceName);
+    await expect(page.getByLabel('Business')).toHaveCount(0);
+
+    const { data: revokedMembershipRows, error: revokedMembershipReadError } = await authenticatedClient
+      .from('commerce_workspace_members')
+      .select('workspace_id')
+      .eq('workspace_id', additionalWorkspaceId)
+      .eq('user_id', ownerUserId);
+    expect(revokedMembershipReadError).toBeNull();
+    expect(revokedMembershipRows).toEqual([]);
+
+    const { data: revokedWorkspaceProducts, error: revokedProductsError } = await authenticatedClient
+      .from('commerce_products')
+      .select('id')
+      .eq('workspace_id', additionalWorkspaceId);
+    expect(revokedProductsError).toBeNull();
+    expect(revokedWorkspaceProducts).toEqual([]);
+
+    const { error: revokedWorkspaceWriteError } = await authenticatedClient
+      .from('commerce_products')
+      .insert({
+        workspace_id: additionalWorkspaceId,
+        title: 'Revoked workspace write must fail',
+        status: 'draft'
+      });
+    expect(revokedWorkspaceWriteError).not.toBeNull();
+
+    const afterRevocationAgentResponse = await page.request.get('/api/merchant/agent');
+    expect(afterRevocationAgentResponse.status()).toBe(200);
+    const afterRevocationAgentData = await afterRevocationAgentResponse.json() as {
+      conversations: Array<{ id: string; title: string }>;
+    };
+    expect(afterRevocationAgentData.conversations.some((item) => item.id === privateConversation!.id)).toBe(true);
+  });
+
+  test('merchant reviews and applies an AI storefront proposal without publishing it', async ({ page }) => {
+    expect(workspaceId).toBeTruthy();
+    const testAdmin = admin as unknown as SupabaseClient;
+    const { count: beforePublications, error: beforeError } = await testAdmin
+      .from('commerce_storefront_publications')
+      .select('id', { count: 'exact', head: true })
+      .eq('workspace_id', workspaceId);
+    expect(beforeError).toBeNull();
+
+    const proposedTheme = {
+      ...DEFAULT_STOREFRONT_THEME,
+      preset: 'studio' as const,
+      heroTitle: 'A thoughtful collection for everyday life',
+      heroSubtitle: 'Discover useful products from a local independent business.'
+    };
+    await page.route('**/api/merchant/store-builder/assistant', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          conversationId: 'e2e-store-builder-conversation',
+          message: 'I prepared a private storefront proposal for your review.',
+          businessProfile: {
+            industry: 'Retail',
+            targetCustomers: 'Customers shopping with independent local businesses',
+            brandVoice: 'Clear, helpful and welcoming'
+          },
+          draftTheme: proposedTheme,
+          catalogueSuggestions: [],
+          setupChecklist: ['Verify product prices, payment settings and delivery options.'],
+          actionsExecuted: 0,
+          publicationChanged: false
+        })
+      });
+    });
+
+    await page.goto('/store-builder');
+    await expect(page.getByRole('heading', { name: 'Build your store with AI' })).toBeVisible();
+    await page.getByLabel('What should I build or change?').fill(
+      'Build a modern retail storefront and prepare the homepage and standard information pages.'
+    );
+    await page.getByRole('button', { name: 'Send instruction' }).click();
+    await expect(page.getByText('I prepared a private storefront proposal for your review.')).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'A thoughtful collection for everyday life' })).toBeVisible();
+    await page.getByRole('button', { name: 'Apply design to editor' }).click();
+    await expect(page.locator('p.notice-success').filter({ hasText: 'Applied to the Store Builder editor' })).toContainText('private draft');
+
+    const { count: afterPublications, error: afterError } = await testAdmin
+      .from('commerce_storefront_publications')
+      .select('id', { count: 'exact', head: true })
+      .eq('workspace_id', workspaceId);
+    expect(afterError).toBeNull();
+    expect(afterPublications).toBe(beforePublications);
   });
 
   test('signed WhatsApp webhooks synchronize a deduplicated Social inbox conversation', async ({ page, request }) => {
@@ -590,6 +866,32 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
     await expect(page).toHaveURL(/\/store-builder\?store=.*&created=1$/, { timeout: 15_000 });
     await expect(page.getByRole('heading', { name: 'Store Builder', exact: true })).toBeVisible();
     await expect(page.getByText('Store created. Your Store Builder is ready: customise the design and save it as a private draft.')).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Choose a complete store template' })).toBeVisible();
+    const templateCards = page.locator('article.store-starter-template');
+    await expect(templateCards).toHaveCount(3);
+    const templateControls = await templateCards.locator('button').evaluateAll((buttons) => buttons.map((button) => ({
+      accessibleName: button.textContent?.trim() || button.getAttribute('aria-label') || '',
+      pressedState: button.getAttribute('aria-pressed')
+    })));
+    expect(templateControls).toHaveLength(3);
+    expect(templateControls.every((control) => control.accessibleName.length > 0 && control.pressedState === 'false')).toBe(true);
+
+    const originalViewport = page.viewportSize() ?? { width: 1280, height: 800 };
+    await page.setViewportSize({ width: 390, height: 844 });
+    const mobileGridColumns = await page.locator('.store-starter-template-grid').evaluate((element) =>
+      window.getComputedStyle(element).gridTemplateColumns.trim().split(/\s+/).length
+    );
+    expect(mobileGridColumns).toBe(1);
+    await page.setViewportSize(originalViewport);
+
+    const foodTemplate = page.locator('article.store-starter-template').filter({ hasText: 'Food & Grocery' });
+    await foodTemplate.getByRole('button', { name: 'Use this template' }).click();
+    await expect(page.getByText('Stock up on what you need.', { exact: true }).first()).toBeVisible();
+    await expect(page.getByText('All changes saved privately', { exact: true })).toBeVisible({ timeout: 15_000 });
+    await page.reload();
+    const restoredFoodTemplate = page.locator('article.store-starter-template').filter({ hasText: 'Food & Grocery' });
+    await expect(restoredFoodTemplate.getByRole('button', { name: 'Apply again' })).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByText('All changes saved privately', { exact: true })).toBeVisible();
 
     await page.goto('/stores');
     const storeRow = page.locator('.store-row').filter({ hasText: storeName });
@@ -870,6 +1172,16 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
     await expect(page).toHaveURL(/\/store-builder\?.*published=1/);
     await expect(page.locator('.store-builder-publication-history')).toContainText('Northstar launch baseline');
     expect(await readCommerceState(), 'theme edits and publication must not mutate catalogue, inventory, customers, orders, or payments').toEqual(commerceStateBeforeThemeChanges);
+    await page.addInitScript(() => {
+      const target = window as Window & { __commerceLcp?: number };
+      target.__commerceLcp = 0;
+      if ('PerformanceObserver' in window) {
+        const observer = new PerformanceObserver((list) => {
+          for (const entry of list.getEntries()) target.__commerceLcp = entry.startTime;
+        });
+        try { observer.observe({ type: 'largest-contentful-paint', buffered: true }); } catch { /* unsupported observer options */ }
+      }
+    });
     const publishedLogoResponse = page.waitForResponse((response) => {
       const responseUrl = new URL(response.url());
       const sourceUrl = responseUrl.searchParams.get('url');
@@ -883,6 +1195,10 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
     expect(optimizedLogo.status()).toBe(200);
     expect(optimizedLogo.headers()['content-type']).toMatch(/^image\/(?:avif|webp)$/);
     await expect(page.getByRole('img', { name: /logo$/ })).toBeVisible();
+    await page.setViewportSize({ width: 390, height: 844 });
+    await auditPublishedStorefrontQuality(page);
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await auditPublishedStorefrontQuality(page);
     await expect(page).toHaveTitle('Northstar official store');
     await expect(page.locator('meta[name="description"]')).toHaveAttribute('content', 'Thoughtful products from Northstar, made for everyday life.');
     await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', 'https://northstar.example.test/');

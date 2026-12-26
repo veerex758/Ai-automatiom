@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
 import { createCommerceAdminClient } from '@/lib/supabase/admin';
 import { canManageStores } from '@/lib/merchant-permissions';
+import { getActiveWorkspaceMembership } from '@/lib/merchant-workspace';
 import { inspectProductImage, sanitizeProductImage } from '@/lib/product-media';
 
 export const runtime = 'nodejs';
@@ -49,10 +50,12 @@ export async function POST(request: Request) {
     .select('id,workspace_id').eq('id', storeId).maybeSingle();
   if (!store) return NextResponse.json({ error: 'Store not found.' }, { status: 404 });
 
-  const { data: membership } = await supabase.from('commerce_workspace_members')
-    .select('workspace_id,role').eq('workspace_id', store.workspace_id).eq('user_id', user.id).maybeSingle();
-  if (!membership || !canManageStores(membership.role)) {
-    return NextResponse.json({ error: 'Only workspace owners and admins can upload storefront images.' }, { status: 403 });
+  let activeWorkspace;
+  try { activeWorkspace = await getActiveWorkspaceMembership(supabase, user.id); }
+  catch { return NextResponse.json({ error: 'Your active business could not be verified.' }, { status: 503 }); }
+  const membership = activeWorkspace.membership;
+  if (!membership || membership.workspace_id !== store.workspace_id || !canManageStores(membership.role)) {
+    return NextResponse.json({ error: 'Only owners and admins in the active business can upload storefront images.' }, { status: 403 });
   }
 
   const folder = store.workspace_id + '/' + store.id;

@@ -51,6 +51,15 @@ vi.mock('@/lib/supabase/server', () => ({
   }))
 }));
 
+vi.mock('@/lib/merchant-workspace', () => ({
+  getActiveWorkspaceMembership: vi.fn(async () => {
+    const membership = mocks.userId && mocks.membershipWorkspaceId && mocks.membershipRole
+      ? { workspace_id: mocks.membershipWorkspaceId, role: mocks.membershipRole }
+      : null;
+    return { membership, memberships: membership ? [membership] : [] };
+  })
+}));
+
 vi.mock('@/lib/product-media', () => ({
   inspectProductImage: vi.fn(() => ({ contentType: 'image/png' })),
   sanitizeProductImage: vi.fn(() => new Uint8Array([1, 2, 3]))

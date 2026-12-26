@@ -1,12 +1,12 @@
 import { redirect } from 'next/navigation';
-import { retryAutomationJobAction, setAutomationScheduleAction } from '@/app/actions/business-operations';
+import { acknowledgeOperationsNotificationAction, retryAutomationJobAction, setAutomationScheduleAction } from '@/app/actions/business-operations';
 import { getMerchantContext } from '@/lib/merchant';
 import { canReadAutomation } from '@/lib/merchant-permissions';
 
-type Props = { searchParams: Promise<{ error?: string; saved?: string; retried?: string }> };
+type Props = { searchParams: Promise<{ error?: string; saved?: string; retried?: string; acknowledged?: string }> };
 type Schedule = { id: string; schedule_key: string; interval_minutes: number; is_active: boolean; next_run_at: string; last_run_at: string | null };
 type Job = { id: string; job_type: string; status: string; attempts: number; max_attempts: number; scheduled_at: string; lease_owner: string | null; lease_expires_at: string | null; last_error_code: string | null; created_at: string };
-type Notification = { id: string; notification_key: string; severity: string; title: string; details: string | null; created_at: string; acknowledged_at: string | null };
+type Notification = { id: string; notification_key: string; severity: string; title: string; details: string | null; created_at: string; acknowledged_at: string | null; acknowledged_by: string | null };
 
 const SCHEDULE_NAMES: Record<string,string> = {
   reservation_recovery: 'Reservation recovery',
@@ -29,7 +29,7 @@ export default async function AutomationPage({ searchParams }: Props) {
       .select('id,job_type,status,attempts,max_attempts,scheduled_at,lease_owner,lease_expires_at,last_error_code,created_at')
       .eq('workspace_id',workspace.id).order('created_at',{ascending:false}).limit(100),
     supabase.from('commerce_operations_notifications')
-      .select('id,notification_key,severity,title,details,created_at,acknowledged_at')
+      .select('id,notification_key,severity,title,details,created_at,acknowledged_at,acknowledged_by')
       .eq('workspace_id',workspace.id).order('created_at',{ascending:false}).limit(100)
   ]);
 
@@ -49,6 +49,7 @@ export default async function AutomationPage({ searchParams }: Props) {
       </div>
       {params.saved?<p className="notice-success">Automation schedule updated.</p>:null}
       {params.retried?<p className="notice-success">Dead-letter job re-queued for processing.</p>:null}
+      {params.acknowledged?<p className="notice-success">Operational alert acknowledged and added to the audit log.</p>:null}
       {params.error?<p className="notice-error">The automation control could not be updated.</p>:null}
       {scheduleResult.error||jobResult.error||notificationResult.error?<p className="notice-error">Automation status could not be loaded.</p>:null}
 
@@ -109,8 +110,14 @@ export default async function AutomationPage({ searchParams }: Props) {
                   <strong>{notice.title}</strong>
                   <small>{notice.severity} · {new Date(notice.created_at).toLocaleString()}</small>
                   {notice.details?<small>{notice.details}</small>:null}
-                  <small>{notice.acknowledged_at?'Acknowledged':'Unacknowledged'}</small>
+                  <small>{notice.acknowledged_at?'Acknowledged '+new Date(notice.acknowledged_at).toLocaleString():'Unacknowledged'}</small>
                 </div>
+                {canManage && !notice.acknowledged_at ? (
+                  <form action={acknowledgeOperationsNotificationAction}>
+                    <input type="hidden" name="notification_id" value={notice.id}/>
+                    <button className="table-action" type="submit">Acknowledge</button>
+                  </form>
+                ) : null}
               </article>
             ))}
           </div>
