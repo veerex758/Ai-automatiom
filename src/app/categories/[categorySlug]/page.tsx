@@ -1,0 +1,72 @@
+import type { Metadata } from 'next';
+import Image from 'next/image';
+import Link from 'next/link';
+import { notFound } from 'next/navigation';
+import { createSupabaseServerClient } from '@/lib/supabase/server';
+import { formatMinorAmount } from '@/lib/money';
+
+export const dynamic='force-dynamic';
+
+type Props={params:Promise<{categorySlug:string}>};
+type Category={category_slug:string;category_name:string;product_count:number};
+type Product={
+  product_id:string;product_slug:string;product_title:string;product_description:string|null;
+  product_category:string|null;product_image_url:string|null;price_minor:number;currency:string;
+  store_name:string;store_slug:string;workspace_name:string;workspace_slug:string;updated_at:string;
+};
+
+async function getCategoryAndProducts(categorySlug:string){
+  const supabase=await createSupabaseServerClient();
+  const [categoryResult,productResult]=await Promise.all([
+    supabase.rpc('get_commerce_discovery_categories',{p_limit:100}),
+    supabase.rpc('get_commerce_discovery',{p_query:null,p_category:categorySlug,p_sort:'relevance',p_limit:48,p_offset:0})
+  ]);
+  const categories=(!categoryResult.error&&Array.isArray(categoryResult.data)?categoryResult.data:[]) as Category[];
+  const category=categories.find((item)=>item.category_slug===categorySlug);
+  const products=(!productResult.error&&Array.isArray(productResult.data)?productResult.data:[]) as Product[];
+  return {category,products,error:Boolean(categoryResult.error||productResult.error)};
+}
+
+export async function generateMetadata({params}:Props):Promise<Metadata>{
+  const {categorySlug}=await params;
+  const {category}=await getCategoryAndProducts(categorySlug);
+  if(!category)return {robots:{index:false,follow:false}};
+  return {
+    title:\`\${category.category_name} | Commerce Discover\`,
+    description:\`Explore \${category.product_count} available \${category.category_name.toLowerCase()} products from participating independent stores.\`,
+    alternates:{canonical:\`/categories/\${encodeURIComponent(categorySlug)}\`}
+  };
+}
+
+export default async function CategoryPage({params}:Props){
+  const {categorySlug}=await params;
+  if(!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(categorySlug))notFound();
+  const {category,products,error}=await getCategoryAndProducts(categorySlug);
+  if(!category)notFound();
+  return <main className="discover-page">
+    <header className="discover-header">
+      <Link className="auth-brand" href="/">Commerce<span>.</span></Link>
+      <p className="eyebrow">SHOP BY CATEGORY</p>
+      <h1>{category.category_name}</h1>
+      <p className="muted">{category.product_count} available products from independent participating stores.</p>
+      <Link className="text-link" href="/discover">← Back to Discover</Link>
+    </header>
+    <section className="discover-results">
+      {error?<p className="notice-error">This category is temporarily unavailable. Please try again.</p>:null}
+      {products.length?<div className="discover-grid">{products.map((item)=>{
+        const href=\`/p/\${encodeURIComponent(item.workspace_slug)}/\${encodeURIComponent(item.store_slug)}/\${encodeURIComponent(item.product_slug)}\`;
+        return <article className="discover-product-card" key={item.product_id+':'+item.store_slug}>
+          <Link href={href} className="discover-product-image">
+            {item.product_image_url?<Image src={item.product_image_url} alt={item.product_title} width={640} height={480} sizes="(max-width: 600px) 50vw, 25vw"/>:<span aria-hidden="true">{item.product_title.slice(0,1).toUpperCase()}</span>}
+          </Link>
+          <div className="discover-product-copy">
+            <h2><Link href={href}>{item.product_title}</Link></h2>
+            <p>{item.product_description||'See product details and available options.'}</p>
+            <strong>{formatMinorAmount(Number(item.price_minor),item.currency)}</strong>
+            <Link className="discover-store-link" href={\`/s/\${encodeURIComponent(item.workspace_slug)}/\${encodeURIComponent(item.store_slug)}\`}>{item.store_name} · {item.workspace_name}</Link>
+          </div>
+        </article>;
+      })}</div>:<div className="discover-empty"><h2>No available products in this category</h2><p>Try another category or return to all products.</p><Link className="secondary-button" href="/discover">Browse all products</Link></div>}
+    </section>
+  </main>;
+}
