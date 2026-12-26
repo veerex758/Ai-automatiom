@@ -804,46 +804,66 @@ as $$
 declare
   v_order public.commerce_orders%rowtype;
   v_redemption public.commerce_coupon_redemptions%rowtype;
+  v_coupon public.commerce_coupons%rowtype;
+  v_discount bigint;
+  v_amount bigint;
+  v_updated integer;
 begin
   select * into v_order from public.commerce_orders
   where id=p_order_id and public_token=p_public_token
   for update;
   if not found then return jsonb_build_object('ok',false,'error','order_not_found'); end if;
+
   select * into v_redemption from public.commerce_coupon_redemptions
   where workspace_id=v_order.workspace_id and idempotency_key=p_idempotency_key
   for update;
-  if not found then return jsonb_build_object('ok',true,'discount_minor',coalesce(v_order.discount_minor,0),'amount_minor',v_order.total_minor); end if;
+  if not found then return jsonb_build_object('ok',false,'error','coupon_reservation_not_found'); end if;
+
+  if v_redemption.order_id=v_order.id and v_order.coupon_id=v_redemption.coupon_id then
+    return jsonb_build_object('ok',true,'discount_minor',v_order.discount_minor,'amount_minor',v_order.total_minor);
+  end if;
+
   if v_redemption.status<>'reserved' or v_redemption.reserved_until<=now()
     or (v_redemption.order_id is not null and v_redemption.order_id<>v_order.id) then
     return jsonb_build_object('ok',false,'error','coupon_reservation_expired');
   end if;
   if v_order.payment_status<>'pending' or v_order.total_minor<>v_order.subtotal_minor+v_order.delivery_fee_minor then
-    if v_order.coupon_id=v_redemption.coupon_id then
-      return jsonb_build_object('ok',true,'discount_minor',v_order.discount_minor,'amount_minor',v_order.total_minor);
-    end if;
     return jsonb_build_object('ok',false,'error','order_not_discountable');
   end if;
 
+  select * into v_coupon from public.commerce_coupons
+  where id=v_redemption.coupon_id and workspace_id=v_order.workspace_id
+    and is_active and starts_at<=now() and (expires_at is null or expires_at>now())
+    and (store_id is null or store_id=v_order.store_id)
+  for update;
+  if not found then return jsonb_build_object('ok',false,'error','coupon_no_longer_eligible'); end if;
+
+  -- Recalculate from the persisted order subtotal, not the earlier preview snapshot.
+  v_discount:=case when v_coupon.discount_type='fixed'
+    then least(v_order.subtotal_minor,v_coupon.value)
+    else floor(v_order.subtotal_minor::numeric*v_coupon.value/10000)::bigint end;
+  if v_coupon.maximum_discount_minor is not null then
+    v_discount:=least(v_discount,v_coupon.maximum_discount_minor);
+  end if;
+  v_discount:=least(v_order.subtotal_minor,greatest(0,v_discount));
+  v_amount:=v_order.subtotal_minor+v_order.delivery_fee_minor-v_discount;
+
   update public.commerce_orders
-  set coupon_id=v_redemption.coupon_id,
-      discount_minor=least(v_order.subtotal_minor,v_redemption.discount_minor),
-      total_minor=v_order.subtotal_minor+v_order.delivery_fee_minor-least(v_order.subtotal_minor,v_redemption.discount_minor),
-      updated_at=now()
+  set coupon_id=v_redemption.coupon_id,discount_minor=v_discount,total_minor=v_amount,updated_at=now()
   where id=v_order.id and workspace_id=v_order.workspace_id;
 
   update public.commerce_payment_attempts
-  set amount_minor=v_order.subtotal_minor+v_order.delivery_fee_minor-least(v_order.subtotal_minor,v_redemption.discount_minor)
+  set amount_minor=v_amount
   where order_id=v_order.id and workspace_id=v_order.workspace_id
     and status='pending' and verified_at is null;
+  get diagnostics v_updated=row_count;
+  if v_updated<>1 then raise exception 'Pending payment attempt was not available for coupon adjustment'; end if;
 
   update public.commerce_coupon_redemptions
-  set order_id=v_order.id
+  set order_id=v_order.id,discount_minor=v_discount
   where id=v_redemption.id;
 
-  return jsonb_build_object(
-    'ok',true,'discount_minor',least(v_order.subtotal_minor,v_redemption.discount_minor),
-    'amount_minor',v_order.subtotal_minor+v_order.delivery_fee_minor-least(v_order.subtotal_minor,v_redemption.discount_minor)
-  );
+  return jsonb_build_object('ok',true,'discount_minor',v_discount,'amount_minor',v_amount);
 exception when others then
   return jsonb_build_object('ok',false,'error','coupon_attach_failed');
 end;
