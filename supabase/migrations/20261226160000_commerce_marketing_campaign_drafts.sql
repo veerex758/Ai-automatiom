@@ -18,8 +18,9 @@ create table public.commerce_marketing_campaigns (
   foreign key(store_id,workspace_id) references public.commerce_stores(id,workspace_id) on delete cascade,
   foreign key(share_link_id,workspace_id) references public.commerce_store_share_links(id,workspace_id) on delete set null (share_link_id),
   unique(id,workspace_id),
-  check((status in ('draft','scheduled','archived') and approved_at is null)
-    or (status='approved' and approved_at is not null and approved_by is not null))
+  check((status in ('draft','scheduled') and approved_at is null and approved_by is null)
+    or (status='approved' and approved_at is not null and approved_by is not null)
+    or status='archived')
 );
 create index commerce_marketing_campaigns_workspace_idx
   on public.commerce_marketing_campaigns(workspace_id,created_at desc);
