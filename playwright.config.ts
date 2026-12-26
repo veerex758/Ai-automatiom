@@ -19,7 +19,11 @@ export default defineConfig({
     { name: 'mobile-chromium', use: { ...devices['Pixel 7'] } }
   ],
   webServer: {
-    command: 'npm run dev -- --hostname 127.0.0.1',
+    // CI builds immediately before Playwright, so exercise the production
+    // server instead of Next's development Flight decoder/overlay.
+    command: process.env.CI
+      ? 'npm run start -- --hostname 127.0.0.1'
+      : 'npm run dev -- --hostname 127.0.0.1',
     url: baseURL,
     reuseExistingServer: !process.env.CI,
     timeout: 120_000
