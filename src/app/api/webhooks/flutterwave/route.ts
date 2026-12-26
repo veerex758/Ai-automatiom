@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { NextResponse } from 'next/server';
 import { verifyFlutterwaveSignature } from '@/lib/payments/signatures';
-import { enqueueCommercePaymentWebhook } from '@/lib/payments/service';
+import { enqueueCommercePaymentWebhook, recordCommerceIntegrationWebhook } from '@/lib/payments/service';
 
 type FlutterwaveWebhook = {
   id?: unknown;
@@ -44,7 +44,7 @@ export async function POST(request: Request) {
   const rawBody = await readBoundedBody(request);
   if (rawBody === null) return NextResponse.json({ error: 'Webhook payload is too large.' }, { status: 413 });
 
-  if (!verifyFlutterwaveSignature(request.headers, process.env.FLUTTERWAVE_WEBHOOK_SECRET_HASH)) {
+  if (!verifyFlutterwaveSignature(request.headers, [process.env.FLUTTERWAVE_WEBHOOK_SECRET_HASH, process.env.FLUTTERWAVE_SANDBOX_WEBHOOK_SECRET_HASH].filter((value): value is string => Boolean(value)))) {
     return NextResponse.json({ error: 'Invalid webhook signature.' }, { status: 401 });
   }
 
@@ -73,6 +73,7 @@ export async function POST(request: Request) {
       provider: 'flutterwave', eventId, transactionId, eventType, reference, paymentStatus,
       payloadSha256: createHash('sha256').update(rawBody).digest('hex')
     });
+    await recordCommerceIntegrationWebhook({ provider: 'flutterwave', reference, transactionId });
     return NextResponse.json({ received: true, queued: true });
   } catch {
     return NextResponse.json({ error: 'Webhook queue is temporarily unavailable.' }, { status: 503 });

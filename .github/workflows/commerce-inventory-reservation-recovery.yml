@@ -1,0 +1,57 @@
+name: Commerce inventory reservation recovery
+
+on:
+  schedule:
+    - cron: '*/15 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: commerce-inventory-reservation-recovery
+  cancel-in-progress: false
+
+jobs:
+  release-expired-reservations:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    env:
+      SUPABASE_URL: ${{ vars.COMMERCE_OPERATIONS_SUPABASE_URL }}
+      SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.COMMERCE_OPERATIONS_SUPABASE_SERVICE_ROLE_KEY }}
+      EXPECTED_PROJECT_REF: ooflgfianrnbgtrnispu
+    steps:
+      - name: Verify the dedicated Commerce database target
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$SUPABASE_URL" == "https://$EXPECTED_PROJECT_REF.supabase.co" ]] || {
+            echo "Commerce operations URL is missing or does not match the approved dedicated project."
+            exit 1
+          }
+          [[ -n "$SUPABASE_SERVICE_ROLE_KEY" ]] || {
+            echo "Commerce operations service credential is not configured."
+            exit 1
+          }
+
+      - name: Release safely expired inventory reservations
+        shell: bash
+        run: |
+          set -euo pipefail
+          response="$(curl --silent --show-error --fail-with-body --max-time 20 \
+            --request POST \
+            "$SUPABASE_URL/rest/v1/rpc/release_expired_commerce_inventory_reservations" \
+            --header "apikey: $SUPABASE_SERVICE_ROLE_KEY" \
+            --header "Authorization: Bearer $SUPABASE_SERVICE_ROLE_KEY" \
+            --header "Content-Type: application/json" \
+            --data '{"p_batch_size":100}')"
+          released="$(jq -r '.[0].released_count // 0' <<<"$response")"
+          review="$(jq -r '.[0].review_count // 0' <<<"$response")"
+          {
+            echo "## Commerce inventory reservation recovery"
+            echo ""
+            echo "- Expired reservations released: $released"
+            echo "- Orders held for manual review: $review"
+            echo "- Pending or successful payment attempts are never released by this worker."
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "Released: $released; manual review: $review"

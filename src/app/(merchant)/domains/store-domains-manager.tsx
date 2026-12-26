@@ -12,6 +12,13 @@ export type StoreDomainView = {
   required_dns_records: Array<{ type: string; name: string; value: string; ttl?: number }>;
   last_checked_at: string | null;
   last_error_code: string | null;
+  ssl_status: string;
+  ssl_valid_from: string | null;
+  ssl_expires_at: string | null;
+  ssl_fingerprint: string | null;
+  ssl_last_checked_at: string | null;
+  ssl_error_code: string | null;
+  removed_at: string | null;
   created_at: string;
 };
 type StoreOption = { id: string; name: string; slug: string; status: string };
@@ -45,7 +52,9 @@ export default function StoreDomainsManager({ stores, initialDomains, setupError
         return;
       }
       if (body.action === 'remove') {
-        setDomains(current => current.filter(item => item.id !== String(body.id)));
+        setDomains(current => current.map(item => item.id === String(body.id)
+          ? { ...item, status: 'removed', removed_at: new Date().toISOString() }
+          : item));
       } else {
         setDomains(current => [result.data!, ...current.filter(item => item.id !== result.data!.id)]);
       }
@@ -100,20 +109,45 @@ export default function StoreDomainsManager({ stores, initialDomains, setupError
             <div className="domain-checks">
               <span>{item.vercel_verified ? 'Vercel ownership verified' : 'Vercel ownership pending'}</span>
               <span>{item.dns_verified ? 'DNS configured' : 'DNS needs attention'}</span>
+              {item.status === 'active' ? <span>SSL {item.ssl_status.replaceAll('_', ' ')}</span> : null}
             </div>
+            {item.status === 'active' ? (
+              <div className="domain-ssl-state">
+                <strong>HTTPS certificate</strong>
+                <span>{item.ssl_expires_at ? 'Expires ' + new Date(item.ssl_expires_at).toLocaleString() : 'Certificate expiry not checked yet'}</span>
+                {item.ssl_error_code ? <small role="status">{item.ssl_error_code.replaceAll('_', ' ')}</small> : null}
+                {item.ssl_last_checked_at ? <small>Last checked {new Date(item.ssl_last_checked_at).toLocaleString()}</small> : null}
+              </div>
+            ) : null}
             {item.required_dns_records?.length ? (
               <div className="table-wrap"><table><thead><tr><th>Type</th><th>Name / Host</th><th>Value</th></tr></thead>
                 <tbody>{item.required_dns_records.map((record, index) => <tr key={index}><td>{record.type}</td><td><code>{record.name}</code></td><td><code>{record.value}</code></td></tr>)}</tbody>
               </table></div>
             ) : <p className="muted">Vercel has not returned DNS records yet. Check the project Domains page for the current recommendations.</p>}
             {item.last_error_code ? <small className="muted">Status: {item.last_error_code.replaceAll('_', ' ')}</small> : null}
-            <div className="inline-action">
-              <button className="secondary-button" type="button" disabled={busy} onClick={() => { setBusyId(item.id); void perform({ action: 'verify', id: item.id }); }}>
-                {busy && busyId === item.id ? 'Checking…' : 'Check DNS again'}
-              </button>
-              <button className="table-action" type="button" disabled={busy} onClick={() => { setBusyId(item.id); void perform({ action: 'remove', id: item.id }); }}>Remove</button>
-            </div>
-            {item.last_checked_at ? <small className="muted">Last checked {new Date(item.last_checked_at).toLocaleString()}</small> : null}
+            {item.status !== 'removed' ? (
+              <div className="inline-action">
+                <button className="secondary-button" type="button" disabled={busy} onClick={() => { setBusyId(item.id); void perform({ action: 'verify', id: item.id }); }}>
+                  {busy && busyId === item.id ? 'Checking…' : 'Check DNS again'}
+                </button>
+                <button className="secondary-button" type="button" disabled={busy || item.status !== 'active'} onClick={() => { setBusyId(item.id); void perform({ action: 'ssl', id: item.id }); }}>
+                  {busy && busyId === item.id ? 'Checking…' : 'Check SSL'}
+                </button>
+                <button className="table-action" type="button" disabled={busy} onClick={() => {
+                  if (window.confirm('Remove ' + item.domain + ' from this Commerce storefront? Customers will no longer reach this store on that hostname.')) {
+                    setBusyId(item.id); void perform({ action: 'remove', id: item.id });
+                  }
+                }}>Remove</button>
+              </div>
+            ) : (
+              <div className="inline-action">
+                <button className="secondary-button" type="button" disabled={busy} onClick={() => { setBusyId(item.id); void perform({ action: 'reconnect', id: item.id }); }}>
+                  {busy && busyId === item.id ? 'Reconnecting…' : 'Reconnect domain'}
+                </button>
+                <small className="muted">Removed {item.removed_at ? new Date(item.removed_at).toLocaleString() : ''}</small>
+              </div>
+            )}
+            {item.last_checked_at ? <small className="muted">Last DNS check {new Date(item.last_checked_at).toLocaleString()}</small> : null}
           </article>
         )) : <div className="empty-state"><strong>No custom domains</strong><p>Connect a domain after your storefront is active.</p></div>}
       </section>

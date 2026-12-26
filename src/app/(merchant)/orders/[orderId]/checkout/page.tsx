@@ -14,6 +14,7 @@ type Props = {
 
 const errorMessages: Record<string, string> = {
   not_configured: 'This payment provider is not configured yet. Add the server credentials before accepting online payments.',
+  customer_email: 'Add a valid email to this order’s customer profile before starting online checkout.',
   provider: 'The provider could not start checkout. No payment has been marked as paid.',
   reference: 'Checkout started but its reference could not be saved. Contact support before retrying.',
   pending: 'Another payment attempt is still pending. Do not switch providers or start a second charge until the first outcome is resolved.',

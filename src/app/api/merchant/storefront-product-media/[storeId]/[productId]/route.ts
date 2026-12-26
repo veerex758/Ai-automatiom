@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
 import { createCommerceAdminClient } from '@/lib/supabase/admin';
 import { canManageStores } from '@/lib/merchant-permissions';
+import { getActiveWorkspaceMembership } from '@/lib/merchant-workspace';
 import { PRODUCT_MEDIA_BUCKET } from '@/lib/product-media';
 
 export const runtime = 'nodejs';
@@ -23,9 +24,11 @@ export async function GET(_request: Request, context: { params: Promise<{ storeI
       .select('id,workspace_id').eq('id', storeId).maybeSingle();
     if (!store) return new NextResponse(null, { status: 404 });
 
-    const { data: membership } = await supabase.from('commerce_workspace_members')
-      .select('role').eq('workspace_id', store.workspace_id).eq('user_id', user.id).maybeSingle();
-    if (!membership || !canManageStores(membership.role)) return new NextResponse(null, { status: 404 });
+    const activeWorkspace = await getActiveWorkspaceMembership(supabase, user.id);
+    const membership = activeWorkspace.membership;
+    if (!membership || membership.workspace_id !== store.workspace_id || !canManageStores(membership.role)) {
+      return new NextResponse(null, { status: 404 });
+    }
 
     const { data: product } = await admin.from('commerce_products')
       .select('media_object_path').eq('id', productId).eq('workspace_id', store.workspace_id).eq('status', 'active').maybeSingle();
