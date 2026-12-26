@@ -294,14 +294,14 @@ as $fn$
     and o.payment_status='paid'
     and exists(select 1 from public.commerce_shipments sh
       where sh.order_id=o.id and sh.workspace_id=o.workspace_id and sh.status='delivered');
-$fn$fn$;
+$fn$;
 revoke all on function commerce_private.get_guest_commerce_review_candidates(text) from public,anon,authenticated;
 grant execute on function commerce_private.get_guest_commerce_review_candidates(text) to service_role;
 
 create or replace function public.get_guest_commerce_review_candidates(p_public_token text)
 returns jsonb language sql security invoker set search_path='' as $fn$
   select commerce_private.get_guest_commerce_review_candidates(p_public_token);
-$fn$fn$;
+$fn$;
 revoke all on function public.get_guest_commerce_review_candidates(text) from public,anon,authenticated;
 grant execute on function public.get_guest_commerce_review_candidates(text) to service_role;
 
@@ -329,7 +329,7 @@ as $fn$
   group by coalesce(c.slug,trim(both '-' from regexp_replace(lower(p.category),'[^a-z0-9]+','-','g'))),coalesce(c.name,p.category)
   order by category_name
   limit greatest(1,least(coalesce(p_limit,48),100));
-$fn$fn$;
+$fn$;
 revoke all on function commerce_private.get_commerce_discovery_categories(integer) from public,anon,authenticated;
 grant execute on function commerce_private.get_commerce_discovery_categories(integer) to anon,authenticated,service_role;
 
@@ -339,7 +339,7 @@ language sql
 stable
 security invoker
 set search_path=''
-as $fn$ select * from commerce_private.get_commerce_discovery_categories(p_limit); $fn$fn$;
+as $fn$ select * from commerce_private.get_commerce_discovery_categories(p_limit); $fn$;
 revoke all on function public.get_commerce_discovery_categories(integer) from public;
 grant execute on function public.get_commerce_discovery_categories(integer) to anon,authenticated;
 
@@ -471,7 +471,7 @@ as $fn$
   group by s.id,s.name,s.slug,w.name,w.slug
   order by s.name,s.id
   limit greatest(1,least(coalesce(p_limit,24),48));
-$fn$fn$;
+$fn$;
 revoke all on function commerce_private.search_commerce_discovery_stores(text,integer) from public,anon,authenticated;
 grant execute on function commerce_private.search_commerce_discovery_stores(text,integer) to anon,authenticated,service_role;
 
@@ -483,7 +483,7 @@ returns table (
 language sql
 stable
 set search_path=''
-as $fn$ select * from commerce_private.search_commerce_discovery_stores(p_query,p_limit); $fn$fn$;
+as $fn$ select * from commerce_private.search_commerce_discovery_stores(p_query,p_limit); $fn$;
 revoke all on function public.get_commerce_discovery_stores(text,integer) from public;
 grant execute on function public.get_commerce_discovery_stores(text,integer) to anon,authenticated;
 
@@ -976,7 +976,7 @@ begin
     'financial_source','commerce_orders.payment_status=paid'
   );
 end;
-$fn$fn$;
+$fn$;
 revoke all on function commerce_private.get_commerce_marketing_summary(uuid,timestamptz,timestamptz) from public,anon,authenticated;
 grant execute on function commerce_private.get_commerce_marketing_summary(uuid,timestamptz,timestamptz) to service_role;
 
@@ -988,7 +988,7 @@ language sql
 stable
 security invoker
 set search_path=''
-as $fn$ select commerce_private.get_commerce_marketing_summary(p_workspace_id,p_since,p_until); $fn$fn$;
+as $fn$ select commerce_private.get_commerce_marketing_summary(p_workspace_id,p_since,p_until); $fn$;
 revoke all on function public.get_commerce_marketing_summary(uuid,timestamptz,timestamptz) from public,anon,authenticated;
 grant execute on function public.get_commerce_marketing_summary(uuid,timestamptz,timestamptz) to service_role;
 
@@ -1021,14 +1021,14 @@ grant execute on function public.get_commerce_marketing_summary(uuid,timestamptz
     'source',v_link.source,'medium',v_link.medium,'campaign',v_link.campaign,'content',v_link.content
   );
 end;
-$fn$fn$;
+$fn$;
 revoke all on function commerce_private.resolve_commerce_share_link(text) from public,anon,authenticated;
 grant execute on function commerce_private.resolve_commerce_share_link(text) to service_role;
 
 create or replace function public.resolve_commerce_share_link(p_token text)
 returns jsonb language sql security invoker set search_path='' as $fn$
   select commerce_private.resolve_commerce_share_link(p_token);
-$fn$fn$;
+$fn$;
 revoke all on function public.resolve_commerce_share_link(text) from public,anon,authenticated;
 grant execute on function public.resolve_commerce_share_link(text) to service_role;
 
@@ -1089,14 +1089,14 @@ grant all on public.commerce_store_share_links,public.commerce_marketing_events,
   on conflict(order_id) do nothing;
   return true;
 end;
-$fn$fn$;
+$fn$;
 revoke all on function commerce_private.attach_commerce_order_attribution(text,text,uuid) from public,anon,authenticated;
 grant execute on function commerce_private.attach_commerce_order_attribution(text,text,uuid) to service_role;
 
 create or replace function public.attach_commerce_order_attribution(p_public_token text,p_share_token text,p_order_id uuid)
 returns boolean language sql security invoker set search_path='' as $fn$
   select commerce_private.attach_commerce_order_attribution(p_public_token,p_share_token,p_order_id);
-$fn$fn$;
+$fn$;
 revoke all on function public.attach_commerce_order_attribution(text,text,uuid) from public,anon,authenticated;
 grant execute on function public.attach_commerce_order_attribution(text,text,uuid) to service_role;
 
@@ -1189,14 +1189,14 @@ grant all on public.commerce_store_share_links,public.commerce_marketing_events,
   returning attempt_count into v_count;
   return v_count<=p_max_requests;
 end;
-$fn$fn$;
+$fn$;
 revoke all on function commerce_private.consume_commerce_coupon_preview_rate_limit(text,integer) from public,anon,authenticated;
 grant execute on function commerce_private.consume_commerce_coupon_preview_rate_limit(text,integer) to service_role;
 
 create or replace function public.consume_commerce_coupon_preview_rate_limit(p_rate_key text,p_max_requests integer default 20)
 returns boolean language sql security invoker set search_path='' as $fn$
   select commerce_private.consume_commerce_coupon_preview_rate_limit(p_rate_key,p_max_requests);
-$fn$fn$;
+$fn$;
 revoke all on function public.consume_commerce_coupon_preview_rate_limit(text,integer) from public,anon,authenticated;
 grant execute on function public.consume_commerce_coupon_preview_rate_limit(text,integer) to service_role;
 
