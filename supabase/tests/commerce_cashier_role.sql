@@ -51,6 +51,9 @@ set local role authenticated;
 select set_config('request.jwt.claim.sub','e9900000-0000-4000-8000-000000000001',true);
 select set_config('request.jwt.claims','{"sub":"e9900000-0000-4000-8000-000000000001","role":"authenticated","aud":"authenticated"}',true);
 
+-- Create the owner order through its authenticated API, then insert the
+-- private delivery-address fixture as the database test owner. Authenticated
+-- clients intentionally have SELECT-only table privileges for this PII table.
 do $$
 declare
   v_owner_order uuid;
@@ -64,32 +67,25 @@ begin
     'owner-transfer-01',
     'bank_transfer'
   );
-  perform set_config('test.cashier.owner_order', v_owner_order::text, true);
+  perform set_config('commerce.test_owner_order_id', v_owner_order::text, true);
 end;
 $$;
 
--- Authenticated merchants can read permitted delivery snapshots but cannot
--- insert them directly. Seed this private fixture as the privileged test session.
 reset role;
-do $$
-declare
-  v_owner_order uuid := current_setting('test.cashier.owner_order', true)::uuid;
-begin
-  insert into public.commerce_order_addresses(
-    workspace_id, order_id, recipient_name, phone, address_line1, city, region, country_code
-  )
-  values (
-    'e9900000-0000-4000-8000-000000000101',
-    v_owner_order,
-    'Private Recipient',
-    '+2348000000000',
-    '1 Private Road',
-    'Lokoja',
-    'Kogi',
-    'NG'
-  );
-end;
-$$;
+
+insert into public.commerce_order_addresses(
+  workspace_id, order_id, recipient_name, phone, address_line1, city, region, country_code
+)
+values (
+  'e9900000-0000-4000-8000-000000000101',
+  current_setting('commerce.test_owner_order_id')::uuid,
+  'Private Recipient',
+  '+2348000000000',
+  '1 Private Road',
+  'Lokoja',
+  'Kogi',
+  'NG'
+);
 
 set local role authenticated;
 select set_config('request.jwt.claim.sub','e9900000-0000-4000-8000-000000000002',true);
@@ -97,12 +93,12 @@ select set_config('request.jwt.claims','{"sub":"e9900000-0000-4000-8000-00000000
 
 do $$
 declare
-  v_owner_order uuid := current_setting('test.cashier.owner_order', true)::uuid;
   v_cashier_order uuid;
   v_count integer;
   v_attempt record;
   v_denied boolean;
 begin
+
   v_cashier_order := public.place_commerce_multi_line_order_with_cash_tender(
     'e9900000-0000-4000-8000-000000000101',
     '[{"variant_id":"e9900000-0000-4000-8000-000000000601","quantity":1}]'::jsonb,
