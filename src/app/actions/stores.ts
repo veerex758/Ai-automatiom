@@ -1,0 +1,80 @@
+'use server';
+
+import { revalidatePath } from 'next/cache';
+import { redirect } from 'next/navigation';
+import { getMerchantContext } from '@/lib/merchant';
+
+function field(formData: FormData, name: string) {
+  return String(formData.get(name) ?? '').trim();
+}
+
+const STORE_SLUG_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+
+export async function createStoreAction(formData: FormData) {
+  const { supabase, workspace, role } = await getMerchantContext();
+  if (!['owner', 'admin'].includes(role)) redirect('/stores?error=permission');
+
+  const name = field(formData, 'name');
+  const slug = field(formData, 'slug')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '');
+
+  if (name.length < 2 || name.length > 120 || !slug || slug.length > 80 || !STORE_SLUG_PATTERN.test(slug)) {
+    redirect('/stores?error=invalid');
+  }
+
+  const { error } = await supabase.from('commerce_stores').insert({
+    workspace_id: workspace.id,
+    name,
+    slug,
+    status: 'draft'
+  });
+
+  if (error) redirect('/stores?error=save');
+  revalidatePath('/stores');
+  redirect('/store-builder?store=' + encodeURIComponent(slug) + '&created=1');
+}
+
+export async function updateStoreIdentityAction(formData: FormData) {
+  const { supabase, workspace, role } = await getMerchantContext();
+  if (!['owner', 'admin'].includes(role)) redirect('/stores?error=permission');
+
+  const storeId = field(formData, 'store_id');
+  const name = field(formData, 'name');
+  const slug = field(formData, 'slug')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '');
+  const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+  if (!uuid.test(storeId) || name.length < 2 || name.length > 120
+    || !slug || slug.length > 80 || !STORE_SLUG_PATTERN.test(slug)) {
+    redirect('/stores?error=identity_invalid');
+  }
+
+  const { data: currentStore, error: lookupError } = await supabase
+    .from('commerce_stores')
+    .select('id,slug')
+    .eq('id', storeId)
+    .eq('workspace_id', workspace.id)
+    .maybeSingle();
+
+  if (lookupError || !currentStore) redirect('/stores?error=identity_save');
+
+  const { error } = await supabase
+    .from('commerce_stores')
+    .update({ name, slug })
+    .eq('id', storeId)
+    .eq('workspace_id', workspace.id);
+
+  if (error) {
+    redirect('/stores?error=' + (error.code === '23505' ? 'identity_conflict' : 'identity_save'));
+  }
+
+  revalidatePath('/stores');
+  revalidatePath('/store-builder');
+  revalidatePath('/s/' + workspace.slug + '/' + currentStore.slug);
+  revalidatePath('/s/' + workspace.slug + '/' + slug);
+  redirect('/stores?updated=1');
+}

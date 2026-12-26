@@ -1,4 +1,4 @@
-import { createHash, randomUUID } from 'node:crypto';
+import { createHash, createHmac, randomUUID } from 'node:crypto';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { expect, test, type Page } from '@playwright/test';
 
@@ -28,6 +28,12 @@ const e2eCustomerEmail = 'commerce-e2e-buyer-' + randomUUID() + '@example.test';
 const e2eCustomerPhone = '+2348012345678';
 const invitedManagerEmail = 'commerce-e2e-manager-' + randomUUID() + '@example.test';
 const ownerEmail = 'commerce-e2e-' + randomUUID() + '@example.test';
+const socialMetaAppSecret = 'commerce-e2e-meta-webhook-secret-2026';
+const socialNumericId = BigInt('0x' + randomUUID().replaceAll('-', '').slice(0, 12)).toString().padStart(12, '0');
+const socialPhoneNumberId = '1' + socialNumericId;
+const socialWabaId = '2' + socialNumericId;
+const socialBuyerPhone = '+23480' + BigInt('0x' + randomUUID().replaceAll('-', '').slice(0, 8)).toString().padStart(8, '0').slice(-8);
+const socialProviderMessageId = 'wamid.' + randomUUID().replaceAll('-', '').toUpperCase();
 
 type TestTable<Row> = { Row: Row; Insert: Partial<Row>; Update: Partial<Row>; Relationships: [] };
 type TestDatabase = {
@@ -40,7 +46,7 @@ type TestDatabase = {
       commerce_order_items: TestTable<{ id: string; workspace_id: string; order_id: string; variant_id: string; location_id: string; title_snapshot: string; sku_snapshot: string | null; quantity: number; unit_price_minor: number }>;
       commerce_workspace_invitations: TestTable<{ id: string; workspace_id: string; email: string; role: string; token_hash: string; status: string; expires_at: string; accepted_at: string | null; accepted_by: string | null }>;
       commerce_inventory_locations: TestTable<{ id: string; workspace_id: string; name: string }>;
-      commerce_product_variants: TestTable<{ id: string; workspace_id: string; sku: string | null; price_minor: number; currency: string; option_values: Record<string, string> }>;
+      commerce_product_variants: TestTable<{ id: string; workspace_id: string; sku: string | null; price_minor: number; cost_minor: number; currency: string; option_values: Record<string, string> }>;
       commerce_inventory_levels: TestTable<{ workspace_id: string; variant_id: string; location_id: string; quantity_on_hand: number; quantity_reserved: number }>;
       commerce_orders: TestTable<{ id: string; workspace_id: string; order_number: string; payment_status: string; total_minor: number; currency: string; status: string; created_at: string }>;
       commerce_payment_attempts: TestTable<{ id: string; workspace_id: string; order_id: string; provider: string; amount_minor: number; currency: string; status: string; verified_at: string | null; cash_tendered_minor: number | null; cash_change_minor: number | null }>;
@@ -200,12 +206,144 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
     expect(membership?.role).toBe('owner');
   });
 
+  test('signed WhatsApp webhooks synchronize a deduplicated Social inbox conversation', async ({ page, request }) => {
+    expect(admin).toBeDefined();
+    expect(workspaceId).toBeTruthy();
+    const testAdmin = admin as unknown as SupabaseClient;
+
+    const { error: integrationError } = await testAdmin.from('commerce_whatsapp_integrations').insert({
+      workspace_id: workspaceId,
+      waba_id: socialWabaId,
+      phone_number_id: socialPhoneNumberId,
+      display_phone_number: '+1 555 0100',
+      verified_name: 'Commerce E2E WhatsApp',
+      access_token_ciphertext: 'synthetic-encrypted-token',
+      access_token_iv: 'synthetic-iv',
+      access_token_tag: 'synthetic-tag',
+      status: 'active',
+      connected_by: ownerUserId,
+      last_verified_at: new Date().toISOString()
+    });
+    expect(integrationError).toBeNull();
+
+    const payload = {
+      object: 'whatsapp_business_account',
+      entry: [{
+        id: socialWabaId,
+        changes: [{
+          field: 'messages',
+          value: {
+            messaging_product: 'whatsapp',
+            metadata: {
+              display_phone_number: '+1 555 0100',
+              phone_number_id: socialPhoneNumberId
+            },
+            contacts: [{
+              profile: { name: 'Social E2E Buyer' },
+              wa_id: socialBuyerPhone.slice(1)
+            }],
+            messages: [{
+              from: socialBuyerPhone.slice(1),
+              id: socialProviderMessageId,
+              timestamp: String(Math.floor(Date.now() / 1000)),
+              type: 'text',
+              text: { body: 'I would like to place an order from WhatsApp.' }
+            }]
+          }
+        }]
+      }]
+    };
+    const rawBody = JSON.stringify(payload);
+    const invalidSignature = 'sha256=' + '0'.repeat(64);
+    const invalidResponse = await request.post('/api/webhooks/whatsapp', {
+      data: rawBody,
+      headers: { 'Content-Type': 'application/json', 'x-hub-signature-256': invalidSignature }
+    });
+    expect(invalidResponse.status()).toBe(401);
+
+    const signature = 'sha256=' + createHmac('sha256', socialMetaAppSecret).update(rawBody).digest('hex');
+    const acceptedResponse = await request.post('/api/webhooks/whatsapp', {
+      data: rawBody,
+      headers: { 'Content-Type': 'application/json', 'x-hub-signature-256': signature }
+    });
+    expect(acceptedResponse.status()).toBe(200);
+    const accepted = await acceptedResponse.json() as { received: boolean; processed: number };
+    expect(accepted.received).toBe(true);
+    expect(accepted.processed).toBe(1);
+
+    const replayResponse = await request.post('/api/webhooks/whatsapp', {
+      data: rawBody,
+      headers: { 'Content-Type': 'application/json', 'x-hub-signature-256': signature }
+    });
+    expect(replayResponse.status()).toBe(200);
+    const replay = await replayResponse.json() as { received: boolean; processed: number };
+    expect(replay.processed).toBe(0);
+
+    const { data: channel, error: channelError } = await testAdmin.from('commerce_social_channels')
+      .select('id,provider,connection_status')
+      .eq('workspace_id', workspaceId)
+      .eq('provider', 'whatsapp_business')
+      .eq('provider_account_id', socialPhoneNumberId)
+      .single();
+    if (channelError || !channel) throw new Error('Verified Social Commerce WhatsApp channel was not persisted.');
+    expect(channel.connection_status).toBe('connected');
+
+    const { data: contact, error: contactError } = await testAdmin.from('commerce_social_contacts')
+      .select('id,customer_id,legacy_whatsapp_contact_id,display_name,phone_e164')
+      .eq('workspace_id', workspaceId)
+      .eq('provider', 'whatsapp_business')
+      .eq('provider_contact_id', socialBuyerPhone)
+      .single();
+    if (contactError || !contact) throw new Error('Social Commerce contact was not persisted.');
+    expect(contact.display_name).toBe('Social E2E Buyer');
+    expect(contact.phone_e164).toBe(socialBuyerPhone);
+    expect(contact.customer_id).toBeTruthy();
+    expect(contact.legacy_whatsapp_contact_id).toBeTruthy();
+
+    const { data: customer, error: customerError } = await testAdmin.from('commerce_customers')
+      .select('id,phone')
+      .eq('workspace_id', workspaceId)
+      .eq('id', contact.customer_id)
+      .single();
+    if (customerError || !customer) throw new Error('CRM customer was not synchronized.');
+    expect(customer.phone).toBe(socialBuyerPhone);
+
+    const { data: conversation, error: conversationError } = await testAdmin.from('commerce_social_conversations')
+      .select('id,unread_count,last_message_preview')
+      .eq('workspace_id', workspaceId)
+      .eq('channel_id', channel.id)
+      .eq('contact_id', contact.id)
+      .single();
+    if (conversationError || !conversation) throw new Error('Unified inbox conversation was not persisted.');
+    expect(conversation.unread_count).toBe(1);
+    expect(conversation.last_message_preview).toBe('I would like to place an order from WhatsApp.');
+
+    const { data: messages, error: messagesError } = await testAdmin.from('commerce_social_messages')
+      .select('id,provider_message_id,direction,body,delivery_status')
+      .eq('workspace_id', workspaceId)
+      .eq('conversation_id', conversation.id)
+      .eq('provider_message_id', socialProviderMessageId);
+    if (messagesError || !messages) throw new Error('Unified inbox message history could not be read.');
+    expect(messages).toHaveLength(1);
+    expect(messages[0].direction).toBe('inbound');
+    expect(messages[0].delivery_status).toBe('received');
+
+    await page.goto('/social');
+    await expect(page.getByRole('heading', { name: 'Social commerce', exact: true })).toBeVisible();
+    await expect(page.getByRole('cell', { name: 'WhatsApp Business' }).first()).toBeVisible();
+    await page.getByRole('link', { name: 'Social E2E Buyer' }).click();
+    await expect(page.getByRole('heading', { name: 'Social E2E Buyer', exact: true })).toBeVisible();
+    await expect(page.getByText('I would like to place an order from WhatsApp.')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Send WhatsApp reply' })).toBeVisible();
+  });
+
   test('merchant creates a product and variant, activates the item, and rejects a corrupt image', async ({ page }) => {
     await page.goto('/products');
     await page.locator('#new-product input[name="title"]').fill(productTitle);
     await page.locator('#new-product textarea[name="description"]').fill('Synthetic product used to verify the full Commerce journey.');
     await page.locator('#new-product input[name="sku"]').fill(baseSku);
     await page.locator('#new-product input[name="price"]').fill('125.00');
+    await page.locator('#new-product input[name="cost"]').fill('40.00');
     await page.locator('#new-product input[name="initial_stock"]').fill('10');
     await page.locator('#new-product select[name="location_id"]').selectOption({ label: 'Main location' });
     await page.locator('#new-product').getByRole('button', { name: 'Save product' }).click();
@@ -226,6 +364,7 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
     await addVariantDetails.locator('input[name="variant_title"]').fill(variantTitle);
     await addVariantDetails.locator('input[name="variant_sku"]').fill(variantSku);
     await addVariantDetails.locator('input[name="variant_price"]').fill('175.00');
+    await addVariantDetails.locator('input[name="variant_cost"]').fill('60.00');
     await addVariantDetails.locator('textarea[name="option_values"]').fill('{"Colour":"Blue","Size":"Large"}');
     await addVariantDetails.locator('input[name="initial_stock"]').fill('5');
     await addVariantDetails.locator('select[name="location_id"]').selectOption({ label: 'Main location' });
@@ -236,12 +375,13 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
     await expect(variantDetails.locator('summary')).toContainText('Colour: Blue');
     const { data: optionVariant, error: optionVariantError } = await admin!
       .from('commerce_product_variants')
-      .select('id,option_values')
+.select('id,option_values,cost_minor')
       .eq('workspace_id', workspaceId)
       .eq('sku', variantSku)
       .single();
     expect(optionVariantError).toBeNull();
     expect(optionVariant?.option_values).toEqual({ Colour: 'Blue', Size: 'Large' });
+    expect(optionVariant?.cost_minor).toBe(6_000);
 
     // Invalid bytes declared as PNG must not reach the private storage bucket.
     productRow = page.locator('.product-management-row').filter({ hasText: productTitle });
@@ -258,13 +398,23 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
     await loadBaseVariantRecord();
     const { data: variantRow, error: variantError } = await admin!
       .from('commerce_product_variants')
-      .select('id,price_minor,currency')
+.select('id,price_minor,cost_minor,currency')
       .eq('workspace_id', workspaceId)
       .eq('sku', variantSku)
       .single();
     expect(variantError).toBeNull();
     expect(variantRow?.price_minor).toBe(17_500);
+    expect(variantRow?.cost_minor).toBe(6_000);
     expect(variantRow?.currency).toBe('NGN');
+
+    const { data: baseCostRow, error: baseCostError } = await admin!
+      .from('commerce_product_variants')
+      .select('cost_minor')
+      .eq('workspace_id', workspaceId)
+      .eq('sku', baseSku)
+      .single();
+    expect(baseCostError).toBeNull();
+    expect(baseCostRow?.cost_minor).toBe(4_000);
   });
 
   test('merchant creates a customer profile and sees the persisted contact details', async ({ page }) => {
@@ -298,7 +448,7 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
     expect(workspaceId).toBeTruthy();
 
     await page.goto('/team');
-    await expect(page.getByRole('heading', { name: 'Team', exact: true })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Team & permissions', exact: true })).toBeVisible();
     await page.getByLabel('Team member email').fill(invitedManagerEmail);
     await page.getByLabel('Workspace role').selectOption('manager');
     await page.getByRole('button', { name: 'Create invitation' }).click();
@@ -366,7 +516,11 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
       await expect(invitedPage).toHaveURL(/\/invite\/accept\?token=.*&error=accept$/);
 
       await page.reload();
-      await expect(page.locator('.invitation-row').filter({ hasText: invitedManagerEmail })).toContainText('accepted');
+      const invitationHistory = page.locator('section.surface-card')
+        .filter({ has: page.getByRole('heading', { name: 'Invitations', exact: true }) });
+      const acceptedInvitationRow = invitationHistory.locator('.invitation-row')
+        .filter({ hasText: invitedManagerEmail });
+      await expect(acceptedInvitationRow).toContainText('accepted');
     } finally {
       await invitedContext.close();
     }
@@ -389,21 +543,24 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
     expect(initialLevel?.quantity_on_hand).toBe(10);
     expect(initialLevel?.quantity_reserved).toBe(0);
 
-    await page.getByLabel('Product variant').selectOption(baseVariantId!);
-    await page.locator('select[name="location_id"]').selectOption(locationId!);
-    await page.getByLabel('Quantity change').fill('-99');
-    await page.getByLabel('Reason').fill('E2E oversell prevention check');
-    await page.getByRole('button', { name: 'Save adjustment' }).click();
+    const adjustmentForm = page.locator('section.surface-card')
+      .filter({ has: page.getByRole('heading', { name: 'Adjust stock', exact: true }) })
+      .locator('form');
+    await adjustmentForm.getByLabel('Product variant').selectOption(baseVariantId!);
+    await adjustmentForm.getByLabel('Location').selectOption(locationId!);
+    await adjustmentForm.getByLabel('Quantity change').fill('-99');
+    await adjustmentForm.getByLabel('Reason').fill('E2E oversell prevention check');
+    await adjustmentForm.getByRole('button', { name: 'Save adjustment' }).click();
     // The isolated DB-backed server action can take slightly over five seconds
     // under mobile Chromium load; keep the exact rejection redirect assertion.
     await expect(page).toHaveURL(/\/inventory\?error=adjust$/, { timeout: 15_000 });
-    await expect(page.getByText(/Stock could not be adjusted/)).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByText('The stock change could not be saved.')).toBeVisible({ timeout: 15_000 });
 
-    await page.getByLabel('Product variant').selectOption(baseVariantId!);
-    await page.locator('select[name="location_id"]').selectOption(locationId!);
-    await page.getByLabel('Quantity change').fill('2');
-    await page.getByLabel('Reason').fill('E2E synthetic goods receipt');
-    await page.getByRole('button', { name: 'Save adjustment' }).click();
+    await adjustmentForm.getByLabel('Product variant').selectOption(baseVariantId!);
+    await adjustmentForm.getByLabel('Location').selectOption(locationId!);
+    await adjustmentForm.getByLabel('Quantity change').fill('2');
+    await adjustmentForm.getByLabel('Reason').fill('E2E synthetic goods receipt');
+    await adjustmentForm.getByRole('button', { name: 'Save adjustment' }).click();
     await expect(page).toHaveURL(/\/inventory\?adjusted=1$/, { timeout: 15_000 });
     await expect(page.getByText('Stock adjustment saved.')).toBeVisible();
 
@@ -419,13 +576,43 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
     expect(adjustedLevel?.quantity_reserved).toBe(0);
   });
 
+  test('merchant can create, customise and rename a draft store', async ({ page }) => {
+    await page.goto('/stores');
+    const storeSlug = 'workflow-qa-' + Date.now().toString(36);
+    const storeName = 'Workflow QA ' + storeSlug;
+    const createForm = page.locator('section.surface-card.form-card').filter({ hasText: 'Create a store' }).locator('form');
+    await createForm.getByLabel('Store name').fill(storeName);
+    await createForm.getByLabel('Store URL slug').fill(storeSlug);
+    await createForm.getByRole('button', { name: 'Create store' }).click();
+
+    await expect(page).toHaveURL(/\/store-builder\?store=.*&created=1$/, { timeout: 15_000 });
+    await expect(page.getByRole('heading', { name: 'Store Builder', exact: true })).toBeVisible();
+    await expect(page.getByText('Store created. Your Store Builder is ready: customise the design and save it as a private draft.')).toBeVisible();
+
+    await page.goto('/stores');
+    const storeRow = page.locator('.store-row').filter({ hasText: storeName });
+    await expect(storeRow.getByRole('link', { name: 'Customise store' })).toBeVisible();
+    await storeRow.locator('details.store-row-edit summary').click();
+    const renamedStore = storeName + ' Updated';
+    const renamedSlug = storeSlug + '-updated';
+    await storeRow.getByLabel('Store name').fill(renamedStore);
+    await storeRow.getByLabel('Store URL slug').fill(renamedSlug);
+    await storeRow.getByRole('button', { name: 'Save store details' }).click();
+
+    await expect(page.getByText('Store details updated. Your catalogue and saved designs are unchanged.')).toBeVisible();
+    const updatedRow = page.locator('.store-row').filter({ hasText: renamedStore });
+    await expect(updatedRow).toContainText('/' + renamedSlug);
+    await expect(updatedRow.getByRole('link', { name: 'Customise store' })).toBeVisible();
+  });
+
   test('store builder edits branding, uploads a logo, manages pages, restores versions and publishes', async ({ page, browser }, testInfo) => {
     await page.goto('/stores');
-    if (await page.getByRole('button', { name: 'Publish', exact: true }).count()) {
-      await page.getByRole('button', { name: 'Publish', exact: true }).click();
+    const mainStoreRow = page.locator('.store-row').filter({ hasText: '/main' });
+    if (await mainStoreRow.getByRole('button', { name: 'Activate storefront', exact: true }).count()) {
+      await mainStoreRow.getByRole('button', { name: 'Activate storefront', exact: true }).click();
       await expect(page.getByText('Your storefront is live.')).toBeVisible();
     } else {
-      await expect(page.getByRole('button', { name: 'Unpublish', exact: true })).toBeVisible();
+      await expect(mainStoreRow.getByRole('button', { name: 'Pause storefront', exact: true })).toBeVisible();
     }
 
     await page.goto('/store-builder');
@@ -458,25 +645,37 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
     // Attach the actual PNGs to the E2E report and assert that each preset produces
     // a distinct render. This avoids inventing golden baselines before the isolated
     // Supabase-backed browser suite can be run to establish them.
-    const visualPresets = ['Atelier', 'Studio', 'Market', 'Luxe', 'Bold', 'Nature'];
+    const visualPresets = [
+      { id: 'atelier', name: 'Atelier' },
+      { id: 'studio', name: 'Studio' },
+      { id: 'market', name: 'Market' },
+      { id: 'luxe', name: 'Luxe' },
+      { id: 'bold', name: 'Bold' },
+      { id: 'nature', name: 'Nature' }
+    ];
     const desktopRenderHashes = new Set<string>();
     const mobileRenderHashes = new Set<string>();
     const previewRenderer = page.locator('.store-builder-preview-frame > main[data-storefront-renderer="true"]');
     for (const preset of visualPresets) {
-      const presetCard = page.locator('.store-builder-preset').filter({ hasText: preset });
+      // Select by the stable preset ID used by the Store Builder's radio input.
+      // Matching visible label text is brittle because the card contains nested
+      // artwork and descriptive text before the preset name.
+      const presetRadio = page.locator('input[name="design-preview"][value="' + preset.id + '"]');
+      const presetCard = page.locator('label.store-builder-preset').filter({ has: presetRadio });
+      await expect(presetCard).toHaveCount(1);
       await presetCard.click();
-      await expect(presetCard.getByRole('radio')).toBeChecked();
+      await expect(presetRadio).toBeChecked();
       await expect(previewRenderer).toBeVisible();
       await page.getByRole('button', { name: 'Desktop', exact: true }).click();
       const desktopRender = await previewRenderer.screenshot({ animations: 'disabled' });
       desktopRenderHashes.add(createHash('sha256').update(desktopRender).digest('hex'));
-      await testInfo.attach(`storefront-${preset.toLowerCase()}-desktop`, {
+      await testInfo.attach(`storefront-${preset.id}-desktop`, {
         body: desktopRender, contentType: 'image/png'
       });
       await page.getByRole('button', { name: 'Mobile', exact: true }).click();
       const mobileRender = await previewRenderer.screenshot({ animations: 'disabled' });
       mobileRenderHashes.add(createHash('sha256').update(mobileRender).digest('hex'));
-      await testInfo.attach(`storefront-${preset.toLowerCase()}-mobile`, {
+      await testInfo.attach(`storefront-${preset.id}-mobile`, {
         body: mobileRender, contentType: 'image/png'
       });
     }
@@ -812,11 +1011,12 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
 
   test('store publication, storefront search, cart persistence, and delivery-gated checkout fail safely', async ({ page }) => {
     await page.goto('/stores');
-    if (await page.getByRole('button', { name: 'Publish', exact: true }).count()) {
-      await page.getByRole('button', { name: 'Publish', exact: true }).click();
+    const mainStoreRow = page.locator('.store-row').filter({ hasText: '/main' });
+    if (await mainStoreRow.getByRole('button', { name: 'Activate storefront', exact: true }).count()) {
+      await mainStoreRow.getByRole('button', { name: 'Activate storefront', exact: true }).click();
       await expect(page.getByText('Your storefront is live.')).toBeVisible();
     } else {
-      await expect(page.getByRole('button', { name: 'Unpublish', exact: true })).toBeVisible();
+      await expect(mainStoreRow.getByRole('button', { name: 'Pause storefront', exact: true })).toBeVisible();
     }
 
     await page.goto('/s/' + workspaceSlug + '/main');
@@ -864,6 +1064,30 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
       .eq('workspace_id', workspaceId);
     expect(error).toBeNull();
     expect(orders).toHaveLength(0);
+  });
+
+  test('online POS rejects a walk-in buyer before creating an unpaid order', async ({ page }) => {
+    expect(admin).toBeDefined();
+    const { count: beforeCount, error: beforeError } = await admin!
+      .from('commerce_orders')
+      .select('id', { count: 'exact', head: true })
+      .eq('workspace_id', workspaceId);
+    expect(beforeError).toBeNull();
+
+    await page.goto('/pos');
+    await page.getByLabel('Customer (optional for cash; required for online checkout)').selectOption('');
+    await page.getByLabel('Payment method').selectOption('paystack');
+    await page.getByRole('button', { name: 'Create order' }).click();
+
+    await expect(page).toHaveURL(/\/pos\?error=customer_email$/);
+    await expect(page.getByText('Online checkout needs a customer selected with a valid email address. No payment order was created.')).toBeVisible();
+
+    const { count: afterCount, error: afterError } = await admin!
+      .from('commerce_orders')
+      .select('id', { count: 'exact', head: true })
+      .eq('workspace_id', workspaceId);
+    expect(afterError).toBeNull();
+    expect(afterCount).toBe(beforeCount);
   });
 
   test('POS creates a paid cash order, stores tender and change, and renders a private-data-safe receipt', async ({ page }) => {
@@ -916,7 +1140,7 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
     await expect(page.getByRole('heading', { name: 'WhatsApp orders', exact: true })).toBeVisible();
     await page.getByLabel('Customer name').fill('Synthetic WhatsApp Buyer');
     await page.getByLabel('WhatsApp number').fill('+2348012345678');
-    await page.getByLabel('Email (optional)').fill('whatsapp-buyer@example.test');
+    await page.getByLabel('Email (required for Paystack / Flutterwave)').fill('whatsapp-buyer@example.test');
     await page.getByLabel('Product').selectOption(baseVariantId!);
     await page.getByLabel('Stock location').selectOption(locationId!);
     await page.getByLabel('Quantity').fill('1');

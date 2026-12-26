@@ -4,8 +4,9 @@ import { getMerchantContext } from '@/lib/merchant';
 import { canManageStores } from '@/lib/merchant-permissions';
 import { getStorefrontDraftTheme, getStorefrontThemeConcurrencyState, getStorefrontThemeRevisions, hasStorefrontThemeDraft } from '@/lib/storefront-theme';
 import { formatMinorAmount } from '@/lib/money';
+import { createCommerceAdminClient } from '@/lib/supabase/admin';
 
-type Props = { searchParams: Promise<{ store?: string; saved?: string; published?: string; restored?: string; rolled_back?: string; error?: string }> };
+type Props = { searchParams: Promise<{ store?: string; created?: string; saved?: string; published?: string; restored?: string; rolled_back?: string; error?: string }> };
 type StoreRow = { id: string; name: string; slug: string; status: string };
 type ProductRow = {
   id: string;
@@ -41,8 +42,9 @@ export default async function StoreBuilderPage({ searchParams }: Props) {
     );
   }
 
+  const commerceAdmin = createCommerceAdminClient();
   const [channelResult, productResult, publicationResult, domainResult] = await Promise.all([
-    supabase.from('commerce_sales_channels').select('settings').eq('workspace_id', workspace.id).eq('kind', 'online_store').maybeSingle(),
+    commerceAdmin.from('commerce_sales_channels').select('settings').eq('workspace_id', workspace.id).eq('kind', 'online_store').maybeSingle(),
     supabase.from('commerce_products')
       .select('id,title,description,category,tags,media_object_path,commerce_product_variants(title,option_values,price_minor,currency)')
       .eq('workspace_id', workspace.id)
@@ -86,6 +88,7 @@ export default async function StoreBuilderPage({ searchParams }: Props) {
 
   return (
     <>
+      {params.created === '1' ? <p className="notice-success">Store created. Your Store Builder is ready: customise the design and save it as a private draft.</p> : null}
       {params.error === 'permission' ? <p className="notice-error">Only workspace owners and admins can save storefront designs.</p> : null}
       {params.error === 'invalid' || params.error === 'save' ? <p className="notice-error">The design could not be saved. Check the headline and supporting text, then try again.</p> : null}
       {params.error === 'store_draft' ? <p className="notice-error">Activate this store from Stores & channels before publishing its design.</p> : null}
@@ -95,6 +98,7 @@ export default async function StoreBuilderPage({ searchParams }: Props) {
       {params.error === 'conflict' ? <p className="notice-error">This storefront changed in another editor. Reload the latest version before continuing; the published design has not been changed.</p> : null}
       {params.error === 'rollback' ? <p className="notice-error">The published theme could not be rolled back. The current live design was left unchanged.</p> : null}
       {params.restored === '1' ? <p className="notice-success">Version restored to a new draft. Review it and publish when ready.</p> : null}
+      {store.status !== 'active' ? <p className="notice-info"><strong>This storefront is still private.</strong> You can customise and save its design now. To make it customer-facing, add an active product with available stock, activate the storefront in <Link href="/stores">Stores &amp; channels</Link>, then return here and publish the design. <Link href="/products">Manage products</Link>.</p> : null}
       {params.rolled_back === '1' ? <p className="notice-success">The selected previous version is now live. Your private draft was preserved.</p> : null}
       <form className="store-builder-store-switcher" action="/store-builder" method="get">
         <label>Store to customise

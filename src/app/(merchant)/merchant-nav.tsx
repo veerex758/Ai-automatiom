@@ -2,7 +2,21 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { canManageCatalogue, canManageOrders, canManageStores, canManageTeam, type MerchantRole } from '@/lib/merchant-permissions';
+import {
+  canAccessCrm,
+  canAccessFinance,
+  canAccessPurchasing,
+  canManageCatalogue,
+  canManageOrders,
+  canManageStores,
+  canManageTeam,
+  canManageInventory,
+  canOperatePos,
+  canReadAutomation,
+  canReadIntegrations,
+  canReadReports,
+  type MerchantRole
+} from '@/lib/merchant-permissions';
 
 type Props = { role: MerchantRole; showOperations?: boolean };
 
@@ -23,36 +37,48 @@ export default function MerchantNav({ role, showOperations = false }: Props) {
       </nav>
     );
   }
+
   const showTeam = canManageTeam(role);
-  const canManageCatalogueRole = canManageCatalogue;
   const showStoreBuilder = canManageStores(role);
+  const showPurchasing = canAccessPurchasing(role);
+  const showCrm = canAccessCrm(role);
+  const showFinance = canAccessFinance(role);
+  const showReports = canReadReports(role);
+  const showIntegrations = canReadIntegrations(role);
+  const showAutomation = canReadAutomation(role);
+  const showInventory = canManageInventory(role);
   const sections = [
     {
       label: 'WORKSPACE',
       items: [
         { href: '/dashboard', label: 'Overview', icon: '◫' },
-        ...(canManageOrders(role) ? [{ href: '/analytics', label: 'Analytics', icon: '▥' }, { href: '/ai-operations', label: 'AI operations', icon: '✧' }, { href: '/payments/recovery', label: 'Payment recovery', icon: '↻' }] : []),
-        ...(showTeam ? [{ href: '/team', label: 'Team', icon: '♧' }] : []),
-        ...(showStoreBuilder ? [{ href: '/developer', label: 'Developer tools', icon: '⌘' }] : []),
-        ...(showOperations && (role === 'owner' || role === 'admin') ? [{ href: '/operations', label: 'Platform operations', icon: '◷' }] : [])
+        ...(showReports ? [{ href: '/analytics', label: 'Analytics', icon: '▥' }, { href: '/reports', label: 'Business reports', icon: '▤' }] : []),
+        ...(canManageOrders(role) ? [{ href: '/ai-operations', label: 'AI operations', icon: '✧' }, { href: '/payments/recovery', label: 'Payment recovery', icon: '↻' }] : []),
+        ...(showTeam ? [{ href: '/team', label: 'Team & permissions', icon: '♧' }] : []),
+        ...(showIntegrations ? [{ href: '/integrations', label: 'Integrations', icon: '⌘' }] : []),
+        ...(showAutomation ? [{ href: '/automation', label: 'Automation', icon: '◷' }] : []),
+        ...(showOperations && (role === 'owner' || role === 'admin') ? [{ href: '/operations', label: 'Platform operations', icon: '◴' }] : [])
       ]
     },
     {
       label: 'MANAGE',
       items: [
-        { href: '/orders', label: 'Orders', icon: '▤' },
+        ...(canManageOrders(role) ? [{ href: '/orders', label: 'Orders', icon: '▤' }] : []),
         { href: '/products', label: 'Products', icon: '◇' },
-        ...(canManageCatalogueRole(role) ? [{ href: '/catalogue/taxonomy', label: 'Categories & collections', icon: '▧' }] : []),
-        { href: '/inventory', label: 'Inventory', icon: '▦' },
+        ...(canManageCatalogue(role) ? [{ href: '/catalogue/taxonomy', label: 'Categories & collections', icon: '▧' }] : []),
+        ...(showInventory ? [{ href: '/inventory', label: 'Inventory & warehouses', icon: '▦' }] : []),
+        ...(showPurchasing ? [{ href: '/suppliers', label: 'Suppliers', icon: '▱' }, { href: '/purchasing', label: 'Purchasing', icon: '⇄' }] : []),
+        ...(showCrm ? [{ href: '/crm', label: 'CRM & relationships', icon: '♙' }] : []),
+        ...(showFinance ? [{ href: '/finance', label: 'Finance & accounting', icon: '▨' }] : []),
         ...(canManageOrders(role) ? [{ href: '/shipping', label: 'Shipping & tracking', icon: '⌁' }] : []),
-        { href: '/customers', label: 'Customers', icon: '♙' }
+        ...(showCrm ? [{ href: '/customers', label: 'Customers', icon: '♧' }] : [])
       ]
     },
     {
       label: 'SELL',
       items: [
-        { href: '/pos', label: 'Point of sale', icon: '▣' },
-        { href: '/whatsapp', label: 'WhatsApp orders', icon: '◉' },
+        ...(canOperatePos(role) ? [{ href: '/pos', label: 'Point of sale', icon: '▣' }] : []),
+        { href: '/social', label: 'Social commerce', icon: '◉' },
         { href: '/stores', label: 'Stores & channels', icon: '⌂' },
         ...(showStoreBuilder ? [{ href: '/store-builder', label: 'Store Builder', icon: '✦' }, { href: '/domains', label: 'Custom domains', icon: '◎' }] : []),
         { href: '/dropshipping', label: 'Dropshipping', icon: '↗' }

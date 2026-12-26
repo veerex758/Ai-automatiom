@@ -1,5 +1,6 @@
 import { redirect } from 'next/navigation';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
+import type { MerchantRole } from '@/lib/merchant-permissions';
 
 export async function getMerchantContext() {
   const supabase = await createSupabaseServerClient();
@@ -49,6 +50,6 @@ export async function getMerchantContext() {
     workspace,
     accountId: accountResult.data?.account_id ?? null,
     businessId: businessResult.data?.public_id ?? null,
-    role: membership.role as 'owner' | 'admin' | 'manager' | 'cashier' | 'staff'
+    role: membership.role as MerchantRole
   };
 }
