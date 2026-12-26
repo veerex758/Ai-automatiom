@@ -35,7 +35,7 @@ export async function GET(request: Request) {
   }
   const { data: conversations, error: conversationError } = await supabase.from('commerce_ai_conversations')
     .select('id,title,last_message_at,created_at').eq('workspace_id', membership.workspace_id).eq('user_id', user.id)
-    .order('last_message_at', { ascending: false }).limit(20);
+    .eq('assistant_type', 'operations').order('last_message_at', { ascending: false }).limit(20);
   if (conversationError) return NextResponse.json({ error: 'Conversation history is not available yet.' }, { status: 503 });
   const requestedId = new URL(request.url).searchParams.get('conversation_id');
   const activeConversation = requestedId
@@ -135,13 +135,14 @@ export async function POST(request: Request) {
   let conversationId: string;
   if (typeof body.conversation_id === 'string') {
     const { data, error } = await supabase.from('commerce_ai_conversations').select('id')
-      .eq('id', body.conversation_id).eq('workspace_id', membership.workspace_id).eq('user_id', user.id).maybeSingle();
+      .eq('id', body.conversation_id).eq('workspace_id', membership.workspace_id).eq('user_id', user.id)
+      .eq('assistant_type', 'operations').maybeSingle();
     if (error || !data) return NextResponse.json({ error: 'That conversation could not be verified for your account.' }, { status: 404 });
     conversationId = data.id;
   } else {
     const title = promptText.replace(/\s+/g, ' ').slice(0, 120) || 'New conversation';
     const { data, error } = await supabase.from('commerce_ai_conversations')
-      .insert({ workspace_id: membership.workspace_id, user_id: user.id, title }).select('id').single();
+      .insert({ workspace_id: membership.workspace_id, user_id: user.id, assistant_type: 'operations', title }).select('id').single();
     if (error || !data) return NextResponse.json({ error: 'A new conversation could not be created.' }, { status: 503 });
     conversationId = data.id;
   }
