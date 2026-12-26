@@ -109,8 +109,6 @@ export default function StoreBuilderAssistant({
     setBusy(true);
     setError('');
     setNotice('');
-    setMessages((current) => [...current, { role: 'merchant' as const, content: prompt }].slice(-20));
-    setMessage('');
     try {
       const response = await fetch('/api/merchant/store-builder/assistant', {
         method: 'POST',
@@ -135,7 +133,8 @@ export default function StoreBuilderAssistant({
       setConversationId(next.conversationId);
       setResult(next);
       setApplied(false);
-      setMessages((current) => [...current, { role: 'assistant' as const, content: next.message }].slice(-20));
+      setMessages((current) => [...current, { role: 'merchant' as const, content: prompt }, { role: 'assistant' as const, content: next.message }].slice(-20));
+      setMessage('');
     } catch {
       setError('The Store Builder assistant could not be reached. Your current design is unchanged.');
     } finally {
@@ -168,7 +167,7 @@ export default function StoreBuilderAssistant({
       </div>
 
       {historyLoading ? <p className="muted" role="status">Restoring your saved conversation…</p> : null}
-      {historyError ? <p className="notice-error" role="alert">{historyError} Refresh the page before continuing so an older conversation is not overwritten.</p> : null}
+      {historyError ? <p className="notice-error" role="alert">{historyError} Sending is disabled until Commerce can safely restore the saved conversation.</p> : null}
       <div className="store-builder-assistant-thread" aria-live="polite" aria-label="Store Builder conversation">
         {messages.map((entry, index) => (
           <article className={'store-builder-assistant-message is-' + entry.role} key={entry.role + '-' + index}>

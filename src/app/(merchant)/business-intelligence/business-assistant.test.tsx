@@ -31,6 +31,21 @@ describe('Business Assistant UI', () => {
     }));
   });
 
+  it('explains when the Business Intelligence reporting migration is missing', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
+      ok: false,
+      json: async () => ({ error: 'The Business Intelligence reporting migration is not installed in this database yet. Apply the Commerce Business Intelligence migrations after Database CI passes, then ask your question again.' })
+    }));
+    render(<BusinessAssistant currency="NGN" />);
+    fireEvent.change(screen.getByLabelText('What would you like to understand?'), {
+      target: { value: 'How are sales and demand performing?' }
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Ask Business Assistant' }));
+    await waitFor(() => expect(screen.getByRole('alert').textContent).toContain('reporting migration is not installed'));
+    expect((screen.getByLabelText('What would you like to understand?') as HTMLTextAreaElement).value).toBe('How are sales and demand performing?');
+    expect(screen.queryByText('Business Assistant', { selector: 'strong' })).toBeNull();
+  });
+
   it('shows configuration and permission failures without inventing an answer', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
       ok: false,

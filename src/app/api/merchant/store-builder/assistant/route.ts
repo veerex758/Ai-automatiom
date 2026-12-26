@@ -44,6 +44,14 @@ function error(message: string, status: number) {
   return NextResponse.json({ error: message }, { status, headers: { 'Cache-Control': 'no-store' } });
 }
 
+function isMissingSchemaObject(issue: unknown) {
+  if (!issue || typeof issue !== 'object' || !('code' in issue)) return false;
+  const code = String((issue as { code?: unknown }).code ?? '');
+  return ['PGRST202', 'PGRST204', 'PGRST205', '42P01', '42703', '42883'].includes(code);
+}
+
+const CONVERSATION_SETUP_MESSAGE = 'Saved AI conversation storage is not installed in this Commerce database yet. Apply the Commerce AI conversation-history migration after Database CI passes. The send button stays disabled until the existing conversation can be restored safely.';
+
 export async function GET(request: Request) {
   const url = new URL(request.url);
   const storeId = url.searchParams.get('store_id');
@@ -84,7 +92,10 @@ export async function GET(request: Request) {
     .order('last_message_at', { ascending: false })
     .limit(1)
     .maybeSingle();
-  if (conversationError) return error('Conversation history could not be loaded safely.', 503);
+  if (conversationError) return error(
+    isMissingSchemaObject(conversationError) ? CONVERSATION_SETUP_MESSAGE : 'Conversation history could not be loaded safely.',
+    503
+  );
   if (!conversation) {
     return NextResponse.json({ conversationId: null, messages: [] }, {
       headers: { 'Cache-Control': 'no-store' }
@@ -99,7 +110,10 @@ export async function GET(request: Request) {
     .eq('user_id', user.id)
     .order('created_at', { ascending: false })
     .limit(40);
-  if (messagesError) return error('Conversation history could not be loaded safely.', 503);
+  if (messagesError) return error(
+    isMissingSchemaObject(messagesError) ? CONVERSATION_SETUP_MESSAGE : 'Conversation history could not be loaded safely.',
+    503
+  );
 
   return NextResponse.json({
     conversationId: conversation.id,
@@ -210,9 +224,11 @@ export async function POST(request: Request) {
       .eq('assistant_type', 'store_builder')
       .eq('store_id', storeId)
       .maybeSingle();
-    if (existingConversationError || !existingConversation) {
-      return error('That conversation is not available in this workspace.', 404);
-    }
+    if (existingConversationError) return error(
+      isMissingSchemaObject(existingConversationError) ? CONVERSATION_SETUP_MESSAGE : 'That conversation could not be checked safely.',
+      503
+    );
+    if (!existingConversation) return error('That conversation is not available in this workspace.', 404);
     conversationId = existingConversation.id;
   } else {
     const { data: latestConversation, error: latestConversationError } = await supabase
@@ -225,7 +241,10 @@ export async function POST(request: Request) {
       .order('last_message_at', { ascending: false })
       .limit(1)
       .maybeSingle();
-    if (latestConversationError) return error('Conversation history could not be loaded safely.', 503);
+    if (latestConversationError) return error(
+      isMissingSchemaObject(latestConversationError) ? CONVERSATION_SETUP_MESSAGE : 'Conversation history could not be loaded safely.',
+      503
+    );
     if (latestConversation) {
       conversationId = latestConversation.id;
     } else {
@@ -241,7 +260,10 @@ export async function POST(request: Request) {
         .select('id')
         .single();
       if (createConversationError || !createdConversation) {
-        return error('A private Store Builder conversation could not be created.', 503);
+        return error(
+          isMissingSchemaObject(createConversationError) ? CONVERSATION_SETUP_MESSAGE : 'A private Store Builder conversation could not be created.',
+          503
+        );
       }
       conversationId = createdConversation.id;
     }
@@ -255,7 +277,10 @@ export async function POST(request: Request) {
     .eq('user_id', user.id)
     .order('created_at', { ascending: false })
     .limit(12);
-  if (storedMessagesError) return error('Conversation history could not be loaded safely.', 503);
+  if (storedMessagesError) return error(
+    isMissingSchemaObject(storedMessagesError) ? CONVERSATION_SETUP_MESSAGE : 'Conversation history could not be loaded safely.',
+    503
+  );
   const history = (storedMessages ?? []).reverse().map((entry) => ({
     role: entry.role === 'user' ? 'merchant' : 'assistant',
     content: redactCommerceAiSensitiveText(entry.content)
@@ -349,7 +374,10 @@ export async function POST(request: Request) {
         content: safeCurrentMessage,
         request_id: requestId
       });
-    if (userMessageError) return error('The conversation could not be saved. No business operation was executed.', 503);
+    if (userMessageError) return error(
+      isMissingSchemaObject(userMessageError) ? CONVERSATION_SETUP_MESSAGE : 'The conversation could not be saved. No business operation was executed.',
+      503
+    );
 
     const { error: assistantMessageError } = await admin
       .from('commerce_ai_conversation_messages')
@@ -361,7 +389,10 @@ export async function POST(request: Request) {
         content: safePlan.message,
         request_id: requestId
       });
-    if (assistantMessageError) return error('The assistant reply could not be saved. Your store and business data remain unchanged.', 503);
+    if (assistantMessageError) return error(
+      isMissingSchemaObject(assistantMessageError) ? CONVERSATION_SETUP_MESSAGE : 'The assistant reply could not be saved. Your store and business data remain unchanged.',
+      503
+    );
 
     return NextResponse.json({
       conversationId,
