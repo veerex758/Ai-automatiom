@@ -82,13 +82,16 @@ describe('merchant navigation', () => {
   });
 
   it('hides workspace administration from managers and staff', () => {
-    for (const role of ['manager', 'staff'] as const) {
-      const { unmount } = render(<MerchantNav role={role} />);
-      openGroup('Workspace & tools');
-      expect(screen.queryByRole('link', { name: 'Team & permissions' })).toBeNull();
-      expect(screen.queryByRole('link', { name: 'Developer tools' })).toBeNull();
-      unmount();
-    }
+    const manager = render(<MerchantNav role="manager" />);
+    openGroup('Workspace & tools');
+    expect(screen.queryByRole('link', { name: 'Team & permissions' })).toBeNull();
+    expect(screen.queryByRole('link', { name: 'Developer tools' })).toBeNull();
+    manager.unmount();
+
+    render(<MerchantNav role="staff" />);
+    expect(screen.queryByRole('button', { name: /Workspace & tools/i })).toBeNull();
+    expect(screen.queryByRole('link', { name: 'Team & permissions' })).toBeNull();
+    expect(screen.queryByRole('link', { name: 'Developer tools' })).toBeNull();
   });
 
   it('keeps the cashier experience focused on the point of sale', () => {
