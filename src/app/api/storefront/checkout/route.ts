@@ -103,6 +103,10 @@ export async function POST(request: Request) {
   const customerPhone = typeof body.customer.phone === 'string' ? body.customer.phone.trim() : '';
   const items = body.items;
   const idempotencyKey = body.idempotency_key;
+  const couponCode = typeof body.coupon_code === 'string' && body.coupon_code.trim()
+    ? body.coupon_code.trim().toUpperCase() : null;
+  const attributionToken = typeof body.attribution_token === 'string'
+    && /^[a-f0-9]{48}$/.test(body.attribution_token) ? body.attribution_token : null;
   const shippingQuoteId = body.shipping_quote_id;
   const selectedCourierId = body.selected_courier_id;
   const selectedServiceCode = body.selected_service_code;
@@ -136,6 +140,8 @@ export async function POST(request: Request) {
     || deliveryAddress.region.length < 2 || deliveryAddress.region.length > 80
     || (deliveryAddress.postal_code !== null && deliveryAddress.postal_code.length > 16)
     || !countryIsNigeria
+    || (couponCode !== null && !/^[A-Z0-9_-]{3,32}$/.test(couponCode))
+    || (body.coupon_code !== undefined && body.coupon_code !== null && body.coupon_code !== '' && couponCode === null)
     || !Array.isArray(items) || items.length < 1 || items.length > 20) {
     return NextResponse.json({ error: 'Check your contact details, delivery address and cart items.' }, { status: 400 });
   }
@@ -160,6 +166,29 @@ export async function POST(request: Request) {
     const supabase = createCommercePaymentService();
     const cartFingerprint = createCartFingerprint(validatedItems);
     const destinationFingerprint = createDeliveryDestinationFingerprint(deliveryAddress, deliveryLocation);
+    let couponReserved = false;
+    const releaseCouponReservation = async () => {
+      if (!couponCode || !couponReserved) return;
+      await supabase.rpc('release_commerce_coupon_reservation', { p_idempotency_key: idempotencyKey });
+    };
+
+    if (couponCode) {
+      const { data: reservation, error: reservationError } = await supabase.rpc('reserve_commerce_coupon', {
+        p_workspace_slug: workspaceSlug,
+        p_store_slug: storeSlug,
+        p_code: couponCode,
+        p_items: validatedItems,
+        p_idempotency_key: idempotencyKey
+      });
+      if (reservationError || !reservation || reservation.valid !== true) {
+        return NextResponse.json(
+          { error: 'This coupon is invalid, expired, fully used or not eligible for this cart.' },
+          { status: 422 }
+        );
+      }
+      couponReserved = true;
+    }
+
     const { data, error } = await supabase.rpc('create_guest_commerce_order_with_shipping_quote_v2', {
       p_workspace_slug: workspaceSlug,
       p_store_slug: storeSlug,
@@ -180,6 +209,7 @@ export async function POST(request: Request) {
     });
 
     if (error) {
+      await releaseCouponReservation();
       if (error.code === '23514') {
         return NextResponse.json({ error: 'Some items are no longer available. Update your cart and try again.' }, { status: 409 });
       }
@@ -194,12 +224,15 @@ export async function POST(request: Request) {
 
     const order = data as GuestOrderResult | null;
     if (!order) {
+      await releaseCouponReservation();
       return NextResponse.json({ error: 'We could not confirm the order.' }, { status: 503 });
     }
     if (order.error === 'rate_limited') {
+      await releaseCouponReservation();
       return NextResponse.json({ error: 'Too many checkout attempts. Try again in a few minutes.' }, { status: 429 });
     }
     if (order.error === 'payment_environment_mismatch') {
+      await releaseCouponReservation();
       return NextResponse.json(
         { error: 'This order was started in another payment environment. Continue from its original checkout link or contact the seller.' },
         { status: 409 }
@@ -208,12 +241,14 @@ export async function POST(request: Request) {
     if (order.error === 'shipping_quote_unavailable' || order.error === 'shipping_quote_already_used'
       || order.error === 'shipping_quote_expired_or_changed' || order.error === 'shipping_courier_invalid'
       || order.error === 'shipping_quote_mismatch') {
+      await releaseCouponReservation();
       return NextResponse.json(
         { error: 'Your delivery quote expired or changed. Request fresh courier rates and try again.' },
         { status: 409 }
       );
     }
     if (!order.order_id || !order.public_token || !order.payment_attempt_id) {
+      await releaseCouponReservation();
       return NextResponse.json({ error: 'We could not confirm the order.' }, { status: 503 });
     }
 
@@ -234,6 +269,31 @@ export async function POST(request: Request) {
       );
     }
 
+    let paymentAmountMinor = Number(order.amount_minor);
+    if (couponCode) {
+      const { data: couponAttachment, error: couponAttachmentError } = await supabase.rpc('attach_commerce_coupon_to_guest_order', {
+        p_public_token: order.public_token,
+        p_idempotency_key: idempotencyKey,
+        p_order_id: order.order_id
+      });
+      if (couponAttachmentError || !couponAttachment || couponAttachment.ok !== true
+        || !Number.isSafeInteger(Number(couponAttachment.amount_minor))) {
+        await releaseCouponReservation();
+        return NextResponse.json(
+          { error: 'The coupon reservation expired or could not be attached. Refresh your cart and try again.', status_url: orderStatusUrl },
+          { status: 409 }
+        );
+      }
+      paymentAmountMinor = Number(couponAttachment.amount_minor);
+    }
+
+    // Attribution is informational. Failure to record it must not block a valid purchase.
+    await supabase.rpc('attach_commerce_order_attribution', {
+      p_public_token: order.public_token,
+      p_share_token: attributionToken,
+      p_order_id: order.order_id
+    });
+
     // Replays return the existing capability URL, never initialize another charge.
     if (order.existing) {
       return NextResponse.json(
@@ -242,7 +302,7 @@ export async function POST(request: Request) {
       );
     }
 
-    if (!order.provider_reference || !Number.isSafeInteger(Number(order.amount_minor)) || !order.currency) {
+    if (!order.provider_reference || !Number.isSafeInteger(paymentAmountMinor) || paymentAmountMinor < 0 || !order.currency) {
       return NextResponse.json({ error: 'The payment details could not be prepared.' }, { status: 503 });
     }
 
@@ -263,7 +323,7 @@ export async function POST(request: Request) {
           signal: AbortSignal.timeout(15000),
           body: JSON.stringify({
             email: customerEmail,
-            amount: Number(order.amount_minor),
+            amount: paymentAmountMinor,
             currency: order.currency,
             reference: order.provider_reference,
             callback_url: callback.toString(),
@@ -303,7 +363,7 @@ export async function POST(request: Request) {
           signal: AbortSignal.timeout(15000),
           body: JSON.stringify({
             tx_ref: order.provider_reference,
-            amount: Number(order.amount_minor) / 100,
+            amount: paymentAmountMinor / 100,
             currency: order.currency,
             redirect_url: callback.toString(),
             customer: { email: customerEmail, name: customerName, phonenumber: customerPhone },
