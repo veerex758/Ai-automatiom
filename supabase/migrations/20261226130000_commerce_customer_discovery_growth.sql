@@ -396,6 +396,58 @@ $$;
 revoke all on function public.set_commerce_store_discovery_opt_in(uuid,uuid,boolean) from public,anon;
 grant execute on function public.set_commerce_store_discovery_opt_in(uuid,uuid,boolean) to authenticated;
 
+create or replace function commerce_private.search_commerce_discovery_stores(
+  p_query text default null,
+  p_limit integer default 24
+)
+returns table (
+  store_id uuid,
+  store_name text,
+  store_slug text,
+  workspace_name text,
+  workspace_slug text,
+  product_count bigint,
+  categories text
+)
+language sql
+stable
+security definer
+set search_path = ''
+as $
+  select s.id,s.name,s.slug,w.name,w.slug,count(distinct p.id)::bigint,
+    string_agg(distinct nullif(coalesce(c.name,p.category),''),' · ')
+  from public.commerce_stores s
+  join public.commerce_workspaces w on w.id=s.workspace_id
+  join public.commerce_sales_channels ch on ch.workspace_id=w.id and ch.kind='online_store' and ch.status='active'
+  join public.commerce_products p on p.workspace_id=w.id and p.status='active'
+  join public.commerce_product_variants v on v.product_id=p.id and v.workspace_id=p.workspace_id
+  join public.commerce_inventory_levels il on il.variant_id=v.id and il.workspace_id=v.workspace_id
+  left join public.commerce_product_categories c on c.id=p.category_id and c.workspace_id=p.workspace_id and c.is_active
+  where s.status='active' and s.discovery_enabled
+    and greatest(0,il.quantity_on_hand-il.quantity_reserved)>0
+    and (nullif(btrim(coalesce(p_query,'')),'') is null
+      or s.name ilike '%' || left(btrim(p_query),80) || '%'
+      or p.title ilike '%' || left(btrim(p_query),80) || '%'
+      or coalesce(c.name,p.category,'') ilike '%' || left(btrim(p_query),80) || '%')
+  group by s.id,s.name,s.slug,w.name,w.slug
+  order by s.name,s.id
+  limit greatest(1,least(coalesce(p_limit,24),48));
+$;
+revoke all on function commerce_private.search_commerce_discovery_stores(text,integer) from public,anon,authenticated;
+grant execute on function commerce_private.search_commerce_discovery_stores(text,integer) to anon,authenticated,service_role;
+
+create or replace function public.get_commerce_discovery_stores(p_query text default null,p_limit integer default 24)
+returns table (
+  store_id uuid,store_name text,store_slug text,workspace_name text,workspace_slug text,
+  product_count bigint,categories text
+)
+language sql
+stable
+set search_path=''
+as $ select * from commerce_private.search_commerce_discovery_stores(p_query,p_limit); $;
+revoke all on function public.get_commerce_discovery_stores(text,integer) from public;
+grant execute on function public.get_commerce_discovery_stores(text,integer) to anon,authenticated;
+
 -- ---------------------------------------------------------------------------
 -- Share links and attribution. Tokens are random opaque identifiers generated
 -- server-side. Analytics store a keyed pseudonymous visitor digest, never PII.
