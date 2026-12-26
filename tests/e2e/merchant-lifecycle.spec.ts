@@ -463,7 +463,9 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
     const mobileRenderHashes = new Set<string>();
     const previewRenderer = page.locator('.store-builder-preview-frame > main[data-storefront-renderer="true"]');
     for (const preset of visualPresets) {
-      await page.getByRole('radio', { name: new RegExp('^' + preset) }).check();
+      const presetCard = page.locator('.store-builder-preset').filter({ hasText: preset });
+      await presetCard.click();
+      await expect(presetCard.getByRole('radio')).toBeChecked();
       await expect(previewRenderer).toBeVisible();
       await page.getByRole('button', { name: 'Desktop', exact: true }).click();
       const desktopRender = await previewRenderer.screenshot({ animations: 'disabled' });
