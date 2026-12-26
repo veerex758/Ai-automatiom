@@ -1,12 +1,13 @@
 import { cookies } from 'next/headers';
 import type { createSupabaseServerClient } from '@/lib/supabase/server';
+import type { MerchantRole } from './merchant-permissions';
 
 export const ACTIVE_WORKSPACE_COOKIE = 'commerce-active-workspace';
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 export type WorkspaceMembership = {
   workspace_id: string;
-  role: string;
+  role: MerchantRole;
   created_at?: string;
 };
 
