@@ -59,8 +59,8 @@ begin
         and p.tablename = v_table.relname
         and 'authenticated' = any(p.roles)
     loop
-      if coalesce(btrim(v_policy.qual), '') ~* '^\\(*true\\)*$'
-        or coalesce(btrim(v_policy.with_check), '') ~* '^\\(*true\\)*$' then
+      if lower(coalesce(btrim(v_policy.qual), '')) in ('true','(true)','((true))')
+        or lower(coalesce(btrim(v_policy.with_check), '')) in ('true','(true)','((true))') then
         raise exception
           'Tenant-owned table public.% has unconditional authenticated policy %',
           v_table.relname, v_policy.policyname;
