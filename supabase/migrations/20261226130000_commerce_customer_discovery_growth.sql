@@ -914,8 +914,8 @@ begin
   select * into v_product from public.commerce_products where id=v_link.product_id and workspace_id=v_link.workspace_id and status='active';
   if not found then return jsonb_build_object('ok',false,'error','product_unavailable'); end if;
  end if;
- insert into public.commerce_marketing_events(workspace_id,store_id,product_id,share_link_id,event_type)
- values(v_link.workspace_id,v_link.store_id,v_link.product_id,v_link.id,'share_link_clicked');
+ -- Redirect resolution alone is not tracked. The landing page records campaign events only
+ -- after the visitor grants optional analytics consent.
  return jsonb_build_object('ok',true,'workspace_slug',v_workspace.slug,'store_slug',v_store.slug,'target_type',v_link.target_type,
   'product_slug',case when v_link.target_type='product' then v_product.public_slug else null end,
   'source',v_link.source,'medium',v_link.medium,'campaign',v_link.campaign,'content',v_link.content);
