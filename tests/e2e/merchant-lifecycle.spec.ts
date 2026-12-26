@@ -230,15 +230,15 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
 
   test('merchant completes first-time onboarding and receives an owner workspace', async ({ page }) => {
     await page.goto('/onboarding');
-    await expect(page.getByRole('heading', { name: 'Set up your business workspace', exact: true })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Let\'s set up your business, Commerce.', exact: true })).toBeVisible();
 
     await page.getByLabel('Business name').fill(workspaceName);
     await page.getByLabel('Workspace address').fill(workspaceSlug);
     await page.getByLabel('Default currency').selectOption('NGN');
-    await page.getByRole('button', { name: 'Create workspace' }).click();
+    await page.getByRole('button', { name: 'Create my workspace' }).click();
 
-    await expect(page.getByRole('heading', { name: 'Good to see you.', exact: true })).toBeVisible();
-    await expect(page.getByText('No orders yet')).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Welcome back, Commerce.', exact: true })).toBeVisible();
+    await expect(page.getByText('Your first order will appear here')).toBeVisible();
     await loadWorkspaceRecords();
 
     const { data: membership, error } = await admin!
@@ -615,14 +615,16 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
 
   test('merchant creates a product and variant, activates the item, and rejects a corrupt image', async ({ page }) => {
     await page.goto('/products');
-    await page.locator('#new-product input[name="title"]').fill(productTitle);
-    await page.locator('#new-product textarea[name="description"]').fill('Synthetic product used to verify the full Commerce journey.');
-    await page.locator('#new-product input[name="sku"]').fill(baseSku);
-    await page.locator('#new-product input[name="price"]').fill('125.00');
-    await page.locator('#new-product input[name="cost"]').fill('40.00');
-    await page.locator('#new-product input[name="initial_stock"]').fill('10');
-    await page.locator('#new-product select[name="location_id"]').selectOption({ label: 'Main location' });
-    await page.locator('#new-product').getByRole('button', { name: 'Save product' }).click();
+    await page.getByRole('link', { name: /Add product/ }).click();
+    await expect(page).toHaveURL(/\/products\/new$/);
+    await page.getByLabel('Product name').fill(productTitle);
+    await page.getByLabel('Description').fill('Synthetic product used to verify the full Commerce journey.');
+    await page.locator('input[name="sku"]').fill(baseSku);
+    await page.locator('input[name="price"]').fill('125.00');
+    await page.locator('input[name="cost"]').fill('40.00');
+    await page.locator('input[name="initial_stock"]').fill('10');
+    await page.locator('select[name="location_id"]').selectOption({ label: 'Main location' });
+    await page.getByRole('button', { name: 'Save product' }).click();
 
     await expect(page.getByText('Product added successfully.')).toBeVisible();
     let productRow = page.locator('.product-management-row').filter({ hasText: productTitle });
@@ -1685,7 +1687,7 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
       await secondPage.getByLabel('Workspace address').fill(otherSlug);
       await secondPage.getByLabel('Default currency').selectOption('NGN');
       await secondPage.getByRole('button', { name: 'Create workspace' }).click();
-      await expect(secondPage.getByRole('heading', { name: 'Good to see you.', exact: true })).toBeVisible();
+      await expect(secondPage.getByRole('heading', { name: 'Welcome back, Commerce.', exact: true })).toBeVisible();
       const { data: secondWorkspace, error: secondWorkspaceError } = await admin!
         .from('commerce_workspaces')
         .select('id')
