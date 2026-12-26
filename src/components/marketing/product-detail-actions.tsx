@@ -6,7 +6,7 @@ import ShareActions from './share-actions';
 type Variant = { id: string; title: string; price_minor: number; currency: string; in_stock: boolean };
 type Props = {
   workspaceSlug: string; storeSlug: string; storeName: string;
-  productTitle: string; productDescription: string | null;
+  productSlug: string; productTitle: string; productDescription: string | null;
   variants: Variant[]; publicUrl: string;
 };
 
