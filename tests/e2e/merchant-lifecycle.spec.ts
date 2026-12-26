@@ -269,15 +269,24 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
     });
     expect(signInError).toBeNull();
 
-    // Use the same authenticated onboarding RPC as a real merchant. This
-    // deliberately avoids the service-role bypass path for workspace creation.
-    const { data: createdWorkspaceId, error: workspaceCreateError } = await authenticatedClient.rpc(
-      'create_commerce_workspace',
-      { p_name: secondBusinessName, p_slug: secondBusinessSlug, p_currency: 'NGN' }
-    );
-    expect(workspaceCreateError).toBeNull();
-    expect(typeof createdWorkspaceId).toBe('string');
-    additionalWorkspaceId = createdWorkspaceId as string;
+    // Create the second business through the merchant UI and authenticated
+    // action rather than abusing the idempotent first-time onboarding RPC.
+    await page.getByRole('link', { name: 'Add business' }).click();
+    await expect(page).toHaveURL(/\\/businesses\\/new$/);
+    await page.getByLabel('Business name').fill(secondBusinessName);
+    await page.getByLabel('Workspace address').fill(secondBusinessSlug);
+    await page.getByLabel('Default currency').selectOption('NGN');
+    await page.getByRole('button', { name: 'Create business' }).click();
+    await expect(page).toHaveURL(/\\/dashboard$/);
+
+    const { data: secondWorkspace, error: secondWorkspaceError } = await admin!
+      .from('commerce_workspaces')
+      .select('id')
+      .eq('slug', secondBusinessSlug)
+      .single();
+    if (secondWorkspaceError || !secondWorkspace) throw new Error('Additional business was not persisted.');
+    additionalWorkspaceId = secondWorkspace.id;
+    expect(additionalWorkspaceId).not.toBe(workspaceId);
 
     const { error: productInsertError } = await admin!.from('commerce_products').insert({
       workspace_id: additionalWorkspaceId,
@@ -316,13 +325,10 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
     expect(conversationInsertError).toBeNull();
     expect(privateConversation).toBeTruthy();
 
-    await page.goto('/dashboard');
-    await expect(page.locator('.topbar-context')).toContainText(workspaceName);
+    // The add-business flow activates the newly created workspace after the
+    // authenticated RPC confirms the new owner membership.
+    await expect(page).toHaveURL(/\\/dashboard$/);
     await expect(page.locator('.topbar')).toHaveAttribute('data-workspace-count', '2');
-    await expect(page.getByLabel('Business')).toHaveValue(workspaceId);
-
-    await page.getByLabel('Business').selectOption(additionalWorkspaceId);
-    await page.getByRole('button', { name: 'Switch' }).click();
     await expect(page.getByLabel('Business')).toHaveValue(additionalWorkspaceId);
     await expect(page.locator('.topbar-context')).toContainText(secondBusinessName);
     await expect(page.locator('.metric-card').filter({ hasText: 'Products' }).locator('strong')).toHaveText('1');
