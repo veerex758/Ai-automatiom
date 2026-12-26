@@ -69,9 +69,10 @@ type Props = {
 
 function recordGrowthEvent(eventType: 'add_to_cart' | 'checkout_started' | 'coupon_applied', workspaceSlug: string, storeSlug: string) {
   try {
-    const visitorKey = 'commerce-marketing-visitor';
-    const visitorId = window.localStorage.getItem(visitorKey) || crypto.randomUUID();
-    window.localStorage.setItem(visitorKey, visitorId);
+    if (window.localStorage.getItem('commerce-analytics-consent') !== 'granted') return;
+    const visitorKey = 'commerce-marketing-session';
+    const visitorId = window.sessionStorage.getItem(visitorKey) || crypto.randomUUID();
+    window.sessionStorage.setItem(visitorKey, visitorId);
     const shareToken = window.sessionStorage.getItem(`commerce-ref:${workspaceSlug}:${storeSlug}`);
     void fetch('/api/growth/events', {
       method: 'POST',
