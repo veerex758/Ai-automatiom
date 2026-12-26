@@ -4,6 +4,7 @@ import { getMerchantContext } from '@/lib/merchant';
 import { getCommerceSiteUrl } from '@/lib/site-url';
 import { formatMinorAmount } from '@/lib/money';
 import ShareActions from '@/components/marketing/share-actions';
+import { createMarketingCampaignDraftAction, approveMarketingCampaignAction, archiveMarketingCampaignAction } from '@/app/actions/marketing-campaigns';
 import {
   createMarketingCouponAction, createMarketingShareLinkAction, revokeMarketingShareLinkAction,
   setMarketingReviewModerationAction, setStoreDiscoveryOptInAction
@@ -17,6 +18,7 @@ type LinkRow = { id:string; store_id:string; token:string; target_type:string; c
 type CouponRow = { id:string; store_id:string|null; code:string; discount_type:string; value:number; usage_limit:number|null; expires_at:string|null; is_active:boolean };
 type MarketingSummary = { store_views?:number; product_views?:number; add_to_cart?:number; checkout_started?:number; paid_orders?:number; paid_revenue_minor?:number; tagged_paid_orders?:number; tagged_paid_revenue_minor?:number; attribution_model?:string };
 type ReviewRow = { id:string; product_id:string; rating:number; title:string|null; body:string; created_at:string };
+type CampaignRow = { id:string; store_id:string; share_link_id:string|null; campaign_name:string; channel:string; message_copy:string; audience_notes:string|null; status:string; created_at:string };
 
 export default async function MarketingPage(){
   const {supabase,workspace,role}=await getMerchantContext();
@@ -24,13 +26,14 @@ export default async function MarketingPage(){
   const canManageMarketplace=['owner','admin'].includes(role);
   const admin=createCommerceAdminClient();
   const since=new Date(Date.now()-30*24*60*60*1000).toISOString();
-  const [storeQ,productQ,linkQ,couponQ,summaryQ,reviewQ]=await Promise.all([
+  const [storeQ,productQ,linkQ,couponQ,summaryQ,reviewQ,campaignQ]=await Promise.all([
     supabase.from('commerce_stores').select('id,name,slug,status,discovery_enabled').eq('workspace_id',workspace.id).order('created_at'),
     admin.from('commerce_products').select('id,title,status').eq('workspace_id',workspace.id).order('title').limit(500),
     admin.from('commerce_store_share_links').select('id,store_id,token,target_type,campaign_name,source,medium,is_active,created_at').eq('workspace_id',workspace.id).order('created_at',{ascending:false}).limit(100),
     admin.from('commerce_coupons').select('id,store_id,code,discount_type,value,usage_limit,expires_at,is_active').eq('workspace_id',workspace.id).order('created_at',{ascending:false}).limit(100),
     admin.rpc('get_commerce_marketing_summary',{p_workspace_id:workspace.id,p_since:since,p_until:new Date().toISOString()}),
-    admin.from('commerce_product_reviews').select('id,product_id,rating,title,body,created_at').eq('workspace_id',workspace.id).eq('moderation_status','pending').order('created_at',{ascending:false}).limit(100)
+    admin.from('commerce_product_reviews').select('id,product_id,rating,title,body,created_at').eq('workspace_id',workspace.id).eq('moderation_status','pending').order('created_at',{ascending:false}).limit(100),
+    admin.from('commerce_marketing_campaigns').select('id,store_id,share_link_id,campaign_name,channel,message_copy,audience_notes,status,created_at').eq('workspace_id',workspace.id).order('created_at',{ascending:false}).limit(100)
   ]);
   const stores=(storeQ.data??[]) as StoreRow[];
   const products=(productQ.data??[]) as ProductRow[];
@@ -38,6 +41,7 @@ export default async function MarketingPage(){
   const coupons=(couponQ.data??[]) as CouponRow[];
   const summary=(!summaryQ.error&&summaryQ.data?summaryQ.data:{} ) as MarketingSummary;
   const reviews=(reviewQ.data??[]) as ReviewRow[];
+  const campaigns=(campaignQ.data??[]) as CampaignRow[];
   const storeNames=new Map(stores.map(s=>[s.id,s.name]));
   const productNames=new Map(products.map(p=>[p.id,p.title]));
   const metric=(value:number|undefined)=>Number(value??0);
@@ -132,6 +136,38 @@ export default async function MarketingPage(){
         <small>{c.usage_limit===null?'Unlimited uses':c.usage_limit+' total uses'} · {c.expires_at?'Expires '+new Date(c.expires_at).toLocaleDateString():'No expiry'}</small>
       </article>)}
       {!coupons.length?<p className="muted">No coupons created yet.</p>:null}
+    </section>
+
+    <section className="marketing-panel">
+      <p className="eyebrow">CAMPAIGN PLANNER</p><h2>Draft, review and approve campaign content</h2>
+      <p className="muted">Save content and audience notes first. Approval is an explicit merchant action. Approved drafts are ready to share using their tracked link; this does not post automatically to a social network or spend ad budget.</p>
+      {canManage?<form action={createMarketingCampaignDraftAction} className="marketing-form">
+        <label>Campaign name<input name="campaign_name" required minLength={2} maxLength={100} placeholder="Weekend footwear offer"/></label>
+        <label>Store<select name="store_id" required defaultValue=""><option value="" disabled>Select a store</option>{stores.filter(s=>s.status==='active').map(s=><option key={s.id} value={s.id}>{s.name}</option>)}</select></label>
+        <label>Channel<select name="channel" defaultValue="whatsapp"><option value="whatsapp">WhatsApp</option><option value="instagram">Instagram</option><option value="facebook">Facebook</option><option value="tiktok">TikTok</option><option value="creator">Creator</option><option value="email">Email</option><option value="sms">SMS (draft only)</option><option value="offline">Offline / QR</option><option value="other">Other</option></select></label>
+        <label>Tracked link<select name="share_link_id" defaultValue=""><option value="">No link attached yet</option>{links.filter(l=>l.is_active).map(l=><option key={l.id} value={l.id}>{l.campaign_name} · {l.source}</option>)}</select></label>
+        <label className="marketing-form-wide">Campaign copy<textarea name="message_copy" required minLength={1} maxLength={5000} rows={5} placeholder="Write the message the customer will see."/></label>
+        <label className="marketing-form-wide">Audience notes (optional)<textarea name="audience_notes" maxLength={1000} rows={2} placeholder="Who is this message intended for? Do not include sensitive customer lists."/></label>
+        <button className="primary-button" type="submit">Save campaign draft</button>
+      </form>:null}
+      <div className="marketing-campaign-list">
+        {campaigns.map(campaign=><article className="marketing-campaign-row" key={campaign.id}>
+          <div><strong>{campaign.campaign_name}</strong><small>{storeNames.get(campaign.store_id)??'Store'} · {campaign.channel} · {campaign.status}</small>
+            <p>{campaign.message_copy}</p>{campaign.audience_notes?<small>Audience: {campaign.audience_notes}</small>:null}
+          </div>
+          {campaign.status==='draft'&&canManage?<form action={approveMarketingCampaignAction}>
+            <input type="hidden" name="campaign_id" value={campaign.id}/><button className="primary-button" type="submit">Approve for sharing</button>
+          </form>:null}
+          {(campaign.status==='draft'||campaign.status==='approved')&&canManage?<form action={archiveMarketingCampaignAction}>
+            <input type="hidden" name="campaign_id" value={campaign.id}/><button className="secondary-button" type="submit">Archive</button>
+          </form>:null}
+          {campaign.share_link_id?links.filter(l=>l.id===campaign.share_link_id).map(link=>{
+            const url=new URL('/go/'+encodeURIComponent(link.token),siteUrl).toString();
+            return <ShareActions key={link.id} url={url} title={campaign.campaign_name} description={campaign.message_copy}/>;
+          }):null}
+        </article>)}
+        {!campaigns.length?<p className="muted">No campaign drafts saved yet.</p>:null}
+      </div>
     </section>
 
     <section className="marketing-panel">
