@@ -88,7 +88,17 @@ export async function GET(request:Request){
       const {data:address,error:addressError}=await admin.from('commerce_order_addresses')
         .select('phone,transactional_sms_opt_in')
         .eq('order_id',job.order_id).eq('workspace_id',job.workspace_id).maybeSingle();
-      if(addressError||!address||address.transactional_sms_opt_in!==true)throw new Error('recipient_unavailable');
+      const suppressionReason = addressError || !address || !address.phone
+        ? 'invalid_contact'
+        : address.transactional_sms_opt_in !== true ? 'customer_opted_out' : null;
+      if (suppressionReason) {
+        const {data:suppressedResult,error:suppressionError}=await admin.rpc('suppress_commerce_transactional_notification',{
+          p_id:job.id,p_worker_id:workerId,p_reason:suppressionReason
+        });
+        if (suppressionError || suppressedResult !== true) throw new Error('notification_suppression_failed');
+        suppressed++;
+        continue;
+      }
       const phone=normalizeNigerianPhoneForTermii(address.phone);
       const orderUrl=new URL('/order-status/'+encodeURIComponent(order.public_token),getCommerceSiteUrl()).toString();
       const message=messageFor(job.notification_type,order.order_number,orderUrl);
