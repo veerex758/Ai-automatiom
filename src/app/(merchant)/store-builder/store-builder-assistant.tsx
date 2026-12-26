@@ -1,11 +1,12 @@
 'use client';
 
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import type { StorefrontTheme } from '@/lib/storefront-theme';
 
 type AssistantMessage = { role: 'merchant' | 'assistant'; content: string };
 type CatalogueSuggestion = { title: string; description: string; category: string | null; tags: string[] };
 type AssistantResult = {
+  conversationId: string;
   message: string;
   businessProfile: { industry: string; targetCustomers: string; brandVoice: string; valueProposition?: string };
   draftTheme: StorefrontTheme;
@@ -23,6 +24,8 @@ type Props = {
   onApply: (theme: StorefrontTheme) => void;
 };
 
+const WELCOME_MESSAGE = 'Tell me what kind of business you are building and how you want your store to look. I will prepare a complete private storefront draft, suggest catalogue copy and list the setup checks that still need your decision.';
+
 export default function StoreBuilderAssistant({
   storeId,
   storeName,
@@ -30,10 +33,10 @@ export default function StoreBuilderAssistant({
   currentTheme,
   onApply
 }: Props) {
-  const [messages, setMessages] = useState<AssistantMessage[]>([{
-    role: 'assistant',
-    content: 'Tell me what kind of business you are building and how you want your store to look. I will prepare a complete private storefront draft, suggest catalogue copy and list the setup checks that still need your decision.'
-  }]);
+  const [messages, setMessages] = useState<AssistantMessage[]>([{ role: 'assistant', content: WELCOME_MESSAGE }]);
+  const [conversationId, setConversationId] = useState<string | null>(null);
+  const [historyLoading, setHistoryLoading] = useState(true);
+  const [historyError, setHistoryError] = useState('');
   const [message, setMessage] = useState('');
   const [result, setResult] = useState<AssistantResult | null>(null);
   const [applied, setApplied] = useState(false);
@@ -41,10 +44,51 @@ export default function StoreBuilderAssistant({
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
 
+  useEffect(() => {
+    const controller = new AbortController();
+    async function restoreConversation() {
+      setHistoryLoading(true);
+      setHistoryError('');
+      try {
+        const response = await fetch(
+          '/api/merchant/store-builder/assistant?store_id=' + encodeURIComponent(storeId),
+          { method: 'GET', cache: 'no-store', signal: controller.signal }
+        );
+        const payload = await response.json().catch(() => ({})) as {
+          conversationId?: unknown;
+          messages?: unknown;
+          error?: string;
+        };
+        if (!response.ok || !Array.isArray(payload.messages)) {
+          throw new Error(payload.error ?? 'Saved Store Builder history could not be restored.');
+        }
+        if (typeof payload.conversationId === 'string') setConversationId(payload.conversationId);
+        const restored = payload.messages.flatMap((entry): AssistantMessage[] => {
+          if (!entry || typeof entry !== 'object') return [];
+          const item = entry as { role?: unknown; content?: unknown };
+          if ((item.role !== 'merchant' && item.role !== 'assistant')
+            || typeof item.content !== 'string' || !item.content.trim()) return [];
+          return [{ role: item.role, content: item.content }];
+        });
+        if (restored.length) setMessages([{ role: 'assistant', content: WELCOME_MESSAGE }, ...restored.slice(-20)]);
+      } catch (restoreError) {
+        if (!controller.signal.aborted) {
+          setHistoryError(restoreError instanceof Error
+            ? restoreError.message
+            : 'Saved Store Builder history could not be restored.');
+        }
+      } finally {
+        if (!controller.signal.aborted) setHistoryLoading(false);
+      }
+    }
+    void restoreConversation();
+    return () => controller.abort();
+  }, [storeId]);
+
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const prompt = message.trim();
-    if (prompt.length < 5 || prompt.length > 1500 || busy) return;
+    if (prompt.length < 5 || prompt.length > 1500 || busy || historyLoading || historyError) return;
     setBusy(true);
     setError('');
     setNotice('');
@@ -58,19 +102,20 @@ export default function StoreBuilderAssistant({
         body: JSON.stringify({
           store_id: storeId,
           message: prompt,
-          history: messages.slice(-12).map((entry) => ({ role: entry.role, content: entry.content })),
+          conversation_id: conversationId,
           business_profile: result?.businessProfile,
           base_theme: applied ? currentTheme : result?.draftTheme ?? currentTheme
         })
       });
       const payload = await response.json().catch(() => ({})) as Partial<AssistantResult> & { error?: string };
-      if (!response.ok || !payload.draftTheme || !payload.message || !payload.businessProfile
+      if (!response.ok || typeof payload.conversationId !== 'string' || !payload.draftTheme || !payload.message || !payload.businessProfile
         || !Array.isArray(payload.catalogueSuggestions) || !Array.isArray(payload.setupChecklist)
         || payload.publicationChanged !== false || payload.actionsExecuted !== 0) {
         setError(payload.error ?? 'The assistant could not prepare a valid storefront draft. Your current design is unchanged.');
         return;
       }
       const next = payload as AssistantResult;
+      setConversationId(next.conversationId);
       setResult(next);
       setApplied(false);
       setMessages((current) => [...current, { role: 'assistant' as const, content: next.message }].slice(-20));
@@ -105,6 +150,8 @@ export default function StoreBuilderAssistant({
         <span>AI suggestions are checked against Commerce&apos;s supported theme and page schema.</span>
       </div>
 
+      {historyLoading ? <p className="muted" role="status">Restoring your saved conversation…</p> : null}
+      {historyError ? <p className="notice-error" role="alert">{historyError} Refresh the page before continuing so an older conversation is not overwritten.</p> : null}
       <div className="store-builder-assistant-thread" aria-live="polite" aria-label="Store Builder conversation">
         {messages.map((entry, index) => (
           <article className={'store-builder-assistant-message is-' + entry.role} key={entry.role + '-' + index}>
@@ -127,7 +174,7 @@ export default function StoreBuilderAssistant({
         />
         <div className="store-builder-assistant-actions">
           <span className="muted">{message.trim().length}/1,500 characters</span>
-          <button className="primary-button" type="submit" disabled={busy || message.trim().length < 5}>
+          <button className="primary-button" type="submit" disabled={busy || historyLoading || Boolean(historyError) || message.trim().length < 5}>
             {busy ? 'Preparing storefront…' : 'Send instruction'}
           </button>
         </div>
