@@ -119,7 +119,7 @@ export default async function FinancePage({ searchParams }: Props) {
         <div>
           <p className="eyebrow">FINANCE & CONTROL</p>
           <h1>Finance & accounting</h1>
-          <p className="muted">Double-entry ledger, expenses, supplier liabilities, bank reconciliation and financial statements for {workspace.name}.</p>
+          <p className="muted">Review balances, expenses, journals and bank activity for {workspace.name}.</p>
         </div>
       </div>
       {params.expense ? <p className="notice-success">Expense submitted for independent approval.</p> : null}
@@ -148,8 +148,8 @@ export default async function FinancePage({ searchParams }: Props) {
         </div>
         <p className="fine-print">Selected period: {start} to {end}. Only posted, non-reversed entries are included.</p>
       </section>
-      <section className="surface-card">
-        <div className="section-heading"><div><h2>Trial balance</h2><p className="muted">Period activity. Total debits must equal total credits.</p></div></div>
+      <details className="surface-card finance-tool-disclosure">
+        <summary><span><strong>Trial balance</strong><small>Period activity. Total debits must equal total credits.</small></span><b>Open section ⌄</b></summary><div className="finance-disclosure-body">
         {trialBalance.length ? (
           <div className="table-wrap">
             <table>
@@ -165,11 +165,11 @@ export default async function FinancePage({ searchParams }: Props) {
             </table>
           </div>
         ) : <div className="empty-state"><strong>No ledger activity</strong><p>Posted transactions appear after purchases, sales, expenses and journals.</p></div>}
-      </section>
+      </div></details>
 
       <div className="content-columns">
-        <section className="surface-card form-card">
-          <div className="section-heading"><div><h2>Submit an expense</h2><p className="muted">Expenses require approval by a different authorised person before posting.</p></div></div>
+        <details className="surface-card finance-tool-disclosure">
+          <summary><span><strong>Submit an expense</strong><small>Send an expense for independent approval.</small></span><b>Open section ⌄</b></summary><div className="finance-disclosure-body">
           <form action={createExpenseAction} className="stack-form">
             <label>Date<input name="expense_date" type="date" /></label>
             <label>Vendor<input name="vendor" maxLength={160} /></label>
@@ -184,7 +184,7 @@ export default async function FinancePage({ searchParams }: Props) {
             <label>Receipt reference<input name="receipt_reference" maxLength={120} /></label>
             <button className="primary-button" type="submit" disabled={!expenseAccounts.length || !cashAccounts.length}>Submit expense</button>
           </form>
-        </section>
+        </div></details>
 
         <section className="surface-card">
           <div className="section-heading"><div><h2>Expense approvals</h2><p className="muted">Independent approval is required to post the expense.</p></div></div>
@@ -210,8 +210,8 @@ export default async function FinancePage({ searchParams }: Props) {
         </section>
       </div>
 
-      <section className="surface-card">
-        <div className="section-heading"><div><h2>Manual journal entry</h2><p className="muted">Debits must equal credits. Posted entries are immutable; corrections use reversing entries.</p></div></div>
+      <details className="surface-card finance-tool-disclosure">
+        <summary><span><strong>Manual journal entry</strong><small>Post a balanced adjustment with a reference and audit description.</small></span><b>Open section ⌄</b></summary><div className="finance-disclosure-body">
         <form action={createJournalEntryAction} className="stack-form">
           <div className="content-columns">
             <label>Entry date<input name="entry_date" type="date" /></label>
@@ -224,11 +224,11 @@ export default async function FinancePage({ searchParams }: Props) {
           <p className="fine-print">Use workspace account IDs and amounts in minor units. Every line must contain a positive debit or credit (not both); the total debits and credits must match.</p>
           <button className="primary-button" type="submit">Post balanced journal</button>
         </form>
-      </section>
+      </div></details>
 
       <div className="content-columns">
-        <section className="surface-card">
-          <div className="section-heading"><div><h2>General ledger activity</h2><p className="muted">Posted and reversed journal entries for this workspace.</p></div></div>
+        <details className="surface-card finance-tool-disclosure">
+          <summary><span><strong>General ledger activity</strong><small>Review posted and reversed journal entries for this workspace.</small></span><b>Open section ⌄</b></summary><div className="finance-disclosure-body">
           {journalEntries.length ? (
             <div className="invitation-list">
               {journalEntries.map((entry) => (
@@ -252,10 +252,10 @@ export default async function FinancePage({ searchParams }: Props) {
               ))}
             </div>
           ) : <div className="empty-state"><strong>No journal entries yet</strong><p>Sales, COGS, goods receipts, supplier invoices and expenses create ledger postings.</p></div>}
-        </section>
+        </div></details>
 
-        <section className="surface-card">
-          <div className="section-heading"><div><h2>Financial statements</h2><p className="muted">Profit & loss for {start} to {end}; balance sheet as of {end}.</p></div></div>
+        <details className="surface-card finance-tool-disclosure">
+          <summary><span><strong>Profit & loss and balance sheet</strong><small>Review income, expenses and the cumulative financial position.</small></span><b>Open section ⌄</b></summary><div className="finance-disclosure-body">
           <h3>Profit & loss</h3>
           <div className="table-wrap"><table><thead><tr><th>Account</th><th>Type</th><th>Net amount</th></tr></thead>
             <tbody>{profitLoss.map((row) => <tr key={row.code}><td>{row.code} · {row.name}</td><td>{row.account_type}</td><td>{money(row.net_amount_minor,workspace.default_currency)}</td></tr>)}</tbody>
@@ -264,11 +264,11 @@ export default async function FinancePage({ searchParams }: Props) {
           <div className="table-wrap"><table><thead><tr><th>Account</th><th>Type</th><th>Balance</th></tr></thead>
             <tbody>{balanceSheet.map((row) => <tr key={row.code}><td>{row.code} · {row.name}</td><td>{row.account_type}</td><td>{money(row.balance_minor,workspace.default_currency)}</td></tr>)}</tbody>
           </table></div>
-        </section>
+        </div></details>
       </div>
 
-      <section className="surface-card">
-        <div className="section-heading"><div><h2>Bank reconciliation</h2><p className="muted">Create a bank account, import statement lines and match them to exact posted ledger movements before closing the period.</p></div></div>
+      <details className="surface-card finance-tool-disclosure">
+        <summary><span><strong>Bank reconciliation</strong><small>Add accounts, import statement lines and match them to posted ledger movements.</small></span><b>Open section ⌄</b></summary><div className="finance-disclosure-body">
         <div className="content-columns">
           <form action={createBankAccountAction} className="stack-form">
             <h3>Add bank account</h3>
@@ -339,7 +339,7 @@ export default async function FinancePage({ searchParams }: Props) {
             ) : null}
           </article>
         ))}
-      </section>
+      </div></details>
       <p className="fine-print">All amounts are stored in the workspace currency&apos;s minor units. For NGN, 100 minor units equal ₦1.00. Posted ledger entries cannot be edited or deleted; use a reversing journal with an audit reason.</p>
     </>
   );
