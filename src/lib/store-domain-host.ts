@@ -32,3 +32,34 @@ export function buildStorefrontRewritePath(
   const suffix = pathname === '/' ? '' : pathname;
   return '/s/' + workspaceSlug + '/' + storeSlug + suffix;
 }
+
+export type CustomDomainRequestResolution =
+  | { kind: 'rewrite'; pathname: string }
+  | { kind: 'pass' }
+  | { kind: 'deny' };
+
+/** Map only customer-facing routes on a verified custom host. */
+export function resolveCustomDomainRequestPath(
+  pathname: string,
+  workspaceSlug: unknown,
+  storeSlug: unknown
+): CustomDomainRequestResolution {
+  if (pathname === '/robots.txt') return { kind: 'rewrite', pathname: '/api/storefront/domain-meta/robots' };
+  if (pathname === '/sitemap.xml') return { kind: 'rewrite', pathname: '/api/storefront/domain-meta/sitemap' };
+  if (pathname === '/.well-known/acme-challenge' || pathname.startsWith('/.well-known/acme-challenge/')) {
+    return { kind: 'pass' };
+  }
+  if (pathname.startsWith('/api/storefront/') || pathname === '/api/monitoring/storefront-vitals'
+    || pathname.startsWith('/order-status/') || pathname === '/payments/return'
+    || pathname === '/payments/guest-return') {
+    return { kind: 'pass' };
+  }
+  if (pathname.startsWith('/api/') || pathname === '/login' || pathname.startsWith('/login/')
+    || pathname === '/onboarding' || pathname.startsWith('/onboarding/')
+    || pathname === '/dashboard' || pathname.startsWith('/dashboard/')
+    || pathname === '/domains' || pathname.startsWith('/domains/')) {
+    return { kind: 'deny' };
+  }
+  const rewritten = buildStorefrontRewritePath(workspaceSlug, storeSlug, pathname);
+  return rewritten ? { kind: 'rewrite', pathname: rewritten } : { kind: 'deny' };
+}

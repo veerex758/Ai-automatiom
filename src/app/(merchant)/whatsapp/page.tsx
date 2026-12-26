@@ -54,7 +54,7 @@ export default async function WhatsAppOrdersPage({ searchParams }: Props) {
       <div className="page-heading">
         <div><p className="eyebrow">SOCIAL COMMERCE</p><h1>WhatsApp orders</h1><p className="muted">Turn an incoming WhatsApp conversation into a stock-aware order and customer record.</p></div>
       </div>
-      {params.error === 'currency' ? <p className="notice-error">Online Paystack and Flutterwave checkout currently supports NGN orders only. Use cash or bank transfer for this currency.</p> : params.error === 'payment_not_configured' ? <p className="notice-error">Online payments are not enabled because provider API credentials and webhook verification secrets are not fully configured.</p> : params.error ? <p className="notice-error">The order could not be captured. Check the customer, product, stock location and WhatsApp channel.</p> : null}
+      {params.error === 'customer_email' ? <p className="notice-error">Paystack and Flutterwave require the buyer&apos;s email address. No order was created.</p> : params.error === 'currency' ? <p className="notice-error">Online Paystack and Flutterwave checkout currently supports NGN orders only. Use cash or bank transfer for this currency.</p> : params.error === 'payment_not_configured' ? <p className="notice-error">Online payments are not enabled because provider API credentials and webhook verification secrets are not fully configured.</p> : params.error ? <p className="notice-error">The order could not be captured. Check the customer, product, stock location and WhatsApp channel.</p> : null}
       {params.created && order ? <section className="surface-card">
         <div className="section-heading"><div><h2>Order captured</h2><p className="muted">{order.order_number} · {formatMinorAmount(order.total_minor, order.currency)}</p></div></div>
         <p>The order is saved against your WhatsApp sales channel. You can open a pre-filled message to confirm it with the customer.</p>
@@ -74,7 +74,7 @@ export default async function WhatsAppOrdersPage({ searchParams }: Props) {
             <input type="hidden" name="idempotency_key" value={idempotencyKey} />
             <label>Customer name<input name="customer_name" required minLength={2} maxLength={120} placeholder="Customer's full name" /></label>
             <label>WhatsApp number<input name="customer_phone" required type="tel" inputMode="tel" placeholder="+2348012345678" /></label>
-            <label>Email (optional)<input name="customer_email" type="email" placeholder="customer@example.com" /></label>
+            <label>Email (required for Paystack / Flutterwave)<input name="customer_email" type="email" placeholder="customer@example.com" /></label>
             <label>Product<select name="variant_id" required>{(variants.data ?? []).map((variant: Variant) => <option key={variant.id} value={variant.id}>{variant.commerce_products?.[0]?.title} · {variant.sku || variant.title} · {formatMinorAmount(variant.price_minor, variant.currency)}</option>)}</select></label>
             <label>Stock location<select name="location_id" required>{(locations.data ?? []).map((location: Location) => <option key={location.id} value={location.id}>{location.name}</option>)}</select></label>
             <div className="form-row">

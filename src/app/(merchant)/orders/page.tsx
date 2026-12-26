@@ -1,12 +1,12 @@
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
-import { confirmCommerceBankTransferAction, reconcileCommerceRefundAction, requestCommerceRefundAction, requestCommerceReturnAction, transitionCommerceReturnAction, updateOrderStatusAction } from '@/app/actions/merchant';
+import { confirmCommerceBankTransferAction, reconcileCommerceRefundAction, requestCommerceRefundAction, requestCommerceReturnAction, transitionCommerceReturnAction, updateOrderStatusAction, verifyShipmentHandoffOtpAction } from '@/app/actions/merchant';
 import { getMerchantContext } from '@/lib/merchant';
 import { canManageOrders, canOperatePos } from '@/lib/merchant-permissions';
 import { formatMinorAmount } from '@/lib/money';
 import { randomUUID } from 'node:crypto';
 
-type Props = { searchParams: Promise<{ error?: string; created?: string; updated?: string; refund?: string; return?: string; bank_transfer?: string }> };
+type Props = { searchParams: Promise<{ error?: string; created?: string; updated?: string; refund?: string; return?: string; bank_transfer?: string; handoff?: string; query?: string; status?: string; payment?: string; page?: string }> };
 
 type DeliveryAddressRow = {
   recipient_name: string;
@@ -51,6 +51,8 @@ type ShipmentRow = {
   courier_name: string;
   tracking_reference: string | null;
   tracking_url: string | null;
+  handoff_verified_at: string | null;
+  provider_delivered_at: string | null;
   customer_fee_minor: number;
   provider_cost_minor: number;
   currency: string;
@@ -83,18 +85,52 @@ export default async function OrdersPage({ searchParams }: Props) {
   const canUpdateOrders = canManageOrders(role);
   const canCreatePosSale = canOperatePos(role);
 
-  const ordersResult = await supabase
-    .from('commerce_orders')
-    .select('id,order_number,status,payment_status,currency,total_minor,delivery_fee_minor,created_at,commerce_sales_channels(display_name),commerce_order_addresses(recipient_name,phone,address_line1,address_line2,city,region,postal_code,country_code),commerce_payment_attempts(id,provider,status,provider_reference,amount_minor,currency,created_at),commerce_order_items(id,title_snapshot,sku_snapshot,quantity,unit_price_minor)')
-    .eq('workspace_id', workspace.id)
-    .order('created_at', { ascending: false })
-    .limit(100);
+  const searchTerm = typeof params.query === 'string' ? params.query.trim().slice(0, 80) : '';
+  const requestedStatus = typeof params.status === 'string' ? params.status : 'all';
+  const statusFilter = ['all', 'pending', 'confirmed', 'processing', 'fulfilled', 'cancelled'].includes(requestedStatus)
+    ? requestedStatus
+    : 'all';
+  const requestedPayment = typeof params.payment === 'string' ? params.payment : 'all';
+  const paymentFilter = ['all', 'pending', 'paid', 'failed', 'refunded'].includes(requestedPayment)
+    ? requestedPayment
+    : 'all';
+  const parsedPage = Number.parseInt(params.page ?? '1', 10);
+  const pageSize = 25;
+  const requestedPage = Number.isSafeInteger(parsedPage) && parsedPage > 0 ? Math.min(parsedPage, 10000) : 1;
+  const safeSearch = searchTerm.replace(/[\\\\%_]/g, (character) => '\\\\' + character);
+  const buildOrderQuery = () => {
+    let query = supabase
+      .from('commerce_orders')
+      .select('id,order_number,status,payment_status,currency,total_minor,delivery_fee_minor,created_at,commerce_sales_channels(display_name),commerce_order_addresses(recipient_name,phone,address_line1,address_line2,city,region,postal_code,country_code),commerce_payment_attempts(id,provider,status,provider_reference,amount_minor,currency,created_at),commerce_order_items(id,title_snapshot,sku_snapshot,quantity,unit_price_minor)', { count: 'exact' })
+      .eq('workspace_id', workspace.id)
+      .order('created_at', { ascending: false });
+    if (searchTerm) query = query.ilike('order_number', '%' + safeSearch + '%');
+    if (statusFilter !== 'all') query = query.eq('status', statusFilter);
+    if (paymentFilter !== 'all') query = query.eq('payment_status', paymentFilter);
+    return query;
+  };
+  let ordersResult = await buildOrderQuery().range((requestedPage - 1) * pageSize, requestedPage * pageSize - 1);
+  const totalCount = ordersResult.count ?? 0;
+  const totalPages = Math.max(1, Math.ceil(totalCount / pageSize));
+  const currentPage = Math.min(requestedPage, totalPages);
+  if (currentPage !== requestedPage) {
+    ordersResult = await buildOrderQuery().range((currentPage - 1) * pageSize, currentPage * pageSize - 1);
+  }
+  const pageParams = new URLSearchParams();
+  if (searchTerm) pageParams.set('query', searchTerm);
+  if (statusFilter !== 'all') pageParams.set('status', statusFilter);
+  if (paymentFilter !== 'all') pageParams.set('payment', paymentFilter);
+  const pageHref = (page: number) => {
+    const next = new URLSearchParams(pageParams);
+    next.set('page', String(page));
+    return '/orders?' + next.toString();
+  };
 
   const orderIds = (ordersResult.data ?? []).map((order) => order.id);
   const shipmentResult = canUpdateOrders && orderIds.length
     ? await supabase
         .from('commerce_shipments')
-        .select('id,order_id,origin_workspace_id,status,courier_name,tracking_reference,tracking_url,customer_fee_minor,provider_cost_minor,currency,created_at,commerce_shipment_events(normalized_status,message,location,happened_at,received_at)')
+        .select('id,order_id,origin_workspace_id,status,courier_name,tracking_reference,tracking_url,handoff_verified_at,provider_delivered_at,customer_fee_minor,provider_cost_minor,currency,created_at,commerce_shipment_events(normalized_status,message,location,happened_at,received_at)')
         .eq('workspace_id', workspace.id)
         .in('order_id', orderIds)
         .order('created_at', { ascending: false })
@@ -136,6 +172,8 @@ export default async function OrdersPage({ searchParams }: Props) {
       {params.error ? <p className="notice-error">That order action could not be completed. Check the order state and try again.</p> : null}
       {params.created ? <p className="notice-success">Order created successfully.</p> : null}
       {params.updated ? <p className="notice-success">Order status updated.</p> : null}
+      {params.handoff === 'verified' ? <p className="notice-success">Recipient handoff verified. The shipment is now marked delivered.</p> : null}
+      {params.error?.startsWith('handoff') ? <p className="notice-error">The handoff code could not be verified. Check that it is current and correct; expired codes and codes with five failed attempts cannot be reused.</p> : null}
       {params.bank_transfer === 'confirmed' ? <p className="notice-success">Bank transfer recorded as received. The order is now marked paid.</p> : null}
       {params.error?.startsWith('bank_transfer') ? <p className="notice-error">The bank transfer could not be confirmed. Check the order, payment attempt and statement reference; do not mark a transfer paid based only on a customer screenshot or SMS.</p> : null}
       {params.refund === 'completed' ? <p className="notice-success">The payment provider confirmed the refund.</p> : null}
@@ -152,9 +190,21 @@ export default async function OrdersPage({ searchParams }: Props) {
         <div className="section-heading">
           <div>
             <h2>All orders</h2>
-            <p className="muted">{ordersResult.data?.length ?? 0} latest orders</p>
+            <p className="muted">{totalCount} orders · Page {currentPage} of {totalPages}</p>
           </div>
         </div>
+
+        <form method="get" action="/orders" className="catalogue-filter-form">
+          <label>Find an order<input type="search" name="query" defaultValue={searchTerm} maxLength={80} placeholder="Order number" /></label>
+          <label>Order status<select name="status" defaultValue={statusFilter}>
+            <option value="all">All statuses</option><option value="pending">Pending</option><option value="confirmed">Confirmed</option><option value="processing">Processing</option><option value="fulfilled">Fulfilled</option><option value="cancelled">Cancelled</option>
+          </select></label>
+          <label>Payment<select name="payment" defaultValue={paymentFilter}>
+            <option value="all">All payments</option><option value="pending">Pending</option><option value="paid">Paid</option><option value="failed">Failed</option><option value="refunded">Refunded</option>
+          </select></label>
+          <button className="secondary-button" type="submit">Apply filters</button>
+          {searchTerm || statusFilter !== 'all' || paymentFilter !== 'all' ? <Link className="table-action" href="/orders">Clear</Link> : null}
+        </form>
 
         {ordersResult.data?.length ? (
           <div className="table-wrap">
@@ -316,6 +366,22 @@ export default async function OrdersPage({ searchParams }: Props) {
                               ? <small>Carrier wallet cost: {formatMinorAmount(shipment.provider_cost_minor, shipment.currency)}</small>
                               : null}
                             {shipment.tracking_reference ? <small>Tracking: {shipment.tracking_reference}</small> : null}
+                            {shipment.provider_delivered_at && !shipment.handoff_verified_at
+                              ? <p className="notice-info">The courier has reported delivery. Final delivery confirmation is waiting for the recipient&apos;s SMS code.</p>
+                              : null}
+                            {shipment.handoff_verified_at
+                              ? <small>Recipient handoff verified: {new Date(shipment.handoff_verified_at).toLocaleString()}</small>
+                              : null}
+                            {shipment.status === 'out_for_delivery' && canUpdateOrders ? (
+                              <form action={verifyShipmentHandoffOtpAction} className="stack-form order-inline-workflow">
+                                <input type="hidden" name="shipment_id" value={shipment.id} />
+                                <label>Recipient&apos;s six-digit handoff code
+                                  <input name="handoff_code" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" minLength={6} maxLength={6} required placeholder="000000" />
+                                </label>
+                                <small>Verify only after the recipient has physically received the parcel. A successful check marks the shipment delivered.</small>
+                                <button className="table-action" type="submit">Verify handoff &amp; mark delivered</button>
+                              </form>
+                            ) : null}
                             {shipment.tracking_url
                               ? <a className="table-action" href={shipment.tracking_url} target="_blank" rel="noreferrer">Track shipment</a>
                               : shipment.status === 'booking_pending' || shipment.status === 'booking' || shipment.status === 'retry_scheduled'
@@ -352,11 +418,16 @@ export default async function OrdersPage({ searchParams }: Props) {
         ) : (
           <div className="empty-state">
             <span className="empty-icon">↗</span>
-            <strong>No orders yet</strong>
-            <p>Start an order from POS or capture one from WhatsApp/social.</p>
+            <strong>{searchTerm || statusFilter !== 'all' || paymentFilter !== 'all' ? 'No matching orders' : 'No orders yet'}</strong>
+            <p>{searchTerm || statusFilter !== 'all' || paymentFilter !== 'all' ? 'Change the search or filters and try again.' : 'Start an order from POS or capture one from WhatsApp/social.'}</p>
             {canCreatePosSale ? <Link href="/pos">Create an order</Link> : <span>Contact a workspace manager to record a sale.</span>}
           </div>
         )}
+        {totalPages > 1 ? <nav className="catalogue-pagination" aria-label="Order pages">
+          {currentPage > 1 ? <Link className="secondary-button" href={pageHref(currentPage - 1)}>Previous</Link> : <span />}
+          <span>Page {currentPage} of {totalPages}</span>
+          {currentPage < totalPages ? <Link className="secondary-button" href={pageHref(currentPage + 1)}>Next</Link> : <span />}
+        </nav> : null}
       </section>
     </>
   );

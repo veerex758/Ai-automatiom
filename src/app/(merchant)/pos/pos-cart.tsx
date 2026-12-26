@@ -146,7 +146,7 @@ export default function PosCart({
         <select name="channel_id" required>{channels.map((channel) => <option key={channel.id} value={channel.id}>{channel.display_name}</option>)}</select>
       </label>
       {showCustomerSelection ? (
-        <label>Customer (optional)
+        <label>Customer (optional for cash; required for online checkout)
           <select name="customer_id" defaultValue="">
             <option value="">Walk-in / not recorded</option>
             {customers.map((customer) => <option key={customer.id} value={customer.id}>{customer.label}</option>)}

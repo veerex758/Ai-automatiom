@@ -65,6 +65,7 @@ export default async function PosPage({ searchParams }: Props) {
         <div><p className="eyebrow">SELL ANYWHERE</p><h1>Point of sale</h1><p className="muted">Build a multi-item basket for a counter sale or channel order.</p></div>
       </div>
       {params.error === 'payment_permission' ? <p className="notice-error">Cashier accounts can record cash counter sales only. Ask a manager to handle transfers or online payments.</p> : null}
+      {params.error === 'customer_email' ? <p className="notice-error">Online checkout needs a customer selected with a valid email address. No payment order was created.</p> : null}
       {params.error === 'currency' ? <p className="notice-error">Online Paystack and Flutterwave checkout currently supports NGN orders only. Use cash or bank transfer for this currency.</p> : params.error === 'payment_not_configured' ? <p className="notice-error">Online payments are not enabled because provider API credentials and webhook verification secrets are not fully configured.</p> : params.error ? <p className="notice-error">The order could not be placed. Check stock, product and channel.</p> : null}
       <div className="content-columns">
         <section className="surface-card">

@@ -1,4 +1,5 @@
 export type StorefrontThemePreset = 'atelier' | 'studio' | 'market' | 'luxe' | 'bold' | 'nature';
+export type StorefrontStarterTemplateId = 'everyday-retail' | 'fashion-lifestyle' | 'food-grocery';
 
 export const STOREFRONT_ACCENTS = {
   forest: '#1d6548',
@@ -103,6 +104,7 @@ export type StorefrontThemeVariant = {
 };
 
 export type StorefrontTheme = {
+  starterTemplateId?: StorefrontStarterTemplateId;
   preset: StorefrontThemePreset;
   accent: StorefrontAccent;
   heroTitle: string;
@@ -151,6 +153,195 @@ export const DEFAULT_STOREFRONT_THEME: StorefrontTheme = {
   seo: { title: '', description: '', canonicalUrl: '', openGraphImageUrl: '', indexingEnabled: true },
   redirects: []
 };
+
+export type StorefrontStarterTemplate = {
+  id: StorefrontStarterTemplateId;
+  name: string;
+  audience: string;
+  description: string;
+  setupNote: string;
+  preset: StorefrontThemePreset;
+  accent: StorefrontAccent;
+  heroTitle: string;
+  heroSubtitle: string;
+  brand: StorefrontBrand;
+  pages: StorefrontPage[];
+  sections: StorefrontSection[];
+};
+
+function createStarterPages(copy: {
+  about: string;
+  contact: string;
+  shipping: string;
+  returns: string;
+  faq: string;
+}): StorefrontPage[] {
+  return [
+    { id: 'starter-about', slug: 'about', title: 'About us', body: copy.about, template: 'story', enabled: false, blocks: [] },
+    { id: 'starter-contact', slug: 'contact', title: 'Contact', body: copy.contact, template: 'contact', enabled: false, blocks: [] },
+    { id: 'starter-shipping', slug: 'shipping', title: 'Delivery information', body: copy.shipping, template: 'policy', enabled: false, blocks: [] },
+    { id: 'starter-returns', slug: 'returns', title: 'Returns and refunds', body: copy.returns, template: 'policy', enabled: false, blocks: [] },
+    { id: 'starter-faq', slug: 'faq', title: 'Frequently asked questions', body: copy.faq, template: 'faq', enabled: false, blocks: [] }
+  ];
+}
+
+function createStarterSections(input: {
+  heroTitle: string;
+  heroSubtitle: string;
+  heroButton: string;
+  categoryTitle: string;
+  categoryBody: string;
+  productTitle: string;
+  productBody: string;
+  benefitsTitle: string;
+  benefitsBody: string;
+  benefits: [string, string, string];
+  faqTitle: string;
+  faqBody: string;
+}): StorefrontSection[] {
+  return [
+    { id: 'starter-hero', type: 'hero', enabled: true, title: input.heroTitle, body: input.heroSubtitle, buttonLabel: input.heroButton, blocks: [], layout: 'wide', spacing: 'spacious' },
+    { id: 'starter-categories', type: 'category_list', enabled: true, title: input.categoryTitle, body: input.categoryBody, buttonLabel: '', blocks: [], layout: 'standard', spacing: 'normal' },
+    { id: 'starter-products', type: 'featured_products', enabled: true, title: input.productTitle, body: input.productBody, buttonLabel: '', blocks: [], layout: 'standard', spacing: 'spacious' },
+    { id: 'starter-promo', type: 'promo_banner', enabled: false, title: 'Your next collection starts here', body: 'Add a promotion only when its offer and dates are confirmed.', buttonLabel: 'Explore products', blocks: [], layout: 'contained', spacing: 'normal' },
+    { id: 'starter-benefits', type: 'benefits', enabled: true, title: input.benefitsTitle, body: input.benefitsBody, buttonLabel: '', blocks: input.benefits.map((content, index) => ({ id: 'starter-benefit-' + (index + 1), type: 'badge' as const, content })), layout: 'standard', spacing: 'normal' },
+    { id: 'starter-faq', type: 'faq', enabled: false, title: input.faqTitle, body: input.faqBody, buttonLabel: '', blocks: [
+      { id: 'starter-faq-one', type: 'text', content: 'Which payment options are available? Check the options shown at checkout.' },
+      { id: 'starter-faq-two', type: 'text', content: 'How can I ask about an order? Add your verified customer-support contact details to the Contact page.' }
+    ], layout: 'contained', spacing: 'normal' },
+    { id: 'starter-footer', type: 'footer', enabled: true, title: 'Thanks for visiting.', body: 'Review your contact, delivery and policy details before publishing.', buttonLabel: '', blocks: [], layout: 'standard', spacing: 'normal' }
+  ];
+}
+
+/**
+ * Complete starter storefronts for common merchant categories. Templates contain
+ * layout and neutral setup copy only; they never create products, prices,
+ * inventory, reviews, delivery promises, policies or payment-provider settings.
+ */
+export const STOREFRONT_STARTER_TEMPLATES: StorefrontStarterTemplate[] = [
+  {
+    id: 'everyday-retail',
+    name: 'Everyday Retail',
+    audience: 'General shops, electronics, home goods and multi-category sellers',
+    description: 'A flexible, product-first storefront with quick category discovery and clear purchase information.',
+    setupNote: 'Best default for most new stores. Add your real categories, products, contact details and delivery policy.',
+    preset: 'studio',
+    accent: 'forest',
+    heroTitle: 'Good finds for everyday living.',
+    heroSubtitle: 'Browse the collection, compare product details and place your order in a few simple steps.',
+    brand: { logoAssetId: null, headingFont: 'sans', bodyFont: 'sans', buttonStyle: 'solid', contentWidth: 'wide', background: 'white' },
+    pages: createStarterPages({
+      about: 'Introduce your business, what you sell and the customers you serve. Replace this guidance with details your customers can verify.',
+      contact: 'Add the phone number, email address or social channel where customers can reach your team.',
+      shipping: 'Add your confirmed delivery areas, available pickup options, fees and estimated delivery times. Keep this page unpublished until the details are accurate.',
+      returns: 'Explain your approved return, exchange and refund conditions. Review these terms before enabling this page.',
+      faq: 'Answer common questions about your products, ordering, payment options and customer support.'
+    }),
+    sections: createStarterSections({
+      heroTitle: 'Good finds for everyday living.',
+      heroSubtitle: 'Browse the collection, compare product details and place your order in a few simple steps.',
+      heroButton: 'Shop the collection',
+      categoryTitle: 'Shop by category',
+      categoryBody: 'Help customers find the products they need.',
+      productTitle: 'Explore the collection',
+      productBody: 'Show products that are currently available to order.',
+      benefitsTitle: 'A clearer way to shop',
+      benefitsBody: 'Give customers the information they need before they place an order.',
+      benefits: ['Clear product details', 'Available checkout options', 'Order support'],
+      faqTitle: 'Questions before you order?',
+      faqBody: 'Add answers to the questions your customers ask most often.'
+    })
+  },
+  {
+    id: 'fashion-lifestyle',
+    name: 'Fashion & Lifestyle',
+    audience: 'Clothing, shoes, accessories and lifestyle brands',
+    description: 'An editorial, image-led layout that makes collections and product choices easy to explore.',
+    setupNote: 'Upload your own approved product and campaign photography. Add accurate sizes, colours and variant details.',
+    preset: 'atelier',
+    accent: 'clay',
+    heroTitle: 'Find your next favourite look.',
+    heroSubtitle: 'Explore the collection, view product details and choose the options that suit you.',
+    brand: { logoAssetId: null, headingFont: 'serif', bodyFont: 'sans', buttonStyle: 'pill', contentWidth: 'narrow', background: 'warm' },
+    pages: createStarterPages({
+      about: 'Tell the story of your label, the style you create and the people behind the business. Use only details that reflect your brand.',
+      contact: 'Add your verified contact channels for product questions, sizing help and order support.',
+      shipping: 'Publish your confirmed delivery locations, fees, dispatch estimates and pickup arrangements before enabling this page.',
+      returns: 'State your actual exchange, return and refund conditions, including any item-specific restrictions.',
+      faq: 'Answer questions about fit, product care, available options, ordering and customer support.'
+    }),
+    sections: [
+      { id: 'fashion-hero', type: 'hero', enabled: true, title: 'Find your next favourite look.', body: 'Explore the collection, view product details and choose the options that suit you.', buttonLabel: 'Explore the collection', blocks: [], layout: 'wide', spacing: 'spacious' },
+      { id: 'fashion-gallery', type: 'image_gallery', enabled: false, title: 'A closer look', body: 'Add your own product or campaign photography. Use images you own or have permission to publish.', buttonLabel: '', blocks: [], galleryAssetIds: [], layout: 'wide', spacing: 'spacious' },
+      { id: 'fashion-categories', type: 'category_list', enabled: true, title: 'Explore the edit', body: 'Organise your collection so customers can browse with ease.', buttonLabel: '', blocks: [], layout: 'standard', spacing: 'normal' },
+      { id: 'fashion-products', type: 'featured_products', enabled: true, title: 'Pieces to explore', body: 'Show current products with accurate options and prices.', buttonLabel: '', blocks: [], layout: 'standard', spacing: 'spacious' },
+      { id: 'fashion-story', type: 'split_content', enabled: true, title: 'Your brand, your point of view', body: 'Introduce the inspiration behind your collection. Replace this text with your own brand story.', buttonLabel: 'Read our story', blocks: [{ id: 'fashion-story-link', type: 'button', content: 'Read our story', href: '/about' }], layout: 'split', spacing: 'spacious' },
+      { id: 'fashion-benefits', type: 'benefits', enabled: true, title: 'Details that help you choose', body: 'Make product information and ordering steps easy to understand.', buttonLabel: '', blocks: [
+        { id: 'fashion-benefit-1', type: 'badge', content: 'Product details' },
+        { id: 'fashion-benefit-2', type: 'badge', content: 'Available options' },
+        { id: 'fashion-benefit-3', type: 'badge', content: 'Order support' }
+      ], layout: 'standard', spacing: 'normal' },
+      { id: 'fashion-footer', type: 'footer', enabled: true, title: 'Wear what feels like you.', body: 'Add your verified contact and policy links before publishing.', buttonLabel: '', blocks: [], layout: 'standard', spacing: 'normal' }
+    ]
+  },
+  {
+    id: 'food-grocery',
+    name: 'Food & Grocery',
+    audience: 'Food stores, groceries, household essentials and neighbourhood markets',
+    description: 'A fast-browsing layout that puts categories, product availability and ordering details first.',
+    setupNote: 'Keep prices and stock updated. Add accurate pack sizes, ingredients or allergen information where relevant.',
+    preset: 'market',
+    accent: 'forest',
+    heroTitle: 'Stock up on what you need.',
+    heroSubtitle: 'Browse available essentials, check current product information and place an order when you are ready.',
+    brand: { logoAssetId: null, headingFont: 'rounded', bodyFont: 'sans', buttonStyle: 'solid', contentWidth: 'wide', background: 'paper' },
+    pages: createStarterPages({
+      about: 'Introduce your store and the food or everyday essentials you offer. Add only sourcing and quality details you can confirm.',
+      contact: 'Add the verified phone number, email address or social channel customers can use for product and order questions.',
+      shipping: 'Set out your actual service areas, delivery availability, charges, collection options and time estimates before enabling this page.',
+      returns: 'Explain your approved policy for returns, damaged items, substitutions and refunds. Make any food-safety restrictions clear.',
+      faq: 'Answer common questions about availability, pack sizes, substitutions, ordering and customer support.'
+    }),
+    sections: createStarterSections({
+      heroTitle: 'Stock up on what you need.',
+      heroSubtitle: 'Browse available essentials, check current product information and place an order when you are ready.',
+      heroButton: 'Browse products',
+      categoryTitle: 'Browse by aisle',
+      categoryBody: 'Group products into clear categories that make shopping quicker.',
+      productTitle: 'Available today',
+      productBody: 'Show current products, pack sizes and prices. Keep stock information up to date.',
+      benefitsTitle: 'Simple, informed ordering',
+      benefitsBody: 'Help customers check the details before adding items to their basket.',
+      benefits: ['Current product details', 'Visible pack sizes', 'Order support'],
+      faqTitle: 'Need help with your order?',
+      faqBody: 'Add practical answers about product availability, substitutions and collection or delivery.'
+    })
+  }
+];
+
+export function applyStorefrontStarterTemplate(
+  current: StorefrontTheme,
+  templateId: StorefrontStarterTemplateId
+): StorefrontTheme {
+  const template = STOREFRONT_STARTER_TEMPLATES.find((item) => item.id === templateId);
+  if (!template) return current;
+  return {
+    ...current,
+    starterTemplateId: template.id,
+    preset: template.preset,
+    accent: template.accent,
+    heroTitle: template.heroTitle,
+    heroSubtitle: template.heroSubtitle,
+    showCategories: true,
+    brand: { ...template.brand },
+    pages: template.pages.map((page) => ({ ...page, blocks: page.blocks.map((block) => ({ ...block })) })),
+    sections: template.sections.map((section) => ({
+      ...section,
+      blocks: section.blocks.map((block) => ({ ...block })),
+      ...(section.galleryAssetIds ? { galleryAssetIds: [...section.galleryAssetIds] } : {})
+    }))
+  };
+}
 
 type JsonRecord = Record<string, unknown>;
 
@@ -516,6 +707,9 @@ export function parseStorefrontTheme(value: unknown): StorefrontTheme | null {
   if (heroTitle.length < 4 || heroTitle.length > 90 || heroSubtitle.length < 10 || heroSubtitle.length > 220) return null;
   if (typeof value.showCategories !== 'boolean' || !sections || !brand || !pages || !seo || !redirects) return null;
 
+  const starterTemplateId = value.starterTemplateId === undefined ? undefined : value.starterTemplateId;
+  if (starterTemplateId !== undefined && !['everyday-retail', 'fashion-lifestyle', 'food-grocery'].includes(String(starterTemplateId))) return null;
+
   const savedThemesValue = value.savedThemes === undefined ? [] : value.savedThemes;
   if (!Array.isArray(savedThemesValue) || savedThemesValue.length > 8) return null;
   const savedThemes: StorefrontThemeVariant[] = [];
@@ -533,7 +727,7 @@ export function parseStorefrontTheme(value: unknown): StorefrontTheme | null {
     savedThemeNames.add(entry.name.trim().toLowerCase());
     savedThemes.push({ id: entry.id, name: entry.name.trim(), preset: entry.preset as StorefrontThemePreset, accent: entry.accent as StorefrontAccent, brand: variantBrand });
   }
-  return { preset: preset as StorefrontThemePreset, accent: accent as StorefrontAccent, heroTitle, heroSubtitle, showCategories: value.showCategories, brand, pages, sections, seo, redirects, savedThemes };
+  return { ...(starterTemplateId ? { starterTemplateId: starterTemplateId as StorefrontStarterTemplateId } : {}), preset: preset as StorefrontThemePreset, accent: accent as StorefrontAccent, heroTitle, heroSubtitle, showCategories: value.showCategories, brand, pages, sections, seo, redirects, savedThemes };
 }
 
 export function parseStorefrontThemeJson(value: string): StorefrontTheme | null {
@@ -575,6 +769,63 @@ export function getStorefrontThemeRevisions(settings: unknown, storeId: string):
     const theme = parseStorefrontTheme(entry.theme);
     return theme ? [{ id: entry.id, createdAt: entry.createdAt, label: entry.label.slice(0, 80), theme }] : [];
   }).slice(0, 20);
+}
+
+export type StorefrontThemeConcurrencyState = {
+  published: unknown;
+  draft: unknown;
+  history: unknown[];
+};
+
+/** Only this store's theme heads/history cross the browser boundary. */
+export function getStorefrontThemeConcurrencyState(
+  settings: unknown,
+  storeId: string
+): StorefrontThemeConcurrencyState {
+  if (!isRecord(settings)) return { published: null, draft: null, history: [] };
+  const storefronts = isRecord(settings.storefronts) ? settings.storefronts : {};
+  const drafts = isRecord(settings.storefrontDrafts) ? settings.storefrontDrafts : {};
+  const historyByStore = isRecord(settings.storefrontThemeHistory) ? settings.storefrontThemeHistory : {};
+  const published = storefronts[storeId] ?? null;
+  const draft = drafts[storeId] ?? null;
+  const historyValue = historyByStore[storeId];
+  return {
+    published,
+    draft,
+    history: Array.isArray(historyValue) ? historyValue : []
+  };
+}
+
+/** Create a user-named snapshot of the current editor theme. */
+export function createStorefrontThemeRevisionSettings(
+  currentSettings: unknown,
+  storeId: string,
+  theme: StorefrontTheme,
+  revisionId: string,
+  createdAt: string,
+  label: string
+): JsonRecord {
+  const cleanLabel = label.trim().slice(0, 80);
+  if (cleanLabel.length < 1) return isRecord(currentSettings) ? { ...currentSettings } : {};
+  const settings: JsonRecord = isRecord(currentSettings) ? { ...currentSettings } : {};
+  return appendStorefrontRevision(settings, storeId, theme, revisionId, createdAt, cleanLabel);
+}
+
+/** Human-readable, bounded summary used by publication history and rollback audit. */
+export function summarizeStorefrontThemeChanges(
+  previous: StorefrontTheme,
+  next: StorefrontTheme
+): string[] {
+  const changes: string[] = [];
+  if (previous.preset !== next.preset || previous.accent !== next.accent) changes.push('Theme style or colour palette changed');
+  if (previous.heroTitle !== next.heroTitle || previous.heroSubtitle !== next.heroSubtitle) changes.push('Homepage headline or description changed');
+  if (JSON.stringify(previous.brand) !== JSON.stringify(next.brand)) changes.push('Brand identity, typography or layout changed');
+  if (JSON.stringify(previous.sections) !== JSON.stringify(next.sections)) changes.push('Homepage sections or content changed');
+  if (JSON.stringify(previous.pages) !== JSON.stringify(next.pages)) changes.push('Store pages or page visibility changed');
+  if (JSON.stringify(previous.seo) !== JSON.stringify(next.seo)) changes.push('SEO and social sharing settings changed');
+  if (JSON.stringify(previous.redirects) !== JSON.stringify(next.redirects)) changes.push('URL redirects changed');
+  if (JSON.stringify(previous.savedThemes ?? []) !== JSON.stringify(next.savedThemes ?? [])) changes.push('Saved theme library changed');
+  return changes.slice(0, 30);
 }
 
 function appendStorefrontRevision(
