@@ -47,6 +47,12 @@ begin
     raise exception 'Notification completion/failure RPCs must be service-role only';
   end if;
 
+  if has_function_privilege('anon','public.suppress_commerce_transactional_notification(uuid,text,text)','execute')
+    or has_function_privilege('authenticated','public.suppress_commerce_transactional_notification(uuid,text,text)','execute')
+    or not has_function_privilege('service_role','public.suppress_commerce_transactional_notification(uuid,text,text)','execute') then
+    raise exception 'Notification suppression RPC must be service-role only';
+  end if;
+
   select count(*) into v_expected_triggers
   from pg_trigger t
   join pg_class c on c.oid=t.tgrelid
