@@ -6,16 +6,21 @@ create table public.commerce_ai_conversations (
   workspace_id uuid not null references public.commerce_workspaces(id) on delete cascade,
   user_id uuid not null references auth.users(id) on delete cascade,
   assistant_type text not null default 'operations' check (assistant_type in ('operations','store_builder')),
+  store_id uuid,
   title text not null default 'New conversation'
     check (char_length(btrim(title)) between 1 and 120),
   last_message_at timestamptz not null default now(),
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
-  unique (id, workspace_id, user_id)
+  unique (id, workspace_id, user_id),
+  foreign key (store_id, workspace_id)
+    references public.commerce_stores(id, workspace_id) on delete cascade,
+  check ((assistant_type = 'operations' and store_id is null)
+    or (assistant_type = 'store_builder' and store_id is not null))
 );
 
 create index commerce_ai_conversations_user_recent_idx
-  on public.commerce_ai_conversations(workspace_id, user_id, assistant_type, last_message_at desc);
+  on public.commerce_ai_conversations(workspace_id, user_id, assistant_type, store_id, last_message_at desc);
 
 create table public.commerce_ai_conversation_messages (
   id uuid primary key default gen_random_uuid(),
