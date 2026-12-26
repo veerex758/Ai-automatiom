@@ -161,7 +161,7 @@ describe('AgentOperationsClient approval controls', () => {
     fireEvent.change(screen.getByLabelText('What should the agent investigate or prepare?'), { target: { value: prompt } });
     fireEvent.click(screen.getByRole('button', { name: 'Ask Commerce agent' }));
 
-    expect(await screen.findByText('I reviewed your catalogue. Two products need stock attention.')).toBeTruthy();
+    expect(await screen.findAllByText('I reviewed your catalogue. Two products need stock attention.')).toHaveLength(2);
     expect(await screen.findByText(prompt)).toBeTruthy();
 
     const postCall = fetchMock.mock.calls[1] as unknown as [string, RequestInit];
