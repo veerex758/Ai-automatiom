@@ -47,6 +47,7 @@ describe('AgentOperationsClient approval controls', () => {
       userId="owner-user"
       canDecide
       defaultCurrency="NGN"
+      initialPrompt=""
     />);
 
     expect(screen.getByText('Everyday cotton shirt · DRAFT listing')).toBeTruthy();
@@ -75,6 +76,7 @@ describe('AgentOperationsClient approval controls', () => {
       userId="owner-user"
       canDecide
       defaultCurrency="NGN"
+      initialPrompt=""
     />);
     expect(screen.queryByRole('button', { name: 'Review and approve' })).toBeNull();
     expect(screen.getByText(/cannot approve your own proposal/i)).toBeTruthy();
@@ -98,11 +100,26 @@ describe('AgentOperationsClient approval controls', () => {
       userId="owner-user"
       canDecide
       defaultCurrency="NGN"
+      initialPrompt=""
     />);
     expect(await screen.findByText('Inventory planning')).toBeTruthy();
     expect(screen.getByText('Review stock levels for the main warehouse.')).toBeTruthy();
     expect(screen.getByText('I found two products below their reorder point.')).toBeTruthy();
     expect(fetchMock).toHaveBeenCalledWith('/api/merchant/agent', { cache: 'no-store' });
+  });
+
+  it('prefills a bounded Store Builder handoff for the merchant to review and send', () => {
+    const prompt = 'Review these Store Builder product ideas. Ask for missing verified prices and stock; prepare proposals only after confirmation.';
+    render(<AgentOperationsClient
+      initialApprovals={[]}
+      workspaceName="Test Workspace"
+      userId="owner-user"
+      canDecide
+      defaultCurrency="NGN"
+      initialPrompt={prompt}
+    />);
+    expect(screen.getByLabelText('What should the agent investigate or prepare?')).toHaveValue(prompt);
+    expect(screen.getByRole('button', { name: 'Ask Commerce agent' })).toBeTruthy();
   });
 
   it('shows exact delivery-rate impact before another owner executes it', () => {
@@ -128,6 +145,7 @@ describe('AgentOperationsClient approval controls', () => {
       userId="owner-user"
       canDecide
       defaultCurrency="NGN"
+      initialPrompt=""
     />);
     expect(screen.getByText('Configure state delivery rate')).toBeTruthy();
     expect(screen.getByText('Test Store')).toBeTruthy();
