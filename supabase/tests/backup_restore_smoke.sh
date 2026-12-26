@@ -34,8 +34,19 @@ ALTER TABLE public.commerce_backup_restore_smoke ENABLE ROW LEVEL SECURITY;
 INSERT INTO public.commerce_backup_restore_smoke(marker) VALUES ('$BACKUP_MARKER');
 SQL
 
-echo "Creating a real custom-format PostgreSQL backup."
-docker exec "$DB_CONTAINER" pg_dump -U postgres -Fc -d postgres -f "$DUMP_FILE"
+echo "Creating a real custom-format backup of the Commerce-owned schemas."
+# A hosted Supabase project's auth, storage, Realtime, Vault and pg_cron objects
+# are platform-managed and are provisioned by Supabase in a new project. Restoring
+# those internals into a second database in the same local stack is unsupported
+# (pg_cron is database-bound and Realtime/Vault objects require elevated settings).
+# Back up the Commerce-owned public/private schemas plus extension objects used by
+# Commerce, then verify the resulting backup restores into a clean database.
+docker exec "$DB_CONTAINER" pg_dump -U postgres -Fc -d postgres \
+  --schema=public \
+  --schema=commerce_private \
+  --schema=extensions \
+  --exclude-extension=pg_cron \
+  -f "$DUMP_FILE"
 docker exec "$DB_CONTAINER" test -s "$DUMP_FILE"
 
 echo "Creating a fresh restore database."
