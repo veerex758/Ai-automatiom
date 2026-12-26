@@ -5,7 +5,6 @@ import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { getMerchantContext } from '@/lib/merchant';
 import { createCommerceAdminClient } from '@/lib/supabase/admin';
-import { getCommerceSiteUrl } from '@/lib/site-url';
 import { parseMajorAmount } from '@/lib/money';
 
 function canManageMarketing(role: string) {
@@ -165,6 +164,3 @@ export async function setMarketingReviewModerationAction(formData: FormData) {
   redirect('/marketing?review=updated');
 }
 
-export function buildShareLink(token: string) {
-  return new URL('/go/'+encodeURIComponent(token),getCommerceSiteUrl()).toString();
-}
