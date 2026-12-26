@@ -27,6 +27,7 @@ type Props = {
   userId: string;
   canDecide: boolean;
   defaultCurrency: string;
+  initialPrompt: string;
 };
 
 function toolLabel(tool: string) {
@@ -154,8 +155,8 @@ function statusLabel(status: AgentApprovalView['status']) {
   return status === 'approved' ? 'Approved and executed' : status[0].toUpperCase() + status.slice(1);
 }
 
-export default function AgentOperationsClient({ initialApprovals, workspaceName, userId, canDecide, defaultCurrency }: Props) {
-  const [prompt, setPrompt] = useState('');
+export default function AgentOperationsClient({ initialApprovals, workspaceName, userId, canDecide, defaultCurrency, initialPrompt }: Props) {
+  const [prompt, setPrompt] = useState(initialPrompt);
   const [conversations, setConversations] = useState<ConversationSummary[]>([]);
   const [conversationId, setConversationId] = useState<string | null>(null);
   const [conversationMessages, setConversationMessages] = useState<ConversationMessage[]>([]);
