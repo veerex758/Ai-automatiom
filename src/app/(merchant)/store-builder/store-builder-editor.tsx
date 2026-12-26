@@ -656,7 +656,7 @@ export default function StoreBuilderEditor({
           ))}
         </div>
         <p className="store-builder-help"><strong>Recommended default:</strong> Everyday Retail is the most flexible starting point for a new general store. Choose Fashion &amp; Lifestyle or Food &amp; Grocery when those better match what you sell.</p>
-        <p className="store-builder-help">Applying a template replaces the current private draft's page and section layout. It never creates products, invents prices or reviews, changes inventory, or publishes the design. Delivery and returns pages stay disabled until you review their wording.</p>
+        <p className="store-builder-help">Applying a template replaces the current private draft&apos;s page and section layout. It never creates products, invents prices or reviews, changes inventory, or publishes the design. Delivery and returns pages stay disabled until you review their wording.</p>
         {starterTemplateNotice ? <p className="notice-success" role="status">{starterTemplateNotice}</p> : null}
       </section>
 
