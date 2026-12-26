@@ -243,8 +243,8 @@ export default async function DropshippingPage({ searchParams }: Props) {
       </section>
 
       <div className="dropship-main-grid">
-        <details className="surface-card workflow-dis<summary><span><strong>Your supplier profile</strong><small>Set the public supplier identity, service area and dispatch window.</small></span><b>Open section ⌄</b></summary><div className="workflow-disclosure-body">iv>
-          </div>
+        <details className="surface-card workflow-disclosure">
+          <summary><span><strong>Your supplier profile</strong><small>Set the public supplier identity, service area and dispatch window.</small></span><b>Open section ⌄</b></summary><div className="workflow-disclosure-body">
           {canManage ? (
             <form action={saveDropshipProfileAction} className="dropship-form">
               <label>Supplier display name
@@ -280,8 +280,8 @@ export default async function DropshippingPage({ searchParams }: Props) {
           ) : <p className="notice-info">Only owners, admins and managers can edit the supplier profile.</p>}
         </div></details>
 
-        <details className="surface-card workflow-dis<summary><span><strong>List one of your products</strong><small>Publish an in-stock NGN product for other stores to resell.</small></span><b>Open section ⌄</b></summary><div className="workflow-disclosure-body">iv>
-          </div>
+        <details className="surface-card workflow-disclosure">
+          <summary><span><strong>List one of your products</strong><small>Publish an in-stock NGN product for other stores to resell.</small></span><b>Open section ⌄</b></summary><div className="workflow-disclosure-body">
           {canManage ? (
             <form action={publishDropshipListingAction} className="dropship-form">
               <label>Product and variant
@@ -313,7 +313,7 @@ export default async function DropshippingPage({ searchParams }: Props) {
       </div>
 
       <details className="surface-card workflow-disclosure">
-     <summary><span><strong>Products you supply</strong><small>Review supplier listings and manage their availability.</small></span><b>Open section ⌄</b></summary><div className="workflow-disclosure-body">iv>
+        <summary><span><strong>Products you supply</strong><small>Review supplier listings and manage their availability.</small></span><b>Open section ⌄</b></summary><div className="workflow-disclosure-body">
         {listings.length ? (
           <div className="dropship-list">
             {listings.map((listing) => {
@@ -399,8 +399,8 @@ export default async function DropshippingPage({ searchParams }: Props) {
       </section>
 
       <div className="dropship-main-grid">
-        <details className="surface-card workflow-dis<summary><span><strong>Products you resell</strong><small>Review products sourced from other suppliers.</small></span><b>Open section ⌄</b></summary><div className="workflow-disclosure-body">iv>
-          </div>
+        <details className="surface-card workflow-disclosure">
+          <summary><span><strong>Products you resell</strong><small>Review products sourced from other suppliers.</small></span><b>Open section ⌄</b></summary><div className="workflow-disclosure-body">
           {imports.length ? (
             <div className="dropship-list">
               {imports.map((item) => {
@@ -420,9 +420,8 @@ export default async function DropshippingPage({ searchParams }: Props) {
           ) : <div className="empty-state dropship-empty"><strong>You have not imported any products</strong><p>Choose an offer from the supplier marketplace and set your margin.</p></div>}
         </div></details>
 
-        <details className="surface-card workflow-dis<summary><span><strong>Orders using suppliers</strong><small>Track the supplier's progress on your customer orders.</small></span><b>Open section ⌄</b></summary><div className="workflow-disclosure-body"> your store.</p>
-            </div>
-          </div>
+        <details className="surface-card workflow-disclosure" open={resellerTasks.length > 0}>
+          <summary><span><strong>Orders using suppliers</strong><small>Track supplier progress on your customer orders.</small></span><b>Open section ⌄</b></summary><div className="workflow-disclosure-body">
           {resellerTasks.length ? (
             <div className="dropship-list">
               {resellerTasks.map((task) => (
@@ -440,9 +439,8 @@ export default async function DropshippingPage({ searchParams }: Props) {
         </div></details>
       </div>
 
-      <details className="surface-card workflow-disclosure" open={<summary><span><strong>Orders to dispatch</strong><small>Process paid supplier orders and prepare parcels for courier handoff.</small></span><b>Open section ⌄</b></summary><div className="workflow-disclosure-body">/p>
-          </div>
-        </div>
+      <details className="surface-card workflow-disclosure" open={supplierTasks.length > 0}>
+        <summary><span><strong>Orders to dispatch</strong><small>Process paid supplier orders and prepare parcels for courier handoff.</small></span><b>Open section ⌄</b></summary><div className="workflow-disclosure-body">
         {supplierTasks.length ? (
           <div className="dropship-fulfilment-list">
             {supplierTasks.map((task) => {

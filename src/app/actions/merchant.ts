@@ -91,7 +91,7 @@ export async function createProductAction(formData: FormData) {
     .order('created_at', { ascending: true })
     .limit(1)
     .maybeSingle();
-  if (variantLookupError || !defaultVariant) redirect('/products/new?error=save');
+  if (variantLookupError || !defaultVariant) redirect('/products/new?error=variant_lookup');
   const { error: weightError } = await supabase
     .from('commerce_product_variants')
     .update({ shipping_weight_kg: shippingWeight, cost_minor: costMinor })

@@ -42,12 +42,15 @@ export default async function NewProductPage({ searchParams }: Props) {
     return { id: item.id, name: item.name, depth: Math.min(depth, 5), is_active: item.is_active };
   });
 
+  const postCreateWarning = ['taxonomy_save', 'shipping_weight', 'variant_lookup'].includes(error ?? '');
+
   const errorMessages: Record<string, string> = {
     taxonomy_invalid: 'Check the category and tags. Use a category up to 80 characters and up to 20 valid tags.',
     invalid: 'Check the product name, price, cost, opening stock and stock location.',
     save: 'The product could not be saved. Check the details and try again.',
-    taxonomy_save: 'The product was created, but category or tag details could not be saved. Review the product in your catalogue.',
-    shipping_weight: 'The product was created, but its cost or shipping weight could not be saved. Review the default variant.'
+    taxonomy_save: 'The product was created, but category or tag details could not be saved.',
+    shipping_weight: 'The product was created, but its cost or shipping weight could not be saved.',
+    variant_lookup: 'The product was created, but its default variant could not be loaded.'
   };
 
   return (
@@ -62,19 +65,31 @@ export default async function NewProductPage({ searchParams }: Props) {
           <p className="muted">Add the essentials first. You can manage images and extra variants after saving.</p>
         </div>
       </div>
-      {error && errorMessages[error] ? <p className="notice-error" role="alert">{errorMessages[error]}</p> : null}
-      <div className="product-create-layout">
-        <section className="surface-card form-card product-create-card">
-          <div className="section-heading">
-            <div><h2>Product information</h2><p className="muted">Fields marked as required must be completed before saving.</p></div>
-          </div>
-          <NewProductForm
-            currency={workspace.default_currency}
-            locations={(locations.data ?? []).map((location: { id: string; name: string }) => ({ id: location.id, name: location.name }))}
-            categories={categoryOptions}
-          />
+      {postCreateWarning ? (
+        <section className="surface-card product-access-message">
+          <p className="eyebrow">PRODUCT CREATED</p>
+          <h2>The product is already in your catalogue.</h2>
+          <p className="muted">{errorMessages[error ?? '']}</p>
+          <p className="muted">Open the product record to review its category, tags, unit cost and shipping details. Do not submit a second product.</p>
+          <Link className="primary-button link-button" href="/products">Open product catalogue <span aria-hidden="true">→</span></Link>
         </section>
-      </div>
+      ) : (
+        <>
+          {error && errorMessages[error] ? <p className="notice-error" role="alert">{errorMessages[error]}</p> : null}
+          <div className="product-create-layout">
+            <section className="surface-card form-card product-create-card">
+              <div className="section-heading">
+                <div><h2>Product information</h2><p className="muted">Fields marked as required must be completed before saving.</p></div>
+              </div>
+              <NewProductForm
+                currency={workspace.default_currency}
+                locations={(locations.data ?? []).map((location: { id: string; name: string }) => ({ id: location.id, name: location.name }))}
+                categories={categoryOptions}
+              />
+            </section>
+          </div>
+        </>
+      )}
     </>
   );
 }

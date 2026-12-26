@@ -92,7 +92,7 @@ export default async function CrmPage({ searchParams }: Props) {
 
       <div className="content-columns">
         <details className="surface-card workflow-disclosure">
-<summary><span><strong>Add customer or lead</strong><small>Create a relationship record for a new prospect or customer.</small></span><b>Open section ⌄</b></summary><div className="workflow-disclosure-body">div></div>
+          <summary><span><strong>Add customer or lead</strong><small>Create a relationship record for a new prospect or customer.</small></span><b>Open section ⌄</b></summary><div className="workflow-disclosure-body">
           <form action={createCrmCustomerAction} className="stack-form">
             <label>Full name<input name="full_name" maxLength={160} placeholder="Customer name" /></label>
             <label>Email<input name="email" type="email" maxLength={254} placeholder="name@example.com" /></label>
@@ -109,7 +109,7 @@ export default async function CrmPage({ searchParams }: Props) {
         </div></details>
 
         <details className="surface-card workflow-disclosure">
-<summary><span><strong>Create customer segment</strong><small>Save a group using a tag, lifecycle rule or manual membership.</small></span><b>Open section ⌄</b></summary><div className="workflow-disclosure-body">div></div>
+          <summary><span><strong>Create customer segment</strong><small>Save a group using a tag, lifecycle rule or manual membership.</small></span><b>Open section ⌄</b></summary><div className="workflow-disclosure-body">
           <form action={createCustomerSegmentAction} className="stack-form">
             <label>Segment name<input name="name" minLength={2} maxLength={100} required placeholder="VIP wholesale customers" /></label>
             <label>Description<input name="description" maxLength={300} /></label>

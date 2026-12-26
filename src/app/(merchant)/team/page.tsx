@@ -123,13 +123,13 @@ export default async function TeamPage({ searchParams }: Props) {
 
       <div className="content-columns">
         <details className="surface-card workflow-disclosure">
-<summary><span><strong>Invite a team member</strong><small>Create a secure, single-use invitation link.</small></span><b>Open section ⌄</b></summary><div className="workflow-disclosure-body">    </div>
+          <summary><span><strong>Invite a team member</strong><small>Create a secure, single-use invitation link.</small></span><b>Open section ⌄</b></summary><div className="workflow-disclosure-body">
           <TeamInviteForm />
           <p className="fine-print">Only owners and admins can issue invitations. Owner/admin privileges cannot be granted by an invitation. All invitation tokens are single-use and expire after seven days.</p>
         </div></details>
 
         <details className="surface-card workflow-disclosure">
-<summary><span><strong>Create a custom role</strong><small>Build a least-privilege permission set for a specific job.</small></span><b>Open section ⌄</b></summary><div className="workflow-disclosure-body">    </div>
+          <summary><span><strong>Create a custom role</strong><small>Build a least-privilege permission set for a specific job.</small></span><b>Open section ⌄</b></summary><div className="workflow-disclosure-body">
           <form action={createWorkspaceCustomRoleAction} className="stack-form">
             <label>Role name<input name="name" minLength={2} maxLength={80} required placeholder="e.g. Stock auditor" /></label>
             <label>Role slug<input name="slug" pattern="[a-z0-9]+(-[a-z0-9]+)*" required placeholder="stock-auditor" /></label>

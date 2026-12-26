@@ -99,7 +99,7 @@ export default async function PurchasingPage({ searchParams }: Props) {
 
       <div className="content-columns">
         <details className="surface-card workflow-disclosure">
-<summary><span><strong>Create purchase order</strong><small>Start a draft for independent approval and goods receipt.</small></span><b>Open section ⌄</b></summary><div className="workflow-disclosure-body">div></div>
+          <summary><span><strong>Create purchase order</strong><small>Start a draft for independent approval and goods receipt.</small></span><b>Open section ⌄</b></summary><div className="workflow-disclosure-body">
           {canCreate ? (
             <form action={createPurchaseOrderAction} className="stack-form">
               <label>Supplier<select name="supplier_id" required>
