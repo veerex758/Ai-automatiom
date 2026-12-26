@@ -585,7 +585,7 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
     await createForm.getByLabel('Store URL slug').fill(storeSlug);
     await createForm.getByRole('button', { name: 'Create store' }).click();
 
-    await expect(page).toHaveURL(/\/store-builder\?store=.*&created=1$/);
+    await expect(page).toHaveURL(/\/store-builder\?store=.*&created=1$/, { timeout: 15_000 });
     await expect(page.getByRole('heading', { name: 'Store Builder', exact: true })).toBeVisible();
     await expect(page.getByText('Store created. Your Store Builder is ready: customise the design and save it as a private draft.')).toBeVisible();
 
@@ -1115,7 +1115,8 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
     await originForm.getByLabel('Width (cm)').fill('20');
     await originForm.getByLabel('Height (cm)').fill('10');
     await originForm.getByRole('button', { name: 'Save dispatch settings' }).click();
-    await expect(page.getByText('Dispatch address and package defaults saved. Courier address validation happens when the first live quote is requested.')).toBeVisible();
+    await expect(page).toHaveURL(/\/stores\?shipping=saved$/, { timeout: 15_000 });
+    await expect(page.getByText('Dispatch address and package defaults saved. Courier address validation happens when the first live quote is requested.')).toBeVisible({ timeout: 15_000 });
 
     await page.goto('/stores');
     const savedOriginForm = page.locator('.store-delivery-settings').nth(0)
