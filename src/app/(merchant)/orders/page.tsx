@@ -230,6 +230,15 @@ export default async function OrdersPage({ searchParams }: Props) {
                       : order.status === 'processing'
                         ? 'fulfilled'
                         : null;
+                  const delivery = canUpdateOrders ? order.commerce_order_addresses?.[0] : undefined;
+                  const shipment = shipmentByOrder.get(order.id);
+                  const pendingAttempt = [...(order.commerce_payment_attempts ?? [])]
+                    .filter((attempt) => attempt.status === 'pending')
+                    .sort((a, b) => b.created_at.localeCompare(a.created_at))[0];
+                  const pendingGateway = pendingAttempt?.provider === 'paystack' || pendingAttempt?.provider === 'flutterwave'
+                    ? pendingAttempt.provider
+                    : null;
+                  const pendingBankTransfer = pendingAttempt?.provider === 'bank_transfer' ? pendingAttempt : null;
                   const nextActionLabel = canUpdateOrders && next && order.payment_status === 'paid'
                     ? `Mark ${next}`
                     : canUpdateOrders && order.payment_status !== 'paid' && pendingGateway
@@ -241,15 +250,6 @@ export default async function OrdersPage({ searchParams }: Props) {
                           : canUpdateOrders && order.payment_status !== 'paid'
                             ? 'Awaiting payment'
                             : 'Manager action required';
-                  const delivery = canUpdateOrders ? order.commerce_order_addresses?.[0] : undefined;
-                  const shipment = shipmentByOrder.get(order.id);
-                  const pendingAttempt = [...(order.commerce_payment_attempts ?? [])]
-                    .filter((attempt) => attempt.status === 'pending')
-                    .sort((a, b) => b.created_at.localeCompare(a.created_at))[0];
-                  const pendingGateway = pendingAttempt?.provider === 'paystack' || pendingAttempt?.provider === 'flutterwave'
-                    ? pendingAttempt.provider
-                    : null;
-                  const pendingBankTransfer = pendingAttempt?.provider === 'bank_transfer' ? pendingAttempt : null;
                   const paidAttempt = [...(order.commerce_payment_attempts ?? [])]
                     .filter((attempt) => attempt.status === 'succeeded' && (attempt.provider === 'paystack' || attempt.provider === 'flutterwave'))
                     .sort((a, b) => b.created_at.localeCompare(a.created_at))[0];
