@@ -200,7 +200,8 @@ describe('AgentOperationsClient approval controls', () => {
     fireEvent.change(textarea, { target: { value: prompt } });
     fireEvent.click(screen.getByRole('button', { name: 'Ask Commerce agent' }));
 
-    expect(await screen.findByRole('alert')).toHaveTextContent(/AI chat storage is not installed in this database/i);
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent ?? '').toContain('AI chat storage is not installed in this database');
     expect(textarea.value).toBe(prompt);
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });

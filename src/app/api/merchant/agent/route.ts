@@ -208,7 +208,7 @@ export async function POST(request: Request) {
   ]);
   const contextErrors = [workspaceResult.error, productsResult.error, variantsResult.error, inventoryResult.error,
     locationsResult.error, reorderRulesResult.error, categoriesResult.error, storesResult.error, deliveryRatesResult.error];
-  if (contextErrors.some(Boolean)) {
+  if (contextErrors.some(Boolean) || !workspaceResult.data) {
     const hasMissingSchema = contextErrors.some(isMissingSchemaObject);
     return NextResponse.json({
       error: hasMissingSchema
