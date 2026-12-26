@@ -899,127 +899,26 @@ for each row execute function commerce_private.update_commerce_coupon_on_order_p
 
 
 create or replace function commerce_private.resolve_commerce_share_link(p_token text)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
+returns jsonb language plpgsql security definer set search_path=''
 as $fn$
-declare
-  v_link public.commerce_store_share_links%rowtype;
-  v_store public.commerce_stores%rowtype;
-  v_workspace public.commerce_workspaces%rowtype;
-  v_product public.commerce_products%rowtype;
+declare v_link public.commerce_store_share_links%rowtype; v_store public.commerce_stores%rowtype; v_workspace public.commerce_workspaces%rowtype; v_product public.commerce_products%rowtype;
 begin
-  if p_token is null or p_token !~ '^[a-f0-9]{48} Application server routes and
--- server actions first authenticate the user and scope every query to the
--- active workspace. Direct browser writes are deliberately prohibited.
--- ---------------------------------------------------------------------------
-alter table public.commerce_store_share_links enable row level security;
-alter table public.commerce_marketing_events enable row level security;
-alter table public.commerce_order_attributions enable row level security;
-alter table public.commerce_coupons enable row level security;
-alter table public.commerce_coupon_redemptions enable row level security;
-alter table public.commerce_product_reviews enable row level security;
-
-revoke all on public.commerce_store_share_links,public.commerce_marketing_events,
-  public.commerce_order_attributions,public.commerce_coupons,public.commerce_coupon_redemptions,
-  public.commerce_product_reviews from public,anon,authenticated;
-grant all on public.commerce_store_share_links,public.commerce_marketing_events,
-  public.commerce_order_attributions,public.commerce_coupons,public.commerce_coupon_redemptions,
-  public.commerce_product_reviews to service_role;
-
-create or replace function commerce_private.get_commerce_marketing_summary(
-  p_workspace_id uuid,p_since timestamptz,p_until timestamptz default now()
-)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path=''
-as $fn$
-begin
-  if coalesce(auth.role(),'')<>'service_role' then
-    raise exception 'Marketing summary is available only to the authenticated server service'
-      using errcode='42501';
-  end if;
-  if p_workspace_id is null or p_since is null or p_until is null or p_until<=p_since then
-    raise exception 'Invalid marketing reporting period' using errcode='22023';
-  end if;
-  return jsonb_build_object(
-    'store_views',(select count(*) from public.commerce_marketing_events e
-      where e.workspace_id=p_workspace_id and e.event_type='store_view'
-        and e.occurred_at>=p_since and e.occurred_at<p_until),
-    'product_views',(select count(*) from public.commerce_marketing_events e
-      where e.workspace_id=p_workspace_id and e.event_type='product_view'
-        and e.occurred_at>=p_since and e.occurred_at<p_until),
-    'add_to_cart',(select count(*) from public.commerce_marketing_events e
-      where e.workspace_id=p_workspace_id and e.event_type='add_to_cart'
-        and e.occurred_at>=p_since and e.occurred_at<p_until),
-    'checkout_started',(select count(*) from public.commerce_marketing_events e
-      where e.workspace_id=p_workspace_id and e.event_type='checkout_started'
-        and e.occurred_at>=p_since and e.occurred_at<p_until),
-    'paid_orders',(select count(*) from public.commerce_orders o
-      where o.workspace_id=p_workspace_id and o.payment_status='paid'
-        and o.created_at>=p_since and o.created_at<p_until),
-    'paid_revenue_minor',(select coalesce(sum(o.total_minor),0) from public.commerce_orders o
-      where o.workspace_id=p_workspace_id and o.payment_status='paid'
-        and o.created_at>=p_since and o.created_at<p_until),
-    'tagged_paid_orders',(select count(*) from public.commerce_orders o
-      join public.commerce_order_attributions a on a.order_id=o.id and a.workspace_id=o.workspace_id
-      where o.workspace_id=p_workspace_id and o.payment_status='paid'
-        and o.created_at>=p_since and o.created_at<p_until and a.attribution_type='tagged'),
-    'tagged_paid_revenue_minor',(select coalesce(sum(o.total_minor),0) from public.commerce_orders o
-      join public.commerce_order_attributions a on a.order_id=o.id and a.workspace_id=o.workspace_id
-      where o.workspace_id=p_workspace_id and o.payment_status='paid'
-        and o.created_at>=p_since and o.created_at<p_until and a.attribution_type='tagged'),
-    'attribution_model','last_touched_valid_share_link_v1',
-    'financial_source','commerce_orders.payment_status=paid'
-  );
-end;
-$fn$;
-revoke all on function commerce_private.get_commerce_marketing_summary(uuid,timestamptz,timestamptz) from public,anon,authenticated;
-grant execute on function commerce_private.get_commerce_marketing_summary(uuid,timestamptz,timestamptz) to service_role;
-
-create or replace function public.get_commerce_marketing_summary(
-  p_workspace_id uuid,p_since timestamptz,p_until timestamptz default now()
-)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path=''
-as $fn$ select commerce_private.get_commerce_marketing_summary(p_workspace_id,p_since,p_until); $fn$;
-revoke all on function public.get_commerce_marketing_summary(uuid,timestamptz,timestamptz) from public,anon,authenticated;
-grant execute on function public.get_commerce_marketing_summary(uuid,timestamptz,timestamptz) to service_role;
-
--- Prevent public execution of private helper routines. The narrow public wrappers above
--- expose only explicitly approved fields and operations.
- then
-    return jsonb_build_object('ok',false,'error','link_not_found');
-  end if;
-  select * into v_link from public.commerce_store_share_links
-  where token=p_token and is_active and revoked_at is null;
-  if not found then return jsonb_build_object('ok',false,'error','link_not_found'); end if;
-  select * into v_store from public.commerce_stores
-  where id=v_link.store_id and workspace_id=v_link.workspace_id and status='active';
-  if not found then return jsonb_build_object('ok',false,'error','store_unavailable'); end if;
-  select * into v_workspace from public.commerce_workspaces where id=v_link.workspace_id;
-  if not found then return jsonb_build_object('ok',false,'error','store_unavailable'); end if;
-  if v_link.target_type='product' then
-    select * into v_product from public.commerce_products
-    where id=v_link.product_id and workspace_id=v_link.workspace_id and status='active';
-    if not found then return jsonb_build_object('ok',false,'error','product_unavailable'); end if;
-  end if;
-  insert into public.commerce_marketing_events(workspace_id,store_id,product_id,share_link_id,event_type)
-  values(v_link.workspace_id,v_link.store_id,v_link.product_id,v_link.id,'share_link_clicked');
-  return jsonb_build_object(
-    'ok',true,
-    'workspace_slug',v_workspace.slug,
-    'store_slug',v_store.slug,
-    'target_type',v_link.target_type,
-    'product_slug',case when v_link.target_type='product' then v_product.public_slug else null end,
-    'source',v_link.source,'medium',v_link.medium,'campaign',v_link.campaign,'content',v_link.content
-  );
+ if p_token is null or p_token !~ '^[a-f0-9]{48}$' then return jsonb_build_object('ok',false,'error','link_not_found'); end if;
+ select * into v_link from public.commerce_store_share_links where token=p_token and is_active and revoked_at is null;
+ if not found then return jsonb_build_object('ok',false,'error','link_not_found'); end if;
+ select * into v_store from public.commerce_stores where id=v_link.store_id and workspace_id=v_link.workspace_id and status='active';
+ if not found then return jsonb_build_object('ok',false,'error','store_unavailable'); end if;
+ select * into v_workspace from public.commerce_workspaces where id=v_link.workspace_id;
+ if not found then return jsonb_build_object('ok',false,'error','store_unavailable'); end if;
+ if v_link.target_type='product' then
+  select * into v_product from public.commerce_products where id=v_link.product_id and workspace_id=v_link.workspace_id and status='active';
+  if not found then return jsonb_build_object('ok',false,'error','product_unavailable'); end if;
+ end if;
+ insert into public.commerce_marketing_events(workspace_id,store_id,product_id,share_link_id,event_type)
+ values(v_link.workspace_id,v_link.store_id,v_link.product_id,v_link.id,'share_link_clicked');
+ return jsonb_build_object('ok',true,'workspace_slug',v_workspace.slug,'store_slug',v_store.slug,'target_type',v_link.target_type,
+  'product_slug',case when v_link.target_type='product' then v_product.public_slug else null end,
+  'source',v_link.source,'medium',v_link.medium,'campaign',v_link.campaign,'content',v_link.content);
 end;
 $fn$;
 revoke all on function commerce_private.resolve_commerce_share_link(text) from public,anon,authenticated;
@@ -1032,62 +931,23 @@ $fn$;
 revoke all on function public.resolve_commerce_share_link(text) from public,anon,authenticated;
 grant execute on function public.resolve_commerce_share_link(text) to service_role;
 
-create or replace function commerce_private.attach_commerce_order_attribution(
-  p_public_token text,p_share_token text,p_order_id uuid
-)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
+create or replace function commerce_private.attach_commerce_order_attribution(p_public_token text,p_share_token text,p_order_id uuid)
+returns boolean language plpgsql security definer set search_path=''
 as $fn$
-declare
-  v_order public.commerce_orders%rowtype;
-  v_link public.commerce_store_share_links%rowtype;
-  v_has_link boolean := false;
+declare v_order public.commerce_orders%rowtype; v_link public.commerce_store_share_links%rowtype; v_has_link boolean:=false;
 begin
-  select * into v_order from public.commerce_orders
-  where id=p_order_id and public_token=p_public_token;
-  if not found or v_order.store_id is null then return false; end if;
-
-  if p_share_token is not null and p_share_token ~ '^[a-f0-9]{48} Application server routes and
--- server actions first authenticate the user and scope every query to the
--- active workspace. Direct browser writes are deliberately prohibited.
--- ---------------------------------------------------------------------------
-alter table public.commerce_store_share_links enable row level security;
-alter table public.commerce_marketing_events enable row level security;
-alter table public.commerce_order_attributions enable row level security;
-alter table public.commerce_coupons enable row level security;
-alter table public.commerce_coupon_redemptions enable row level security;
-alter table public.commerce_product_reviews enable row level security;
-
-revoke all on public.commerce_store_share_links,public.commerce_marketing_events,
-  public.commerce_order_attributions,public.commerce_coupons,public.commerce_coupon_redemptions,
-  public.commerce_product_reviews from public,anon,authenticated;
-grant all on public.commerce_store_share_links,public.commerce_marketing_events,
-  public.commerce_order_attributions,public.commerce_coupons,public.commerce_coupon_redemptions,
-  public.commerce_product_reviews to service_role;
-
--- Prevent public execution of private helper routines. The narrow public wrappers above
--- expose only explicitly approved fields and operations.
- then
-    select * into v_link from public.commerce_store_share_links
-    where token=p_share_token and workspace_id=v_order.workspace_id and store_id=v_order.store_id;
-    v_has_link := found;
-  end if;
-
-  insert into public.commerce_order_attributions(
-    workspace_id,order_id,store_id,share_link_id,attribution_type,source,medium,campaign,content
-  ) values (
-    v_order.workspace_id,v_order.id,v_order.store_id,
-    case when v_has_link then v_link.id else null end,
-    case when v_has_link then 'tagged' else 'direct' end,
-    case when v_has_link then v_link.source else null end,
-    case when v_has_link then v_link.medium else null end,
-    case when v_has_link then v_link.campaign else null end,
-    case when v_has_link then v_link.content else null end
-  )
-  on conflict(order_id) do nothing;
-  return true;
+ select * into v_order from public.commerce_orders where id=p_order_id and public_token=p_public_token;
+ if not found or v_order.store_id is null then return false; end if;
+ if p_share_token is not null and p_share_token ~ '^[a-f0-9]{48}$' then
+  select * into v_link from public.commerce_store_share_links where token=p_share_token and workspace_id=v_order.workspace_id and store_id=v_order.store_id;
+  v_has_link:=found;
+ end if;
+ insert into public.commerce_order_attributions(workspace_id,order_id,store_id,share_link_id,attribution_type,source,medium,campaign,content)
+ values(v_order.workspace_id,v_order.id,v_order.store_id,case when v_has_link then v_link.id else null end,
+ case when v_has_link then 'tagged' else 'direct' end,case when v_has_link then v_link.source else null end,
+ case when v_has_link then v_link.medium else null end,case when v_has_link then v_link.campaign else null end,
+ case when v_has_link then v_link.content else null end) on conflict(order_id) do nothing;
+ return true;
 end;
 $fn$;
 revoke all on function commerce_private.attach_commerce_order_attribution(text,text,uuid) from public,anon,authenticated;
@@ -1101,93 +961,31 @@ revoke all on function public.attach_commerce_order_attribution(text,text,uuid) 
 grant execute on function public.attach_commerce_order_attribution(text,text,uuid) to service_role;
 
 create table commerce_private.commerce_coupon_preview_rate_limits (
-  rate_key text primary key check(rate_key ~ '^[a-f0-9]{64} Application server routes and
--- server actions first authenticate the user and scope every query to the
--- active workspace. Direct browser writes are deliberately prohibited.
--- ---------------------------------------------------------------------------
-alter table public.commerce_store_share_links enable row level security;
-alter table public.commerce_marketing_events enable row level security;
-alter table public.commerce_order_attributions enable row level security;
-alter table public.commerce_coupons enable row level security;
-alter table public.commerce_coupon_redemptions enable row level security;
-alter table public.commerce_product_reviews enable row level security;
-
-revoke all on public.commerce_store_share_links,public.commerce_marketing_events,
-  public.commerce_order_attributions,public.commerce_coupons,public.commerce_coupon_redemptions,
-  public.commerce_product_reviews from public,anon,authenticated;
-grant all on public.commerce_store_share_links,public.commerce_marketing_events,
-  public.commerce_order_attributions,public.commerce_coupons,public.commerce_coupon_redemptions,
-  public.commerce_product_reviews to service_role;
-
--- Prevent public execution of private helper routines. The narrow public wrappers above
--- expose only explicitly approved fields and operations.
-),
-  window_started_at timestamptz not null default now(),
-  attempt_count integer not null default 0 check(attempt_count>=0),
-  updated_at timestamptz not null default now()
+ rate_key text primary key check(rate_key ~ '^[a-f0-9]{64}$'),
+ window_started_at timestamptz not null default now(),
+ attempt_count integer not null default 0 check(attempt_count>=0),
+ updated_at timestamptz not null default now()
 );
 revoke all on commerce_private.commerce_coupon_preview_rate_limits from public,anon,authenticated,service_role;
 
-create or replace function commerce_private.consume_commerce_coupon_preview_rate_limit(
-  p_rate_key text,p_max_requests integer default 20
-)
-returns boolean
-language plpgsql
-security definer
-set search_path=''
+create or replace function commerce_private.consume_commerce_coupon_preview_rate_limit(p_rate_key text,p_max_requests integer default 20)
+returns boolean language plpgsql security definer set search_path=''
 as $fn$
 declare v_count integer;
 begin
-  if coalesce(auth.role(),'')<>'service_role' then
-    raise exception 'Only the trusted server may consume public coupon rate limits' using errcode='42501';
-  end if;
-  if p_rate_key is null or p_rate_key !~ '^[a-f0-9]{64} Application server routes and
--- server actions first authenticate the user and scope every query to the
--- active workspace. Direct browser writes are deliberately prohibited.
--- ---------------------------------------------------------------------------
-alter table public.commerce_store_share_links enable row level security;
-alter table public.commerce_marketing_events enable row level security;
-alter table public.commerce_order_attributions enable row level security;
-alter table public.commerce_coupons enable row level security;
-alter table public.commerce_coupon_redemptions enable row level security;
-alter table public.commerce_product_reviews enable row level security;
-
-revoke all on public.commerce_store_share_links,public.commerce_marketing_events,
-  public.commerce_order_attributions,public.commerce_coupons,public.commerce_coupon_redemptions,
-  public.commerce_product_reviews from public,anon,authenticated;
-grant all on public.commerce_store_share_links,public.commerce_marketing_events,
-  public.commerce_order_attributions,public.commerce_coupons,public.commerce_coupon_redemptions,
-  public.commerce_product_reviews to service_role;
-
--- Prevent public execution of private helper routines. The narrow public wrappers above
--- expose only explicitly approved fields and operations.
-
-    or p_max_requests is null or p_max_requests<1 or p_max_requests>100 then
-    raise exception 'Invalid coupon rate-limit input' using errcode='22023';
-  end if;
-
-  delete from commerce_private.commerce_coupon_preview_rate_limits
-  where updated_at<now()-interval '1 day'
-    and rate_key in (
-      select rate_key from commerce_private.commerce_coupon_preview_rate_limits
-      where updated_at<now()-interval '1 day'
-      order by updated_at limit 100
-    );
-
-  insert into commerce_private.commerce_coupon_preview_rate_limits(rate_key,window_started_at,attempt_count,updated_at)
-  values(p_rate_key,now(),1,now())
-  on conflict(rate_key) do update set
-    attempt_count=case
-      when commerce_private.commerce_coupon_preview_rate_limits.window_started_at<now()-interval '1 minute' then 1
-      else commerce_private.commerce_coupon_preview_rate_limits.attempt_count+1
-    end,
-    window_started_at=case
-      when commerce_private.commerce_coupon_preview_rate_limits.window_started_at<now()-interval '1 minute' then now()
-      else commerce_private.commerce_coupon_preview_rate_limits.window_started_at
-    end,
-    updated_at=now()
-  returning attempt_count into v_count;
-  return v_count<=p_max_requests;
+ if coalesce(auth.role(),'')<>'service_role' then raise exception 'Only the trusted server may consume public coupon rate limits' using errcode='42501'; end if;
+ if p_rate_key is null or p_rate_key !~ '^[a-f0-9]{64}$' or p_max_requests is null or p_max_requests<1 or p_max_requests>100 then raise exception 'Invalid coupon rate-limit input' using errcode='22023'; end if;
+ delete from commerce_private.commerce_coupon_preview_rate_limits where updated_at<now()-interval '1 day'
+ and rate_key in (select rate_key from commerce_private.commerce_coupon_preview_rate_limits where updated_at<now()-interval '1 day' order by updated_at limit 100);
+ insert into commerce_private.commerce_coupon_preview_rate_limits(rate_key,window_started_at,attempt_count,updated_at)
+ values(p_rate_key,now(),1,now())
+ on conflict(rate_key) do update set
+ attempt_count=case when commerce_private.commerce_coupon_preview_rate_limits.window_started_at<now()-interval '1 minute'
+ then 1 else commerce_private.commerce_coupon_preview_rate_limits.attempt_count+1 end,
+ window_started_at=case when commerce_private.commerce_coupon_preview_rate_limits.window_started_at<now()-interval '1 minute'
+ then now() else commerce_private.commerce_coupon_preview_rate_limits.window_started_at end,updated_at=now()
+ returning attempt_count into v_count;
+ return v_count<=p_max_requests;
 end;
 $fn$;
 revoke all on function commerce_private.consume_commerce_coupon_preview_rate_limit(text,integer) from public,anon,authenticated;
