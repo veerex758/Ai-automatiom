@@ -152,6 +152,7 @@ describe('StoreBuilderAssistant', () => {
       onApply={vi.fn()}
     />);
 
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
     fireEvent.change(screen.getByLabelText('What should I build or change?'), {
       target: { value: 'Suggest a few products for my clothing store.' }
     });
