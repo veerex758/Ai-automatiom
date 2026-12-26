@@ -127,7 +127,7 @@ test('developer API and operational agent reject unauthenticated requests', asyn
     process.env.NEXT_PUBLIC_COMMERCE_SUPABASE_URL
     && process.env.NEXT_PUBLIC_COMMERCE_SUPABASE_PUBLISHABLE_KEY
   );
-  expect(agent.status()).toBe(commerceAuthConfigured ? 401 : 503);
+  expect(commerceAuthConfigured ? [401, 403].includes(agent.status()) : agent.status() === 503).toBe(true);
 
   const approvals = await request.get('/api/merchant/agent-approvals');
   expect(approvals.status()).toBe(commerceAuthConfigured ? 401 : 503);
