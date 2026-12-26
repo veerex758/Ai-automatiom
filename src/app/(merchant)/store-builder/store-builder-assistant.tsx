@@ -102,7 +102,7 @@ export default function StoreBuilderAssistant({
         body: JSON.stringify({
           store_id: storeId,
           message: prompt,
-          conversation_id: conversationId,
+          ...(conversationId ? { conversation_id: conversationId } : {}),
           business_profile: result?.businessProfile,
           base_theme: applied ? currentTheme : result?.draftTheme ?? currentTheme
         })
