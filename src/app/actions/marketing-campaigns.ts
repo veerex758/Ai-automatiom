@@ -18,9 +18,12 @@ export async function createMarketingCampaignDraftAction(formData:FormData){
   const channel=String(formData.get('channel')??'');
   const messageCopy=String(formData.get('message_copy')??'').trim();
   const audienceNotes=String(formData.get('audience_notes')??'').trim();
+  const scheduledAtRaw=String(formData.get('scheduled_at_utc')??'').trim();
+  const scheduledAt=scheduledAtRaw?new Date(scheduledAtRaw):null;
   if(!validUuid(storeId)||campaignName.length<2||campaignName.length>100
     ||!ALLOWED_CHANNELS.has(channel)||messageCopy.length<1||messageCopy.length>5000
-    ||audienceNotes.length>1000||(shareLinkId&&!validUuid(shareLinkId))){
+    ||audienceNotes.length>1000||(shareLinkId&&!validUuid(shareLinkId))
+    ||(scheduledAtRaw&&(!scheduledAt||Number.isNaN(scheduledAt.getTime())||scheduledAt.getTime()<=Date.now()))){
     redirect('/marketing?error=campaign_invalid');
   }
   const admin=createCommerceAdminClient();
@@ -35,7 +38,7 @@ export async function createMarketingCampaignDraftAction(formData:FormData){
   const {data,error}=await admin.from('commerce_marketing_campaigns').insert({
     workspace_id:workspace.id,store_id:storeId,share_link_id:shareLinkId||null,
     campaign_name:campaignName,channel,message_copy:messageCopy,
-    audience_notes:audienceNotes||null,status:'draft',created_by:user.id
+    audience_notes:audienceNotes||null,scheduled_at:scheduledAt?.toISOString()??null,status:'draft',created_by:user.id
   }).select('id').single();
   if(error||!data)redirect('/marketing?error=campaign_save');
   await admin.from('commerce_audit_logs').insert({
