@@ -5,6 +5,7 @@ import { getCommerceSiteUrl } from '@/lib/site-url';
 import { formatMinorAmount } from '@/lib/money';
 import ShareActions from '@/components/marketing/share-actions';
 import CampaignCopyAssistant from '@/components/marketing/campaign-copy-assistant';
+import CampaignScheduleField from '@/components/marketing/campaign-schedule-field';
 import { createMarketingCampaignDraftAction, approveMarketingCampaignAction, archiveMarketingCampaignAction } from '@/app/actions/marketing-campaigns';
 import {
   createMarketingCouponAction, createMarketingShareLinkAction, revokeMarketingShareLinkAction,
@@ -19,7 +20,7 @@ type LinkRow = { id:string; store_id:string; token:string; target_type:string; c
 type CouponRow = { id:string; store_id:string|null; code:string; discount_type:string; value:number; usage_limit:number|null; expires_at:string|null; is_active:boolean };
 type MarketingSummary = { store_views?:number; product_views?:number; add_to_cart?:number; checkout_started?:number; paid_orders?:number; paid_revenue_minor?:number; tagged_paid_orders?:number; tagged_paid_revenue_minor?:number; attribution_model?:string };
 type ReviewRow = { id:string; product_id:string; rating:number; title:string|null; body:string; created_at:string };
-type CampaignRow = { id:string; store_id:string; share_link_id:string|null; campaign_name:string; channel:string; message_copy:string; audience_notes:string|null; status:string; created_at:string };
+type CampaignRow = { id:string; store_id:string; share_link_id:string|null; campaign_name:string; channel:string; message_copy:string; audience_notes:string|null; scheduled_at:string|null; status:string; created_at:string };
 
 export default async function MarketingPage(){
   const {supabase,workspace,role}=await getMerchantContext();
@@ -34,7 +35,7 @@ export default async function MarketingPage(){
     admin.from('commerce_coupons').select('id,store_id,code,discount_type,value,usage_limit,expires_at,is_active').eq('workspace_id',workspace.id).order('created_at',{ascending:false}).limit(100),
     admin.rpc('get_commerce_marketing_summary',{p_workspace_id:workspace.id,p_since:since,p_until:new Date().toISOString()}),
     admin.from('commerce_product_reviews').select('id,product_id,rating,title,body,created_at').eq('workspace_id',workspace.id).eq('moderation_status','pending').order('created_at',{ascending:false}).limit(100),
-    admin.from('commerce_marketing_campaigns').select('id,store_id,share_link_id,campaign_name,channel,message_copy,audience_notes,status,created_at').eq('workspace_id',workspace.id).order('created_at',{ascending:false}).limit(100)
+    admin.from('commerce_marketing_campaigns').select('id,store_id,share_link_id,campaign_name,channel,message_copy,audience_notes,scheduled_at,status,created_at').eq('workspace_id',workspace.id).order('created_at',{ascending:false}).limit(100)
   ]);
   const stores=(storeQ.data??[]) as StoreRow[];
   const products=(productQ.data??[]) as ProductRow[];
@@ -153,6 +154,7 @@ export default async function MarketingPage(){
         <label>Store<select name="store_id" required defaultValue=""><option value="" disabled>Select a store</option>{stores.filter(s=>s.status==='active').map(s=><option key={s.id} value={s.id}>{s.name}</option>)}</select></label>
         <label>Channel<select name="channel" defaultValue="whatsapp"><option value="whatsapp">WhatsApp</option><option value="instagram">Instagram</option><option value="facebook">Facebook</option><option value="tiktok">TikTok</option><option value="creator">Creator</option><option value="email">Email</option><option value="sms">SMS (draft only)</option><option value="offline">Offline / QR</option><option value="other">Other</option></select></label>
         <label>Tracked link<select name="share_link_id" defaultValue=""><option value="">No link attached yet</option>{links.filter(l=>l.is_active).map(l=><option key={l.id} value={l.id}>{l.campaign_name} · {l.source}</option>)}</select></label>
+        <CampaignScheduleField />
         <label className="marketing-form-wide">Campaign copy<textarea name="message_copy" required minLength={1} maxLength={5000} rows={5} placeholder="Write the message the customer will see."/></label>
         <label className="marketing-form-wide">Audience notes (optional)<textarea name="audience_notes" maxLength={1000} rows={2} placeholder="Who is this message intended for? Do not include sensitive customer lists."/></label>
         <button className="primary-button" type="submit">Save campaign draft</button>
@@ -160,7 +162,7 @@ export default async function MarketingPage(){
       <div className="marketing-campaign-list">
         {campaigns.map(campaign=><article className="marketing-campaign-row" key={campaign.id}>
           <div><strong>{campaign.campaign_name}</strong><small>{storeNames.get(campaign.store_id)??'Store'} · {campaign.channel} · {campaign.status}</small>
-            <p>{campaign.message_copy}</p>{campaign.audience_notes?<small>Audience: {campaign.audience_notes}</small>:null}
+            <p>{campaign.message_copy}</p>{campaign.audience_notes?<small>Audience: {campaign.audience_notes}</small>:null}{campaign.scheduled_at?<small>Planned share: {new Date(campaign.scheduled_at).toLocaleString()}</small>:null}
           </div>
           {campaign.status==='draft'&&canManage?<form action={approveMarketingCampaignAction}>
             <input type="hidden" name="campaign_id" value={campaign.id}/><button className="primary-button" type="submit">Approve for sharing</button>
