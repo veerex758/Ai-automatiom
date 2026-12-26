@@ -13,10 +13,10 @@ export async function POST(request:Request){
   let body:unknown;
   try{body=await request.json();}catch{return NextResponse.json({error:'Invalid campaign request.'},{status:400});}
   if(!isRecord(body)
-    ||typeof body.store_id!=='string'||!/^[0-9a-f-]{36}$/i.test(body.store_id)
+    ||typeof body.store_id!=='string'||!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(body.store_id)
     ||typeof body.channel!=='string'||!['whatsapp','instagram','facebook','tiktok','creator','email','sms','offline','other'].includes(body.channel)
     ||typeof body.goal!=='string'||body.goal.trim().length<5||body.goal.length>500
-    ||(body.product_id!==undefined&&body.product_id!==null&&(typeof body.product_id!=='string'||!/^[0-9a-f-]{36}$/i.test(body.product_id)))
+    ||(body.product_id!==undefined&&body.product_id!==null&&(typeof body.product_id!=='string'||!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(body.product_id)))
     ||(body.tone!==undefined&&typeof body.tone!=='string')){
     return NextResponse.json({error:'Provide a store, channel and clear campaign goal.'},{status:400});
   }
