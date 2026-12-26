@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { notFound, permanentRedirect, redirect } from 'next/navigation';
 import StorefrontClient from '@/app/(storefront)/storefront-client';
+import MarketingEventTracker from '@/components/marketing/event-tracker';
 import { createCommerceAdminClient } from '@/lib/supabase/admin';
 import { DEFAULT_STOREFRONT_THEME, getStorefrontTheme, type StorefrontTheme } from '@/lib/storefront-theme';
 import { buildStorefrontProductStructuredData, findStorefrontRedirect, resolveStorefrontSeo, serializeJsonLd } from '@/lib/storefront-seo';
@@ -194,6 +195,7 @@ export default async function PublicStorefrontPage({ params }: Props) {
 
   return (
     <>
+      <MarketingEventTracker workspaceSlug={workspaceSlug} storeSlug={storeSlug} eventType="store_view" />
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: serializeJsonLd(structuredData) }} />
       <StorefrontClient catalog={{ ...catalog, products: productsWithMedia, theme: storefrontTheme }} />
     </>
