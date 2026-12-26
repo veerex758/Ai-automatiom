@@ -864,7 +864,7 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
     // Database-backed server actions and their RSC redirects can exceed the
     // five-second default on the isolated CI stack.
     await expect(page).toHaveURL(/\/store-builder\?store=.*&created=1$/, { timeout: 15_000 });
-    await expect(page.getByRole('heading', { name: 'Store Builder', exact: true })).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByRole('heading', { name: 'Store Builder', exact: true })).toBeVisible();
     await expect(page.getByText('Store created. Your Store Builder is ready: customise the design and save it as a private draft.')).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Choose a complete store template' })).toBeVisible();
     const templateCards = page.locator('article.store-starter-template');
@@ -1329,6 +1329,16 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
   });
 
   test('store publication, storefront search, cart persistence, and delivery-gated checkout fail safely', async ({ page }) => {
+    await page.addInitScript(() => {
+      Object.defineProperty(navigator, 'geolocation', {
+        configurable: true,
+        value: {
+          getCurrentPosition(success: (position: { coords: { latitude: number; longitude: number; accuracy: number } }) => void) {
+            success({ coords: { latitude: 9.0765, longitude: 7.3986, accuracy: 45 } });
+          }
+        }
+      });
+    });
     await page.goto('/stores');
     const mainStoreRow = page.locator('.store-row').filter({ hasText: '/main' });
     if (await mainStoreRow.getByRole('button', { name: 'Activate storefront', exact: true }).count()) {
@@ -1370,9 +1380,20 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
     await page.getByLabel('Street address').fill('12 Test Street');
     await page.getByLabel('City / LGA').fill('Abuja');
     await page.getByLabel('Delivery state').selectOption('FCT');
+    await page.getByRole('button', { name: 'Use my current location (optional)' }).click();
+    await expect(page.locator('.storefront-form [role="status"]')).toContainText('Location ready');
     // Checkout must not proceed until the store has a valid dispatch origin and a live courier quote.
     // This isolated workspace intentionally has no shipping origin configured.
+    const quoteResponsePromise = page.waitForResponse((response) =>
+      response.url().includes('/api/storefront/shipping/quotes') && response.request().method() === 'POST'
+    );
     await page.getByRole('button', { name: 'Get live delivery rates' }).click();
+    const quoteResponse = await quoteResponsePromise;
+    expect(quoteResponse.request().postDataJSON().delivery_location).toEqual({
+      latitude: 9.0765,
+      longitude: 7.3986,
+      accuracy_meters: 45
+    });
     await expect(page.locator('.storefront-checkout [role="alert"]')).toContainText(/This store has not configured a pickup address yet/i);
     await expect(page.getByRole('button', { name: 'Select a live courier quote first' })).toBeDisabled();
 
@@ -1383,6 +1404,61 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
       .eq('workspace_id', workspaceId);
     expect(error).toBeNull();
     expect(orders).toHaveLength(0);
+  });
+
+
+  test('merchant configures a store-specific dispatch origin and Nigerian delivery price', async ({ page }) => {
+    await page.goto('/stores');
+    const storeSlug = 'fulfilment-e2e-' + randomUUID().replaceAll('-', '').slice(0, 10);
+    const storeName = 'Fulfilment E2E ' + storeSlug;
+    const createForm = page.locator('section.surface-card.form-card').filter({ hasText: 'Create a store' }).locator('form');
+    await createForm.getByLabel('Store name').fill(storeName);
+    await createForm.getByLabel('Store URL slug').fill(storeSlug);
+    await createForm.getByRole('button', { name: 'Create store' }).click();
+    await expect(page).toHaveURL(/store-builder.*created=1$/);
+
+    await page.goto('/stores');
+    const originCard = page.locator('.store-delivery-settings').nth(0)
+      .locator('.store-delivery-card').filter({ hasText: storeName + ' pickup address' });
+    const originForm = originCard.locator('form');
+    await originForm.getByLabel('Pickup contact name').fill('Fulfilment Test Dispatcher');
+    await originForm.getByLabel('Pickup phone').fill('+2348012345678');
+    await originForm.getByLabel('Contact email').fill('dispatch@example.test');
+    await originForm.getByLabel('Street / warehouse address').fill('12 Test Warehouse Road');
+    await originForm.getByLabel('Landmark or unit (optional)').fill('Near Test Market');
+    await originForm.getByLabel('City / LGA').fill('Abuja');
+    await originForm.getByLabel('State').selectOption('FCT');
+    await originForm.getByLabel('Postal code (optional)').fill('900001');
+    await originForm.getByLabel('Shipbubble package category ID').fill('3');
+    await originForm.getByLabel('Length (cm)').fill('25');
+    await originForm.getByLabel('Width (cm)').fill('20');
+    await originForm.getByLabel('Height (cm)').fill('10');
+    await originForm.getByRole('button', { name: 'Save dispatch settings' }).click();
+    await expect(page).toHaveURL(/\/stores\?shipping=saved$/, { timeout: 15_000 });
+    await expect(page.getByText('Dispatch address and package defaults saved. Courier address validation happens when the first live quote is requested.')).toBeVisible({ timeout: 15_000 });
+
+    await page.goto('/stores');
+    const savedOriginForm = page.locator('.store-delivery-settings').nth(0)
+      .locator('.store-delivery-card').filter({ hasText: storeName + ' pickup address' }).locator('form');
+    await expect(savedOriginForm.getByLabel('Pickup contact name')).toHaveValue('Fulfilment Test Dispatcher');
+    await expect(savedOriginForm.getByLabel('State')).toHaveValue('FCT');
+
+    const deliveryCard = page.locator('.store-delivery-settings').nth(1)
+      .locator('.store-delivery-card').filter({ hasText: storeName });
+    const deliveryForm = deliveryCard.locator('form');
+    await deliveryForm.locator('select[name="state"]').selectOption('FCT');
+    await deliveryForm.locator('input[name="delivery_fee"]').fill('2500.00');
+    await deliveryForm.getByLabel('Availability').selectOption('true');
+    await deliveryForm.getByLabel('Minimum days').fill('1');
+    await deliveryForm.getByLabel('Maximum days').fill('3');
+    await deliveryForm.getByRole('button', { name: 'Save delivery zone' }).click();
+    await expect(page.getByText('Delivery zone saved. Customer checkout will now calculate this fee automatically.')).toBeVisible();
+
+    await page.goto('/stores');
+    const savedDeliveryCard = page.locator('.store-delivery-settings').nth(1)
+      .locator('.store-delivery-card').filter({ hasText: storeName });
+    await expect(savedDeliveryCard).toContainText('2,500.00');
+    await expect(savedDeliveryCard).toContainText('1–3 days');
   });
 
   test('online POS rejects a walk-in buyer before creating an unpaid order', async ({ page }) => {
@@ -1452,6 +1528,90 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
     expect(payment?.status).toBe('succeeded');
     expect(payment?.cash_tendered_minor).toBe(14_000);
     expect(payment?.cash_change_minor).toBe(1_500);
+  });
+
+
+  test('merchant processes a customer return and restocks received goods once', async ({ page }) => {
+    expect(admin).toBeDefined();
+    expect(receiptId).toBeTruthy();
+
+    const readOrderStatus = async () => {
+      const { data, error } = await admin!
+        .from('commerce_orders')
+        .select('status,payment_status')
+        .eq('id', receiptId!)
+        .eq('workspace_id', workspaceId)
+        .single();
+      if (error || !data) throw new Error('The synthetic POS order could not be reloaded.');
+      expect(data.payment_status).toBe('paid');
+      return data.status;
+    };
+
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const status = await readOrderStatus();
+      if (status === 'fulfilled') break;
+      const next = status === 'pending' ? 'confirmed'
+        : status === 'confirmed' ? 'processing'
+          : status === 'processing' ? 'fulfilled' : null;
+      if (!next) throw new Error('The POS order cannot enter the fulfilled state from ' + status + '.');
+      await page.goto('/orders');
+      const row = page.locator('tbody tr').filter({ hasText: posOrderNumber! });
+      await row.getByRole('button', { name: 'Mark ' + next, exact: true }).click();
+      await expect(page.getByText('Order status updated.')).toBeVisible();
+    }
+    expect(await readOrderStatus()).toBe('fulfilled');
+
+    const { data: stockBefore, error: stockBeforeError } = await admin!
+      .from('commerce_inventory_levels')
+      .select('quantity_on_hand')
+      .eq('workspace_id', workspaceId)
+      .eq('variant_id', baseVariantId)
+      .eq('location_id', locationId)
+      .single();
+    if (stockBeforeError || !stockBefore) throw new Error('Inventory before the return could not be read.');
+
+    await page.goto('/orders');
+    let orderRow = page.locator('tbody tr').filter({ hasText: posOrderNumber! });
+    let returnDetails = orderRow.locator('details.order-returns-refunds');
+    await returnDetails.locator('summary').click();
+    const requestForm = returnDetails.locator('form').filter({ hasText: 'Record return request' });
+    await requestForm.getByLabel('Quantity to return').fill('1');
+    await requestForm.getByLabel('Reason').fill('Customer return browser acceptance test');
+    await requestForm.getByRole('button', { name: 'Record return request' }).click();
+    await expect(page).toHaveURL(/return=requested$/);
+    await expect(page.getByText('Return record updated.')).toBeVisible();
+
+    await page.goto('/orders');
+    orderRow = page.locator('tbody tr').filter({ hasText: posOrderNumber! });
+    returnDetails = orderRow.locator('details.order-returns-refunds');
+    await returnDetails.locator('summary').click();
+    await returnDetails.getByRole('button', { name: 'Approve', exact: true }).click();
+    await expect(page).toHaveURL(/return=updated$/);
+
+    await page.goto('/orders');
+    orderRow = page.locator('tbody tr').filter({ hasText: posOrderNumber! });
+    returnDetails = orderRow.locator('details.order-returns-refunds');
+    await returnDetails.locator('summary').click();
+    await returnDetails.getByLabel('Restock received goods').check();
+    await returnDetails.getByRole('button', { name: 'Confirm goods received' }).click();
+    await expect(page).toHaveURL(/return=updated$/);
+
+    await page.goto('/orders');
+    orderRow = page.locator('tbody tr').filter({ hasText: posOrderNumber! });
+    returnDetails = orderRow.locator('details.order-returns-refunds');
+    await returnDetails.locator('summary').click();
+    await expect(returnDetails.getByText('received', { exact: true })).toBeVisible();
+    await expect(returnDetails.getByRole('button', { name: 'Confirm goods received' })).toHaveCount(0);
+
+    const { data: stockAfter, error: stockAfterError } = await admin!
+      .from('commerce_inventory_levels')
+      .select('quantity_on_hand')
+      .eq('workspace_id', workspaceId)
+      .eq('variant_id', baseVariantId)
+      .eq('location_id', locationId)
+      .single();
+    if (stockAfterError || !stockAfter) throw new Error('Inventory after the return could not be read.');
+    expect(stockAfter.quantity_on_hand).toBe(stockBefore.quantity_on_hand + 1);
   });
 
   test('WhatsApp-assisted capture creates a pending bank-transfer order and a manual handoff link', async ({ page }) => {
