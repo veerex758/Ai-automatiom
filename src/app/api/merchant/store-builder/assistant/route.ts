@@ -173,6 +173,8 @@ export async function POST(request: Request) {
     return error('The store context could not be loaded safely.', 503);
   }
 
+  const storeId = store.id;
+
   const serviceSecret = process.env.COMMERCE_SUPABASE_SECRET_KEY;
   const apiKey = process.env.COMMERCE_AI_API_KEY;
   const endpoint = process.env.COMMERCE_AI_ENDPOINT;
