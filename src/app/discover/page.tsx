@@ -53,7 +53,7 @@ export default async function DiscoverPage({ searchParams }: Props) {
         <nav className="discover-categories" aria-label="Product categories">
           <Link className={!category ? 'category-chip active' : 'category-chip'} href="/discover">All</Link>
           {categories.map((item) => (
-            <Link className={category===item ? 'category-chip active' : 'category-chip'} key={item}
+            <Link className={category===item.category_slug || category===item.category_name ? 'category-chip active' : 'category-chip'} key={item.category_slug}
               href={'/categories/'+encodeURIComponent(item.category_slug)}>{item.category_name}</Link>
           ))}
         </nav>
