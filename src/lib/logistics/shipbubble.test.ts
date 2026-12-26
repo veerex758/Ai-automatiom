@@ -47,7 +47,9 @@ describe('Shipbubble API client', () => {
       name: '  Test Buyer ',
       email: 'buyer@example.com',
       phone: '+2348012345678',
-      address: '15 Babatunde Jose Street, Lagos'
+      address: '15 Babatunde Jose Street, Lagos',
+      latitude: 6.4281,
+      longitude: 3.4219
     });
 
     expect(result.address_code).toBe(98794022);
@@ -61,7 +63,9 @@ describe('Shipbubble API client', () => {
           name: 'Test Buyer',
           email: 'buyer@example.com',
           phone: '+2348012345678',
-          address: '15 Babatunde Jose Street, Lagos'
+          address: '15 Babatunde Jose Street, Lagos',
+          latitude: 6.4281,
+          longitude: 3.4219
         })
       })
     );

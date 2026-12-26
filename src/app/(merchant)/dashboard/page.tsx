@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { redirect } from 'next/navigation';
 import { getMerchantContext } from '@/lib/merchant';
 import { formatMinorAmount } from '@/lib/money';
 
@@ -6,7 +7,8 @@ type RecentOrder = { id: string; order_number: string; status: string; payment_s
 
 
 export default async function DashboardPage() {
-  const { supabase, workspace, accountId, businessId } = await getMerchantContext();
+  const { supabase, workspace, accountId, businessId, role } = await getMerchantContext();
+  if (role === 'cashier') redirect('/pos');
 
   const [orders, products, customers, sales, recent] = await Promise.all([
     supabase.from('commerce_orders').select('id', { count: 'exact', head: true }).eq('workspace_id', workspace.id),

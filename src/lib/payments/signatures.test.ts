@@ -47,6 +47,30 @@ describe('Paystack webhook verification', () => {
     expect(verifyPaystackSignature(body, headers, paystackSecretKey, currentWebhookSecret, timestamp)).toBe(false);
   });
 
+  it('ignores unknown header fields while verifying every valid v1 entry', () => {
+    const signature = modernSignature(body);
+    const headers = new Headers({
+      'Paystack-Signature': `future=ignored,t=${timestamp},v1=${currentKeyId}:${signature.split(':')[1]},extra=ignored`
+    });
+    expect(verifyPaystackSignature(body, headers, paystackSecretKey, currentWebhookSecret, timestamp)).toBe(true);
+  });
+
+  it('rejects duplicate timestamps and non-lowercase or malformed signature hex', () => {
+    const digest = modernSignature(body).split(':')[1];
+    const duplicateTimestamp = new Headers({
+      'Paystack-Signature': `t=${timestamp},t=${timestamp},v1=${currentKeyId}:${digest}`
+    });
+    const uppercaseDigest = new Headers({
+      'Paystack-Signature': `t=${timestamp},v1=${currentKeyId}:${digest.toUpperCase()}`
+    });
+    const malformedDigest = new Headers({
+      'Paystack-Signature': `t=${timestamp},v1=${currentKeyId}:not-a-digest`
+    });
+    expect(verifyPaystackSignature(body, duplicateTimestamp, paystackSecretKey, currentWebhookSecret, timestamp)).toBe(false);
+    expect(verifyPaystackSignature(body, uppercaseDigest, paystackSecretKey, currentWebhookSecret, timestamp)).toBe(false);
+    expect(verifyPaystackSignature(body, malformedDigest, paystackSecretKey, currentWebhookSecret, timestamp)).toBe(false);
+  });
+
   it('rejects timestamps outside the five-minute tolerance', () => {
     const stale = new Headers({ 'Paystack-Signature': modernSignature(body, timestamp - 301) });
     const future = new Headers({ 'Paystack-Signature': modernSignature(body, timestamp + 301) });

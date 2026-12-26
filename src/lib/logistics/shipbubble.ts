@@ -292,6 +292,7 @@ export function createShipbubbleClient(options: {
       response = await fetcher(`${SHIPBUBBLE_API_BASE}${path}`, {
         ...init,
         cache: 'no-store',
+        redirect: 'error',
         signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
         headers: {
           Accept: 'application/json',

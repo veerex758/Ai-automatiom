@@ -1,9 +1,13 @@
 'use client';
 
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
-import Image from 'next/image';
 import { formatMinorAmount } from '@/lib/money';
 import { NIGERIAN_STATES } from '@/lib/nigeria-states';
+import { DEFAULT_STOREFRONT_THEME, type StorefrontTheme, type StorefrontSection } from '@/lib/storefront-theme';
+import StorefrontSectionRenderer from '@/components/storefront/section-renderer';
+import StorefrontProductGrid from '@/components/storefront/product-grid';
+import StorefrontRenderer from '@/components/storefront/storefront-renderer';
+import StorefrontVitals from '@/app/(storefront)/storefront-vitals';
 
 type StorefrontVariant = {
   id: string;
@@ -11,28 +15,34 @@ type StorefrontVariant = {
   price_minor: number;
   currency: string;
   in_stock: boolean;
+  option_values?: Record<string, string>;
 };
 
 type StorefrontProduct = {
   id: string;
+  category_id?: string | null;
   title: string;
   description: string | null;
+  category: string | null;
+  tags: string[];
   variants: StorefrontVariant[];
   image_url?: string | null;
 };
 
-type StorefrontDeliveryRate = {
-  state: string;
-  delivery_fee_minor: number;
-  estimated_days_min: number;
-  estimated_days_max: number;
+type StorefrontCollection = {
+  id: string;
+  name: string;
+  slug: string;
+  description: string | null;
+  product_ids: string[];
 };
 
 type StorefrontCatalog = {
   workspace: { slug: string; name: string; currency: string };
   store: { id: string; name: string; slug: string };
   products: StorefrontProduct[];
-  delivery_rates: StorefrontDeliveryRate[];
+  collections?: StorefrontCollection[];
+  theme?: StorefrontTheme;
 };
 
 type ShippingCourierOption = {
@@ -47,14 +57,24 @@ type ShippingCourierOption = {
   pickup_eta: string | null;
 };
 
+type DeliveryLocation = {
+  latitude: number;
+  longitude: number;
+  accuracy_meters: number;
+};
+
 type Props = {
   catalog: StorefrontCatalog;
 };
 
 export default function StorefrontClient({ catalog }: Props) {
+  const theme = catalog.theme ?? DEFAULT_STOREFRONT_THEME;
+  const storefrontAssetUrl = (assetId: string) => '/api/storefront/brand-media/' + encodeURIComponent(catalog.workspace.slug) + '/' + encodeURIComponent(catalog.store.slug) + '/' + encodeURIComponent(assetId);
   const [cart, setCart] = useState<Record<string, number>>({});
   const [cartLoaded, setCartLoaded] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
+  const [activeCategory, setActiveCategory] = useState('');
+  const [activeCollection, setActiveCollection] = useState('');
   const [customerName, setCustomerName] = useState('');
   const [customerEmail, setCustomerEmail] = useState('');
   const [customerPhone, setCustomerPhone] = useState('');
@@ -63,6 +83,9 @@ export default function StorefrontClient({ catalog }: Props) {
   const [deliveryCity, setDeliveryCity] = useState('');
   const [deliveryRegion, setDeliveryRegion] = useState('');
   const [postalCode, setPostalCode] = useState('');
+  const [deliveryLocation, setDeliveryLocation] = useState<DeliveryLocation | null>(null);
+  const [capturingLocation, setCapturingLocation] = useState(false);
+  const [locationMessage, setLocationMessage] = useState('');
   const [shippingQuoteId, setShippingQuoteId] = useState('');
   const [shippingOptions, setShippingOptions] = useState<ShippingCourierOption[]>([]);
   const [selectedCourierKey, setSelectedCourierKey] = useState('');
@@ -113,14 +136,28 @@ export default function StorefrontClient({ catalog }: Props) {
     }
   }, [cart, cartLoaded, cartStorageKey]);
 
+  const categories = useMemo(() => Array.from(new Set(
+    catalog.products.map((product) => product.category?.trim()).filter((value): value is string => Boolean(value))
+  )).sort((a, b) => a.localeCompare(b)), [catalog.products]);
+
   const visibleProducts = useMemo(() => {
     const query = searchTerm.trim().toLocaleLowerCase();
-    if (!query) return catalog.products;
-    return catalog.products.filter((product) =>
-      [product.title, product.description ?? '', ...product.variants.map((variant) => variant.title)]
-        .some((value) => value.toLocaleLowerCase().includes(query))
-    );
-  }, [catalog.products, searchTerm]);
+    return catalog.products.filter((product) => {
+      if (activeCategory && product.category !== activeCategory) return false;
+      if (activeCollection) {
+        const selectedCollection = (catalog.collections ?? []).find((collection) => collection.id === activeCollection);
+        if (!selectedCollection?.product_ids.includes(product.id)) return false;
+      }
+      if (!query) return true;
+      return [
+        product.title,
+        product.description ?? '',
+        product.category ?? '',
+        ...product.tags,
+        ...product.variants.map((variant) => variant.title)
+      ].some((value) => value.toLocaleLowerCase().includes(query));
+    });
+  }, [catalog.products, catalog.collections, searchTerm, activeCategory, activeCollection]);
 
   const cartLines = variants
     .filter(({ variant }) => (cart[variant.id] ?? 0) > 0)
@@ -163,6 +200,59 @@ export default function StorefrontClient({ catalog }: Props) {
     setError('');
   }
 
+  function changeDeliveryAddress(setter: (value: string) => void, value: string) {
+    setter(value);
+    if (deliveryLocation) {
+      setDeliveryLocation(null);
+      setLocationMessage('The address changed, so the earlier GPS point was cleared. Share your location again to use it for this address.');
+    }
+    invalidateShippingQuote();
+  }
+
+  function captureDeliveryLocation() {
+    if (capturingLocation || submitting || quotingDelivery) return;
+    if (!navigator.geolocation) {
+      setLocationMessage('This browser does not support location sharing. You can continue with your typed address.');
+      return;
+    }
+
+    setCapturingLocation(true);
+    setLocationMessage('Requesting a one-time location reading…');
+    navigator.geolocation.getCurrentPosition(
+      (position) => {
+        const { latitude, longitude, accuracy } = position.coords;
+        if (!Number.isFinite(latitude) || !Number.isFinite(longitude)
+          || !Number.isFinite(accuracy) || accuracy < 1 || accuracy > 250) {
+          setDeliveryLocation(null);
+          setLocationMessage('Your device could not provide a precise enough location (250 metres or better). You can continue with your typed address.');
+          setCapturingLocation(false);
+          return;
+        }
+
+        const accuracyMeters = Math.ceil(accuracy);
+        setDeliveryLocation({
+          latitude: Number(latitude.toFixed(6)),
+          longitude: Number(longitude.toFixed(6)),
+          accuracy_meters: accuracyMeters
+        });
+        invalidateShippingQuote();
+        setLocationMessage(`Location ready (device-reported accuracy about ${accuracyMeters} m). It will be sent once to Shipbubble to help validate this delivery address; Commerce does not keep a GPS history.`);
+        setCapturingLocation(false);
+      },
+      (geoError) => {
+        setDeliveryLocation(null);
+        const message = geoError.code === 1
+          ? 'Location permission was not granted. You can continue with your typed address.'
+          : geoError.code === 3
+            ? 'The location request timed out. Try again or continue with your typed address.'
+            : 'Your current location is unavailable. You can continue with your typed address.';
+        setLocationMessage(message);
+        setCapturingLocation(false);
+      },
+      { enableHighAccuracy: true, maximumAge: 0, timeout: 15_000 }
+    );
+  }
+
   async function fetchDeliveryQuotes() {
     if (quotingDelivery || submitting || !cartLines.length) return;
     if (!customerName.trim() || !customerEmail.trim() || !customerPhone.trim()
@@ -191,6 +281,7 @@ export default function StorefrontClient({ catalog }: Props) {
             postal_code: postalCode,
             country_code: 'NG'
           },
+          ...(deliveryLocation ? { delivery_location: deliveryLocation } : {}),
           items: cartLines.map((line) => ({ variant_id: line.variant.id, quantity: line.quantity }))
         })
       });
@@ -251,6 +342,7 @@ export default function StorefrontClient({ catalog }: Props) {
             postal_code: postalCode,
             country_code: 'NG'
           },
+          ...(deliveryLocation ? { delivery_location: deliveryLocation } : {}),
           items: cartLines.map((line) => ({
             variant_id: line.variant.id,
             quantity: line.quantity
@@ -290,79 +382,73 @@ export default function StorefrontClient({ catalog }: Props) {
     }
   }
 
+  function renderPublicSection(section: StorefrontSection) {
+    if (section.type === 'featured_products') {
+      const featuredContent = catalog.products.length ? <>
+        <label className="storefront-search">Search products
+          <input type="search" value={searchTerm} onChange={(event) => setSearchTerm(event.target.value)} maxLength={80} placeholder="Search products and variants" aria-label="Search products" />
+        </label>
+        {(catalog.collections ?? []).length ? <div className="storefront-collection-filter" role="group" aria-label="Filter by collection">
+          <button type="button" className={activeCollection ? 'secondary-button' : 'primary-button'} aria-pressed={!activeCollection} onClick={() => setActiveCollection('')}>All products</button>
+          {(catalog.collections ?? []).map((collection) => <button type="button" key={collection.id} className={activeCollection === collection.id ? 'primary-button' : 'secondary-button'} aria-pressed={activeCollection === collection.id} onClick={() => { setActiveCollection(collection.id); setActiveCategory(''); }}>{collection.name}</button>)}
+        </div> : null}
+        {visibleProducts.length ? <StorefrontProductGrid
+          products={visibleProducts.map((product) => ({
+            id: product.id,
+            title: product.title,
+            description: product.description,
+            category: product.category,
+            tags: product.tags,
+            imageUrl: product.image_url,
+            variants: product.variants.map((variant) => ({
+              id: variant.id,
+              title: variant.title,
+              price: formatMinorAmount(variant.price_minor, variant.currency),
+              optionValues: variant.option_values ?? {},
+              inStock: variant.in_stock
+            }))
+          }))}
+          onAddToCart={(variantId) => changeQuantity(variantId, 1)}
+        /> : <div className="storefront-empty" role="status"><span>⌕</span><h3>No matching products</h3><p>Try a different product or variant name.</p></div>}
+      </> : <div className="storefront-empty"><span>◇</span><h3>Products are being prepared</h3><p>This store has not published any in-stock products yet. Please check back soon.</p></div>;
+
+      return <StorefrontSectionRenderer
+        key={section.id}
+        section={section}
+        imageUrlForAsset={storefrontAssetUrl}
+        featuredContent={featuredContent}
+        featuredCountLabel={`${visibleProducts.length} of ${catalog.products.length} products`}
+        optimizeImages
+      />;
+    }
+
+    if (section.type === 'category_list') {
+      return <StorefrontSectionRenderer
+        key={section.id}
+        section={section}
+        imageUrlForAsset={storefrontAssetUrl}
+        categories={categories}
+        showCategories={theme.showCategories}
+        activeCategory={activeCategory}
+        onCategoryChange={setActiveCategory}
+        optimizeImages
+      />;
+    }
+
+    return <StorefrontSectionRenderer key={section.id} section={section} imageUrlForAsset={storefrontAssetUrl} optimizeImages />;
+  }
+
   return (
-    <main className="storefront-shell">
-      <header className="storefront-nav">
-        <a className="brand" href={'/s/' + catalog.workspace.slug + '/' + catalog.store.slug}>
-          <span className="brandMark">C</span>
-          <span>{catalog.store.name}<span className="brandDot">.</span></span>
-        </a>
-        <span className="storefront-workspace">{catalog.workspace.name}</span>
-        <a className="storefront-cart-link" href="#your-cart">Your cart · {cartLines.reduce((n, line) => n + line.quantity, 0)}</a>
-      </header>
-
-      <section className="storefront-hero">
-        <p className="eyebrow">THE OFFICIAL STORE</p>
-        <h1>Thoughtful finds.<br /><em>Easy ordering.</em></h1>
-        <p>Shop {catalog.store.name}. Choose what you need, add your details and pay securely at checkout.</p>
-        <a className="primary-button" href="#catalogue">Explore the catalogue <span>↓</span></a>
-      </section>
-
-      <section className="storefront-body" id="catalogue">
-        <div className="storefront-catalogue">
-          <div className="storefront-section-heading">
-            <div>
-              <p className="eyebrow">THE COLLECTION</p>
-              <h2>Available products</h2>
-            </div>
-            <span>{visibleProducts.length} of {catalog.products.length} products</span>
-          </div>
-
-          {catalog.products.length ? (
-            <>
-              <label className="storefront-search">Search products
-                <input type="search" value={searchTerm} onChange={(event) => setSearchTerm(event.target.value)} maxLength={80} placeholder="Search products and variants" aria-label="Search products" />
-              </label>
-              {visibleProducts.length ? <div className="storefront-product-grid">
-              {visibleProducts.map((product) => (
-                <article className="storefront-product-card" key={product.id}>
-                  {product.image_url ? <div className="storefront-product-art"><Image src={product.image_url} alt={product.title + " product image"} width={640} height={360} unoptimized className="storefront-product-image" /></div> : <div className="storefront-product-art"><span>{product.title.slice(0, 1).toUpperCase()}</span></div>}
-                  <div className="storefront-product-copy">
-                    <h3>{product.title}</h3>
-                    <p>{product.description || 'Quality selected by the store.'}</p>
-                    <div className="storefront-variants">
-                      {product.variants.map((variant) => (
-                        <div className="storefront-variant" key={variant.id}>
-                          <div>
-                            <strong>{variant.title}</strong>
-                            <b>{formatMinorAmount(variant.price_minor, variant.currency)}</b>
-                          </div>
-                          <button
-                            type="button"
-                            className="secondary-button"
-                            disabled={!variant.in_stock}
-                            onClick={() => changeQuantity(variant.id, 1)}
-                          >
-                            {variant.in_stock ? 'Add +' : 'Out of stock'}
-                          </button>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                </article>
-              ))}
-            </div> : <div className="storefront-empty" role="status"><span>⌕</span><h3>No matching products</h3><p>Try a different product or variant name.</p></div>}
-            </>
-          ) : (
-            <div className="storefront-empty">
-              <span>◇</span>
-              <h3>Products are being prepared</h3>
-              <p>This store has not published any in-stock products yet. Please check back soon.</p>
-            </div>
-          )}
-        </div>
-
-        <aside className="storefront-checkout" id="your-cart">
+    <>
+    <StorefrontVitals />
+    <StorefrontRenderer
+      workspace={catalog.workspace}
+      store={catalog.store}
+      theme={theme}
+      cartItemCount={cartLines.reduce((n, line) => n + line.quantity, 0)}
+      renderSection={renderPublicSection}
+      checkoutContent={
+        <>
           <div className="storefront-section-heading">
             <div><p className="eyebrow">READY WHEN YOU ARE</p><h2>Your cart</h2></div>
             <span>{cartLines.length} lines</span>
@@ -399,19 +485,26 @@ export default function StorefrontClient({ catalog }: Props) {
             <label>Phone number<input value={customerPhone} onChange={(event) => { setCustomerPhone(event.target.value); invalidateShippingQuote(); }} required minLength={7} maxLength={40} type="tel" autoComplete="tel" placeholder="0801 234 5678 or +234 801 234 5678" /></label>
             <p className="storefront-field-hint">Use a Nigerian number your delivery courier can reach.</p>
             <h3>Delivery address</h3>
-            <label>Street address<input value={addressLine1} onChange={(event) => { setAddressLine1(event.target.value); invalidateShippingQuote(); }} required minLength={5} maxLength={180} autoComplete="address-line1" placeholder="House number and street" /></label>
-            <label>Apartment, suite or landmark (optional)<input value={addressLine2} onChange={(event) => { setAddressLine2(event.target.value); invalidateShippingQuote(); }} maxLength={120} autoComplete="address-line2" placeholder="Nearby landmark or unit" /></label>
+            <label>Street address<input value={addressLine1} onChange={(event) => changeDeliveryAddress(setAddressLine1, event.target.value)} required minLength={5} maxLength={180} autoComplete="address-line1" placeholder="House number and street" /></label>
+            <label>Apartment, suite or landmark (optional)<input value={addressLine2} onChange={(event) => changeDeliveryAddress(setAddressLine2, event.target.value)} maxLength={120} autoComplete="address-line2" placeholder="Nearby landmark or unit" /></label>
             <div className="form-row">
-              <label>City / LGA<input value={deliveryCity} onChange={(event) => { setDeliveryCity(event.target.value); invalidateShippingQuote(); }} required minLength={2} maxLength={80} autoComplete="address-level2" placeholder="City or local government area" /></label>
+              <label>City / LGA<input value={deliveryCity} onChange={(event) => changeDeliveryAddress(setDeliveryCity, event.target.value)} required minLength={2} maxLength={80} autoComplete="address-level2" placeholder="City or local government area" /></label>
               <label>Delivery state
-                <select value={deliveryRegion} onChange={(event) => { setDeliveryRegion(event.target.value); invalidateShippingQuote(); }} required autoComplete="address-level1">
+                <select value={deliveryRegion} onChange={(event) => changeDeliveryAddress(setDeliveryRegion, event.target.value)} required autoComplete="address-level1">
                   <option value="">Select a state</option>
                   {NIGERIAN_STATES.map(([code, label]) => <option value={code} key={code}>{label}</option>)}
                 </select>
               </label>
             </div>
-            <label>Postal code (optional)<input value={postalCode} onChange={(event) => { setPostalCode(event.target.value); invalidateShippingQuote(); }} maxLength={16} autoComplete="postal-code" placeholder="Postal code" /></label>
+            <label>Postal code (optional)<input value={postalCode} onChange={(event) => changeDeliveryAddress(setPostalCode, event.target.value)} maxLength={16} autoComplete="postal-code" placeholder="Postal code" /></label>
             <label>Country<select value="NG" disabled><option value="NG">Nigeria</option></select></label>
+            <div className="storefront-location-assist">
+              <button type="button" className="secondary-button full-width" onClick={captureDeliveryLocation} disabled={capturingLocation || submitting || quotingDelivery}>
+                {capturingLocation ? 'Getting your location…' : deliveryLocation ? 'Refresh shared location' : 'Use my current location (optional)'}
+              </button>
+              <p className="storefront-field-hint">Optional, one-time location sharing helps the courier match your typed address. Your browser asks permission only when you tap. Coordinates are sent to Shipbubble for this quote, not saved as a movement history. GPS is not proof of identity.</p>
+              {locationMessage ? <p className="storefront-field-hint" role="status" aria-live="polite">{locationMessage}</p> : null}
+            </div>
             <button type="button" className="secondary-button full-width" onClick={fetchDeliveryQuotes} disabled={!cartLines.length || quotingDelivery || submitting || !deliveryRegion}>
               {quotingDelivery ? 'Checking courier prices…' : shippingOptions.length ? 'Refresh live delivery rates' : 'Get live delivery rates'}
             </button>
@@ -442,13 +535,9 @@ export default function StorefrontClient({ catalog }: Props) {
             </button>
             <p className="storefront-privacy">Your payment is handled by the selected payment provider. This store never receives your card details.</p>
           </form>
-        </aside>
-      </section>
-
-      <footer className="storefront-footer">
-        <span>{catalog.store.name}</span>
-        <span>Storefront powered by Commerce</span>
-      </footer>
-    </main>
+        </>
+      }
+    />
+    </>
   );
 }

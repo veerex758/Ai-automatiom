@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
 import { createCommerceAdminClient } from '@/lib/supabase/admin';
 import { PRODUCT_MEDIA_BUCKET } from '@/lib/product-media';
+import { getStorefrontProductMediaVersion } from '@/lib/storefront-media-version';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -20,7 +21,7 @@ function isValidSlug(value: string): boolean {
   return /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(value) && value.length <= 80;
 }
 
-export async function GET(_request: Request, context: { params: Promise<RouteParams> }) {
+export async function GET(request: Request, context: { params: Promise<RouteParams> }) {
   const { workspaceSlug, storeSlug, productId } = await context.params;
   if (!isValidSlug(workspaceSlug) || !isValidSlug(storeSlug)
     || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(productId)) {
@@ -64,6 +65,10 @@ export async function GET(_request: Request, context: { params: Promise<RoutePar
 
     if (!product?.media_object_path) return new NextResponse(null, { status: 404 });
 
+    const expectedVersion = getStorefrontProductMediaVersion(productId, product.media_object_path);
+    const requestedVersion = new URL(request.url).searchParams.get('v');
+    if (requestedVersion && requestedVersion !== expectedVersion) return new NextResponse(null, { status: 404 });
+
     const { data: image, error: downloadError } = await admin.storage
       .from(PRODUCT_MEDIA_BUCKET)
       .download(product.media_object_path);
@@ -81,7 +86,9 @@ export async function GET(_request: Request, context: { params: Promise<RoutePar
       headers: {
         'Content-Type': contentType,
         'Content-Length': String(image.size),
-        'Cache-Control': 'public, max-age=30, stale-while-revalidate=60',
+        'Cache-Control': requestedVersion === expectedVersion
+          ? 'public, max-age=300, s-maxage=3600, stale-while-revalidate=300'
+          : 'public, max-age=30, s-maxage=60, stale-while-revalidate=60',
         'X-Content-Type-Options': 'nosniff',
         'Cross-Origin-Resource-Policy': 'same-site'
       }

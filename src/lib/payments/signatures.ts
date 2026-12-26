@@ -3,7 +3,7 @@ import { createHmac, timingSafeEqual } from 'node:crypto';
 const PAYSTACK_TIMESTAMP_TOLERANCE_SECONDS = 300;
 
 function safeEqualHex(expectedHex: string, receivedHex: string) {
-  if (!/^[0-9a-f]{128}$/i.test(receivedHex)) return false;
+  if (!/^[0-9a-f]{128}$/.test(receivedHex)) return false;
   const expected = Buffer.from(expectedHex, 'hex');
   const received = Buffer.from(receivedHex, 'hex');
   return expected.length === received.length && timingSafeEqual(expected, received);
@@ -58,6 +58,12 @@ export function hasPaystackWebhookSigningSecrets(value?: string) {
   return parsePaystackWebhookSecrets(value).length > 0;
 }
 
+/** Combine rotation-compatible signing secret settings without exposing raw secrets. */
+export function combinePaystackWebhookSigningSecrets(...values: Array<string | undefined>) {
+  const combined = [...new Set(values.flatMap((value) => parsePaystackWebhookSecrets(value)))];
+  return combined.length ? JSON.stringify(combined) : undefined;
+}
+
 /**
  * Verify Paystack's timestamped Paystack-Signature header. Paystack includes
  * one or more v1 entries formatted as <key-id>:<signature>. The key ID is
@@ -94,10 +100,11 @@ export function verifyPaystackSignature(
         if (separator < 1) return null;
         const keyId = value.slice(0, separator);
         const signatureHex = value.slice(separator + 1);
-        if (!/^whk_[A-Za-z0-9_-]{1,64}$/.test(keyId)) return null;
-        return signatureHex;
+        if (!/^whk_[A-Za-z0-9_-]{1,64}$/.test(keyId)
+          || !/^[0-9a-f]{128}$/.test(signatureHex)) return null;
+        return { keyId, signatureHex };
       })
-      .filter((signature): signature is string => signature !== null);
+      .filter((entry): entry is { keyId: string; signatureHex: string } => entry !== null);
 
     if (timestamps.length !== 1 || signatures.length === 0) return false;
 
@@ -119,7 +126,7 @@ export function verifyPaystackSignature(
       const expected = createHmac('sha512', signingSecret)
         .update(signedPayload)
         .digest('hex');
-      if (signatures.some((signatureHex) => safeEqualHex(expected, signatureHex))) {
+      if (signatures.some(({ signatureHex }) => safeEqualHex(expected, signatureHex))) {
         return true;
       }
     }
@@ -141,8 +148,10 @@ export function verifyPaystackSignature(
  * Flutterwave's current webhook contract sends the configured secret hash
  * unchanged in the verif-hash header. Compare it in constant time.
  */
-export function verifyFlutterwaveSignature(headers: Headers, secretHash?: string) {
+export function verifyFlutterwaveSignature(headers: Headers, secretHash?: string | string[]) {
   if (!secretHash) return false;
   const received = headers.get('verif-hash');
-  return Boolean(received && safeEqualText(secretHash, received));
+  if (!received) return false;
+  const candidates = Array.isArray(secretHash) ? secretHash : [secretHash];
+  return candidates.some((candidate) => Boolean(candidate) && safeEqualText(candidate, received));
 }

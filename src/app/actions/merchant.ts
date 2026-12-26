@@ -5,11 +5,26 @@ import { redirect } from 'next/navigation';
 import { getMerchantContext } from '@/lib/merchant';
 import { parseMajorAmount } from '@/lib/money';
 import { getConfiguredPaymentProviderSecret } from '@/lib/payments/config';
-import { canManageOrders, canManagePayments, canOperatePos } from '@/lib/merchant-permissions';
+import { canManageCatalogue, canManageOrders, canManagePayments, canOperatePos, canManageStores } from '@/lib/merchant-permissions';
 import { createCommerceProviderReference } from '@/lib/payments/references';
 import { getCommerceSiteUrl } from '@/lib/site-url';
+import { createCommerceAdminClient } from '@/lib/supabase/admin';
 import { randomUUID } from 'node:crypto';
+import { createShipmentHandoffCodeHash } from '@/lib/logistics/handoff-otp';
 import { inspectProductImage, sanitizeProductImage, MAX_PRODUCT_IMAGE_BYTES, PRODUCT_MEDIA_BUCKET } from '@/lib/product-media';
+import { makeCatalogueSlug, normalizeProductCategory, parseProductTags } from '@/lib/catalogue-taxonomy';
+import { parseProductVariantOptions } from '@/lib/catalogue-options';
+import {
+  createStorefrontThemeRevisionSettings,
+  getStorefrontDraftTheme,
+  getStorefrontTheme,
+  getStorefrontThemeConcurrencyState,
+  parseStorefrontThemeJson,
+  publishStorefrontThemeSettings,
+  restoreStorefrontThemeRevisionSettings,
+  summarizeStorefrontThemeChanges,
+  updateStorefrontThemeSettings
+} from '@/lib/storefront-theme';
 
 function field(formData: FormData, name: string) {
   return String(formData.get(name) ?? '').trim();
@@ -29,11 +44,17 @@ export async function createProductAction(formData: FormData) {
   const description = field(formData, 'description');
   const sku = field(formData, 'sku');
   const priceMinor = parseMajorAmount(field(formData, 'price'));
+  const costMinor = parseMajorAmount(field(formData, 'cost'));
   const initialStock = Number.parseInt(field(formData, 'initial_stock') || '0', 10);
   const locationId = field(formData, 'location_id');
+  const categoryId = field(formData, 'category_id');
+  const hasStructuredCategory = formData.has('category_id');
   const shippingWeight = parseShippingWeight(field(formData, 'shipping_weight_kg'));
+  const category = normalizeProductCategory(field(formData, 'category'));
+  const tags = parseProductTags(field(formData, 'tags'));
 
-  if (!title || priceMinor === null || shippingWeight === undefined
+  if (category === undefined || tags === undefined || (categoryId && !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(categoryId))) redirect('/products?error=taxonomy_invalid');
+  if (!title || priceMinor === null || costMinor === null || costMinor < 0 || shippingWeight === undefined
     || !Number.isInteger(initialStock) || initialStock < 0 || !locationId) {
     redirect('/products?error=invalid');
   }
@@ -49,6 +70,19 @@ export async function createProductAction(formData: FormData) {
   });
 
   if (error || !productId) redirect('/products?error=save');
+  const { error: taxonomyError } = await supabase.from('commerce_products')
+    .update({ category, tags })
+    .eq('workspace_id', workspace.id)
+    .eq('id', productId);
+  if (taxonomyError) redirect('/products?error=taxonomy_save');
+  if (hasStructuredCategory) {
+    const { error: categoryAssignmentError } = await supabase.rpc('set_commerce_product_category', {
+      p_workspace_id: workspace.id,
+      p_product_id: productId,
+      p_category_id: categoryId || null
+    });
+    if (categoryAssignmentError) redirect('/products?error=taxonomy_save');
+  }
   const { data: defaultVariant, error: variantLookupError } = await supabase
     .from('commerce_product_variants')
     .select('id')
@@ -60,7 +94,7 @@ export async function createProductAction(formData: FormData) {
   if (variantLookupError || !defaultVariant) redirect('/products?error=save');
   const { error: weightError } = await supabase
     .from('commerce_product_variants')
-    .update({ shipping_weight_kg: shippingWeight })
+    .update({ shipping_weight_kg: shippingWeight, cost_minor: costMinor })
     .eq('workspace_id', workspace.id)
     .eq('id', defaultVariant.id);
   if (weightError) redirect('/products?error=shipping_weight');
@@ -81,31 +115,34 @@ export async function createProductVariantAction(formData: FormData) {
   const sku = field(formData, 'variant_sku');
   const locationId = field(formData, 'location_id');
   const priceMinor = parseMajorAmount(field(formData, 'variant_price'));
+  const costMinor = parseMajorAmount(field(formData, 'variant_cost'));
   const initialStock = Number(field(formData, 'initial_stock') || '0');
   const shippingWeight = parseShippingWeight(field(formData, 'shipping_weight_kg'));
+  const optionValues = parseProductVariantOptions(field(formData, 'option_values'));
   const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
   if (!uuid.test(productId) || !uuid.test(locationId)
     || title.length < 1 || title.length > 120 || sku.length > 80
-    || priceMinor === null || shippingWeight === undefined
+    || priceMinor === null || costMinor === null || costMinor < 0 || shippingWeight === undefined || !optionValues
     || !Number.isInteger(initialStock) || initialStock < 0 || initialStock > 2147483647) {
     redirect('/products?error=variant_invalid');
   }
 
-  const { data: variantId, error } = await supabase.rpc('create_commerce_product_variant', {
+  const { data: variantId, error } = await supabase.rpc('create_commerce_product_variant_with_options', {
     p_workspace_id: workspace.id,
     p_product_id: productId,
     p_title: title,
     p_sku: sku || null,
     p_price_minor: priceMinor,
     p_location_id: locationId,
-    p_initial_stock: initialStock
+    p_initial_stock: initialStock,
+    p_option_values: optionValues
   });
 
   if (error || !variantId) redirect('/products?error=variant');
   const { error: weightError } = await supabase
     .from('commerce_product_variants')
-    .update({ shipping_weight_kg: shippingWeight })
+    .update({ shipping_weight_kg: shippingWeight, cost_minor: costMinor })
     .eq('workspace_id', workspace.id)
     .eq('id', variantId);
   if (weightError) redirect('/products?error=shipping_weight');
@@ -125,27 +162,30 @@ export async function updateProductVariantAction(formData: FormData) {
   const title = field(formData, 'variant_title');
   const sku = field(formData, 'variant_sku');
   const priceMinor = parseMajorAmount(field(formData, 'variant_price'));
+  const costMinor = parseMajorAmount(field(formData, 'variant_cost'));
   const shippingWeight = parseShippingWeight(field(formData, 'shipping_weight_kg'));
+  const optionValues = parseProductVariantOptions(field(formData, 'option_values'));
   const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
   if (!uuid.test(productId) || !uuid.test(variantId)
-    || title.length < 1 || title.length > 120 || sku.length > 80 || priceMinor === null || shippingWeight === undefined) {
+    || title.length < 1 || title.length > 120 || sku.length > 80 || priceMinor === null || costMinor === null || costMinor < 0 || shippingWeight === undefined || !optionValues) {
     redirect('/products?error=variant_invalid');
   }
 
-  const { error } = await supabase.rpc('update_commerce_product_variant', {
+  const { error } = await supabase.rpc('update_commerce_product_variant_with_options', {
     p_workspace_id: workspace.id,
     p_product_id: productId,
     p_variant_id: variantId,
     p_title: title,
     p_sku: sku || null,
-    p_price_minor: priceMinor
+    p_price_minor: priceMinor,
+    p_option_values: optionValues
   });
 
   if (error) redirect('/products?error=variant');
   const { error: weightError } = await supabase
     .from('commerce_product_variants')
-    .update({ shipping_weight_kg: shippingWeight })
+    .update({ shipping_weight_kg: shippingWeight, cost_minor: costMinor })
     .eq('workspace_id', workspace.id)
     .eq('product_id', productId)
     .eq('id', variantId);
@@ -246,7 +286,8 @@ export async function removeProductMediaAction(formData: FormData) {
 }
 
 export async function createCustomerAction(formData: FormData) {
-  const { supabase, workspace } = await getMerchantContext();
+  const { supabase, workspace, role } = await getMerchantContext();
+  if (role === 'cashier') redirect('/pos?error=permission');
   const fullName = field(formData, 'full_name');
   const email = field(formData, 'email').toLowerCase();
   const rawPhone = field(formData, 'phone');
@@ -308,6 +349,307 @@ export async function adjustInventoryAction(formData: FormData) {
   revalidatePath('/inventory');
   revalidatePath('/dashboard');
   redirect('/inventory?adjusted=1');
+}
+
+type StorefrontDraftInput = {
+  storeId: string;
+  theme: unknown;
+  expectedState: unknown;
+  revisionName?: string | null;
+  revisionId?: string | null;
+};
+
+type StorefrontDraftResult =
+  | { ok: true; expectedState: unknown; savedAt: string }
+  | { ok: false; conflict?: boolean; message: string };
+
+function isActionRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function parseExpectedStorefrontState(value: unknown): Record<string, unknown> | null {
+  let parsed = value;
+  if (typeof value === 'string') {
+    if (value.length > 300_000) return null;
+    try { parsed = JSON.parse(value); } catch { return null; }
+  }
+  if (!isActionRecord(parsed)
+    || !Object.prototype.hasOwnProperty.call(parsed, 'published')
+    || !Object.prototype.hasOwnProperty.call(parsed, 'draft')
+    || !Array.isArray(parsed.history)
+    || parsed.history.length > 20
+    || (parsed.published !== null && !isActionRecord(parsed.published))
+    || (parsed.draft !== null && !isActionRecord(parsed.draft))) return null;
+  try {
+    if (JSON.stringify(parsed).length > 300_000) return null;
+  } catch {
+    return null;
+  }
+  return parsed;
+}
+
+async function persistStorefrontThemeDraft(input: StorefrontDraftInput): Promise<StorefrontDraftResult> {
+  const { supabase, workspace, role } = await getMerchantContext();
+  if (!canManageStores(role)) return { ok: false, message: 'Only workspace owners and admins can edit storefronts.' };
+
+  const storeId = input.storeId.trim();
+  const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  if (!uuid.test(storeId)) return { ok: false, message: 'A valid store is required.' };
+  const themeJson = typeof input.theme === 'string' ? input.theme : JSON.stringify(input.theme ?? null);
+  const theme = parseStorefrontThemeJson(themeJson);
+  const expectedState = parseExpectedStorefrontState(input.expectedState);
+  if (!theme || !expectedState) return { ok: false, message: 'The draft or its revision token is invalid.' };
+
+  const revisionName = input.revisionName?.trim() || null;
+  const revisionId = revisionName ? (input.revisionId?.trim() || randomUUID()) : null;
+  if (revisionName && (revisionName.length > 80 || revisionName.length < 1)) {
+    return { ok: false, message: 'Revision names must be between 1 and 80 characters.' };
+  }
+
+  const { data: store, error: storeError } = await supabase
+    .from('commerce_stores')
+    .select('id,slug')
+    .eq('id', storeId)
+    .eq('workspace_id', workspace.id)
+    .maybeSingle();
+  if (storeError || !store) return { ok: false, message: 'The store was not found in this workspace.' };
+
+  const commerceAdmin = createCommerceAdminClient();
+  const { data: channel, error: channelError } = await commerceAdmin
+    .from('commerce_sales_channels')
+    .select('id,settings')
+    .eq('workspace_id', workspace.id)
+    .eq('kind', 'online_store')
+    .maybeSingle();
+  if (channelError || !channel) return { ok: false, message: 'The storefront settings could not be loaded.' };
+
+  const now = new Date().toISOString();
+  let settings = updateStorefrontThemeSettings(channel.settings, store.id, theme);
+  if (revisionName && revisionId) {
+    settings = createStorefrontThemeRevisionSettings(
+      settings, store.id, theme, revisionId, now, revisionName
+    );
+  }
+
+  const { data: nextState, error } = await supabase.rpc('save_commerce_storefront_theme_draft', {
+    p_workspace_id: workspace.id,
+    p_store_id: store.id,
+    p_settings: settings,
+    p_expected_state: expectedState,
+    p_revision_id: revisionId,
+    p_revision_name: revisionName
+  });
+
+  if (error) {
+    if (error.code === '40001' || /changed in another editor/i.test(error.message)) {
+      return { ok: false, conflict: true, message: 'This storefront changed in another editor. Reload to review the latest version before continuing.' };
+    }
+    if (error.code === '42501') return { ok: false, message: 'Only workspace owners and admins can edit storefronts.' };
+    return { ok: false, message: 'The storefront draft could not be saved. Your last published design is unchanged.' };
+  }
+
+  // Draft-only writes must not revalidate the editor route while the merchant
+  // is still typing. Revalidation can replace newer local input with this
+  // earlier autosave snapshot. Named-revision creation refreshes deliberately
+  // from the client after the snapshot has been saved.
+  return {
+    ok: true,
+    expectedState: nextState ?? getStorefrontThemeConcurrencyState(settings, store.id),
+    savedAt: now
+  };
+}
+
+export async function autosaveStorefrontThemeDraftAction(input: StorefrontDraftInput): Promise<StorefrontDraftResult> {
+  return persistStorefrontThemeDraft(input);
+}
+
+export async function saveNamedStorefrontThemeRevisionAction(input: StorefrontDraftInput): Promise<StorefrontDraftResult> {
+  if (!input.revisionName?.trim()) {
+    return { ok: false, message: 'Enter a name for this revision.' };
+  }
+  return persistStorefrontThemeDraft(input);
+}
+
+export async function saveStorefrontThemeAction(formData: FormData) {
+  const storeId = field(formData, 'store_id');
+  const theme = parseStorefrontThemeJson(field(formData, 'theme_json'));
+  const expectedState = parseExpectedStorefrontState(field(formData, 'expected_state_json'));
+  if (!theme || !expectedState) redirect('/store-builder?error=invalid');
+
+  const { supabase, workspace, role } = await getMerchantContext();
+  if (!canManageStores(role)) redirect('/store-builder?error=permission');
+  const { data: store } = await supabase.from('commerce_stores')
+    .select('id,slug').eq('id', storeId).eq('workspace_id', workspace.id).maybeSingle();
+  if (!store) redirect('/store-builder?error=invalid');
+  const commerceAdmin = createCommerceAdminClient();
+  const { data: channel, error: channelError } = await commerceAdmin.from('commerce_sales_channels')
+    .select('id,settings').eq('workspace_id', workspace.id).eq('kind', 'online_store').maybeSingle();
+  if (channelError || !channel) redirect('/store-builder?error=save');
+
+  const revisionId = randomUUID();
+  const revisionName = 'Saved draft snapshot';
+  const now = new Date().toISOString();
+  const previous = getStorefrontDraftTheme(channel.settings, store.id);
+  let settings = createStorefrontThemeRevisionSettings(channel.settings, store.id, previous, revisionId, now, revisionName);
+  settings = updateStorefrontThemeSettings(settings, store.id, theme);
+  const { error } = await supabase.rpc('save_commerce_storefront_theme_draft', {
+    p_workspace_id: workspace.id,
+    p_store_id: store.id,
+    p_settings: settings,
+    p_expected_state: expectedState,
+    p_revision_id: revisionId,
+    p_revision_name: revisionName
+  });
+  if (error) {
+    if (error.code === '40001') redirect('/store-builder?store=' + encodeURIComponent(store.slug) + '&error=conflict');
+    redirect('/store-builder?store=' + encodeURIComponent(store.slug) + '&error=save');
+  }
+
+  revalidatePath('/store-builder');
+  revalidatePath('/s/' + workspace.slug + '/' + store.slug);
+  redirect('/store-builder?store=' + encodeURIComponent(store.slug) + '&saved=1');
+}
+
+export async function publishStorefrontThemeAction(formData: FormData) {
+  const { supabase, workspace, role } = await getMerchantContext();
+  if (!canManageStores(role)) redirect('/store-builder?error=permission');
+
+  const storeId = field(formData, 'store_id');
+  const expectedState = parseExpectedStorefrontState(field(formData, 'expected_state_json'));
+  if (!expectedState) redirect('/store-builder?store=' + encodeURIComponent(storeId) + '&error=conflict');
+  const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  if (!uuid.test(storeId)) redirect('/store-builder?error=invalid');
+
+  const { data: store, error: storeError } = await supabase.from('commerce_stores')
+    .select('id,slug,status').eq('id', storeId).eq('workspace_id', workspace.id).maybeSingle();
+  if (storeError || !store) redirect('/store-builder?error=invalid');
+  if (store.status !== 'active') redirect('/store-builder?store=' + encodeURIComponent(store.slug) + '&error=store_draft');
+
+  const commerceAdmin = createCommerceAdminClient();
+  const { data: channel, error: channelError } = await commerceAdmin.from('commerce_sales_channels')
+    .select('id,settings').eq('workspace_id', workspace.id).eq('kind', 'online_store').maybeSingle();
+  if (channelError || !channel) redirect('/store-builder?store=' + encodeURIComponent(store.slug) + '&error=publish');
+  const publicationRevisionId = randomUUID();
+  const settings = publishStorefrontThemeSettings(channel.settings, store.id, publicationRevisionId, new Date().toISOString());
+  if (!settings) redirect('/store-builder?store=' + encodeURIComponent(store.slug) + '&error=no_draft');
+
+  const draftValue = isActionRecord(channel.settings) && isActionRecord(channel.settings.storefrontDrafts)
+    ? channel.settings.storefrontDrafts[store.id] : null;
+  const draftTheme = parseStorefrontThemeJson(JSON.stringify(draftValue));
+  const changeSummary = draftTheme
+    ? summarizeStorefrontThemeChanges(getStorefrontTheme(channel.settings, store.id), draftTheme)
+    : [];
+  const revisionName = field(formData, 'revision_name').slice(0, 80) || ('Published ' + new Date().toISOString().slice(0, 16).replace('T', ' '));
+
+  const { error: publishError } = await supabase.rpc('publish_commerce_storefront_theme', {
+    p_workspace_id: workspace.id,
+    p_store_id: store.id,
+    p_settings: settings,
+    p_expected_state: expectedState,
+    p_revision_id: publicationRevisionId,
+    p_revision_name: revisionName,
+    p_change_summary: changeSummary.length ? changeSummary : ['No material visual changes detected']
+  });
+
+  if (publishError) {
+    if (publishError.code === '40001') redirect('/store-builder?store=' + encodeURIComponent(store.slug) + '&error=conflict');
+    redirect('/store-builder?store=' + encodeURIComponent(store.slug) + '&error=publish');
+  }
+  revalidatePath('/store-builder');
+  revalidatePath('/s/' + workspace.slug + '/' + store.slug);
+  redirect('/store-builder?store=' + encodeURIComponent(store.slug) + '&published=1');
+}
+
+export async function restoreStorefrontThemeRevisionAction(formData: FormData) {
+  const { supabase, workspace, role } = await getMerchantContext();
+  if (!canManageStores(role)) redirect('/store-builder?error=permission');
+
+  const storeId = field(formData, 'store_id');
+  const revisionId = field(formData, 'revision_id');
+  const expectedState = parseExpectedStorefrontState(field(formData, 'expected_state_json'));
+  const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  if (!uuid.test(storeId) || !uuid.test(revisionId) || !expectedState) redirect('/store-builder?error=invalid');
+
+  const { data: store } = await supabase.from('commerce_stores')
+    .select('id,slug').eq('id', storeId).eq('workspace_id', workspace.id).maybeSingle();
+  if (!store) redirect('/store-builder?error=invalid');
+
+  const commerceAdmin = createCommerceAdminClient();
+  const { data: channel, error } = await commerceAdmin.from('commerce_sales_channels')
+    .select('id,settings').eq('workspace_id', workspace.id).eq('kind', 'online_store').maybeSingle();
+  if (error || !channel) redirect('/store-builder?error=save');
+
+  const restored = restoreStorefrontThemeRevisionSettings(
+    channel.settings, store.id, revisionId, randomUUID(), new Date().toISOString()
+  );
+  if (!restored) redirect('/store-builder?store=' + encodeURIComponent(store.slug) + '&error=revision');
+  const restoredTheme = parseStorefrontThemeJson(JSON.stringify(
+    isActionRecord(restored.storefrontDrafts) ? restored.storefrontDrafts[store.id] : null
+  ));
+  if (!restoredTheme) redirect('/store-builder?store=' + encodeURIComponent(store.slug) + '&error=revision');
+
+  const newRevisionId = randomUUID();
+  const now = new Date().toISOString();
+  const settings = createStorefrontThemeRevisionSettings(restored, store.id, restoredTheme, newRevisionId, now, 'Restored draft');
+  const mergedSettings = updateStorefrontThemeSettings(settings, store.id, restoredTheme);
+  const { error: saveError } = await supabase.rpc('save_commerce_storefront_theme_draft', {
+    p_workspace_id: workspace.id,
+    p_store_id: store.id,
+    p_settings: mergedSettings,
+    p_expected_state: expectedState,
+    p_revision_id: newRevisionId,
+    p_revision_name: 'Restored draft'
+  });
+  if (saveError) {
+    if (saveError.code === '40001') redirect('/store-builder?store=' + encodeURIComponent(store.slug) + '&error=conflict');
+    redirect('/store-builder?store=' + encodeURIComponent(store.slug) + '&error=save');
+  }
+
+  revalidatePath('/store-builder');
+  redirect('/store-builder?store=' + encodeURIComponent(store.slug) + '&restored=1');
+}
+
+export async function rollbackStorefrontPublicationAction(formData: FormData) {
+  const { supabase, workspace, role } = await getMerchantContext();
+  if (!canManageStores(role)) redirect('/store-builder?error=permission');
+  const storeId = field(formData, 'store_id');
+  const publicationId = field(formData, 'publication_id');
+  const expectedState = parseExpectedStorefrontState(field(formData, 'expected_state_json'));
+  const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  if (!uuid.test(storeId) || !uuid.test(publicationId) || !expectedState) redirect('/store-builder?error=invalid');
+
+  const { data: store } = await supabase.from('commerce_stores')
+    .select('id,slug,status').eq('id', storeId).eq('workspace_id', workspace.id).maybeSingle();
+  if (!store) redirect('/store-builder?error=invalid');
+  if (store.status !== 'active') redirect('/store-builder?store=' + encodeURIComponent(store.slug) + '&error=store_draft');
+
+  const commerceAdmin = createCommerceAdminClient();
+  const { data: channel, error: channelError } = await commerceAdmin.from('commerce_sales_channels')
+    .select('settings').eq('workspace_id', workspace.id).eq('kind', 'online_store').maybeSingle();
+  if (channelError || !channel) redirect('/store-builder?error=save');
+
+  const { data: source, error: sourceError } = await supabase.from('commerce_storefront_publications')
+    .select('id,published_theme,revision_name')
+    .eq('id', publicationId).eq('workspace_id', workspace.id).eq('store_id', store.id).maybeSingle();
+  const sourceTheme = source ? parseStorefrontThemeJson(JSON.stringify(source.published_theme)) : null;
+  if (sourceError || !source || !sourceTheme) redirect('/store-builder?store=' + encodeURIComponent(store.slug) + '&error=revision');
+
+  const summary = summarizeStorefrontThemeChanges(getStorefrontTheme(channel.settings, store.id), sourceTheme);
+  const { error } = await supabase.rpc('rollback_commerce_storefront_publication', {
+    p_workspace_id: workspace.id,
+    p_store_id: store.id,
+    p_publication_id: source.id,
+    p_expected_state: expectedState,
+    p_revision_id: randomUUID(),
+    p_change_summary: summary.length ? summary : ['No material visual changes detected']
+  });
+  if (error) {
+    if (error.code === '40001') redirect('/store-builder?store=' + encodeURIComponent(store.slug) + '&error=conflict');
+    redirect('/store-builder?store=' + encodeURIComponent(store.slug) + '&error=rollback');
+  }
+  revalidatePath('/store-builder');
+  revalidatePath('/s/' + workspace.slug + '/' + store.slug);
+  redirect('/store-builder?store=' + encodeURIComponent(store.slug) + '&rolled_back=1');
 }
 
 export async function createStoreAction(formData: FormData) {
@@ -443,6 +785,10 @@ export async function updateStorePublicationAction(formData: FormData) {
   });
 
   if (error) {
+    console.error('[commerce-action] store publication RPC failed', {
+      code: error.code,
+      message: error.message
+    });
     redirect('/stores?error=' + (publish ? 'publish' : 'unpublish'));
   }
 
@@ -532,8 +878,39 @@ export async function updateOrderStatusAction(formData: FormData) {
   redirect('/orders?updated=1');
 }
 
+export async function verifyShipmentHandoffOtpAction(formData: FormData) {
+  const { workspace, role } = await getMerchantContext();
+  if (!canManageOrders(role)) redirect('/orders?error=permission');
+
+  const shipmentId = field(formData, 'shipment_id');
+  const code = field(formData, 'handoff_code');
+  const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  if (!uuid.test(shipmentId) || !/^[0-9]{6}$/.test(code)) redirect('/orders?error=handoff_invalid');
+
+  const secret = process.env.COMMERCE_HANDOFF_OTP_SECRET;
+  if (!secret || Buffer.byteLength(secret, 'utf8') < 32) redirect('/orders?error=handoff_unavailable');
+
+  const codeHash = createShipmentHandoffCodeHash(shipmentId, code, secret);
+  const admin = createCommerceAdminClient();
+  const { data, error } = await admin.rpc('verify_commerce_shipment_handoff_otp', {
+    p_workspace_id: workspace.id,
+    p_shipment_id: shipmentId,
+    p_code_hash: codeHash
+  });
+  const result = data as { status?: string } | null;
+  if (error || result?.status !== 'verified') {
+    const safeStatuses = new Set(['invalid','locked','expired','not_ready','not_found','not_issued','already_verified']);
+    const status = result?.status && safeStatuses.has(result.status) ? result.status : 'failed';
+    redirect('/orders?error=handoff_' + status);
+  }
+
+  revalidatePath('/orders');
+  revalidatePath('/shipping');
+  redirect('/orders?handoff=verified');
+}
+
 export async function initializePaymentAction(formData: FormData) {
-  const { supabase, workspace, user, role } = await getMerchantContext();
+  const { supabase, workspace, role } = await getMerchantContext();
   if (!canManagePayments(role)) redirect('/orders?error=permission');
   const orderId = field(formData, 'order_id');
   const provider = field(formData, 'provider');
@@ -546,19 +923,32 @@ export async function initializePaymentAction(formData: FormData) {
   const secret = getConfiguredPaymentProviderSecret(paymentProvider);
 
   // Check API and webhook verification configuration before touching a payment attempt.
-  if (!secret || !user.email) {
+  if (!secret) {
     redirect(`/orders/${orderId}/checkout?error=not_configured`);
   }
 
   const { data: order, error: orderError } = await supabase
     .from('commerce_orders')
-    .select('id, total_minor, currency, payment_status, status')
+    .select('id, customer_id, total_minor, currency, payment_status, status')
     .eq('id', orderId)
     .eq('workspace_id', workspace.id)
     .single();
 
   if (orderError || !order) redirect('/orders?error=order');
   if (order.currency !== 'NGN') redirect(`/orders/${orderId}/checkout?error=currency`);
+
+  if (!order.customer_id) redirect(`/orders/${orderId}/checkout?error=customer_email`);
+  const { data: orderCustomer, error: orderCustomerError } = await supabase
+    .from('commerce_customers')
+    .select('email')
+    .eq('id', order.customer_id)
+    .eq('workspace_id', workspace.id)
+    .maybeSingle();
+  const buyerEmail = typeof orderCustomer?.email === 'string' ? orderCustomer.email.trim().toLowerCase() : '';
+  if (orderCustomerError || buyerEmail.length > 254
+    || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(buyerEmail)) {
+    redirect(`/orders/${orderId}/checkout?error=customer_email`);
+  }
   if (order.payment_status === 'paid' || order.status === 'cancelled' || order.status === 'fulfilled') {
     redirect(`/orders/${orderId}/checkout?error=closed`);
   }
@@ -626,7 +1016,7 @@ export async function initializePaymentAction(formData: FormData) {
       cache: 'no-store',
       signal: AbortSignal.timeout(15000),
       body: JSON.stringify({
-        email: user.email,
+        email: buyerEmail,
         amount: Number(attempt.amount_minor),
         currency: attempt.currency,
         reference,
@@ -664,7 +1054,7 @@ export async function initializePaymentAction(formData: FormData) {
       amount: Number(attempt.amount_minor) / 100,
       currency: attempt.currency,
       redirect_url: new URL('/payments/return', siteUrl).toString(),
-      customer: { email: user.email },
+      customer: { email: buyerEmail },
       meta: { workspace_id: workspace.id, order_id: orderId, payment_attempt_id: attempt.id }
     })
   });
@@ -711,6 +1101,9 @@ export async function captureWhatsAppOrderAction(formData: FormData) {
   }
 
   if (provider === 'paystack' || provider === 'flutterwave') {
+    if (!email || email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      redirect('/whatsapp?error=customer_email');
+    }
     if (!getConfiguredPaymentProviderSecret(provider)) redirect('/whatsapp?error=payment_not_configured');
     const { data: variant, error: variantError } = await supabase
       .from('commerce_product_variants')
@@ -728,7 +1121,13 @@ export async function captureWhatsAppOrderAction(formData: FormData) {
     .eq('status', 'active')
     .limit(1)
     .maybeSingle();
-  if (channelError || !channel) redirect('/whatsapp?error=channel');
+  if (channelError || !channel) {
+    console.error('[commerce-action] WhatsApp channel lookup failed', {
+      code: channelError?.code ?? 'CHANNEL_NOT_FOUND',
+      message: channelError?.message ?? 'No active WhatsApp sales channel'
+    });
+    redirect('/whatsapp?error=channel');
+  }
 
   // Unique workspace+phone matching makes concurrent staff submissions race-safe.
   const { data: customerId, error: customerError } = await supabase.rpc('get_or_create_commerce_customer', {
@@ -737,7 +1136,13 @@ export async function captureWhatsAppOrderAction(formData: FormData) {
     p_email: email || null,
     p_phone: phone
   });
-  if (customerError || !customerId) redirect('/whatsapp?error=customer');
+  if (customerError || !customerId) {
+    console.error('[commerce-action] WhatsApp customer upsert failed', {
+      code: customerError?.code ?? 'CUSTOMER_NOT_CREATED',
+      message: customerError?.message ?? 'Customer RPC returned no identifier'
+    });
+    redirect('/whatsapp?error=customer');
+  }
 
   const { data: orderId, error: orderError } = await supabase.rpc('place_commerce_order', {
     p_workspace_id: workspace.id,
@@ -749,7 +1154,13 @@ export async function captureWhatsAppOrderAction(formData: FormData) {
     p_idempotency_key: idempotencyKey,
     p_payment_provider: provider
   });
-  if (orderError || !orderId) redirect('/whatsapp?error=order');
+  if (orderError || !orderId) {
+    console.error('[commerce-action] WhatsApp order RPC failed', {
+      code: orderError?.code ?? 'ORDER_NOT_CREATED',
+      message: orderError?.message ?? 'Order RPC returned no identifier'
+    });
+    redirect('/whatsapp?error=order');
+  }
 
   revalidatePath('/whatsapp');
   revalidatePath('/orders');
@@ -769,6 +1180,9 @@ export async function placeMultiLineOrderAction(formData: FormData) {
   const channelId = field(formData, 'channel_id');
   const customerId = field(formData, 'customer_id') || null;
   const provider = field(formData, 'payment_provider') || 'cash';
+  if (role === 'cashier' && (provider !== 'cash' || customerId !== null)) {
+    redirect('/pos?error=payment_permission');
+  }
   const idempotencyKey = field(formData, 'idempotency_key');
   const cashTenderedMinor = provider === 'cash'
     ? parseMajorAmount(field(formData, 'cash_tendered'))
@@ -813,6 +1227,19 @@ export async function placeMultiLineOrderAction(formData: FormData) {
     if (variantsError || !variants || variants.length !== variantIds.length
       || variants.some((variant) => variant.currency !== 'NGN')) {
       redirect('/pos?error=currency');
+    }
+  }
+  if (provider === 'paystack' || provider === 'flutterwave') {
+    if (!customerId) redirect('/pos?error=customer_email');
+    const { data: buyer, error: buyerError } = await supabase
+      .from('commerce_customers')
+      .select('email')
+      .eq('id', customerId)
+      .eq('workspace_id', workspace.id)
+      .maybeSingle();
+    const buyerEmail = typeof buyer?.email === 'string' ? buyer.email.trim() : '';
+    if (buyerError || buyerEmail.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(buyerEmail)) {
+      redirect('/pos?error=customer_email');
     }
   }
 
@@ -860,12 +1287,18 @@ export async function updateProductAction(formData: FormData) {
   const description = field(formData, 'description');
   const sku = field(formData, 'sku');
   const status = field(formData, 'status');
+  const categoryId = field(formData, 'category_id');
+  const hasStructuredCategory = formData.has('category_id');
   const priceMinor = parseMajorAmount(field(formData, 'price'));
+  const costMinor = parseMajorAmount(field(formData, 'cost'));
   const shippingWeight = parseShippingWeight(field(formData, 'shipping_weight_kg'));
+  const category = normalizeProductCategory(field(formData, 'category'));
+  const tags = parseProductTags(field(formData, 'tags'));
 
+  if (category === undefined || tags === undefined || (categoryId && !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(categoryId))) redirect('/products?error=taxonomy_invalid');
   if (!productId || !variantId || title.length < 1 || title.length > 200
     || description.length > 5000 || sku.length > 80
-    || !['draft', 'active', 'archived'].includes(status) || priceMinor === null || shippingWeight === undefined) {
+    || !['draft', 'active', 'archived'].includes(status) || priceMinor === null || costMinor === null || costMinor < 0 || shippingWeight === undefined) {
     redirect('/products?error=invalid');
   }
 
@@ -881,9 +1314,22 @@ export async function updateProductAction(formData: FormData) {
   });
 
   if (error) redirect('/products?error=save');
+  const { error: taxonomyError } = await supabase.from('commerce_products')
+    .update({ category, tags })
+    .eq('workspace_id', workspace.id)
+    .eq('id', productId);
+  if (taxonomyError) redirect('/products?error=taxonomy_save');
+  if (hasStructuredCategory) {
+    const { error: categoryAssignmentError } = await supabase.rpc('set_commerce_product_category', {
+      p_workspace_id: workspace.id,
+      p_product_id: productId,
+      p_category_id: categoryId || null
+    });
+    if (categoryAssignmentError) redirect('/products?error=taxonomy_save');
+  }
   const { error: weightError } = await supabase
     .from('commerce_product_variants')
-    .update({ shipping_weight_kg: shippingWeight })
+    .update({ shipping_weight_kg: shippingWeight, cost_minor: costMinor })
     .eq('workspace_id', workspace.id)
     .eq('product_id', productId)
     .eq('id', variantId);
@@ -1066,4 +1512,675 @@ export async function updateDropshipFulfilmentAction(formData: FormData) {
   revalidatePath('/dropshipping');
   revalidatePath('/orders');
   redirect('/dropshipping?fulfilment=' + fulfilment);
+}
+
+
+export async function confirmCommerceBankTransferAction(formData: FormData) {
+  const { supabase, workspace, role } = await getMerchantContext();
+  if (!canManagePayments(role)) redirect('/orders?error=permission');
+
+  const orderId = field(formData, 'order_id');
+  const paymentAttemptId = field(formData, 'payment_attempt_id');
+  const bankReference = field(formData, 'bank_reference');
+  const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+  if (!uuid.test(orderId) || !uuid.test(paymentAttemptId)
+    || bankReference.length < 6 || bankReference.length > 180
+    || !/^[A-Za-z0-9][A-Za-z0-9._:/-]{5,179}$/.test(bankReference)) {
+    redirect('/orders?error=bank_transfer_invalid');
+  }
+
+  const { data, error } = await supabase.rpc('confirm_commerce_bank_transfer_payment', {
+    p_workspace_id: workspace.id,
+    p_order_id: orderId,
+    p_payment_attempt_id: paymentAttemptId,
+    p_bank_reference: bankReference
+  });
+  if (error || data !== true) redirect('/orders?error=bank_transfer_unconfirmed');
+
+  revalidatePath('/orders');
+  revalidatePath('/inventory');
+  revalidatePath('/dashboard');
+  redirect('/orders?bank_transfer=confirmed');
+}
+
+
+export async function requestCommerceRefundAction(formData: FormData) {
+  const { supabase, workspace, role } = await getMerchantContext();
+  if (!canManagePayments(role)) redirect('/orders?error=permission');
+
+  const orderId = field(formData, 'order_id');
+  const paymentAttemptId = field(formData, 'payment_attempt_id');
+  const amountMinor = parseMajorAmount(field(formData, 'refund_amount'));
+  const reason = field(formData, 'refund_reason');
+  const idempotencyKey = field(formData, 'idempotency_key');
+  const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+  if (!uuid.test(orderId) || !uuid.test(paymentAttemptId) || !uuid.test(idempotencyKey)
+    || amountMinor === null || amountMinor <= 0 || reason.length < 3 || reason.length > 500) {
+    redirect('/orders?error=refund_invalid');
+  }
+
+  const { data: refundId, error: createError } = await supabase.rpc('create_commerce_refund_request', {
+    p_workspace_id: workspace.id,
+    p_order_id: orderId,
+    p_payment_attempt_id: paymentAttemptId,
+    p_amount_minor: amountMinor,
+    p_reason: reason,
+    p_idempotency_key: idempotencyKey
+  });
+  if (createError || !refundId) redirect('/orders?error=refund_create');
+
+  let admin;
+  try {
+    admin = createCommerceAdminClient();
+  } catch {
+    redirect('/orders?error=refund_service');
+  }
+
+  const { data: refund, error: refundLookupError } = await admin
+    .from('commerce_refund_requests')
+    .select('id,provider,provider_refund_reference,original_provider_reference,amount_minor,currency,status')
+    .eq('id', refundId)
+    .eq('workspace_id', workspace.id)
+    .single();
+  if (refundLookupError || !refund) redirect('/orders?error=refund_service');
+
+  // The same idempotency key may be submitted twice by the browser. Never
+  // send a second provider request after the first attempt has left "requested".
+  if (refund.status !== 'requested') {
+    revalidatePath('/orders');
+    redirect('/orders?refund=existing');
+  }
+
+  const secret = getConfiguredPaymentProviderSecret(refund.provider);
+  if (!secret) {
+    await admin.rpc('update_commerce_refund_submission', {
+      p_refund_id: refund.id, p_status: 'failed'
+    });
+    redirect('/orders?error=refund_not_configured');
+  }
+
+  let transactionId: string | null = null;
+  if (refund.provider === 'flutterwave') {
+    const { data: event } = await admin.from('commerce_payment_webhook_events')
+      .select('transaction_id')
+      .eq('provider', 'flutterwave')
+      .eq('reference', refund.original_provider_reference)
+      .eq('processing_result', 'succeeded')
+      .not('processed_at', 'is', null)
+      .not('transaction_id', 'is', null)
+      .order('received_at', { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    transactionId = event?.transaction_id ? String(event.transaction_id) : null;
+    if (!transactionId || !/^\\d{1,32}$/.test(transactionId)) {
+      await admin.rpc('update_commerce_refund_submission', {
+        p_refund_id: refund.id, p_status: 'needs_attention'
+      });
+      redirect('/orders?error=refund_transaction');
+    }
+  }
+
+  let response: Response;
+  try {
+    if (refund.provider === 'paystack') {
+      response = await fetch('https://api.paystack.co/refund', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${secret}`, 'Content-Type': 'application/json' },
+        cache: 'no-store',
+        redirect: 'error',
+        signal: AbortSignal.timeout(15000),
+        body: JSON.stringify({
+          transaction: refund.original_provider_reference,
+          amount: refund.amount_minor,
+          currency: refund.currency,
+          customer_note: reason,
+          merchant_note: `Commerce refund ${refund.id}`,
+          reference: refund.provider_refund_reference
+        })
+      });
+    } else {
+      const amountMajor = Number(refund.amount_minor) / 100;
+      response = await fetch(`https://api.flutterwave.com/v3/transactions/${transactionId}/refund`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${secret}`, 'Content-Type': 'application/json' },
+        cache: 'no-store',
+        redirect: 'error',
+        signal: AbortSignal.timeout(15000),
+        body: JSON.stringify({ amount: amountMajor, comments: `Commerce refund ${refund.id}: ${reason}` })
+      });
+    }
+  } catch {
+    // A network timeout is ambiguous: the provider may have accepted it.
+    // Reserve the amount and require reconciliation rather than resubmitting.
+    await admin.rpc('update_commerce_refund_submission', {
+      p_refund_id: refund.id, p_status: 'needs_reconciliation'
+    });
+    revalidatePath('/orders');
+    redirect('/orders?refund=reconcile');
+  }
+
+  const payload = await response.json().catch(() => null) as {
+    status?: string | boolean;
+    data?: { id?: string | number; status?: string; reference?: string; flw_ref?: string };
+  } | null;
+
+  if (!response.ok || !payload || (refund.provider === 'paystack' ? payload.status !== true : payload.status !== 'success')) {
+    const status = response.status >= 500 || response.status === 429 ? 'needs_reconciliation' : 'failed';
+    await admin.rpc('update_commerce_refund_submission', {
+      p_refund_id: refund.id, p_status: status
+    });
+    revalidatePath('/orders');
+    redirect(status === 'failed' ? '/orders?error=refund_provider' : '/orders?refund=reconcile');
+  }
+
+  const providerRefundId = payload.data?.id === undefined ? null : String(payload.data.id);
+  if (!providerRefundId) {
+    await admin.rpc('update_commerce_refund_submission', {
+      p_refund_id: refund.id, p_status: 'needs_reconciliation'
+    });
+    revalidatePath('/orders');
+    redirect('/orders?refund=reconcile');
+  }
+
+  const providerStatus = String(payload.data?.status ?? '').toLowerCase();
+  const finalStatus = providerStatus === 'processed' || providerStatus === 'completed' || providerStatus === 'successful'
+    ? 'succeeded'
+    : providerStatus === 'failed' ? 'failed'
+      : providerStatus === 'needs-attention' || providerStatus === 'needs_attention' ? 'needs_attention'
+        : 'processing';
+  const { error: updateError } = await admin.rpc('update_commerce_refund_submission', {
+    p_refund_id: refund.id,
+    p_status: finalStatus,
+    p_provider_refund_id: providerRefundId,
+    p_provider_refund_reference: payload.data?.reference ?? payload.data?.flw_ref ?? null
+  });
+  if (updateError) {
+    revalidatePath('/orders');
+    redirect('/orders?refund=reconcile');
+  }
+
+  revalidatePath('/orders');
+  redirect(finalStatus === 'succeeded' ? '/orders?refund=completed' : '/orders?refund=processing');
+}
+
+export async function requestCommerceReturnAction(formData: FormData) {
+  const { supabase, workspace, role } = await getMerchantContext();
+  if (!canManageOrders(role)) redirect('/orders?error=permission');
+  const orderItemId = field(formData, 'order_item_id');
+  const quantity = Number(field(formData, 'quantity'));
+  const reason = field(formData, 'return_reason');
+  const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  if (!uuid.test(orderItemId) || !Number.isInteger(quantity) || quantity < 1 || reason.length < 3 || reason.length > 500) {
+    redirect('/orders?error=return_invalid');
+  }
+  const { error } = await supabase.rpc('create_commerce_return_request', {
+    p_workspace_id: workspace.id,
+    p_order_item_id: orderItemId,
+    p_quantity: quantity,
+    p_reason: reason
+  });
+  if (error) redirect('/orders?error=return_create');
+  revalidatePath('/orders');
+  redirect('/orders?return=requested');
+}
+
+export async function transitionCommerceReturnAction(formData: FormData) {
+  const { supabase, workspace, role } = await getMerchantContext();
+  if (!canManageOrders(role)) redirect('/orders?error=permission');
+  const returnId = field(formData, 'return_id');
+  const status = field(formData, 'status');
+  const restock = field(formData, 'restock') === 'true';
+  const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  if (!uuid.test(returnId) || !['approved','rejected','received','cancelled'].includes(status)) {
+    redirect('/orders?error=return_invalid');
+  }
+  const { error } = await supabase.rpc('transition_commerce_return_request', {
+    p_workspace_id: workspace.id,
+    p_return_id: returnId,
+    p_new_status: status,
+    p_restock: restock
+  });
+  if (error) redirect('/orders?error=return_transition');
+  revalidatePath('/orders');
+  revalidatePath('/inventory');
+  redirect('/orders?return=updated');
+}
+
+
+export async function reconcileCommerceRefundAction(formData: FormData) {
+  const { workspace, role } = await getMerchantContext();
+  if (!canManagePayments(role)) redirect('/orders?error=permission');
+  const refundId = field(formData, 'refund_id');
+  const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  if (!uuid.test(refundId)) redirect('/orders?error=refund_invalid');
+
+  let admin: ReturnType<typeof createCommerceAdminClient>;
+  try { admin = createCommerceAdminClient(); }
+  catch { redirect('/orders?error=refund_service'); }
+
+  const { data: refund, error: lookupError } = await admin.from('commerce_refund_requests')
+    .select('id,order_id,payment_attempt_id,provider,provider_refund_id,provider_refund_reference,original_provider_reference,amount_minor,currency,status,reason,created_at')
+    .eq('id', refundId)
+    .eq('workspace_id', workspace.id)
+    .maybeSingle();
+
+  if (lookupError || !refund) redirect('/orders?error=refund_service');
+  if (!['processing','needs_attention','needs_reconciliation'].includes(refund.status)
+    || (!refund.provider_refund_id && !refund.provider_refund_reference)) {
+    redirect('/orders?error=refund_not_reconcilable');
+  }
+
+  const secret = getConfiguredPaymentProviderSecret(refund.provider);
+  if (!secret) redirect('/orders?error=refund_not_configured');
+
+  const { data: event } = await admin.from('commerce_payment_webhook_events')
+    .select('transaction_id')
+    .eq('provider', refund.provider)
+    .eq('reference', refund.original_provider_reference)
+    .eq('processing_result', 'succeeded')
+    .not('processed_at', 'is', null)
+    .not('transaction_id', 'is', null)
+    .order('received_at', { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  const transactionId = event?.transaction_id ? String(event.transaction_id) : '';
+  if (!transactionId) redirect('/orders?error=refund_transaction');
+
+  let response: Response;
+  try {
+    if (refund.provider === 'paystack') {
+      const url = refund.provider_refund_id
+        ? 'https://api.paystack.co/refund/' + encodeURIComponent(refund.provider_refund_id)
+        : 'https://api.paystack.co/refund?reference=' + encodeURIComponent(refund.provider_refund_reference ?? '');
+      response = await fetch(url, {
+        method: 'GET',
+        headers: { Authorization: `Bearer ${secret}` },
+        cache: 'no-store',
+        redirect: 'error',
+        signal: AbortSignal.timeout(15000)
+      });
+    } else if (refund.provider === 'flutterwave') {
+      if (refund.provider_refund_id) {
+        response = await fetch('https://api.flutterwave.com/v3/refunds/' + encodeURIComponent(refund.provider_refund_id), {
+          method: 'GET',
+          headers: { Authorization: `Bearer ${secret}` },
+          cache: 'no-store',
+          redirect: 'error',
+          signal: AbortSignal.timeout(15000)
+        });
+      } else {
+        const url = new URL('https://api.flutterwave.com/v3/refunds');
+        url.searchParams.set('from', new Date(refund.created_at).toISOString().slice(0, 10));
+        url.searchParams.set('to', new Date().toISOString().slice(0, 10));
+        url.searchParams.set('id', transactionId);
+        response = await fetch(url, {
+          method: 'GET',
+          headers: { Authorization: `Bearer ${secret}` },
+          cache: 'no-store',
+          redirect: 'error',
+          signal: AbortSignal.timeout(15000)
+        });
+      }
+    } else {
+      redirect('/orders?error=refund_provider');
+    }
+  } catch {
+    redirect('/orders?refund=reconcile');
+  }
+
+  type RefundData = {
+    id?: string | number;
+    status?: string;
+    amount?: number;
+    amount_refunded?: number;
+    currency?: string;
+    transaction?: string | number | { id?: string | number };
+    transaction_id?: string | number;
+    reference?: string;
+    flw_ref?: string;
+    comment?: string;
+  };
+  const payload = await response.json().catch(() => null) as {
+    status?: string | boolean;
+    data?: RefundData | RefundData[];
+  } | null;
+  if (!response.ok || !payload || (refund.provider === 'paystack' ? payload.status !== true : payload.status !== 'success')) {
+    redirect('/orders?refund=reconcile');
+  }
+
+  let providerData: RefundData | null = null;
+  if (Array.isArray(payload.data)) {
+    const candidates = payload.data.filter(item => {
+      if (refund.provider === 'paystack') {
+        const observedTxn = typeof item.transaction === 'object' && item.transaction !== null
+          ? String(item.transaction.id ?? '')
+          : String(item.transaction ?? '');
+        return String(item.reference ?? '') === refund.provider_refund_reference
+          && observedTxn === transactionId;
+      }
+      return String(item.transaction_id ?? '') === transactionId
+        && Math.round(Number(item.amount_refunded) * 100) === Number(refund.amount_minor)
+        && String(item.comment ?? '').includes('Commerce refund ' + refund.id + ':');
+    });
+    if (candidates.length !== 1) redirect('/orders?refund=reconcile');
+    providerData = candidates[0];
+  } else {
+    providerData = payload.data ?? null;
+  }
+
+  if (!providerData || providerData.id === undefined) redirect('/orders?refund=reconcile');
+  const observedId = String(providerData.id);
+  if (refund.provider_refund_id && observedId !== refund.provider_refund_id) {
+    redirect('/orders?error=refund_identity');
+  }
+
+  const observedCurrency = String(providerData.currency ?? '').toUpperCase();
+  if (observedCurrency && observedCurrency !== refund.currency.toUpperCase()) {
+    await admin.rpc('update_commerce_refund_submission', { p_refund_id: refund.id, p_status: 'needs_attention' });
+    redirect('/orders?error=refund_currency');
+  }
+
+  if (refund.provider === 'paystack') {
+    const observedAmount = Number(providerData.amount);
+    const observedTxn = typeof providerData.transaction === 'object' && providerData.transaction !== null
+      ? String(providerData.transaction.id ?? '')
+      : String(providerData.transaction ?? '');
+    if (!Number.isSafeInteger(observedAmount) || observedAmount !== Number(refund.amount_minor)
+      || observedTxn !== transactionId
+      || String(providerData.reference ?? '') !== refund.provider_refund_reference) {
+      await admin.rpc('update_commerce_refund_submission', { p_refund_id: refund.id, p_status: 'needs_attention' });
+      redirect('/orders?error=refund_amount');
+    }
+  } else {
+    const observedAmount = Number(providerData.amount_refunded);
+    if (!Number.isFinite(observedAmount) || Math.round(observedAmount * 100) !== Number(refund.amount_minor)
+      || String(providerData.transaction_id ?? '') !== transactionId
+      || !String(providerData.comment ?? '').includes('Commerce refund ' + refund.id + ':')) {
+      await admin.rpc('update_commerce_refund_submission', { p_refund_id: refund.id, p_status: 'needs_attention' });
+      redirect('/orders?error=refund_identity');
+    }
+  }
+
+  const providerStatus = String(providerData.status ?? '').toLowerCase().replaceAll('-', '_');
+  const finalStatus = ['processed','completed','successful','completed_mpgs','completed_yesbank'].includes(providerStatus)
+    ? 'succeeded'
+    : providerStatus === 'failed' ? 'failed'
+      : providerStatus === 'needs_attention' ? 'needs_attention'
+        : 'processing';
+
+  const { error: updateError } = await admin.rpc('update_commerce_refund_submission', {
+    p_refund_id: refund.id,
+    p_status: finalStatus,
+    p_provider_refund_id: observedId,
+    p_provider_refund_reference: providerData.flw_ref ?? providerData.reference ?? refund.provider_refund_reference
+  });
+  if (updateError) redirect('/orders?error=refund_service');
+  revalidatePath('/orders');
+  redirect(finalStatus === 'succeeded' ? '/orders?refund=completed' : finalStatus === 'failed' ? '/orders?refund=failed' : '/orders?refund=processing');
+}
+
+
+function taxonomyUuid(value: string): boolean {
+  return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
+}
+
+export async function createProductCategoryAction(formData: FormData) {
+  const { supabase, workspace, role } = await getMerchantContext();
+  if (!canManageCatalogue(role)) redirect('/catalogue/taxonomy?error=permission');
+  const name = field(formData, 'name');
+  const requestedSlug = field(formData, 'slug');
+  const slug = requestedSlug ? makeCatalogueSlug(requestedSlug) : makeCatalogueSlug(name);
+  const parentId = field(formData, 'parent_id');
+  const description = field(formData, 'description');
+  const sortOrder = Number(field(formData, 'sort_order') || '0');
+  if (name.length < 1 || name.length > 80 || !slug || (parentId && !taxonomyUuid(parentId))
+    || description.length > 500 || !Number.isInteger(sortOrder) || sortOrder < -100000 || sortOrder > 100000) {
+    redirect('/catalogue/taxonomy?error=category_invalid');
+  }
+  const { error } = await supabase.rpc('create_commerce_product_category', {
+    p_workspace_id: workspace.id,
+    p_name: name,
+    p_slug: slug,
+    p_parent_id: parentId || null,
+    p_description: description || null,
+    p_sort_order: sortOrder
+  });
+  if (error) redirect('/catalogue/taxonomy?error=category_save');
+  revalidatePath('/catalogue/taxonomy');
+  revalidatePath('/products');
+  redirect('/catalogue/taxonomy?category=created');
+}
+
+export async function updateProductCategoryAction(formData: FormData) {
+  const { supabase, workspace, role } = await getMerchantContext();
+  if (!canManageCatalogue(role)) redirect('/catalogue/taxonomy?error=permission');
+  const categoryId = field(formData, 'category_id');
+  const name = field(formData, 'name');
+  const requestedSlug = field(formData, 'slug');
+  const slug = requestedSlug ? makeCatalogueSlug(requestedSlug) : makeCatalogueSlug(name);
+  const parentId = field(formData, 'parent_id');
+  const description = field(formData, 'description');
+  const sortOrder = Number(field(formData, 'sort_order') || '0');
+  const isActive = field(formData, 'is_active') === 'on';
+  if (!taxonomyUuid(categoryId) || name.length < 1 || name.length > 80 || !slug
+    || (parentId && !taxonomyUuid(parentId)) || description.length > 500
+    || !Number.isInteger(sortOrder) || sortOrder < -100000 || sortOrder > 100000) {
+    redirect('/catalogue/taxonomy?error=category_invalid');
+  }
+  const { error } = await supabase.rpc('update_commerce_product_category', {
+    p_workspace_id: workspace.id, p_category_id: categoryId, p_name: name, p_slug: slug,
+    p_parent_id: parentId || null, p_description: description || null,
+    p_sort_order: sortOrder, p_is_active: isActive
+  });
+  if (error) redirect('/catalogue/taxonomy?error=category_save');
+  revalidatePath('/catalogue/taxonomy');
+  revalidatePath('/products');
+  revalidatePath('/stores');
+  redirect('/catalogue/taxonomy?category=updated');
+}
+
+export async function createProductCollectionAction(formData: FormData) {
+  const { supabase, workspace, role } = await getMerchantContext();
+  if (!canManageCatalogue(role)) redirect('/catalogue/taxonomy?error=permission');
+  const name = field(formData, 'name');
+  const requestedSlug = field(formData, 'slug');
+  const slug = requestedSlug ? makeCatalogueSlug(requestedSlug) : makeCatalogueSlug(name);
+  const description = field(formData, 'description');
+  const sortOrder = Number(field(formData, 'sort_order') || '0');
+  if (name.length < 2 || name.length > 100 || !slug || description.length > 1000
+    || !Number.isInteger(sortOrder) || sortOrder < -100000 || sortOrder > 100000) {
+    redirect('/catalogue/taxonomy?error=collection_invalid');
+  }
+  const { error } = await supabase.rpc('create_commerce_product_collection', {
+    p_workspace_id: workspace.id, p_name: name, p_slug: slug,
+    p_description: description || null, p_is_published: field(formData, 'is_published') === 'on',
+    p_sort_order: sortOrder
+  });
+  if (error) redirect('/catalogue/taxonomy?error=collection_save');
+  revalidatePath('/catalogue/taxonomy');
+  revalidatePath('/stores');
+  redirect('/catalogue/taxonomy?collection=created');
+}
+
+export async function updateProductCollectionAction(formData: FormData) {
+  const { supabase, workspace, role } = await getMerchantContext();
+  if (!canManageCatalogue(role)) redirect('/catalogue/taxonomy?error=permission');
+  const collectionId = field(formData, 'collection_id');
+  const name = field(formData, 'name');
+  const requestedSlug = field(formData, 'slug');
+  const slug = requestedSlug ? makeCatalogueSlug(requestedSlug) : makeCatalogueSlug(name);
+  const description = field(formData, 'description');
+  const sortOrder = Number(field(formData, 'sort_order') || '0');
+  if (!taxonomyUuid(collectionId) || name.length < 2 || name.length > 100 || !slug
+    || description.length > 1000 || !Number.isInteger(sortOrder) || sortOrder < -100000 || sortOrder > 100000) {
+    redirect('/catalogue/taxonomy?error=collection_invalid');
+  }
+  const { error } = await supabase.rpc('update_commerce_product_collection', {
+    p_workspace_id: workspace.id, p_collection_id: collectionId, p_name: name, p_slug: slug,
+    p_description: description || null, p_is_published: field(formData, 'is_published') === 'on',
+    p_sort_order: sortOrder
+  });
+  if (error) redirect('/catalogue/taxonomy?error=collection_save');
+  revalidatePath('/catalogue/taxonomy');
+  revalidatePath('/stores');
+  redirect('/catalogue/taxonomy?collection=updated');
+}
+
+export async function setProductCollectionMembershipAction(formData: FormData) {
+  const { supabase, workspace, role } = await getMerchantContext();
+  if (!canManageCatalogue(role)) redirect('/catalogue/taxonomy?error=permission');
+  const collectionId = field(formData, 'collection_id');
+  const productId = field(formData, 'product_id');
+  const isMember = field(formData, 'is_member') === 'true';
+  const sortOrder = Number(field(formData, 'sort_order') || '0');
+  if (!taxonomyUuid(collectionId) || !taxonomyUuid(productId)
+    || !Number.isInteger(sortOrder) || sortOrder < -100000 || sortOrder > 100000) {
+    redirect('/catalogue/taxonomy?error=membership_invalid');
+  }
+  const { error } = await supabase.rpc('set_commerce_product_collection_membership', {
+    p_workspace_id: workspace.id, p_collection_id: collectionId, p_product_id: productId,
+    p_is_member: isMember, p_sort_order: sortOrder
+  });
+  if (error) redirect('/catalogue/taxonomy?error=membership_save');
+  revalidatePath('/catalogue/taxonomy');
+  revalidatePath('/stores');
+  redirect('/catalogue/taxonomy?membership=updated');
+}
+
+
+export async function createInventoryTransferAction(formData: FormData) {
+  const { supabase, workspace, role } = await getMerchantContext();
+  if (!['owner','admin','manager','warehouse_operator'].includes(role)) redirect('/inventory?error=permission');
+  const sourceLocationId = field(formData,'source_location_id');
+  const destinationLocationId = field(formData,'destination_location_id');
+  const variantIds = formData.getAll('variant_id').map((value) => String(value).trim());
+  const quantities = formData.getAll('quantity').map((value) => String(value).trim());
+  const notes = field(formData,'notes');
+  const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  if (!uuid.test(sourceLocationId) || !uuid.test(destinationLocationId)
+    || sourceLocationId === destinationLocationId || variantIds.length < 1
+    || variantIds.length > 100 || variantIds.length !== quantities.length || notes.length > 500) {
+    redirect('/inventory?error=transfer_invalid');
+  }
+  const items: Array<{ variant_id: string; quantity: number }> = [];
+  for (let index = 0; index < variantIds.length; index += 1) {
+    const variantId = variantIds[index];
+    if (!variantId) continue;
+    const quantity = Number(quantities[index]);
+    if (!uuid.test(variantId) || !Number.isSafeInteger(quantity) || quantity < 1 || quantity > 1000000000) {
+      redirect('/inventory?error=transfer_invalid');
+    }
+    items.push({ variant_id: variantId, quantity });
+  }
+  if (!items.length || new Set(items.map((item) => item.variant_id)).size !== items.length) {
+    redirect('/inventory?error=transfer_invalid');
+  }
+  const { error } = await supabase.rpc('create_commerce_inventory_transfer',{
+    p_workspace_id:workspace.id,
+    p_source_location_id:sourceLocationId,
+    p_destination_location_id:destinationLocationId,
+    p_items:items,
+    p_notes:notes || null
+  });
+  if (error) redirect('/inventory?error=transfer');
+  revalidatePath('/inventory');
+  redirect('/inventory?transfer=created');
+}
+
+export async function dispatchInventoryTransferAction(formData: FormData) {
+  const { supabase, workspace, role } = await getMerchantContext();
+  if (!['owner','admin','manager','warehouse_operator'].includes(role)) redirect('/inventory?error=permission');
+  const transferId = field(formData,'transfer_id');
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(transferId)) {
+    redirect('/inventory?error=transfer_invalid');
+  }
+  const { error } = await supabase.rpc('dispatch_commerce_inventory_transfer',{
+    p_workspace_id:workspace.id,p_transfer_id:transferId
+  });
+  if (error) redirect('/inventory?error=transfer_dispatch');
+  revalidatePath('/inventory');
+  redirect('/inventory?transfer=dispatched');
+}
+
+export async function receiveInventoryTransferAction(formData: FormData) {
+  const { supabase, workspace, role } = await getMerchantContext();
+  if (!['owner','admin','manager','warehouse_operator'].includes(role)) redirect('/inventory?error=permission');
+  const transferId = field(formData,'transfer_id');
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(transferId)) {
+    redirect('/inventory?error=transfer_invalid');
+  }
+  const { error } = await supabase.rpc('receive_commerce_inventory_transfer',{
+    p_workspace_id:workspace.id,p_transfer_id:transferId
+  });
+  if (error) redirect('/inventory?error=transfer_receive');
+  revalidatePath('/inventory');
+  revalidatePath('/dashboard');
+  redirect('/inventory?transfer=received');
+}
+
+export async function recordInventoryCountAction(formData: FormData) {
+  const { supabase, workspace, role } = await getMerchantContext();
+  if (!['owner','admin','manager','warehouse_operator','inventory_clerk'].includes(role)) redirect('/inventory?error=permission');
+  const locationId = field(formData,'location_id');
+  const variantIds = formData.getAll('variant_id').map((value) => String(value).trim());
+  const counts = formData.getAll('counted_on_hand').map((value) => String(value).trim());
+  const notes = field(formData,'notes');
+  const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  if (!uuid.test(locationId) || variantIds.length < 1 || variantIds.length > 100
+    || variantIds.length !== counts.length || notes.length > 500) redirect('/inventory?error=count_invalid');
+  const lines: Array<{ variant_id: string; counted_on_hand: number }> = [];
+  for (let index = 0; index < variantIds.length; index += 1) {
+    const variantId = variantIds[index];
+    if (!variantId) continue;
+    const countedOnHand = Number(counts[index]);
+    if (!uuid.test(variantId) || !Number.isSafeInteger(countedOnHand)
+      || countedOnHand < 0 || countedOnHand > 2147483647) redirect('/inventory?error=count_invalid');
+    lines.push({ variant_id: variantId, counted_on_hand: countedOnHand });
+  }
+  if (!lines.length || new Set(lines.map((line) => line.variant_id)).size !== lines.length) {
+    redirect('/inventory?error=count_invalid');
+  }
+  const { error } = await supabase.rpc('record_commerce_inventory_count_batch',{
+    p_workspace_id:workspace.id, p_location_id:locationId, p_lines:lines, p_notes:notes || null
+  });
+  if (error) redirect('/inventory?error=count');
+  revalidatePath('/inventory');
+  revalidatePath('/dashboard');
+  revalidatePath('/reports');
+  revalidatePath('/finance');
+  redirect('/inventory?count=reconciled');
+}
+
+export async function saveInventoryReorderRuleAction(formData: FormData) {
+  const { supabase, workspace, role } = await getMerchantContext();
+  if (!['owner','admin','manager'].includes(role)) redirect('/inventory?error=permission');
+  const locationId = field(formData,'location_id');
+  const variantId = field(formData,'variant_id');
+  const reorderPoint = Number(field(formData,'reorder_point'));
+  const targetQuantity = Number(field(formData,'target_quantity'));
+  const leadTimeDays = Number(field(formData,'lead_time_days') || '3');
+  const preferredSupplierName = field(formData,'preferred_supplier_name');
+  const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  if (!uuid.test(locationId) || !uuid.test(variantId)
+    || !Number.isInteger(reorderPoint) || reorderPoint < 0
+    || !Number.isInteger(targetQuantity) || targetQuantity <= reorderPoint
+    || !Number.isInteger(leadTimeDays) || leadTimeDays < 0 || leadTimeDays > 365
+    || preferredSupplierName.length > 160) {
+    redirect('/inventory?error=reorder_invalid');
+  }
+  const { error } = await supabase.rpc('upsert_commerce_inventory_reorder_rule',{
+    p_workspace_id:workspace.id,
+    p_location_id:locationId,
+    p_variant_id:variantId,
+    p_reorder_point:reorderPoint,
+    p_target_quantity:targetQuantity,
+    p_lead_time_days:leadTimeDays,
+    p_preferred_supplier_name:preferredSupplierName || null,
+    p_is_active:true
+  });
+  if (error) redirect('/inventory?error=reorder');
+  revalidatePath('/inventory');
+  redirect('/inventory?reorder=saved');
 }

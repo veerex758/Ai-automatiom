@@ -34,7 +34,7 @@ export default async function PosReceiptPage({ params }: Props) {
     <main className="receipt-page">
       <div className="receipt-toolbar no-print">
         <Link href="/pos" className="secondary-button">New sale</Link>
-        <Link href="/orders" className="secondary-button">All orders</Link>
+        {role !== 'cashier' ? <Link href="/orders" className="secondary-button">All orders</Link> : null}
         <PrintReceiptButton />
       </div>
       <article className="receipt-paper">
