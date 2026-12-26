@@ -14,13 +14,16 @@ export default function MarketingEventTracker({workspaceSlug,storeSlug,eventType
 
   useEffect(()=>{
     const readConsent=()=>{
-      try{setConsented(window.localStorage.getItem('commerce-analytics-consent')==='granted');}
-      catch{setConsented(false);}
+      try{
+        const allowed=window.localStorage.getItem('commerce-analytics-consent')==='granted';
+        setConsented(allowed);
+        if(!allowed)window.sessionStorage.removeItem(`commerce-ref:${workspaceSlug}:${storeSlug}`);
+      }catch{setConsented(false);}
     };
     readConsent();
     window.addEventListener('commerce-analytics-consent-changed',readConsent);
     return ()=>window.removeEventListener('commerce-analytics-consent-changed',readConsent);
-  },[]);
+  },[workspaceSlug,storeSlug]);
 
   useEffect(()=>{
     if(!consented)return;
