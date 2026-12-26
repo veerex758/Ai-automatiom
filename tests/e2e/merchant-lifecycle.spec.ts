@@ -66,6 +66,7 @@ let ownerUserId = '';
 let secondUserId = '';
 let invitedUserId = '';
 let secondWorkspaceId = '';
+let additionalWorkspaceId = '';
 let workspaceId = '';
 let baseVariantId = '';
 let locationId = '';
@@ -185,6 +186,7 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
     // synthetic workspaces/users as a convenience for local developers.
     if (workspaceId) await admin.from('commerce_workspaces').delete().eq('id', workspaceId);
     if (secondWorkspaceId) await admin.from('commerce_workspaces').delete().eq('id', secondWorkspaceId);
+    if (additionalWorkspaceId) await admin.from('commerce_workspaces').delete().eq('id', additionalWorkspaceId);
     if (secondUserId) await admin.auth.admin.deleteUser(secondUserId);
     if (invitedUserId) await admin.auth.admin.deleteUser(invitedUserId);
     if (ownerUserId) await admin.auth.admin.deleteUser(ownerUserId);
@@ -246,6 +248,81 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
       .single();
     expect(error).toBeNull();
     expect(membership?.role).toBe('owner');
+  });
+
+  test('merchant can switch businesses without mixing data or AI conversations', async ({ page }) => {
+    expect(admin).toBeDefined();
+    expect(workspaceId).toBeTruthy();
+
+    additionalWorkspaceId = randomUUID();
+    const secondBusinessName = 'Second E2E Business';
+    const secondBusinessSlug = 'e2e-second-' + randomUUID().replaceAll('-', '').slice(0, 10);
+    const { error: workspaceInsertError } = await admin!.from('commerce_workspaces').insert({
+      id: additionalWorkspaceId,
+      name: secondBusinessName,
+      slug: secondBusinessSlug,
+      default_currency: 'NGN',
+      created_by: ownerUserId
+    });
+    expect(workspaceInsertError).toBeNull();
+
+    const { error: membershipInsertError } = await admin!.from('commerce_workspace_members').insert({
+      workspace_id: additionalWorkspaceId,
+      user_id: ownerUserId,
+      role: 'owner'
+    });
+    expect(membershipInsertError).toBeNull();
+
+    const { error: productInsertError } = await admin!.from('commerce_products').insert({
+      workspace_id: additionalWorkspaceId,
+      title: 'Second Business Only Product',
+      description: 'A private workspace-isolation fixture.',
+      status: 'draft'
+    });
+    expect(productInsertError).toBeNull();
+
+    const { data: privateConversation, error: conversationInsertError } = await admin!
+      .from('commerce_ai_conversations')
+      .insert({
+        workspace_id: workspaceId,
+        user_id: ownerUserId,
+        assistant_type: 'operations',
+        store_id: null,
+        title: 'First business private conversation'
+      })
+      .select('id')
+      .single();
+    expect(conversationInsertError).toBeNull();
+    expect(privateConversation).toBeTruthy();
+
+    await page.goto('/dashboard');
+    await expect(page.getByText(workspaceName, { exact: true })).toBeVisible();
+    await expect(page.getByLabel('Business')).toHaveValue(workspaceId);
+
+    await page.getByLabel('Business').selectOption(additionalWorkspaceId);
+    await page.getByRole('button', { name: 'Switch' }).click();
+    await expect(page.getByText(secondBusinessName, { exact: true })).toBeVisible();
+    await expect(page.locator('.metric-card').filter({ hasText: 'Products' }).locator('strong')).toHaveText('1');
+
+    const secondBusinessAgentResponse = await page.request.get('/api/merchant/agent');
+    expect(secondBusinessAgentResponse.status()).toBe(200);
+    const secondBusinessAgentData = await secondBusinessAgentResponse.json() as {
+      conversations: Array<{ id: string; title: string }>;
+      active_conversation_id: string | null;
+    };
+    expect(secondBusinessAgentData.conversations.some((item) => item.id === privateConversation!.id)).toBe(false);
+
+    await page.getByLabel('Business').selectOption(workspaceId);
+    await page.getByRole('button', { name: 'Switch' }).click();
+    await expect(page.getByText(workspaceName, { exact: true })).toBeVisible();
+    await expect(page.locator('.metric-card').filter({ hasText: 'Products' }).locator('strong')).toHaveText('0');
+
+    const firstBusinessAgentResponse = await page.request.get('/api/merchant/agent');
+    expect(firstBusinessAgentResponse.status()).toBe(200);
+    const firstBusinessAgentData = await firstBusinessAgentResponse.json() as {
+      conversations: Array<{ id: string; title: string }>;
+    };
+    expect(firstBusinessAgentData.conversations.some((item) => item.id === privateConversation!.id)).toBe(true);
   });
 
   test('merchant reviews and applies an AI storefront proposal without publishing it', async ({ page }) => {
