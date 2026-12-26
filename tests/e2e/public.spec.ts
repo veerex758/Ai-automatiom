@@ -118,7 +118,9 @@ test('developer API and operational agent reject unauthenticated requests', asyn
   });
   expect(invalidBearer.status()).toBe(401);
 
+  const origin = new URL(process.env.PLAYWRIGHT_BASE_URL ?? 'http://127.0.0.1:3000').origin;
   const agent = await request.post('/api/merchant/agent', {
+    headers: { Origin: origin },
     data: { prompt: 'Review current catalogue stock levels.' }
   });
   const commerceAuthConfigured = Boolean(
