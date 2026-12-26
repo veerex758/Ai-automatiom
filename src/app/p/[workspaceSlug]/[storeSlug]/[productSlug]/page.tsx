@@ -34,15 +34,15 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { workspaceSlug,storeSlug,productSlug } = await params;
   const data = await loadProduct(workspaceSlug,storeSlug,productSlug);
   if (!data?.product) return { robots: { index:false,follow:false } };
-  const url = \`/p/\${workspaceSlug}/\${storeSlug}/\${productSlug}\`;
+  const url = `/p/${workspaceSlug}/${storeSlug}/${productSlug}`;
   return {
-    title: \`\${data.product.title} | \${data.store.name}\`,
-    description: data.product.description || \`\${data.product.title} from \${data.store.name}.\`,
+    title: `${data.product.title} | ${data.store.name}`,
+    description: data.product.description || `${data.product.title} from ${data.store.name}.`,
     alternates: { canonical:url },
-    openGraph: { type:'website',title:data.product.title,description:data.product.description || \`Shop at \${data.store.name}.\`,
+    openGraph: { type:'website',title:data.product.title,description:data.product.description || `Shop at ${data.store.name}.`,
       url,siteName:data.store.name,...(data.product.image_url ? {images:[data.product.image_url]}:{}) },
     twitter: { card:data.product.image_url ? 'summary_large_image':'summary',title:data.product.title,
-      description:data.product.description || \`Shop at \${data.store.name}.\`,
+      description:data.product.description || `Shop at ${data.store.name}.`,
       ...(data.product.image_url ? {images:[data.product.image_url]}:{}) }
   };
 }
@@ -51,14 +51,14 @@ export default async function PublicProductPage({ params }: Props) {
   const { workspaceSlug,storeSlug,productSlug } = await params;
   const data = await loadProduct(workspaceSlug,storeSlug,productSlug);
   if (!data?.product || !data.store || !data.workspace) notFound();
-  const publicUrl = new URL(\`/p/\${workspaceSlug}/\${storeSlug}/\${productSlug}\`,getCommerceSiteUrl()).toString();
+  const publicUrl = new URL(`/p/${workspaceSlug}/${storeSlug}/${productSlug}`,getCommerceSiteUrl()).toString();
   const available = data.product.variants.filter((variant) => variant.in_stock);
   return (
     <main className="public-product-page">
       <MarketingConsent />
       <MarketingEventTracker workspaceSlug={workspaceSlug} storeSlug={storeSlug} eventType="product_view" productSlug={productSlug} />
       <nav className="public-product-breadcrumbs" aria-label="Breadcrumb">
-        <Link href="/discover">Discover</Link><span>/</span><Link href={\`/s/\${workspaceSlug}/\${storeSlug}\`}>{data.store.name}</Link>
+        <Link href="/discover">Discover</Link><span>/</span><Link href={`/s/${workspaceSlug}/${storeSlug}`}>{data.store.name}</Link>
       </nav>
       <div className="public-product-layout">
         <div className="public-product-media">
@@ -69,7 +69,7 @@ export default async function PublicProductPage({ params }: Props) {
         <section className="public-product-info">
           <p className="eyebrow">{data.product.category || 'PRODUCT'}</p>
           <h1>{data.product.title}</h1>
-          <p className="muted">Sold by <Link href={\`/s/\${workspaceSlug}/\${storeSlug}\`}>{data.store.name}</Link></p>
+          <p className="muted">Sold by <Link href={`/s/${workspaceSlug}/${storeSlug}`}>{data.store.name}</Link></p>
           <p>{data.product.description || 'Contact the store for more product information.'}</p>
           {available.length ? <div className="public-product-price">{formatMinorAmount(Math.min(...available.map((variant) => Number(variant.price_minor))),available[0].currency)} <small>starting price</small></div> : <p className="notice-info">Currently unavailable</p>}
           <ProductDetailActions workspaceSlug={workspaceSlug} storeSlug={storeSlug} storeName={data.store.name}
