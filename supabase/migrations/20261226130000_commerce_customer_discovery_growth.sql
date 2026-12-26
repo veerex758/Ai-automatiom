@@ -275,7 +275,7 @@ revoke all on function public.submit_guest_commerce_product_review(text,uuid,int
 grant execute on function public.submit_guest_commerce_product_review(text,uuid,integer,text,text) to service_role;
 
 
-create or replace function commerce_private.get_commerce_public_product(p_public_slug text)
+create or replace function commerce_private.get_commerce_public_product(p_workspace_slug text,p_store_slug text,p_public_slug text)
 returns jsonb
 language sql
 stable
@@ -315,6 +315,7 @@ as $$
   from public.commerce_products p
   join public.commerce_workspaces w on w.id=p.workspace_id
   join public.commerce_stores s on s.workspace_id=w.id and s.status='active'
+    and s.slug=lower(p_store_slug) and w.slug=lower(p_workspace_slug)
   join public.commerce_sales_channels ch on ch.workspace_id=w.id and ch.kind='online_store' and ch.status='active'
   left join public.commerce_product_categories c on c.id=p.category_id and c.workspace_id=p.workspace_id and c.is_active
   where p.public_slug=p_public_slug and p.status='active'
@@ -326,19 +327,19 @@ as $$
     )
   limit 1;
 $$;
-revoke all on function commerce_private.get_commerce_public_product(text) from public, anon, authenticated;
-grant execute on function commerce_private.get_commerce_public_product(text) to anon, authenticated, service_role;
+revoke all on function commerce_private.get_commerce_public_product(text,text,text) from public, anon, authenticated;
+grant execute on function commerce_private.get_commerce_public_product(text,text,text) to anon, authenticated, service_role;
 
-create or replace function public.get_commerce_public_product(p_public_slug text)
+create or replace function public.get_commerce_public_product(p_workspace_slug text,p_store_slug text,p_public_slug text)
 returns jsonb
 language sql
 stable
 set search_path = ''
 as $$
-  select commerce_private.get_commerce_public_product(p_public_slug);
+  select commerce_private.get_commerce_public_product(p_workspace_slug,p_store_slug,p_public_slug);
 $$;
-revoke all on function public.get_commerce_public_product(text) from public;
-grant execute on function public.get_commerce_public_product(text) to anon, authenticated;
+revoke all on function public.get_commerce_public_product(text,text,text) from public;
+grant execute on function public.get_commerce_public_product(text,text,text) to anon, authenticated;
 
 create or replace function public.set_commerce_store_discovery_opt_in(p_workspace_id uuid,p_store_id uuid,p_enabled boolean)
 returns boolean
@@ -753,6 +754,143 @@ drop trigger if exists commerce_orders_coupon_payment_transition on public.comme
 create trigger commerce_orders_coupon_payment_transition
 after update of payment_status,status on public.commerce_orders
 for each row execute function commerce_private.update_commerce_coupon_on_order_payment();
+
+
+create or replace function commerce_private.resolve_commerce_share_link(p_token text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $
+declare
+  v_link public.commerce_store_share_links%rowtype;
+  v_store public.commerce_stores%rowtype;
+  v_workspace public.commerce_workspaces%rowtype;
+  v_product public.commerce_products%rowtype;
+begin
+  if p_token is null or p_token !~ '^[a-f0-9]{48} Application server routes and
+-- server actions first authenticate the user and scope every query to the
+-- active workspace. Direct browser writes are deliberately prohibited.
+-- ---------------------------------------------------------------------------
+alter table public.commerce_store_share_links enable row level security;
+alter table public.commerce_marketing_events enable row level security;
+alter table public.commerce_order_attributions enable row level security;
+alter table public.commerce_coupons enable row level security;
+alter table public.commerce_coupon_redemptions enable row level security;
+alter table public.commerce_product_reviews enable row level security;
+
+revoke all on public.commerce_store_share_links,public.commerce_marketing_events,
+  public.commerce_order_attributions,public.commerce_coupons,public.commerce_coupon_redemptions,
+  public.commerce_product_reviews from public,anon,authenticated;
+grant all on public.commerce_store_share_links,public.commerce_marketing_events,
+  public.commerce_order_attributions,public.commerce_coupons,public.commerce_coupon_redemptions,
+  public.commerce_product_reviews to service_role;
+
+-- Prevent public execution of private helper routines. The narrow public wrappers above
+-- expose only explicitly approved fields and operations.
+ then
+    return jsonb_build_object('ok',false,'error','link_not_found');
+  end if;
+  select * into v_link from public.commerce_store_share_links
+  where token=p_token and is_active and revoked_at is null;
+  if not found then return jsonb_build_object('ok',false,'error','link_not_found'); end if;
+  select * into v_store from public.commerce_stores
+  where id=v_link.store_id and workspace_id=v_link.workspace_id and status='active';
+  if not found then return jsonb_build_object('ok',false,'error','store_unavailable'); end if;
+  select * into v_workspace from public.commerce_workspaces where id=v_link.workspace_id;
+  if not found then return jsonb_build_object('ok',false,'error','store_unavailable'); end if;
+  if v_link.target_type='product' then
+    select * into v_product from public.commerce_products
+    where id=v_link.product_id and workspace_id=v_link.workspace_id and status='active';
+    if not found then return jsonb_build_object('ok',false,'error','product_unavailable'); end if;
+  end if;
+  insert into public.commerce_marketing_events(workspace_id,store_id,product_id,share_link_id,event_type)
+  values(v_link.workspace_id,v_link.store_id,v_link.product_id,v_link.id,'share_link_clicked');
+  return jsonb_build_object(
+    'ok',true,
+    'workspace_slug',v_workspace.slug,
+    'store_slug',v_store.slug,
+    'target_type',v_link.target_type,
+    'product_slug',case when v_link.target_type='product' then v_product.public_slug else null end,
+    'source',v_link.source,'medium',v_link.medium,'campaign',v_link.campaign,'content',v_link.content
+  );
+end;
+$;
+revoke all on function commerce_private.resolve_commerce_share_link(text) from public,anon,authenticated;
+grant execute on function commerce_private.resolve_commerce_share_link(text) to service_role;
+
+create or replace function public.resolve_commerce_share_link(p_token text)
+returns jsonb language sql security invoker set search_path='' as $
+  select commerce_private.resolve_commerce_share_link(p_token);
+$;
+revoke all on function public.resolve_commerce_share_link(text) from public,anon,authenticated;
+grant execute on function public.resolve_commerce_share_link(text) to service_role;
+
+create or replace function commerce_private.attach_commerce_order_attribution(
+  p_public_token text,p_share_token text,p_order_id uuid
+)
+returns boolean
+language plpgsql
+security definer
+set search_path = ''
+as $
+declare
+  v_order public.commerce_orders%rowtype;
+  v_link public.commerce_store_share_links%rowtype;
+begin
+  select * into v_order from public.commerce_orders
+  where id=p_order_id and public_token=p_public_token;
+  if not found or v_order.store_id is null then return false; end if;
+
+  if p_share_token is not null and p_share_token ~ '^[a-f0-9]{48} Application server routes and
+-- server actions first authenticate the user and scope every query to the
+-- active workspace. Direct browser writes are deliberately prohibited.
+-- ---------------------------------------------------------------------------
+alter table public.commerce_store_share_links enable row level security;
+alter table public.commerce_marketing_events enable row level security;
+alter table public.commerce_order_attributions enable row level security;
+alter table public.commerce_coupons enable row level security;
+alter table public.commerce_coupon_redemptions enable row level security;
+alter table public.commerce_product_reviews enable row level security;
+
+revoke all on public.commerce_store_share_links,public.commerce_marketing_events,
+  public.commerce_order_attributions,public.commerce_coupons,public.commerce_coupon_redemptions,
+  public.commerce_product_reviews from public,anon,authenticated;
+grant all on public.commerce_store_share_links,public.commerce_marketing_events,
+  public.commerce_order_attributions,public.commerce_coupons,public.commerce_coupon_redemptions,
+  public.commerce_product_reviews to service_role;
+
+-- Prevent public execution of private helper routines. The narrow public wrappers above
+-- expose only explicitly approved fields and operations.
+ then
+    select * into v_link from public.commerce_store_share_links
+    where token=p_share_token and workspace_id=v_order.workspace_id and store_id=v_order.store_id;
+  end if;
+
+  insert into public.commerce_order_attributions(
+    workspace_id,order_id,store_id,share_link_id,attribution_type,source,medium,campaign,content
+  ) values (
+    v_order.workspace_id,v_order.id,v_order.store_id,
+    case when found then v_link.id else null end,
+    case when found then 'tagged' else 'direct' end,
+    case when found then v_link.source else null end,
+    case when found then v_link.medium else null end,
+    case when found then v_link.campaign else null end,
+    case when found then v_link.content else null end
+  )
+  on conflict(order_id) do nothing;
+  return true;
+end;
+$;
+revoke all on function commerce_private.attach_commerce_order_attribution(text,text,uuid) from public,anon,authenticated;
+grant execute on function commerce_private.attach_commerce_order_attribution(text,text,uuid) to service_role;
+
+create or replace function public.attach_commerce_order_attribution(p_public_token text,p_share_token text,p_order_id uuid)
+returns boolean language sql security invoker set search_path='' as $
+  select commerce_private.attach_commerce_order_attribution(p_public_token,p_share_token,p_order_id);
+$;
+revoke all on function public.attach_commerce_order_attribution(text,text,uuid) from public,anon,authenticated;
+grant execute on function public.attach_commerce_order_attribution(text,text,uuid) to service_role;
 
 -- ---------------------------------------------------------------------------
 -- All new growth tables are service-role-only. Application server routes and
