@@ -126,3 +126,12 @@
 .marketing-consent a{font-size:11px;color:var(--forest);font-weight:700}
 .marketing-consent-actions{display:flex;gap:8px;flex-wrap:wrap}
 @media(max-width:700px){.marketing-consent{align-items:stretch;flex-direction:column;bottom:8px;left:8px;right:8px;padding:15px}.marketing-consent-actions{display:grid;grid-template-columns:1fr 1fr}}
+
+.marketing-ai-assistant{display:grid;gap:14px}
+.marketing-ai-assistant h3{font:750 18px Manrope;margin:0 0 6px}
+.marketing-ai-draft{display:grid;gap:10px;padding:16px;background:var(--mint);border-radius:12px}
+.marketing-form-wide{grid-column:1/-1}
+.marketing-campaign-row{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;padding:16px 0;border-top:1px solid var(--line)}
+.marketing-campaign-row>div:first-child{display:grid;gap:7px;min-width:0;max-width:600px}
+.marketing-campaign-row p{white-space:pre-wrap;line-height:1.5;font-size:13px;margin:0}
+@media(max-width:700px){.marketing-campaign-row{align-items:stretch;flex-direction:column}.marketing-form-wide{grid-column:auto}}
