@@ -5,7 +5,10 @@ import AgentOperationsClient, { type AgentApprovalView } from './agent-operation
 
 export const dynamic = 'force-dynamic';
 
-export default async function AiOperationsPage() {
+type Props = { searchParams: Promise<{ prompt?: string }> };
+
+export default async function AiOperationsPage({ searchParams }: Props) {
+  const params = await searchParams;
   const { supabase, workspace, user, role } = await getMerchantContext();
   if (!canManageCatalogue(role)) redirect('/dashboard');
 
@@ -27,6 +30,7 @@ export default async function AiOperationsPage() {
         userId={user.id}
         canDecide={role === 'owner' || role === 'admin'}
         defaultCurrency={workspace.default_currency}
+        initialPrompt={typeof params.prompt === 'string' ? params.prompt.slice(0, 1800) : ''}
       />
     </>
   );
