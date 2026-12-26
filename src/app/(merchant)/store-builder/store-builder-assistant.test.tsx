@@ -127,6 +127,45 @@ describe('StoreBuilderAssistant', () => {
     expect(secondRequest.business_profile.industry).toBe('Retail');
   });
 
+  it('hands catalogue suggestions to the approval-based Operations Agent without creating records', async () => {
+    const fetchMock = vi.fn().mockImplementation((input: RequestInfo | URL) => {
+      if (String(input).includes('?store_id=')) {
+        return Promise.resolve(jsonResponse({ conversationId: null, messages: [] }));
+      }
+      return Promise.resolve(jsonResponse({
+        ...successfulDraft(),
+        catalogueSuggestions: [{
+          title: 'Everyday cotton shirt',
+          description: 'A breathable cotton shirt for everyday wear.',
+          category: 'Clothing',
+          tags: ['cotton', 'shirt']
+        }]
+      }));
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    render(<StoreBuilderAssistant
+      storeId="store-1"
+      storeName="Vee Styles"
+      workspaceName="Vee Styles Workspace"
+      currentTheme={DEFAULT_STOREFRONT_THEME}
+      onApply={vi.fn()}
+    />);
+
+    await waitFor(() => expect((screen.getByRole('button', { name: 'Send instruction' }) as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.change(screen.getByLabelText('What should I build or change?'), {
+      target: { value: 'Suggest a few products for my clothing store.' }
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Send instruction' }));
+
+    expect(await screen.findByText('Everyday cotton shirt')).toBeTruthy();
+    const handoff = screen.getByRole('link', { name: 'Prepare approval-based catalogue proposals' });
+    expect(handoff.getAttribute('href')).toContain('/ai-operations?prompt=');
+    expect(handoff.getAttribute('href')).toContain('Do%20not%20invent');
+    expect(screen.getByText(/The assistant has not created catalogue records/i)).toBeTruthy();
+    expect(fetchMock.mock.calls.filter((call) => call[1]?.method === 'POST')).toHaveLength(1);
+  });
+
   it('shows provider errors and does not apply a missing draft', async () => {
     const onApply = vi.fn();
     const fetchMock = vi.fn().mockImplementation((input: RequestInfo | URL) => {
