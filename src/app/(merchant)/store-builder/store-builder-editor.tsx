@@ -6,6 +6,7 @@ import Image from 'next/image';
 import StorefrontSectionRenderer from '@/components/storefront/section-renderer';
 import StorefrontRenderer from '@/components/storefront/storefront-renderer';
 import StorefrontProductGrid from '@/components/storefront/product-grid';
+import StoreBuilderAssistant from './store-builder-assistant';
 import {
   autosaveStorefrontThemeDraftAction,
   publishStorefrontThemeAction,
@@ -16,6 +17,8 @@ import {
 } from '@/app/actions/merchant';
 import {
   createStorefrontSection,
+  applyStorefrontStarterTemplate,
+  STOREFRONT_STARTER_TEMPLATES,
   applyStorefrontThemeVariant,
   duplicateStorefrontThemeVariant,
   removeStorefrontThemeVariant,
@@ -23,6 +26,7 @@ import {
   STOREFRONT_ACCENTS,
   type StorefrontTheme,
   type StorefrontThemePreset,
+  type StorefrontStarterTemplateId,
   type StorefrontAccent,
   type StorefrontSection,
   type StorefrontSectionType,
@@ -39,12 +43,6 @@ import {
 } from '@/lib/storefront-theme';
 
 type ProductPreview = { title: string; price?: string; description?: string | null; category?: string | null; tags?: string[]; variants?: Array<{ title: string; price: string; optionValues?: Record<string, string> }>; imageUrl?: string | null };
-type AiStorefrontDraft = {
-  heroTitle: string;
-  heroSubtitle: string;
-  sections: Array<{ type: StorefrontSectionType; title: string; body: string; buttonLabel?: string; blocks?: string[] }>;
-};
-
 type StorefrontPublicationEvent = {
   id: string;
   revisionId: string;
@@ -231,11 +229,6 @@ export default function StoreBuilderEditor({
   const [viewport, setViewport] = useState<'desktop' | 'tablet' | 'mobile'>('desktop');
   const [draggedIndex, setDraggedIndex] = useState<number | null>(null);
   const [newSectionType, setNewSectionType] = useState<StorefrontSectionType>('promo_banner');
-  const [aiBrief, setAiBrief] = useState('');
-  const [aiDraft, setAiDraft] = useState<AiStorefrontDraft | null>(null);
-  const [aiBusy, setAiBusy] = useState(false);
-  const [aiError, setAiError] = useState('');
-  const [aiNotice, setAiNotice] = useState('');
   const [uploadingAsset, setUploadingAsset] = useState(false);
   const [assetError, setAssetError] = useState('');
   const [selectedPreviewPage, setSelectedPreviewPage] = useState('home');
@@ -245,6 +238,7 @@ export default function StoreBuilderEditor({
   const [newThemeName, setNewThemeName] = useState('');
   const [selectedSavedThemeId, setSelectedSavedThemeId] = useState('');
   const [themeLibraryNotice, setThemeLibraryNotice] = useState('');
+  const [starterTemplateNotice, setStarterTemplateNotice] = useState('');
   const [redirectFrom, setRedirectFrom] = useState('');
   const [redirectTo, setRedirectTo] = useState('');
   const [redirectPermanent, setRedirectPermanent] = useState(true);
@@ -348,6 +342,15 @@ export default function StoreBuilderEditor({
       setSaveState('error');
       setSaveError('The named revision could not be saved. Your existing draft and published storefront are unchanged.');
     }
+  }
+
+  function applyStarterTemplate(templateId: StorefrontStarterTemplateId) {
+    const template = STOREFRONT_STARTER_TEMPLATES.find((item) => item.id === templateId);
+    if (!template) return;
+    commitTheme((current) => applyStorefrontStarterTemplate(current, templateId));
+    setStarterTemplateNotice(
+      template.name + ' is now your private draft. Your products, prices, inventory, customers, orders and published storefront were not changed.'
+    );
   }
 
   function saveCurrentThemeVariant() {
@@ -562,78 +565,6 @@ export default function StoreBuilderEditor({
     setDraggedIndex(null);
   }
 
-  async function generateStorefrontDraft() {
-    if (aiBrief.trim().length < 10 || aiBusy) return;
-    setAiBusy(true);
-    setAiError('');
-    setAiNotice('');
-    setAiDraft(null);
-    try {
-      const response = await fetch('/api/merchant/ai-assist', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        cache: 'no-store',
-        body: JSON.stringify({ operation: 'storefront', brief: aiBrief.trim(), store_name: storeName })
-      });
-      const result = await response.json().catch(() => ({})) as { draft?: AiStorefrontDraft; error?: string };
-      if (!response.ok || !result.draft) {
-        setAiError(result.error ?? 'The AI draft could not be generated.');
-        return;
-      }
-      setAiDraft(result.draft);
-    } catch {
-      setAiError('The AI service could not be reached. Your current design has not changed.');
-    } finally {
-      setAiBusy(false);
-    }
-  }
-
-  function applyAiDraft() {
-    if (!aiDraft) return;
-    commitTheme((current) => {
-      const nextSections = [...current.sections];
-
-      for (const suggestion of aiDraft.sections) {
-        const existingIndex = nextSections.findIndex((section) => section.type === suggestion.type);
-        const section = existingIndex >= 0
-          ? nextSections[existingIndex]
-          : createStorefrontSection(suggestion.type, newId('ai-section'));
-        const blocks = suggestion.blocks?.length
-          ? suggestion.blocks.slice(0, 8).map((content, index) => ({
-              id: section.blocks[index]?.id ?? newId('ai-block'),
-              type: suggestion.type === 'benefits' ? 'badge' as const : 'text' as const,
-              content
-            }))
-          : section.blocks;
-        const updated: StorefrontSection = {
-          ...section,
-          enabled: true,
-          title: suggestion.title || section.title,
-          body: suggestion.body || section.body,
-          buttonLabel: suggestion.buttonLabel ?? section.buttonLabel,
-          blocks
-        };
-
-        if (existingIndex >= 0) {
-          nextSections[existingIndex] = updated;
-        } else if (nextSections.length < 12) {
-          nextSections.push(updated);
-        }
-      }
-
-      return {
-        ...current,
-        heroTitle: aiDraft.heroTitle,
-        heroSubtitle: aiDraft.heroSubtitle,
-        sections: nextSections.map((section) => section.type === 'hero'
-          ? { ...section, title: aiDraft.heroTitle, body: aiDraft.heroSubtitle }
-          : section)
-      };
-    });
-    setAiDraft(null);
-    setAiNotice('AI suggestions are now in your editor. Review every section and save when ready.');
-  }
-
   const previewCategories = [...new Set(products.map((product) => product.category).filter((category): category is string => Boolean(category)))].sort();
   const previewFeaturedContent = products.length ? <StorefrontProductGrid
     previewOnly
@@ -686,22 +617,47 @@ export default function StoreBuilderEditor({
       {saved ? <p className="notice-success">Your design draft has been saved. Customers still see the currently published design.</p> : null}
       {published ? <p className="notice-success">Your new storefront design is published.</p> : null}
 
-      <section className="surface-card store-builder-ai">
-        <div className="section-heading"><div><h2>Generate a first draft with AI</h2><p className="muted">Describe your business and ideal customers. AI only prepares a draft; it never publishes your store.</p></div></div>
-        <label className="store-builder-label">Tell us about your products, brand and customers
-          <textarea value={aiBrief} onChange={(event) => setAiBrief(event.target.value)} maxLength={1200} rows={3} placeholder="Example: A Nigerian fashion brand selling everyday modest clothing to young professionals. Premium but welcoming, with simple product browsing." />
-        </label>
-        <div className="store-builder-ai-actions">
-          <button type="button" className="secondary-button" onClick={generateStorefrontDraft} disabled={aiBusy || aiBrief.trim().length < 10}>{aiBusy ? 'Creating your draft…' : '✦ Generate store content'}</button>
-          {aiError ? <p className="notice-error" role="alert">{aiError}</p> : null}
-          {aiNotice ? <p className="notice-success" role="status">{aiNotice}</p> : null}
+      <StoreBuilderAssistant
+        storeId={storeId}
+        storeName={storeName}
+        workspaceName={workspaceName}
+        currentTheme={theme}
+        onApply={(nextTheme) => commitTheme(() => nextTheme)}
+      />
+
+      <section className="surface-card store-starter-template-panel" aria-labelledby="store-starter-template-heading">
+        <div className="section-heading">
+          <div>
+            <p className="eyebrow">START QUICKLY</p>
+            <h2 id="store-starter-template-heading">Choose a complete store template</h2>
+            <p className="muted">Start with a ready-made homepage and useful page drafts, then add your real products, photos, contact details and business policies.</p>
+          </div>
         </div>
-        {aiDraft ? <div className="store-builder-ai-draft">
-          <div><strong>Review your AI-generated draft</strong><small>These suggestions are not saved yet.</small></div>
-          <h3>{aiDraft.heroTitle}</h3><p>{aiDraft.heroSubtitle}</p>
-          {aiDraft.sections.map((section) => <article key={section.type}><strong>{SECTION_OPTIONS.find((option) => option.id === section.type)?.name ?? section.type}</strong><b>{section.title}</b><p>{section.body}</p></article>)}
-          <div className="store-builder-ai-actions"><button className="primary-button" type="button" onClick={applyAiDraft}>Apply draft to editor</button><button className="table-action" type="button" onClick={() => setAiDraft(null)}>Discard</button></div>
-        </div> : null}
+        <div className="store-starter-template-grid">
+          {STOREFRONT_STARTER_TEMPLATES.map((template) => (
+            <article className={theme.starterTemplateId === template.id ? 'store-starter-template is-selected' : 'store-starter-template'} key={template.id}>
+              <div className={'store-starter-template-art starter-art-' + template.id} aria-hidden="true">
+                <span /><strong /><i /><em />
+              </div>
+              <div className="store-starter-template-copy">
+                <strong>{template.name}</strong>
+                <small>{template.audience}</small>
+                <p>{template.description}</p>
+              </div>
+              <button
+                type="button"
+                className={theme.starterTemplateId === template.id ? 'secondary-button' : 'primary-button'}
+                aria-pressed={theme.starterTemplateId === template.id}
+                onClick={() => applyStarterTemplate(template.id)}
+              >
+                {theme.starterTemplateId === template.id ? 'Apply again' : 'Use this template'}
+              </button>
+            </article>
+          ))}
+        </div>
+        <p className="store-builder-help"><strong>Recommended default:</strong> Everyday Retail is the most flexible starting point for a new general store. Choose Fashion &amp; Lifestyle or Food &amp; Grocery when those better match what you sell.</p>
+        <p className="store-builder-help">Applying a template replaces the current private draft&apos;s page and section layout. It never creates products, invents prices or reviews, changes inventory, or publishes the design. Delivery and returns pages stay disabled until you review their wording.</p>
+        {starterTemplateNotice ? <p className="notice-success" role="status">{starterTemplateNotice}</p> : null}
       </section>
 
       <div className="store-builder-layout">
@@ -712,8 +668,9 @@ export default function StoreBuilderEditor({
             <input type="hidden" name="theme_json" value={themeJson} />
             <input type="hidden" name="expected_state_json" value={JSON.stringify(storefrontState)} />
 
+
             <fieldset className="store-builder-fieldset">
-              <legend>Starting design</legend>
+              <legend>Visual style</legend>
               <div className="store-builder-presets">
                 {PRESETS.map((preset) => (
                   <label className={theme.preset === preset.id ? 'store-builder-preset is-selected' : 'store-builder-preset'} key={preset.id}>

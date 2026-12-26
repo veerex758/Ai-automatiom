@@ -50,13 +50,26 @@ begin
     null;
   end;
 
-  v_new_workspace := public.create_commerce_workspace('Tenant A Extra', 'tenant-a-extra', 'NGN');
+  v_new_workspace := public.create_additional_commerce_workspace('Tenant A Extra', 'tenant-a-extra', 'NGN');
+  if v_new_workspace = 'd2200000-0000-4000-8000-000000000101'::uuid then
+    raise exception 'Adding a business returned the original workspace instead of creating a separate workspace';
+  end if;
   if not exists (
     select 1 from public.commerce_workspace_members
     where workspace_id = v_new_workspace
       and user_id = 'd2200000-0000-4000-8000-000000000001'
       and role = 'owner'
-  ) then raise exception 'Workspace bootstrap did not attach the authenticated caller as owner'; end if;
+  ) then raise exception 'Additional workspace bootstrap did not attach the authenticated caller as owner'; end if;
+  select count(*) into v_count
+  from public.commerce_workspace_members
+  where user_id = 'd2200000-0000-4000-8000-000000000001';
+  if v_count <> 2 then
+    raise exception 'Owner has % workspace memberships after adding a business; expected 2', v_count;
+  end if;
+  select count(*) into v_count from public.commerce_workspaces;
+  if v_count <> 2 then
+    raise exception 'Owner can see % workspaces after adding a business; expected 2', v_count;
+  end if;
 end;
 $$;
 

@@ -8,7 +8,7 @@ export const maxDuration = 60;
 type ClaimedJob = {
   id: string;
   workspace_id: string;
-  job_type: 'reservation_recovery' | 'purchase_order_review' | 'replenishment_scan' | 'finance_integrity_check';
+  job_type: 'reservation_recovery' | 'purchase_order_review' | 'replenishment_scan' | 'finance_integrity_check' | 'business_intelligence_scan';
   payload: Record<string, unknown>;
   attempts: number;
 };
@@ -54,6 +54,13 @@ async function processJob(admin: ReturnType<typeof createCommerceAdminClient>, j
       });
       if (error) throw error;
       return { replenishment_notifications: Number(data ?? 0) };
+    }
+    case 'business_intelligence_scan': {
+      const { data, error } = await admin.rpc('refresh_commerce_business_intelligence', {
+        p_workspace_id: job.workspace_id
+      });
+      if (error) throw error;
+      return { business_intelligence: resultRow(data) };
     }
     case 'finance_integrity_check': {
       const { data, error } = await admin.rpc('check_commerce_financial_integrity', {
