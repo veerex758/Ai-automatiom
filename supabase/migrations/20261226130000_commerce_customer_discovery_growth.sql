@@ -837,6 +837,7 @@ as $
 declare
   v_order public.commerce_orders%rowtype;
   v_link public.commerce_store_share_links%rowtype;
+  v_has_link boolean := false;
 begin
   select * into v_order from public.commerce_orders
   where id=p_order_id and public_token=p_public_token;
@@ -865,18 +866,19 @@ grant all on public.commerce_store_share_links,public.commerce_marketing_events,
  then
     select * into v_link from public.commerce_store_share_links
     where token=p_share_token and workspace_id=v_order.workspace_id and store_id=v_order.store_id;
+    v_has_link := found;
   end if;
 
   insert into public.commerce_order_attributions(
     workspace_id,order_id,store_id,share_link_id,attribution_type,source,medium,campaign,content
   ) values (
     v_order.workspace_id,v_order.id,v_order.store_id,
-    case when found then v_link.id else null end,
-    case when found then 'tagged' else 'direct' end,
-    case when found then v_link.source else null end,
-    case when found then v_link.medium else null end,
-    case when found then v_link.campaign else null end,
-    case when found then v_link.content else null end
+    case when v_has_link then v_link.id else null end,
+    case when v_has_link then 'tagged' else 'direct' end,
+    case when v_has_link then v_link.source else null end,
+    case when v_has_link then v_link.medium else null end,
+    case when v_has_link then v_link.campaign else null end,
+    case when v_has_link then v_link.content else null end
   )
   on conflict(order_id) do nothing;
   return true;
