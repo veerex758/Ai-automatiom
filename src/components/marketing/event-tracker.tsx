@@ -40,16 +40,20 @@ export default function MarketingEventTracker({workspaceSlug,storeSlug,eventType
     }catch{
       // Analytics must not interrupt a customer visit.
     }
+    const baseEvent={
+      workspace_slug:workspaceSlug,store_slug:storeSlug,visitor_id:visitorId,
+      ...(productSlug?{product_slug:productSlug}:{}),
+      ...(shareToken?{share_token:shareToken}:{})
+    };
+    if(shareToken){
+      void fetch('/api/growth/events',{
+        method:'POST',headers:{'Content-Type':'application/json'},cache:'no-store',keepalive:true,
+        body:JSON.stringify({...baseEvent,event_type:'share_link_clicked'})
+      }).catch(()=>undefined);
+    }
     void fetch('/api/growth/events',{
-      method:'POST',
-      headers:{'Content-Type':'application/json'},
-      cache:'no-store',
-      keepalive:true,
-      body:JSON.stringify({
-        workspace_slug:workspaceSlug,store_slug:storeSlug,event_type:eventType,
-        visitor_id:visitorId,...(productSlug?{product_slug:productSlug}:{}),
-        ...(shareToken?{share_token:shareToken}:{})
-      })
+      method:'POST',headers:{'Content-Type':'application/json'},cache:'no-store',keepalive:true,
+      body:JSON.stringify({...baseEvent,event_type:eventType})
     }).catch(()=>undefined);
   },[consented,workspaceSlug,storeSlug,eventType,productSlug]);
 
