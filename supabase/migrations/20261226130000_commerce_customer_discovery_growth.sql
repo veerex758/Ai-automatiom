@@ -1100,6 +1100,106 @@ $;
 revoke all on function public.attach_commerce_order_attribution(text,text,uuid) from public,anon,authenticated;
 grant execute on function public.attach_commerce_order_attribution(text,text,uuid) to service_role;
 
+create table commerce_private.commerce_coupon_preview_rate_limits (
+  rate_key text primary key check(rate_key ~ '^[a-f0-9]{64} Application server routes and
+-- server actions first authenticate the user and scope every query to the
+-- active workspace. Direct browser writes are deliberately prohibited.
+-- ---------------------------------------------------------------------------
+alter table public.commerce_store_share_links enable row level security;
+alter table public.commerce_marketing_events enable row level security;
+alter table public.commerce_order_attributions enable row level security;
+alter table public.commerce_coupons enable row level security;
+alter table public.commerce_coupon_redemptions enable row level security;
+alter table public.commerce_product_reviews enable row level security;
+
+revoke all on public.commerce_store_share_links,public.commerce_marketing_events,
+  public.commerce_order_attributions,public.commerce_coupons,public.commerce_coupon_redemptions,
+  public.commerce_product_reviews from public,anon,authenticated;
+grant all on public.commerce_store_share_links,public.commerce_marketing_events,
+  public.commerce_order_attributions,public.commerce_coupons,public.commerce_coupon_redemptions,
+  public.commerce_product_reviews to service_role;
+
+-- Prevent public execution of private helper routines. The narrow public wrappers above
+-- expose only explicitly approved fields and operations.
+),
+  window_started_at timestamptz not null default now(),
+  attempt_count integer not null default 0 check(attempt_count>=0),
+  updated_at timestamptz not null default now()
+);
+revoke all on commerce_private.commerce_coupon_preview_rate_limits from public,anon,authenticated,service_role;
+
+create or replace function commerce_private.consume_commerce_coupon_preview_rate_limit(
+  p_rate_key text,p_max_requests integer default 20
+)
+returns boolean
+language plpgsql
+security definer
+set search_path=''
+as $
+declare v_count integer;
+begin
+  if coalesce(auth.role(),'')<>'service_role' then
+    raise exception 'Only the trusted server may consume public coupon rate limits' using errcode='42501';
+  end if;
+  if p_rate_key is null or p_rate_key !~ '^[a-f0-9]{64} Application server routes and
+-- server actions first authenticate the user and scope every query to the
+-- active workspace. Direct browser writes are deliberately prohibited.
+-- ---------------------------------------------------------------------------
+alter table public.commerce_store_share_links enable row level security;
+alter table public.commerce_marketing_events enable row level security;
+alter table public.commerce_order_attributions enable row level security;
+alter table public.commerce_coupons enable row level security;
+alter table public.commerce_coupon_redemptions enable row level security;
+alter table public.commerce_product_reviews enable row level security;
+
+revoke all on public.commerce_store_share_links,public.commerce_marketing_events,
+  public.commerce_order_attributions,public.commerce_coupons,public.commerce_coupon_redemptions,
+  public.commerce_product_reviews from public,anon,authenticated;
+grant all on public.commerce_store_share_links,public.commerce_marketing_events,
+  public.commerce_order_attributions,public.commerce_coupons,public.commerce_coupon_redemptions,
+  public.commerce_product_reviews to service_role;
+
+-- Prevent public execution of private helper routines. The narrow public wrappers above
+-- expose only explicitly approved fields and operations.
+
+    or p_max_requests is null or p_max_requests<1 or p_max_requests>100 then
+    raise exception 'Invalid coupon rate-limit input' using errcode='22023';
+  end if;
+
+  delete from commerce_private.commerce_coupon_preview_rate_limits
+  where updated_at<now()-interval '1 day'
+    and rate_key in (
+      select rate_key from commerce_private.commerce_coupon_preview_rate_limits
+      where updated_at<now()-interval '1 day'
+      order by updated_at limit 100
+    );
+
+  insert into commerce_private.commerce_coupon_preview_rate_limits(rate_key,window_started_at,attempt_count,updated_at)
+  values(p_rate_key,now(),1,now())
+  on conflict(rate_key) do update set
+    attempt_count=case
+      when commerce_private.commerce_coupon_preview_rate_limits.window_started_at<now()-interval '1 minute' then 1
+      else commerce_private.commerce_coupon_preview_rate_limits.attempt_count+1
+    end,
+    window_started_at=case
+      when commerce_private.commerce_coupon_preview_rate_limits.window_started_at<now()-interval '1 minute' then now()
+      else commerce_private.commerce_coupon_preview_rate_limits.window_started_at
+    end,
+    updated_at=now()
+  returning attempt_count into v_count;
+  return v_count<=p_max_requests;
+end;
+$;
+revoke all on function commerce_private.consume_commerce_coupon_preview_rate_limit(text,integer) from public,anon,authenticated;
+grant execute on function commerce_private.consume_commerce_coupon_preview_rate_limit(text,integer) to service_role;
+
+create or replace function public.consume_commerce_coupon_preview_rate_limit(p_rate_key text,p_max_requests integer default 20)
+returns boolean language sql security invoker set search_path='' as $
+  select commerce_private.consume_commerce_coupon_preview_rate_limit(p_rate_key,p_max_requests);
+$;
+revoke all on function public.consume_commerce_coupon_preview_rate_limit(text,integer) from public,anon,authenticated;
+grant execute on function public.consume_commerce_coupon_preview_rate_limit(text,integer) to service_role;
+
 -- ---------------------------------------------------------------------------
 -- All new growth tables are service-role-only. Application server routes and
 -- server actions first authenticate the user and scope every query to the
