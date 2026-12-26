@@ -19,7 +19,12 @@ set local role authenticated;
 select set_config('request.jwt.claim.sub','fa280000-0000-4000-8000-000000000002',true);
 select set_config('request.jwt.claims','{"sub":"fa280000-0000-4000-8000-000000000002","role":"authenticated","aud":"authenticated"}',true);
 
-insert into public.commerce_ai_conversations(id,workspace_id,user_id,title,assistant_type)
+insert into public.commerce_stores(id,workspace_id,name,slug,status)
+values
+  ('fa280000-0000-4000-8000-000000000501','fa280000-0000-4000-8000-000000000101','Main store','main-store','active'),
+  ('fa280000-0000-4000-8000-000000000502','fa280000-0000-4000-8000-000000000101','Outlet store','outlet-store','active');
+
+insert into public.commerce_ai_conversations(id,workspace_id,user_id,title,assistant_type,store_id)
 values ('fa280000-0000-4000-8000-000000000201','fa280000-0000-4000-8000-000000000101','fa280000-0000-4000-8000-000000000002','Inventory planning','operations'),
   ('fa280000-0000-4000-8000-000000000202','fa280000-0000-4000-8000-000000000101','fa280000-0000-4000-8000-000000000002','Store design','store_builder');
 
@@ -40,6 +45,11 @@ begin
   if (select count(*) from public.commerce_ai_conversations where workspace_id='fa280000-0000-4000-8000-000000000101' and assistant_type='operations') <> 1
     or (select count(*) from public.commerce_ai_conversations where workspace_id='fa280000-0000-4000-8000-000000000101' and assistant_type='store_builder') <> 1 then
     raise exception 'Operational and Store Builder conversations must have separate assistant scopes';
+  end if;
+
+  if (select count(*) from public.commerce_ai_conversations where assistant_type='store_builder' and store_id='fa280000-0000-4000-8000-000000000501') <> 1
+    or (select count(*) from public.commerce_ai_conversations where assistant_type='store_builder' and store_id='fa280000-0000-4000-8000-000000000502') <> 1 then
+    raise exception 'Store Builder conversations must remain isolated to the selected store';
   end if;
 
   select count(*) into v_count from public.commerce_ai_conversation_messages
