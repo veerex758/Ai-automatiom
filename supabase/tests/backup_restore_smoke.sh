@@ -61,9 +61,16 @@ VALUES (
 );
 SQL
 
+SOURCE_FIXTURE_TABLE="$(docker exec "$DB_CONTAINER" psql -U postgres -d postgres -v ON_ERROR_STOP=1 -Atqc \
+  "SELECT coalesce(to_regclass('public.commerce_backup_restore_smoke')::text, 'missing');")"
+if [[ "$SOURCE_FIXTURE_TABLE" != "commerce_backup_restore_smoke" ]]; then
+  echo "The disposable source database did not retain the restore fixture (found: $SOURCE_FIXTURE_TABLE)."
+  exit 1
+fi
+
 echo "Creating a real custom-format backup of the application-data fixture."
 docker exec "$DB_CONTAINER" pg_dump -U postgres -Fc -d postgres \
-  -t public.commerce_backup_restore_smoke -f "$DUMP_FILE"
+  --table=commerce_backup_restore_smoke -f "$DUMP_FILE"
 docker exec "$DB_CONTAINER" test -s "$DUMP_FILE"
 
 echo "Creating an empty restore database."
