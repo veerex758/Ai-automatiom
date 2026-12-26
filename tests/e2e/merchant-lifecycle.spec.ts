@@ -258,21 +258,26 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
     additionalWorkspaceId = randomUUID();
     const secondBusinessName = 'Second E2E Business';
     const secondBusinessSlug = 'e2e-second-' + randomUUID().replaceAll('-', '').slice(0, 10);
-    const { error: workspaceInsertError } = await admin!.from('commerce_workspaces').insert({
-      id: additionalWorkspaceId,
-      name: secondBusinessName,
-      slug: secondBusinessSlug,
-      default_currency: 'NGN',
-      created_by: ownerUserId
+    const publishableKey = process.env.NEXT_PUBLIC_COMMERCE_SUPABASE_PUBLISHABLE_KEY;
+    expect(publishableKey).toBeTruthy();
+    const authenticatedClient = createClient(supabaseUrl, publishableKey!, {
+      auth: { autoRefreshToken: false, persistSession: false }
     });
-    expect(workspaceInsertError).toBeNull();
+    const { error: signInError } = await authenticatedClient.auth.signInWithPassword({
+      email: ownerEmail,
+      password
+    });
+    expect(signInError).toBeNull();
 
-    const { error: membershipInsertError } = await admin!.from('commerce_workspace_members').insert({
-      workspace_id: additionalWorkspaceId,
-      user_id: ownerUserId,
-      role: 'owner'
-    });
-    expect(membershipInsertError).toBeNull();
+    // Use the same authenticated onboarding RPC as a real merchant. This
+    // deliberately avoids the service-role bypass path for workspace creation.
+    const { data: createdWorkspaceId, error: workspaceCreateError } = await authenticatedClient.rpc(
+      'create_commerce_workspace',
+      { p_name: secondBusinessName, p_slug: secondBusinessSlug, p_currency: 'NGN' }
+    );
+    expect(workspaceCreateError).toBeNull();
+    expect(typeof createdWorkspaceId).toBe('string');
+    additionalWorkspaceId = createdWorkspaceId as string;
 
     const { error: productInsertError } = await admin!.from('commerce_products').insert({
       workspace_id: additionalWorkspaceId,
