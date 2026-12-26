@@ -40,7 +40,7 @@ if [[ ! "$SOURCE_RLS_DISABLED_COUNT" =~ ^[0-9]+$ ]] || (( SOURCE_RLS_DISABLED_CO
 fi
 
 echo "Preparing a synthetic business-data row with RLS and a scoped read policy."
-docker exec "$DB_CONTAINER" psql -U postgres -d postgres -v ON_ERROR_STOP=1 <<SQL
+docker exec -i "$DB_CONTAINER" psql -U postgres -d postgres -v ON_ERROR_STOP=1 <<SQL
 DROP TABLE IF EXISTS public.commerce_backup_restore_smoke;
 CREATE TABLE public.commerce_backup_restore_smoke (
   marker text PRIMARY KEY,
