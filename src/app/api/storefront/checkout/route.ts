@@ -107,6 +107,7 @@ export async function POST(request: Request) {
     ? body.coupon_code.trim().toUpperCase() : null;
   const attributionToken = typeof body.attribution_token === 'string'
     && /^[a-f0-9]{48}$/.test(body.attribution_token) ? body.attribution_token : null;
+  const transactionalSmsOptIn = body.transactional_sms_opt_in === true;
   const shippingQuoteId = body.shipping_quote_id;
   const selectedCourierId = body.selected_courier_id;
   const selectedServiceCode = body.selected_service_code;
@@ -142,6 +143,7 @@ export async function POST(request: Request) {
     || !countryIsNigeria
     || (couponCode !== null && !/^[A-Z0-9_-]{3,32}$/.test(couponCode))
     || (body.coupon_code !== undefined && body.coupon_code !== null && body.coupon_code !== '' && couponCode === null)
+    || (body.transactional_sms_opt_in !== undefined && typeof body.transactional_sms_opt_in !== 'boolean')
     || !Array.isArray(items) || items.length < 1 || items.length > 20) {
     return NextResponse.json({ error: 'Check your contact details, delivery address and cart items.' }, { status: 400 });
   }
@@ -267,6 +269,14 @@ export async function POST(request: Request) {
         { pending: true, order_number: order.order_number, status_url: orderStatusUrl },
         { status: 202 }
       );
+    }
+
+    // SMS is optional and separate from marketing. The database default is false;
+    // persist a positive consent only when the customer explicitly selected it.
+    if (!order.existing && transactionalSmsOptIn) {
+      await supabase.from('commerce_order_addresses')
+        .update({ transactional_sms_opt_in: true })
+        .eq('order_id', order.order_id);
     }
 
     let paymentAmountMinor = Number(order.amount_minor);
