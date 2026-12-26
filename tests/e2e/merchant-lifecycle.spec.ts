@@ -824,9 +824,10 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
     expect(initialLevel?.quantity_on_hand).toBe(10);
     expect(initialLevel?.quantity_reserved).toBe(0);
 
-    const adjustmentForm = page.locator('section.surface-card')
-      .filter({ has: page.getByRole('heading', { name: 'Adjust stock', exact: true }) })
-      .locator('form');
+    const adjustmentPanel = page.locator('details.inventory-tool-disclosure')
+      .filter({ hasText: 'Adjust stock' });
+    await adjustmentPanel.locator('summary').click();
+    const adjustmentForm = adjustmentPanel.locator('form');
     await adjustmentForm.getByLabel('Product variant').selectOption(baseVariantId!);
     await adjustmentForm.getByLabel('Location').selectOption(locationId!);
     await adjustmentForm.getByLabel('Quantity change').fill('-99');
@@ -837,6 +838,7 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
     await expect(page).toHaveURL(/\/inventory\?error=adjust$/, { timeout: 15_000 });
     await expect(page.getByText('The stock change could not be saved.')).toBeVisible({ timeout: 15_000 });
 
+    await adjustmentPanel.locator('summary').click();
     await adjustmentForm.getByLabel('Product variant').selectOption(baseVariantId!);
     await adjustmentForm.getByLabel('Location').selectOption(locationId!);
     await adjustmentForm.getByLabel('Quantity change').fill('2');
