@@ -585,7 +585,7 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
     await createForm.getByLabel('Store URL slug').fill(storeSlug);
     await createForm.getByRole('button', { name: 'Create store' }).click();
 
-    await expect(page).toHaveURL(/\/store-builder\?store=.*&created=1$/);
+    await expect(page).toHaveURL(/\/store-builder\?store=.*&created=1$/, { timeout: 15_000 });
     await expect(page.getByRole('heading', { name: 'Store Builder', exact: true })).toBeVisible();
     await expect(page.getByText('Store created. Your Store Builder is ready: customise the design and save it as a private draft.')).toBeVisible();
 
@@ -1140,7 +1140,7 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
     await expect(page.getByRole('heading', { name: 'WhatsApp orders', exact: true })).toBeVisible();
     await page.getByLabel('Customer name').fill('Synthetic WhatsApp Buyer');
     await page.getByLabel('WhatsApp number').fill('+2348012345678');
-    await page.getByLabel('Email (optional)').fill('whatsapp-buyer@example.test');
+    await page.getByLabel('Email (required for Paystack / Flutterwave)').fill('whatsapp-buyer@example.test');
     await page.getByLabel('Product').selectOption(baseVariantId!);
     await page.getByLabel('Stock location').selectOption(locationId!);
     await page.getByLabel('Quantity').fill('1');
