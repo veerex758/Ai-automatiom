@@ -30,6 +30,7 @@ CREATE TABLE public.commerce_backup_restore_smoke (
   marker text PRIMARY KEY,
   verified_at timestamptz NOT NULL DEFAULT now()
 );
+ALTER TABLE public.commerce_backup_restore_smoke ENABLE ROW LEVEL SECURITY;
 INSERT INTO public.commerce_backup_restore_smoke(marker) VALUES ('$BACKUP_MARKER');
 SQL
 
