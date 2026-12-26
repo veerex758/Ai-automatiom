@@ -1071,6 +1071,27 @@ td strong { color: #263b2d; }
 .store-builder-form{display:grid;gap:20px}
 .store-builder-fieldset{border:0;border-top:1px solid var(--line);padding:17px 0 0;margin:0;min-width:0}
 .store-builder-fieldset legend{font:700 12px Manrope,sans-serif;padding:0 0 11px}
+
+.store-starter-template-panel { display: grid; gap: 14px; margin-bottom: 18px; }
+.store-starter-template-grid { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 12px; }
+.store-starter-template { display: flex; flex-direction: column; min-width: 0; gap: 11px; padding: 12px; border: 1px solid var(--line); border-radius: 13px; background: #fff; transition: border-color .16s ease, box-shadow .16s ease, transform .16s ease; }
+.store-starter-template:hover { border-color: #9eb5a4; transform: translateY(-1px); }
+.store-starter-template.is-selected { border-color: var(--forest); box-shadow: 0 0 0 1px var(--forest), 0 8px 24px rgba(22,74,51,.08); }
+.store-starter-template-art { height: 112px; display: flex; flex-direction: column; justify-content: center; gap: 9px; padding: 18px; border-radius: 9px; overflow: hidden; }
+.store-starter-template-art span { display: block; width: 27%; height: 6px; border-radius: 4px; background: currentColor; opacity: .35; }
+.store-starter-template-art strong { display: block; width: 76%; height: 17px; border-radius: 4px; background: currentColor; opacity: .8; }
+.store-starter-template-art i { display: block; width: 48%; height: 7px; border-radius: 4px; background: currentColor; opacity: .28; }
+.store-starter-template-art em { display: block; width: 34%; height: 17px; border-radius: 5px; background: currentColor; opacity: .58; }
+.starter-art-everyday-retail { color: #255b43; background: linear-gradient(130deg,#e5eee7,#f7f8f4); }
+.starter-art-fashion-lifestyle { color: #765044; background: linear-gradient(130deg,#f0e5df,#f8f2ed); }
+.starter-art-food-grocery { color: #426b39; background: linear-gradient(130deg,#edf0d9,#f7f5e9); }
+.store-starter-template-copy { display: grid; gap: 5px; }
+.store-starter-template-copy > strong { color: #21382c; font-size: 14px; }
+.store-starter-template-copy > small { color: #68796d; font-size: 10px; line-height: 1.45; }
+.store-starter-template-copy > p { margin: 2px 0 0; color: #53645a; font-size: 11px; line-height: 1.55; }
+.store-starter-template > button { width: 100%; margin-top: auto; }
+.store-starter-template > button[aria-pressed="true"] { background: #edf4ef; border-color: #b5cbb9; color: #174b37; }
+
 .store-builder-presets{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
 .store-builder-preset{display:grid;gap:6px;min-width:0;padding:7px;border:1px solid var(--line);border-radius:9px;cursor:pointer;background:#fff}
 .store-builder-preset.is-selected{border-color:var(--forest);box-shadow:0 0 0 1px var(--forest)}
@@ -1150,7 +1171,8 @@ td strong { color: #263b2d; }
 .store-builder-preview.storefront-theme-atelier .store-builder-preview-hero{background:#f1eee8}
 .store-builder-preview.storefront-theme-atelier .store-builder-preview-hero h2{font-family:Georgia,serif;font-weight:500}
 @media(max-width:1050px){.store-builder-layout{grid-template-columns:1fr}.store-builder-controls{order:2}.store-builder-preview-column{order:1}}
-@media(max-width:580px){.store-builder-store-switcher{align-items:stretch;flex-direction:column}.store-builder-store-switcher button{width:100%}.store-builder-controls{padding:14px}.store-builder-preview-frame{padding:6px}.store-builder-preview-hero{padding:36px 15px}.store-builder-preview-products{padding:19px 13px}.store-builder-preview-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.store-builder-presets{gap:5px}.store-builder-preset{padding:5px}.store-builder-preset-art{height:54px}}
+@media(max-width:850px){.store-starter-template-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:580px){.store-starter-template-grid{grid-template-columns:1fr}.store-starter-template-art{height:90px}.store-builder-store-switcher{align-items:stretch;flex-direction:column}.store-builder-store-switcher button{width:100%}.store-builder-controls{padding:14px}.store-builder-preview-frame{padding:6px}.store-builder-preview-hero{padding:36px 15px}.store-builder-preview-products{padding:19px 13px}.store-builder-preview-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.store-builder-presets{gap:5px}.store-builder-preset{padding:5px}.store-builder-preset-art{height:54px}}
 
 
 /* Simulated narrow viewport inside the builder preview */
