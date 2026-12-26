@@ -187,7 +187,7 @@ export async function POST(request: Request) {
     return error('The AI endpoint must use secure HTTPS without embedded credentials.', 503);
   }
 
-  let admin;
+  let admin: ReturnType<typeof createCommerceAdminClient>;
   try {
     admin = createCommerceAdminClient();
     const rateKey = createHmac('sha256', serviceSecret).update('commerce-store-builder:' + user.id).digest('hex');
