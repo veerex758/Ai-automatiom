@@ -9,7 +9,8 @@ import { formatMinorAmount } from '@/lib/money';
 
 type Props = { searchParams: Promise<{ error?: string; created?: string; updated?: string; variant?: string; media?: string; cleanup?: string; query?: string; status?: string; category?: string; tag?: string; page?: string }> };
 type ProductVariant = { id: string; sku: string | null; title: string; price_minor: number; currency: string; shipping_weight_kg: number | null; option_values: Record<string, string> | null };
-type ProductRow = { id: string; title: string; description: string | null; status: string; category: string | null; tags: string[]; created_at: string; media_object_path: string | null; media_url?: string | null; commerce_product_variants?: ProductVariant[] };
+type CategoryRow = { id: string; name: string; parent_id: string | null; is_active: boolean };
+type ProductRow = { id: string; category_id: string | null; title: string; description: string | null; status: string; category: string | null; tags: string[]; created_at: string; media_object_path: string | null; media_url?: string | null; commerce_product_variants?: ProductVariant[] };
 
 export default async function ProductsPage({ searchParams }: Props) {
   const params = await searchParams;
@@ -27,7 +28,7 @@ export default async function ProductsPage({ searchParams }: Props) {
   const safeSearch = searchTerm.replace(/[\\%_]/g, (character) => '\\' + character);
 
   let productQuery = supabase.from('commerce_products')
-    .select('id,title,description,status,category,tags,created_at,media_object_path,commerce_product_variants(id,sku,title,price_minor,currency,shipping_weight_kg,option_values)', { count: 'exact' })
+    .select('id,category_id,title,description,status,category,tags,created_at,media_object_path,commerce_product_variants(id,sku,title,price_minor,currency,shipping_weight_kg,option_values)', { count: 'exact' })
     .eq('workspace_id', workspace.id)
     .order('created_at', { ascending: false })
     .order('created_at', { foreignTable: 'commerce_product_variants', ascending: true });
@@ -37,11 +38,21 @@ export default async function ProductsPage({ searchParams }: Props) {
   if (categoryFilter) productQuery = productQuery.eq('category', categoryFilter);
   if (tagFilter) productQuery = productQuery.contains('tags', [tagFilter]);
 
-  const [products, locations] = await Promise.all([
+  const [products, locations, categoriesResult] = await Promise.all([
     productQuery.range((requestedPage - 1) * pageSize, requestedPage * pageSize - 1),
-    supabase.from('commerce_inventory_locations').select('id,name').eq('workspace_id', workspace.id).order('created_at')
+    supabase.from('commerce_inventory_locations').select('id,name').eq('workspace_id', workspace.id).order('created_at'),
+    supabase.from('commerce_product_categories').select('id,name,parent_id,is_active').eq('workspace_id', workspace.id).order('sort_order').order('name').limit(500)
   ]);
 
+  const categoryRows = (categoriesResult.data ?? []) as CategoryRow[];
+  const categoryById = new Map(categoryRows.map((item) => [item.id, item]));
+  const categoryOptions = categoryRows.map((item) => {
+    let depth = 0;
+    let parent = item.parent_id ? categoryById.get(item.parent_id) : undefined;
+    const seen = new Set<string>();
+    while (parent && !seen.has(parent.id)) { seen.add(parent.id); depth += 1; parent = parent.parent_id ? categoryById.get(parent.parent_id) : undefined; }
+    return { id: item.id, name: item.name, depth: Math.min(depth, 5), is_active: item.is_active };
+  });
   const totalCount = products.count ?? 0;
   const totalPages = Math.max(1, Math.ceil(totalCount / pageSize));
   const currentPage = Math.min(requestedPage, totalPages);
@@ -123,7 +134,7 @@ export default async function ProductsPage({ searchParams }: Props) {
                     <input type="hidden" name="variant_id" value={variant.id} />
                     <label>Product name<input name="title" defaultValue={product.title} required maxLength={200} /></label>
                     <label>Description<textarea name="description" defaultValue={product.description ?? ''} rows={2} maxLength={5000} /></label>
-                    <label>Category<input name="category" defaultValue={product.category ?? ''} maxLength={80} placeholder="e.g. Home & Living" /></label>
+                    {categoryOptions.length ? <label>Category<select name="category_id" defaultValue={product.category_id ?? ''}><option value="">No structured category</option>{categoryOptions.filter((item) => item.is_active).map((item) => <option key={item.id} value={item.id}>{'— '.repeat(item.depth)}{item.name}</option>)}</select></label> : <label>Category<input name="category" defaultValue={product.category ?? ''} maxLength={80} placeholder="e.g. Home & Living" /></label>}
                     <label>Tags (comma-separated)<input name="tags" defaultValue={(product.tags ?? []).join(', ')} maxLength={1000} placeholder="e.g. new arrival, sale, handmade" /></label>
                     <div className="form-row">
                       <label>SKU<input name="sku" defaultValue={variant.sku ?? ''} maxLength={80} /></label>
@@ -178,6 +189,7 @@ export default async function ProductsPage({ searchParams }: Props) {
           <NewProductForm
             currency={workspace.default_currency}
             locations={(locations.data ?? []).map((location: { id: string; name: string }) => ({ id: location.id, name: location.name }))}
+            categories={categoryOptions}
           />
         </section> : <p className="notice-info">Your role has read-only catalogue access. Owners, admins and managers can create or edit products.</p>}
       </div>

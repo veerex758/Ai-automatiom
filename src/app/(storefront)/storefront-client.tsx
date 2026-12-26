@@ -1,12 +1,13 @@
 'use client';
 
-import { useEffect, useMemo, useState, type CSSProperties, type FormEvent } from 'react';
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { formatMinorAmount } from '@/lib/money';
 import { NIGERIAN_STATES } from '@/lib/nigeria-states';
-import { DEFAULT_STOREFRONT_THEME, STOREFRONT_ACCENTS, type StorefrontTheme, type StorefrontSection } from '@/lib/storefront-theme';
+import { DEFAULT_STOREFRONT_THEME, type StorefrontTheme, type StorefrontSection } from '@/lib/storefront-theme';
 import StorefrontSectionRenderer from '@/components/storefront/section-renderer';
 import StorefrontProductGrid from '@/components/storefront/product-grid';
-import StorefrontHeader from '@/components/storefront/storefront-header';
+import StorefrontRenderer from '@/components/storefront/storefront-renderer';
+import StorefrontVitals from '@/app/(storefront)/storefront-vitals';
 
 type StorefrontVariant = {
   id: string;
@@ -19,6 +20,7 @@ type StorefrontVariant = {
 
 type StorefrontProduct = {
   id: string;
+  category_id?: string | null;
   title: string;
   description: string | null;
   category: string | null;
@@ -27,18 +29,19 @@ type StorefrontProduct = {
   image_url?: string | null;
 };
 
-type StorefrontDeliveryRate = {
-  state: string;
-  delivery_fee_minor: number;
-  estimated_days_min: number;
-  estimated_days_max: number;
+type StorefrontCollection = {
+  id: string;
+  name: string;
+  slug: string;
+  description: string | null;
+  product_ids: string[];
 };
 
 type StorefrontCatalog = {
   workspace: { slug: string; name: string; currency: string };
   store: { id: string; name: string; slug: string };
   products: StorefrontProduct[];
-  delivery_rates: StorefrontDeliveryRate[];
+  collections?: StorefrontCollection[];
   theme?: StorefrontTheme;
 };
 
@@ -60,17 +63,12 @@ type Props = {
 
 export default function StorefrontClient({ catalog }: Props) {
   const theme = catalog.theme ?? DEFAULT_STOREFRONT_THEME;
-  const storefrontStyle = {
-    '--storefront-accent': STOREFRONT_ACCENTS[theme.accent],
-    '--storefront-heading-font': theme.brand.headingFont === 'serif' ? 'Georgia, serif' : theme.brand.headingFont === 'rounded' ? 'Trebuchet MS, sans-serif' : 'Manrope, sans-serif',
-    '--storefront-body-font': theme.brand.bodyFont === 'serif' ? 'Georgia, serif' : theme.brand.bodyFont === 'rounded' ? 'Trebuchet MS, sans-serif' : 'Inter, sans-serif'
-  } as CSSProperties;
   const storefrontAssetUrl = (assetId: string) => '/api/storefront/brand-media/' + encodeURIComponent(catalog.workspace.slug) + '/' + encodeURIComponent(catalog.store.slug) + '/' + encodeURIComponent(assetId);
-  const storefrontClass = 'storefront-shell storefront-theme-' + theme.preset + ' storefront-font-heading-' + theme.brand.headingFont + ' storefront-font-body-' + theme.brand.bodyFont + ' storefront-buttons-' + theme.brand.buttonStyle + ' storefront-width-' + theme.brand.contentWidth + ' storefront-background-' + theme.brand.background;
   const [cart, setCart] = useState<Record<string, number>>({});
   const [cartLoaded, setCartLoaded] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
   const [activeCategory, setActiveCategory] = useState('');
+  const [activeCollection, setActiveCollection] = useState('');
   const [customerName, setCustomerName] = useState('');
   const [customerEmail, setCustomerEmail] = useState('');
   const [customerPhone, setCustomerPhone] = useState('');
@@ -137,6 +135,10 @@ export default function StorefrontClient({ catalog }: Props) {
     const query = searchTerm.trim().toLocaleLowerCase();
     return catalog.products.filter((product) => {
       if (activeCategory && product.category !== activeCategory) return false;
+      if (activeCollection) {
+        const selectedCollection = (catalog.collections ?? []).find((collection) => collection.id === activeCollection);
+        if (!selectedCollection?.product_ids.includes(product.id)) return false;
+      }
       if (!query) return true;
       return [
         product.title,
@@ -146,7 +148,7 @@ export default function StorefrontClient({ catalog }: Props) {
         ...product.variants.map((variant) => variant.title)
       ].some((value) => value.toLocaleLowerCase().includes(query));
     });
-  }, [catalog.products, searchTerm, activeCategory]);
+  }, [catalog.products, catalog.collections, searchTerm, activeCategory, activeCollection]);
 
   const cartLines = variants
     .filter(({ variant }) => (cart[variant.id] ?? 0) > 0)
@@ -322,6 +324,10 @@ export default function StorefrontClient({ catalog }: Props) {
         <label className="storefront-search">Search products
           <input type="search" value={searchTerm} onChange={(event) => setSearchTerm(event.target.value)} maxLength={80} placeholder="Search products and variants" aria-label="Search products" />
         </label>
+        {(catalog.collections ?? []).length ? <div className="storefront-collection-filter" role="group" aria-label="Filter by collection">
+          <button type="button" className={activeCollection ? 'secondary-button' : 'primary-button'} aria-pressed={!activeCollection} onClick={() => setActiveCollection('')}>All products</button>
+          {(catalog.collections ?? []).map((collection) => <button type="button" key={collection.id} className={activeCollection === collection.id ? 'primary-button' : 'secondary-button'} aria-pressed={activeCollection === collection.id} onClick={() => { setActiveCollection(collection.id); setActiveCategory(''); }}>{collection.name}</button>)}
+        </div> : null}
         {visibleProducts.length ? <StorefrontProductGrid
           products={visibleProducts.map((product) => ({
             id: product.id,
@@ -348,6 +354,7 @@ export default function StorefrontClient({ catalog }: Props) {
         imageUrlForAsset={storefrontAssetUrl}
         featuredContent={featuredContent}
         featuredCountLabel={`${visibleProducts.length} of ${catalog.products.length} products`}
+        optimizeImages
       />;
     }
 
@@ -360,30 +367,24 @@ export default function StorefrontClient({ catalog }: Props) {
         showCategories={theme.showCategories}
         activeCategory={activeCategory}
         onCategoryChange={setActiveCategory}
+        optimizeImages
       />;
     }
 
-    return <StorefrontSectionRenderer key={section.id} section={section} imageUrlForAsset={storefrontAssetUrl} />;
+    return <StorefrontSectionRenderer key={section.id} section={section} imageUrlForAsset={storefrontAssetUrl} optimizeImages />;
   }
 
   return (
-    <main className={storefrontClass} style={storefrontStyle}>
-      <StorefrontHeader
-        storeName={catalog.store.name}
-        workspaceName={catalog.workspace.name}
-        workspaceSlug={catalog.workspace.slug}
-        storeSlug={catalog.store.slug}
-        logoAssetId={theme.brand.logoAssetId}
-        pages={theme.pages.filter((page) => page.enabled).map(({ id, slug, title }) => ({ id, slug, title }))}
-        cartItemCount={cartLines.reduce((n, line) => n + line.quantity, 0)}
-        imageUrlForAsset={storefrontAssetUrl}
-      />
-      <section className="storefront-body">
-        <div className="storefront-page-sections" id="catalogue">
-          {theme.sections.filter((section) => section.enabled).map(renderPublicSection)}
-        </div>
-
-        <aside className="storefront-checkout" id="your-cart">
+    <>
+    <StorefrontVitals />
+    <StorefrontRenderer
+      workspace={catalog.workspace}
+      store={catalog.store}
+      theme={theme}
+      cartItemCount={cartLines.reduce((n, line) => n + line.quantity, 0)}
+      renderSection={renderPublicSection}
+      checkoutContent={
+        <>
           <div className="storefront-section-heading">
             <div><p className="eyebrow">READY WHEN YOU ARE</p><h2>Your cart</h2></div>
             <span>{cartLines.length} lines</span>
@@ -463,10 +464,9 @@ export default function StorefrontClient({ catalog }: Props) {
             </button>
             <p className="storefront-privacy">Your payment is handled by the selected payment provider. This store never receives your card details.</p>
           </form>
-        </aside>
-      </section>
-
-
-    </main>
+        </>
+      }
+    />
+    </>
   );
 }

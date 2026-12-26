@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { canManageStores, canManageTeam, type MerchantRole } from '@/lib/merchant-permissions';
+import { canManageCatalogue, canManageOrders, canManageStores, canManageTeam, type MerchantRole } from '@/lib/merchant-permissions';
 
 type Props = { role: MerchantRole; showOperations?: boolean };
 
@@ -24,12 +24,14 @@ export default function MerchantNav({ role, showOperations = false }: Props) {
     );
   }
   const showTeam = canManageTeam(role);
+  const canManageCatalogueRole = canManageCatalogue;
   const showStoreBuilder = canManageStores(role);
   const sections = [
     {
       label: 'WORKSPACE',
       items: [
         { href: '/dashboard', label: 'Overview', icon: '◫' },
+        ...(canManageOrders(role) ? [{ href: '/analytics', label: 'Analytics', icon: '▥' }, { href: '/ai-operations', label: 'AI operations', icon: '✧' }, { href: '/payments/recovery', label: 'Payment recovery', icon: '↻' }] : []),
         ...(showTeam ? [{ href: '/team', label: 'Team', icon: '♧' }] : []),
         ...(showStoreBuilder ? [{ href: '/developer', label: 'Developer tools', icon: '⌘' }] : []),
         ...(showOperations && (role === 'owner' || role === 'admin') ? [{ href: '/operations', label: 'Platform operations', icon: '◷' }] : [])
@@ -40,7 +42,9 @@ export default function MerchantNav({ role, showOperations = false }: Props) {
       items: [
         { href: '/orders', label: 'Orders', icon: '▤' },
         { href: '/products', label: 'Products', icon: '◇' },
+        ...(canManageCatalogueRole(role) ? [{ href: '/catalogue/taxonomy', label: 'Categories & collections', icon: '▧' }] : []),
         { href: '/inventory', label: 'Inventory', icon: '▦' },
+        ...(canManageOrders(role) ? [{ href: '/shipping', label: 'Shipping & tracking', icon: '⌁' }] : []),
         { href: '/customers', label: 'Customers', icon: '♙' }
       ]
     },

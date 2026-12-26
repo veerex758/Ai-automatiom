@@ -25,6 +25,7 @@ const baseProps = {
   storeName: 'Northstar Retail',
   storeSlug: 'main',
   workspaceSlug: 'northstar',
+  workspaceName: 'Northstar Retail',
   storeStatus: 'active',
   initialTheme: DEFAULT_STOREFRONT_THEME,
   products: [{ title: 'Everyday Trainers', price: '₦25,000' }]
@@ -46,6 +47,36 @@ describe('Store Builder editor', () => {
     expect(screen.getByRole('button', { name: 'Desktop' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Mobile' })).toBeTruthy();
     expect(screen.getByText('Everyday Trainers')).toBeTruthy();
+  });
+
+  it('switches among desktop, tablet and mobile live preview sizes', () => {
+    const { container } = render(<StoreBuilderEditor {...baseProps} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Tablet' }));
+    expect(container.querySelector('.store-builder-preview-frame.is-tablet')).not.toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Mobile' }));
+    expect(container.querySelector('.store-builder-preview-frame.is-mobile')).not.toBeNull();
+  });
+
+  it('saves and duplicates reusable themes without dropping page content', () => {
+    render(<StoreBuilderEditor {...baseProps} />);
+    fireEvent.change(screen.getByLabelText('Name current styling'), { target: { value: 'Campaign' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save current theme' }));
+    expect(screen.getByRole('option', { name: 'Campaign' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Duplicate selected' }));
+    expect(screen.getByRole('option', { name: 'Copy of Campaign' })).toBeTruthy();
+    expect(screen.getByText('Thoughtful finds. Easy ordering.')).toBeTruthy();
+  });
+
+  it('exposes section layout and spacing controls and page-specific style controls', () => {
+    render(<StoreBuilderEditor {...baseProps} />);
+    expect(screen.getByLabelText('Layout for Thoughtful finds. Easy ordering.')).toBeTruthy();
+    expect(screen.getByLabelText('Spacing for Thoughtful finds. Easy ordering.')).toBeTruthy();
+    const margin = screen.getByLabelText('Top margin for Thoughtful finds. Easy ordering.') as HTMLInputElement;
+    fireEvent.change(margin, { target: { value: '24' } });
+    expect(margin.value).toBe('24');
+    expect(screen.getByLabelText('Bottom padding for Thoughtful finds. Easy ordering.')).toBeTruthy();
+    fireEvent.change(screen.getByLabelText('Background for About us'), { target: { value: 'warm' } });
+    expect((screen.getByLabelText('Background for About us') as HTMLSelectElement).value).toBe('warm');
   });
 
   it('changes the preview viewport without changing the design', () => {
@@ -70,9 +101,13 @@ describe('Store Builder editor', () => {
     fireEvent.change(screen.getAllByLabelText('Page template').at(-1)!, { target: { value: 'faq' } });
     fireEvent.click(screen.getAllByLabelText('Visible').at(-1)!);
 
-    fireEvent.change(screen.getByLabelText('Preview page'), { target: { value: 'our-story' } });
+    fireEvent.click(screen.getByRole('link', { name: 'About Northstar' }));
+    expect((screen.getByLabelText('Preview page') as HTMLSelectElement).value).toBe('our-story');
     expect(screen.getAllByText('About Northstar').length).toBeGreaterThanOrEqual(2);
     expect(screen.getAllByText('Made for everyday movement.').length).toBeGreaterThanOrEqual(2);
+
+    fireEvent.click(screen.getAllByLabelText('Visible').at(-1)!);
+    expect((screen.getByLabelText('Preview page') as HTMLSelectElement).value).toBe('home');
   });
 
   it('supports undo and redo for brand edits', () => {
@@ -140,5 +175,25 @@ describe('Store Builder editor', () => {
     expect(screen.getByText('Before save')).toBeTruthy();
     expect(document.querySelector('.store-builder-version-history')?.textContent).toContain('Restore as draft');
   });
+  it('edits storefront SEO, page indexing and redirects in the saved draft payload', () => {
+    render(<StoreBuilderEditor {...baseProps} />);
+    fireEvent.change(screen.getByLabelText(/Store title/), { target: { value: 'Northstar official store' } });
+    fireEvent.change(screen.getByLabelText(/Search description/), { target: { value: 'Everyday products from Northstar.' } });
+    fireEvent.click(screen.getByLabelText('Allow search engines to index this storefront'));
+    fireEvent.change(screen.getByLabelText('Old path'), { target: { value: '/old-about' } });
+    fireEvent.change(screen.getByLabelText('New path'), { target: { value: '/about' } });
+    fireEvent.click(screen.getByRole('button', { name: '＋ Add redirect' }));
+
+    const payload = JSON.parse((document.querySelector('input[name="theme_json"]') as HTMLInputElement).value);
+    expect(payload.seo).toMatchObject({
+      title: 'Northstar official store',
+      description: 'Everyday products from Northstar.',
+      indexingEnabled: false
+    });
+    expect(payload.redirects).toContainEqual(expect.objectContaining({
+      from: '/old-about', to: '/about', permanent: true
+    }));
+  });
+
 });
 

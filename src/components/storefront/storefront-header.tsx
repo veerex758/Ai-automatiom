@@ -2,7 +2,7 @@ import Image from 'next/image';
 
 export type StorefrontHeaderPage = { id: string; slug: string; title: string };
 
-type Props = {
+export type StorefrontHeaderProps = {
   storeName: string;
   workspaceName: string;
   workspaceSlug: string;
@@ -12,6 +12,8 @@ type Props = {
   cartItemCount: number;
   imageUrlForAsset: (assetId: string) => string;
   previewOnly?: boolean;
+  includeHomeLink?: boolean;
+  showCartLink?: boolean;
 };
 
 /** Shared storefront navigation for the live site and Store Builder preview. */
@@ -24,8 +26,10 @@ export default function StorefrontHeader({
   pages,
   cartItemCount,
   imageUrlForAsset,
-  previewOnly = false
-}: Props) {
+  previewOnly = false,
+  includeHomeLink = false,
+  showCartLink = true
+}: StorefrontHeaderProps) {
   const homeHref = previewOnly ? '#catalogue' : '/s/' + workspaceSlug + '/' + storeSlug;
   const cartHref = previewOnly ? '#preview-cart' : '#your-cart';
 
@@ -33,11 +37,12 @@ export default function StorefrontHeader({
     <header className="storefront-nav">
       <a className="brand" href={homeHref}>
         {logoAssetId
-          ? <Image className="storefront-brand-logo" src={imageUrlForAsset(logoAssetId)} alt={storeName + ' logo'} width={34} height={34} unoptimized />
+          ? <Image className="storefront-brand-logo" src={imageUrlForAsset(logoAssetId)} alt={storeName + ' logo'} width={34} height={34} sizes="34px" quality={80} unoptimized={previewOnly} />
           : <span className="brandMark">{storeName.slice(0, 1).toUpperCase()}</span>}
         <span>{storeName}<span className="brandDot">.</span></span>
       </a>
       <nav className="storefront-page-nav" aria-label="Store pages">
+        {includeHomeLink ? <a href={homeHref}>Home</a> : null}
         {pages.map((page) => (
           <a
             href={previewOnly ? '#page-' + page.slug : '/s/' + workspaceSlug + '/' + storeSlug + '/' + page.slug}
@@ -48,7 +53,7 @@ export default function StorefrontHeader({
         ))}
       </nav>
       <span className="storefront-workspace">{workspaceName}</span>
-      <a className="storefront-cart-link" href={cartHref}>Your cart · {cartItemCount}</a>
+      {showCartLink ? <a className="storefront-cart-link" href={cartHref}>Your cart · {cartItemCount}</a> : null}
     </header>
   );
 }

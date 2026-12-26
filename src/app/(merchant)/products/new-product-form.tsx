@@ -4,9 +4,11 @@ import { useState } from 'react';
 import { createProductAction } from '@/app/actions/merchant';
 
 type LocationOption = { id: string; name: string };
+type CategoryOption = { id: string; name: string; depth: number; is_active: boolean };
 type Props = {
   currency: string;
   locations: LocationOption[];
+  categories?: CategoryOption[];
 };
 
 type CatalogueDraft = {
@@ -16,7 +18,7 @@ type CatalogueDraft = {
   tags: string[];
 };
 
-export default function NewProductForm({ currency, locations }: Props) {
+export default function NewProductForm({ currency, locations, categories = [] }: Props) {
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [category, setCategory] = useState('');
@@ -100,7 +102,7 @@ export default function NewProductForm({ currency, locations }: Props) {
       </section>
 
       <label>Description<textarea name="description" value={description} onChange={(event) => setDescription(event.target.value)} rows={3} maxLength={5000} placeholder="What should customers know?" /></label>
-      <label>Category<input name="category" value={category} onChange={(event) => setCategory(event.target.value)} maxLength={80} placeholder="e.g. Home & Living" /></label>
+      {categories.length ? <label>Category<select name="category_id" defaultValue=""><option value="">No structured category</option>{categories.filter((item) => item.is_active).map((item) => <option key={item.id} value={item.id}>{'— '.repeat(item.depth)}{item.name}</option>)}</select><small>Manage category levels from Categories & collections.</small></label> : <label>Category<input name="category" value={category} onChange={(event) => setCategory(event.target.value)} maxLength={80} placeholder="e.g. Home & Living" /></label>}
       <label>Tags (comma-separated)<input name="tags" value={tags} onChange={(event) => setTags(event.target.value)} maxLength={1000} placeholder="e.g. new arrival, sale, handmade" /></label>
       <label>SKU<input name="sku" value={sku} onChange={(event) => setSku(event.target.value)} maxLength={80} placeholder="Optional stock code" /></label>
       <div className="form-row">

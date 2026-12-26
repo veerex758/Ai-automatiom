@@ -37,4 +37,8 @@ describe('Commerce robots metadata', () => {
       expect(disallow).not.toContain(noindexPage);
     }
   });
+  it('publishes the XML sitemap location for crawlers', () => {
+    expect(robots().sitemap).toMatch(/\/sitemap\.xml$/);
+  });
+
 });

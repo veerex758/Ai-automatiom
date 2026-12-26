@@ -1,13 +1,17 @@
 'use client';
 
-import { useState, type CSSProperties, type DragEvent, type ChangeEvent } from 'react';
+import { useState, type DragEvent, type ChangeEvent } from 'react';
 import Image from 'next/image';
 import StorefrontSectionRenderer from '@/components/storefront/section-renderer';
+import StorefrontRenderer from '@/components/storefront/storefront-renderer';
 import StorefrontProductGrid from '@/components/storefront/product-grid';
-import StorefrontHeader from '@/components/storefront/storefront-header';
 import { publishStorefrontThemeAction, restoreStorefrontThemeRevisionAction, saveStorefrontThemeAction } from '@/app/actions/merchant';
 import {
   createStorefrontSection,
+  applyStorefrontThemeVariant,
+  duplicateStorefrontThemeVariant,
+  removeStorefrontThemeVariant,
+  saveStorefrontThemeVariant,
   STOREFRONT_ACCENTS,
   type StorefrontTheme,
   type StorefrontThemePreset,
@@ -18,7 +22,10 @@ import {
   type StorefrontBlockType,
   type StorefrontPage,
   type StorefrontPageTemplate,
-  type StorefrontThemeRevision
+  type StorefrontThemeRevision,
+  type StorefrontSectionLayout,
+  type StorefrontSectionSpacing,
+  normalizeStorefrontRedirectPath
 } from '@/lib/storefront-theme';
 
 type ProductPreview = { title: string; price?: string; description?: string | null; category?: string | null; tags?: string[]; variants?: Array<{ title: string; price: string; optionValues?: Record<string, string> }>; imageUrl?: string | null };
@@ -33,6 +40,7 @@ type Props = {
   storeName: string;
   storeSlug: string;
   workspaceSlug: string;
+  workspaceName: string;
   storeStatus: string;
   initialTheme: StorefrontTheme;
   products: ProductPreview[];
@@ -45,7 +53,10 @@ type Props = {
 const PRESETS: { id: StorefrontThemePreset; name: string; description: string }[] = [
   { id: 'atelier', name: 'Atelier', description: 'Editorial, spacious and image-led.' },
   { id: 'studio', name: 'Studio', description: 'Minimal, crisp and modern.' },
-  { id: 'market', name: 'Market', description: 'Warm, expressive and energetic.' }
+  { id: 'market', name: 'Market', description: 'Warm, expressive and energetic.' },
+  { id: 'luxe', name: 'Luxe', description: 'Quiet luxury with refined details.' },
+  { id: 'bold', name: 'Bold', description: 'High contrast and confident layouts.' },
+  { id: 'nature', name: 'Nature', description: 'Organic, calm and welcoming.' }
 ];
 
 const ACCENTS: { id: StorefrontAccent; name: string }[] = [
@@ -63,7 +74,11 @@ const SECTION_OPTIONS: { id: StorefrontSectionType; name: string }[] = [
   { id: 'promo_banner', name: 'Promotion banner' },
   { id: 'benefits', name: 'Benefits / trust strip' },
   { id: 'faq', name: 'Frequently asked questions' },
-  { id: 'footer', name: 'Footer' }
+  { id: 'footer', name: 'Footer' },
+  { id: 'image_gallery', name: 'Image gallery' },
+  { id: 'video', name: 'Video feature' },
+  { id: 'testimonials', name: 'Testimonials' },
+  { id: 'split_content', name: 'Split image and text' }
 ];
 
 const BLOCK_OPTIONS: { id: StorefrontBlockType; name: string }[] = [
@@ -159,6 +174,7 @@ export default function StoreBuilderEditor({
   storeName,
   storeSlug,
   workspaceSlug,
+  workspaceName,
   storeStatus,
   initialTheme,
   products,
@@ -168,7 +184,7 @@ export default function StoreBuilderEditor({
   revisions = []
 }: Props) {
   const [theme, setTheme] = useState<StorefrontTheme>(initialTheme);
-  const [viewport, setViewport] = useState<'desktop' | 'mobile'>('desktop');
+  const [viewport, setViewport] = useState<'desktop' | 'tablet' | 'mobile'>('desktop');
   const [draggedIndex, setDraggedIndex] = useState<number | null>(null);
   const [newSectionType, setNewSectionType] = useState<StorefrontSectionType>('promo_banner');
   const [aiBrief, setAiBrief] = useState('');
@@ -182,12 +198,15 @@ export default function StoreBuilderEditor({
   const [newPageTitle, setNewPageTitle] = useState('');
   const [newPageSlug, setNewPageSlug] = useState('');
   const [newPageTemplate, setNewPageTemplate] = useState<StorefrontPageTemplate>('story');
+  const [newThemeName, setNewThemeName] = useState('');
+  const [selectedSavedThemeId, setSelectedSavedThemeId] = useState('');
+  const [themeLibraryNotice, setThemeLibraryNotice] = useState('');
+  const [redirectFrom, setRedirectFrom] = useState('');
+  const [redirectTo, setRedirectTo] = useState('');
+  const [redirectPermanent, setRedirectPermanent] = useState(true);
   const [undoStack, setUndoStack] = useState<StorefrontTheme[]>([]);
   const [redoStack, setRedoStack] = useState<StorefrontTheme[]>([]);
 
-  const accent = STOREFRONT_ACCENTS[theme.accent];
-  const previewStyle = { '--storefront-accent': accent } as CSSProperties;
-  const previewThemeClass = 'storefront-theme-' + theme.preset + ' storefront-font-heading-' + theme.brand.headingFont + ' storefront-font-body-' + theme.brand.bodyFont + ' storefront-buttons-' + theme.brand.buttonStyle + ' storefront-width-' + theme.brand.contentWidth + ' storefront-background-' + theme.brand.background;
   const storefrontUrl = '/s/' + workspaceSlug + '/' + storeSlug;
   const sections = theme.sections;
   const hasUnsavedChanges = JSON.stringify(theme) !== JSON.stringify(initialTheme);
@@ -198,6 +217,89 @@ export default function StoreBuilderEditor({
     setUndoStack((current) => [...current, theme].slice(-30));
     setRedoStack([]);
     setTheme(next);
+  }
+
+  function saveCurrentThemeVariant() {
+    const name = newThemeName.trim();
+    if (!name) return;
+    const id = newId('theme');
+    const next = saveStorefrontThemeVariant(theme, name, id);
+    if (next === theme) {
+      setThemeLibraryNotice('Theme name already exists or the eight-theme library is full.');
+      return;
+    }
+    commitTheme(() => next);
+    setSelectedSavedThemeId(id);
+    setNewThemeName('');
+    setThemeLibraryNotice('Your current styling is saved as a reusable theme. Page and section content was not changed.');
+  }
+
+  function duplicateSelectedThemeVariant() {
+    const source = theme.savedThemes?.find((item) => item.id === selectedSavedThemeId);
+    if (!source) return;
+    const id = newId('theme');
+    const next = duplicateStorefrontThemeVariant(theme, source.id, 'Copy of ' + source.name, id);
+    if (next === theme) {
+      setThemeLibraryNotice('The theme library is full. Remove a saved theme before duplicating.');
+      return;
+    }
+    commitTheme(() => next);
+    setSelectedSavedThemeId(id);
+    setThemeLibraryNotice('Theme duplicated. You can customize its styling without changing page content.');
+  }
+
+  function applySavedTheme(id: string) {
+    setSelectedSavedThemeId(id);
+    commitTheme((current) => applyStorefrontThemeVariant(current, id));
+    setThemeLibraryNotice('Theme styling switched. Your pages, sections, copy and product merchandising remain unchanged.');
+  }
+
+  function removeSelectedThemeVariant() {
+    if (!selectedSavedThemeId) return;
+    commitTheme((current) => removeStorefrontThemeVariant(current, selectedSavedThemeId));
+    setSelectedSavedThemeId('');
+    setThemeLibraryNotice('Saved theme removed. Your current design and storefront content are unchanged.');
+  }
+
+  async function uploadStorefrontGalleryAssets(sectionId: string, files: FileList) {
+    if (uploadingAsset) return;
+    const currentSection = theme.sections.find((section) => section.id === sectionId);
+    const existing = currentSection?.galleryAssetIds ?? [];
+    const selected = Array.from(files).slice(0, Math.max(0, 8 - existing.length));
+    if (!selected.length) {
+      setAssetError('A gallery can contain up to eight images.');
+      return;
+    }
+    setUploadingAsset(true);
+    setAssetError('');
+    const uploaded: string[] = [];
+    try {
+      for (const file of selected) {
+        const form = new FormData();
+        form.set('store_id', storeId);
+        form.set('file', file);
+        const response = await fetch('/api/merchant/storefront-media', { method: 'POST', body: form, cache: 'no-store' });
+        const result = await response.json().catch(() => ({})) as { asset_id?: string; error?: string };
+        if (!response.ok || !result.asset_id) throw new Error(result.error ?? 'One gallery image could not be uploaded.');
+        uploaded.push(result.asset_id);
+      }
+      commitTheme((current) => ({ ...current, sections: current.sections.map((section) => section.id === sectionId
+        ? { ...section, galleryAssetIds: [...(section.galleryAssetIds ?? []), ...uploaded].slice(0, 8) }
+        : section) }));
+    } catch (error) {
+      setAssetError(error instanceof Error ? error.message : 'The gallery upload failed. Already uploaded files remain private.');
+    } finally {
+      setUploadingAsset(false);
+    }
+  }
+
+  function addStorefrontRedirect() {
+    const from = normalizeStorefrontRedirectPath(redirectFrom.trim());
+    const to = normalizeStorefrontRedirectPath(redirectTo.trim());
+    if (!from || !to || from === to || theme.redirects.some((item) => item.from === from) || theme.redirects.length >= 100) return;
+    commitTheme((current) => ({ ...current, redirects: [...current.redirects, { id: newId('redirect'), from, to, permanent: redirectPermanent }] }));
+    setRedirectFrom('');
+    setRedirectTo('');
   }
 
   function undoTheme() {
@@ -265,6 +367,13 @@ export default function StoreBuilderEditor({
   function updatePage(pageId: string, changes: Partial<StorefrontPage>) {
     if (changes.slug !== undefined && theme.pages.some((page) => page.id !== pageId && page.slug === changes.slug)) return;
     if (changes.slug !== undefined && (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(changes.slug) || changes.slug.length > 48 || changes.slug === 'home')) return;
+
+    const selectedPage = theme.pages.find((page) => page.id === pageId);
+    if (selectedPage?.slug === selectedPreviewPage) {
+      if (changes.enabled === false) setSelectedPreviewPage('home');
+      else if (changes.slug && changes.slug !== selectedPage.slug) setSelectedPreviewPage(changes.slug);
+    }
+
     commitTheme((current) => ({ ...current, pages: current.pages.map((page) => page.id === pageId ? { ...page, ...changes } : page) }));
   }
 
@@ -394,19 +503,6 @@ export default function StoreBuilderEditor({
     setAiNotice('AI suggestions are now in your editor. Review every section and save when ready.');
   }
 
-  function renderPreviewPage(page: StorefrontPage) {
-    return <article className="store-builder-preview-page">
-      <small>{page.template.toUpperCase()} PAGE · /{page.slug}</small>
-      <h2>{page.title}</h2>
-      <p>{page.body}</p>
-      {page.blocks.map((block) => block.type === 'button'
-        ? <span className="store-builder-preview-cta" key={block.id}>{block.content} ↗</span>
-        : block.type === 'badge'
-          ? <span className="store-builder-preview-badge" key={block.id}>{block.content}</span>
-          : <p className="store-builder-preview-block" key={block.id}>{block.content}</p>)}
-    </article>;
-  }
-
   const previewCategories = [...new Set(products.map((product) => product.category).filter((category): category is string => Boolean(category)))].sort();
   const previewFeaturedContent = products.length ? <StorefrontProductGrid
     previewOnly
@@ -498,6 +594,26 @@ export default function StoreBuilderEditor({
             </fieldset>
 
             <fieldset className="store-builder-fieldset">
+              <legend>Saved theme library</legend>
+              <label className="store-builder-label">Switch saved theme
+                <select aria-label="Saved themes" value={selectedSavedThemeId} onChange={(event) => event.target.value && applySavedTheme(event.target.value)}>
+                  <option value="">Choose a saved theme</option>
+                  {(theme.savedThemes ?? []).map((item) => <option value={item.id} key={item.id}>{item.name}</option>)}
+                </select>
+              </label>
+              <label className="store-builder-label">Name current styling
+                <input value={newThemeName} maxLength={60} onChange={(event) => setNewThemeName(event.target.value)} placeholder="e.g. Holiday campaign" />
+              </label>
+              <div className="store-builder-theme-actions">
+                <button type="button" className="secondary-button" onClick={saveCurrentThemeVariant} disabled={!newThemeName.trim() || (theme.savedThemes ?? []).length >= 8}>Save current theme</button>
+                <button type="button" className="table-action" onClick={duplicateSelectedThemeVariant} disabled={!selectedSavedThemeId || (theme.savedThemes ?? []).length >= 8}>Duplicate selected</button>
+                <button type="button" className="table-action" onClick={removeSelectedThemeVariant} disabled={!selectedSavedThemeId}>Remove selected</button>
+              </div>
+              {themeLibraryNotice ? <p className="store-builder-help" role="status">{themeLibraryNotice}</p> : null}
+              <small>{(theme.savedThemes ?? []).length}/8 saved themes. Switching themes changes visual tokens only; content is preserved.</small>
+            </fieldset>
+
+            <fieldset className="store-builder-fieldset">
               <legend>Brand colour</legend>
               <div className="store-builder-colours">
                 {ACCENTS.map((item) => (
@@ -573,6 +689,30 @@ export default function StoreBuilderEditor({
                         <button type="button" className="table-action" onClick={() => removeSection(section)} disabled={section.type === 'featured_products'} aria-label="Remove section">×</button>
                       </div>
                     </div>
+                    <label className="store-builder-label">Section layout
+                      <select aria-label={'Layout for ' + section.title} value={section.layout ?? 'standard'} onChange={(event) => updateSection(section.id, { layout: event.target.value as StorefrontSectionLayout })}>
+                        <option value="standard">Standard</option><option value="wide">Full width</option><option value="split">Split</option><option value="contained">Contained</option>
+                      </select>
+                    </label>
+                    <label className="store-builder-label">Section spacing
+                      <select aria-label={'Spacing for ' + section.title} value={section.spacing ?? 'normal'} onChange={(event) => updateSection(section.id, { spacing: event.target.value as StorefrontSectionSpacing })}>
+                        <option value="compact">Compact</option><option value="normal">Normal</option><option value="spacious">Spacious</option>
+                      </select>
+                    </label>
+                    <div className="store-builder-spacing-grid">
+                      <label className="store-builder-label">Top margin · {section.marginTop ?? 0}px
+                        <input aria-label={'Top margin for ' + section.title} type="range" min="0" max="120" step="4" value={section.marginTop ?? 0} onChange={(event) => updateSection(section.id, { marginTop: Number(event.target.value) })} />
+                      </label>
+                      <label className="store-builder-label">Bottom margin · {section.marginBottom ?? 0}px
+                        <input aria-label={'Bottom margin for ' + section.title} type="range" min="0" max="120" step="4" value={section.marginBottom ?? 0} onChange={(event) => updateSection(section.id, { marginBottom: Number(event.target.value) })} />
+                      </label>
+                      <label className="store-builder-label">Top padding · {section.paddingTop ?? 0}px
+                        <input aria-label={'Top padding for ' + section.title} type="range" min="0" max="120" step="4" value={section.paddingTop ?? 0} onChange={(event) => updateSection(section.id, { paddingTop: Number(event.target.value) })} />
+                      </label>
+                      <label className="store-builder-label">Bottom padding · {section.paddingBottom ?? 0}px
+                        <input aria-label={'Bottom padding for ' + section.title} type="range" min="0" max="120" step="4" value={section.paddingBottom ?? 0} onChange={(event) => updateSection(section.id, { paddingBottom: Number(event.target.value) })} />
+                      </label>
+                    </div>
                     <label className="store-builder-label">Section heading
                       <input value={section.title} maxLength={90} onChange={(event) => updateSection(section.id, { title: event.target.value })} required />
                     </label>
@@ -590,7 +730,19 @@ export default function StoreBuilderEditor({
                       </label>
                       <button type="button" className="table-action" onClick={() => updateSection(section.id, { imageAssetId: null, imageAlt: '' })}>Remove image</button>
                     </div> : null}
-                    {(section.type === 'hero' || section.type === 'promo_banner') ? <label className="store-builder-label">Button label
+                    {section.type === 'image_gallery' ? <>
+                      <label className="store-builder-label">Gallery images
+                        <input type="file" multiple accept="image/jpeg,image/png,image/webp" disabled={uploadingAsset || (section.galleryAssetIds ?? []).length >= 8} onChange={(event) => { if (event.target.files?.length) void uploadStorefrontGalleryAssets(section.id, event.target.files); event.target.value = ''; }} />
+                        <small>{(section.galleryAssetIds ?? []).length}/8 images. Each image is validated and stored in the existing private media bucket.</small>
+                      </label>
+                      {(section.galleryAssetIds ?? []).length ? <div className="store-builder-gallery-thumbs">{(section.galleryAssetIds ?? []).map((assetId) => <Image key={assetId} src={storefrontAssetUrl(assetId)} alt="Gallery image" width={72} height={58} unoptimized />)}
+                        <button type="button" className="table-action" onClick={() => updateSection(section.id, { galleryAssetIds: [] })}>Clear gallery</button></div> : null}
+                    </> : null}
+                    {section.type === 'video' ? <label className="store-builder-label">YouTube or Vimeo URL
+                      <input type="url" value={section.videoUrl ?? ''} maxLength={500} placeholder="https://youtu.be/..." onChange={(event) => updateSection(section.id, { videoUrl: event.target.value })} />
+                      <small>Only secure YouTube and Vimeo video URLs are embedded.</small>
+                    </label> : null}
+                    {(section.type === 'hero' || section.type === 'promo_banner' || section.type === 'split_content') ? <label className="store-builder-label">Button label
                       <input value={section.buttonLabel} maxLength={40} onChange={(event) => updateSection(section.id, { buttonLabel: event.target.value })} />
                     </label> : null}
                     <SectionBlocks section={section} onChange={(blocks) => updateSection(section.id, { blocks })} />
@@ -606,6 +758,51 @@ export default function StoreBuilderEditor({
                 </label>
                 <button type="button" className="secondary-button" onClick={addSection} disabled={sections.length >= 12}>＋ Add section</button>
                 <small>{sections.length}/12 sections. The product collection is kept available in the page structure.</small>
+              </div>
+            </fieldset>
+
+            <fieldset className="store-builder-fieldset">
+              <legend>SEO and discoverability</legend>
+              <p className="store-builder-help">Control how your published storefront appears in search results and social previews. Changes are saved with the draft and go live only when published.</p>
+              <label className="store-builder-label">Store title
+                <input value={theme.seo.title} maxLength={70} placeholder={storeName + ' | Official Store'} onChange={(event) => commitTheme((current) => ({ ...current, seo: { ...current.seo, title: event.target.value } }))} />
+                <small>{theme.seo.title.length}/70 characters. Leave blank to use your store name and homepage heading.</small>
+              </label>
+              <label className="store-builder-label">Search description
+                <textarea value={theme.seo.description} maxLength={320} rows={3} placeholder="Describe your store clearly for search visitors." onChange={(event) => commitTheme((current) => ({ ...current, seo: { ...current.seo, description: event.target.value } }))} />
+                <small>{theme.seo.description.length}/320 characters.</small>
+              </label>
+              <label className="store-builder-label">Canonical URL
+                <input type="url" value={theme.seo.canonicalUrl} maxLength={2048} placeholder="https://your-domain.com/" onChange={(event) => commitTheme((current) => ({ ...current, seo: { ...current.seo, canonicalUrl: event.target.value } }))} />
+                <small>Optional HTTPS URL. Leave blank to use the current published storefront URL.</small>
+              </label>
+              <label className="store-builder-label">Social sharing image URL
+                <input type="url" value={theme.seo.openGraphImageUrl} maxLength={2048} placeholder="https://cdn.example.com/social-image.jpg" onChange={(event) => commitTheme((current) => ({ ...current, seo: { ...current.seo, openGraphImageUrl: event.target.value } }))} />
+                <small>Use a public HTTPS image, ideally 1200 × 630 pixels.</small>
+              </label>
+              <label className="store-builder-label"><span><input type="checkbox" checked={theme.seo.indexingEnabled} onChange={(event) => commitTheme((current) => ({ ...current, seo: { ...current.seo, indexingEnabled: event.target.checked } }))} /> Allow search engines to index this storefront</span></label>
+            </fieldset>
+
+            <fieldset className="store-builder-fieldset">
+              <legend>URL redirects</legend>
+              <p className="store-builder-help">Redirect old storefront paths to current pages. Destinations stay inside this store; external redirect targets are not accepted.</p>
+              {theme.redirects.map((item) => <article className="store-builder-page-editor" key={item.id}>
+                <div className="store-builder-page-editor-heading">
+                  <strong>{item.from} → {item.to}</strong>
+                  <span>{item.permanent ? 'Permanent (308)' : 'Temporary (307)'}</span>
+                  <button type="button" className="table-action" onClick={() => commitTheme((current) => ({ ...current, redirects: current.redirects.filter((entry) => entry.id !== item.id) }))}>Remove</button>
+                </div>
+              </article>)}
+              <div className="store-builder-new-page">
+                <label className="store-builder-label">Old path
+                  <input value={redirectFrom} maxLength={180} placeholder="/old-page" onChange={(event) => setRedirectFrom(event.target.value)} />
+                </label>
+                <label className="store-builder-label">New path
+                  <input value={redirectTo} maxLength={180} placeholder="/new-page" onChange={(event) => setRedirectTo(event.target.value)} />
+                </label>
+                <label className="store-builder-label"><span><input type="checkbox" checked={redirectPermanent} onChange={(event) => setRedirectPermanent(event.target.checked)} /> Permanent redirect</span></label>
+                <button type="button" className="secondary-button" onClick={addStorefrontRedirect} disabled={!normalizeStorefrontRedirectPath(redirectFrom) || !normalizeStorefrontRedirectPath(redirectTo) || redirectFrom.trim() === redirectTo.trim() || theme.redirects.length >= 100 || theme.redirects.some((item) => item.from === redirectFrom.trim())}>＋ Add redirect</button>
+                <small>{theme.redirects.length}/100 redirects. Use a store path such as /old-page or /about.</small>
               </div>
             </fieldset>
 
@@ -631,6 +828,29 @@ export default function StoreBuilderEditor({
                 </label>
                 <label className="store-builder-label">Page content
                   <textarea value={page.body} maxLength={3000} rows={4} onChange={(event) => updatePage(page.id, { body: event.target.value })} />
+                </label>
+                <label className="store-builder-label">SEO title
+                  <input value={page.seoTitle ?? ''} maxLength={70} placeholder={page.title + ' | ' + storeName} onChange={(event) => updatePage(page.id, { seoTitle: event.target.value })} />
+                </label>
+                <label className="store-builder-label">SEO description
+                  <textarea value={page.seoDescription ?? ''} maxLength={320} rows={2} placeholder="A concise description for search results." onChange={(event) => updatePage(page.id, { seoDescription: event.target.value })} />
+                </label>
+                <label className="store-builder-label">Canonical URL override
+                  <input type="url" value={page.canonicalUrl ?? ''} maxLength={2048} placeholder="https://your-domain.com/page" onChange={(event) => updatePage(page.id, { canonicalUrl: event.target.value })} />
+                </label>
+                <label className="store-builder-label">Social sharing image URL
+                  <input type="url" value={page.openGraphImageUrl ?? ''} maxLength={2048} placeholder="https://cdn.example.com/page-image.jpg" onChange={(event) => updatePage(page.id, { openGraphImageUrl: event.target.value })} />
+                </label>
+                <label className="store-builder-label"><span><input type="checkbox" checked={page.indexingEnabled ?? theme.seo.indexingEnabled} onChange={(event) => updatePage(page.id, { indexingEnabled: event.target.checked })} /> Allow search engines to index this page</span></label>
+                <label className="store-builder-label">Page background
+                  <select aria-label={'Background for ' + page.title} value={page.background ?? 'inherit'} onChange={(event) => updatePage(page.id, { background: event.target.value === 'inherit' ? undefined : event.target.value as StorefrontTheme['brand']['background'] })}>
+                    <option value="inherit">Inherit theme</option><option value="white">White</option><option value="paper">Soft paper</option><option value="warm">Warm cream</option><option value="cool">Cool grey</option>
+                  </select>
+                </label>
+                <label className="store-builder-label">Page content width
+                  <select aria-label={'Content width for ' + page.title} value={page.contentWidth ?? 'inherit'} onChange={(event) => updatePage(page.id, { contentWidth: event.target.value === 'inherit' ? undefined : event.target.value as StorefrontTheme['brand']['contentWidth'] })}>
+                    <option value="inherit">Inherit theme</option><option value="narrow">Narrow</option><option value="standard">Standard</option><option value="wide">Wide</option>
+                  </select>
                 </label>
                 <label className="store-builder-label">Additional content blocks (one per line)
                   <textarea value={page.blocks.map((block) => block.content).join('\n')} maxLength={6000} rows={3} onChange={(event) => updatePage(page.id, { blocks: event.target.value.split('\n').map((line) => line.trim()).filter(Boolean).slice(0, 12).map((content, index) => ({ id: page.blocks[index]?.id ?? newId('page-block'), type: 'text' as const, content: content.slice(0, 1000) })) })} />
@@ -683,47 +903,41 @@ export default function StoreBuilderEditor({
               </label>
               <div className="store-builder-viewport" role="group" aria-label="Preview size">
               <button type="button" className={viewport === 'desktop' ? 'is-active' : ''} aria-pressed={viewport === 'desktop'} onClick={() => setViewport('desktop')}>Desktop</button>
+              <button type="button" className={viewport === 'tablet' ? 'is-active' : ''} aria-pressed={viewport === 'tablet'} onClick={() => setViewport('tablet')}>Tablet</button>
               <button type="button" className={viewport === 'mobile' ? 'is-active' : ''} aria-pressed={viewport === 'mobile'} onClick={() => setViewport('mobile')}>Mobile</button>
               </div>
             </div>
           </div>
-          <div className={viewport === 'mobile' ? 'store-builder-preview-frame is-mobile' : 'store-builder-preview-frame'}>
-            <main className={'storefront-shell store-builder-preview-shell ' + previewThemeClass} style={previewStyle}>
-              <StorefrontHeader
-                storeName={storeName}
-                workspaceName="Store preview"
-                workspaceSlug={workspaceSlug}
-                storeSlug={storeSlug}
-                logoAssetId={theme.brand.logoAssetId}
-                pages={theme.pages.filter((page) => page.enabled).map(({ id, slug, title }) => ({ id, slug, title }))}
-                cartItemCount={0}
-                imageUrlForAsset={storefrontAssetUrl}
-                previewOnly
-              />
-              {selectedPreviewPage === 'home'
-                ? <section className="storefront-body">
-                    <div className="storefront-page-sections" id="catalogue">
-                      {sections.filter((section) => section.enabled).map(renderPreviewSection)}
-                    </div>
-                    <aside className="storefront-checkout" id="preview-cart">
-                      <div className="storefront-section-heading">
-                        <div><p className="eyebrow">READY WHEN YOU ARE</p><h2>Your cart</h2></div>
-                        <span>0 lines</span>
-                      </div>
-                      <div className="storefront-cart-empty"><span>＋</span><p>Your cart is empty.</p><small>Add a product to begin checkout.</small></div>
-                      <div className="storefront-form">
-                        <h3>Delivery contact</h3>
-                        <label>Your name<input disabled placeholder="Customer name" /></label>
-                        <label>Email address<input disabled placeholder="you@example.com" /></label>
-                        <label>Phone number<input disabled placeholder="0801 234 5678" /></label>
-                        <p className="storefront-field-hint">The checkout form is preview-only. Customers will use the live, validated checkout on your published store.</p>
-                        <button type="button" className="primary-button full-width" disabled>Checkout preview</button>
-                        <p className="storefront-privacy">Your payment is handled by the selected payment provider. This store never receives card details.</p>
-                      </div>
-                    </aside>
-                  </section>
-                : (() => { const page = theme.pages.find((item) => item.slug === selectedPreviewPage && item.enabled); return page ? renderPreviewPage(page) : <p className="store-builder-help">Enable this page to preview it.</p>; })()}
-            </main>          </div>
+          <div className={'store-builder-preview-frame' + (viewport === 'mobile' ? ' is-mobile' : viewport === 'tablet' ? ' is-tablet' : '')}>
+            <StorefrontRenderer
+              workspace={{ slug: workspaceSlug, name: workspaceName }}
+              store={{ slug: storeSlug, name: storeName }}
+              theme={theme}
+              cartItemCount={0}
+              previewOnly
+              onPreviewNavigate={setSelectedPreviewPage}
+              contentPage={selectedPreviewPage === 'home' ? undefined : theme.pages.find((item) => item.slug === selectedPreviewPage && item.enabled)}
+              renderSection={renderPreviewSection}
+              checkoutContent={selectedPreviewPage === 'home' ? (
+                <>
+                  <div className="storefront-section-heading">
+                    <div><p className="eyebrow">READY WHEN YOU ARE</p><h2>Your cart</h2></div>
+                    <span>0 lines</span>
+                  </div>
+                  <div className="storefront-cart-empty"><span>＋</span><p>Your cart is empty.</p><small>Add a product to begin checkout.</small></div>
+                  <div className="storefront-form">
+                    <h3>Delivery contact</h3>
+                    <label>Your name<input disabled placeholder="Customer name" /></label>
+                    <label>Email address<input disabled placeholder="you@example.com" /></label>
+                    <label>Phone number<input disabled placeholder="0801 234 5678" /></label>
+                    <p className="storefront-field-hint">The checkout form is preview-only. Customers will use the live, validated checkout on their published store.</p>
+                    <button type="button" className="primary-button full-width" disabled>Checkout preview</button>
+                    <p className="storefront-privacy">Your payment is handled by the selected payment provider. This store never receives card details.</p>
+                  </div>
+                </>
+              ) : undefined}
+            />
+          </div>
           <p className="store-builder-preview-note">The preview shows your section order and copy. Live checkout, inventory and Nigerian delivery stay connected to the same Commerce workspace.</p>
         </section>
       </div>

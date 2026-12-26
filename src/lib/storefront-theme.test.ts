@@ -2,6 +2,12 @@ import { describe, expect, it } from 'vitest';
 import {
   DEFAULT_STOREFRONT_THEME,
   createStorefrontSection,
+  saveStorefrontThemeVariant,
+  duplicateStorefrontThemeVariant,
+  removeStorefrontThemeVariant,
+  applyStorefrontThemeVariant,
+  normalizeStorefrontVideoUrl,
+  storefrontThemeReferencesAsset,
   getStorefrontDraftTheme,
   getStorefrontTheme,
   hasStorefrontThemeDraft,
@@ -18,6 +24,59 @@ import {
 } from './storefront-theme';
 
 describe('storefront theme settings', () => {
+  it('saves, duplicates and switches reusable theme styles without changing page content', () => {
+    const withVariant = saveStorefrontThemeVariant(DEFAULT_STOREFRONT_THEME, 'Campaign', 'theme-campaign');
+    const duplicated = duplicateStorefrontThemeVariant(withVariant, 'theme-campaign', 'Copy of Campaign', 'theme-copy');
+    const changed = applyStorefrontThemeVariant({ ...duplicated, pages: [{ ...DEFAULT_STOREFRONT_THEME.pages[0], title: 'Preserved story' }] }, 'theme-copy');
+    expect(duplicated.savedThemes).toHaveLength(2);
+    const secondCopy = duplicateStorefrontThemeVariant(duplicated, 'theme-campaign', 'Copy of Campaign', 'theme-copy-2');
+    expect(secondCopy.savedThemes?.[2].name).toBe('Copy of Campaign (2)');
+    expect(removeStorefrontThemeVariant(secondCopy, 'theme-copy').savedThemes).toHaveLength(2);
+    expect(changed.preset).toBe('atelier');
+    expect(changed.pages[0].title).toBe('Preserved story');
+    expect(changed.sections).toEqual(DEFAULT_STOREFRONT_THEME.sections);
+  });
+
+  it('limits saved theme variants and rejects duplicate names', () => {
+    const variants = Array.from({ length: 8 }, (_, index) => ({
+      id: 'theme-' + index, name: 'Theme ' + index, preset: 'atelier' as const,
+      accent: 'forest' as const, brand: DEFAULT_STOREFRONT_THEME.brand
+    }));
+    const full = { ...DEFAULT_STOREFRONT_THEME, savedThemes: variants };
+    expect(saveStorefrontThemeVariant(full, 'Ninth', 'theme-9')).toBe(full);
+    expect(saveStorefrontThemeVariant(full, 'Theme 0', 'theme-10')).toBe(full);
+  });
+
+  it('validates page and section composition settings and safe video embeds', () => {
+    const styledPage = { ...DEFAULT_STOREFRONT_THEME.pages[0], background: 'warm', contentWidth: 'narrow' };
+    expect(parseStorefrontPages([styledPage])?.[0]).toMatchObject({ background: 'warm', contentWidth: 'narrow' });
+    const styledSections = DEFAULT_STOREFRONT_THEME.sections.map((section) => section.type === 'hero'
+      ? { ...section, layout: 'split', spacing: 'spacious' }
+      : section);
+    expect(parseStorefrontSections(styledSections)?.[0]).toMatchObject({ layout: 'split', spacing: 'spacious' });
+    const withSpacing = styledSections.map((section) => section.type === 'hero'
+      ? { ...section, marginTop: 24, marginBottom: 32, paddingTop: 40, paddingBottom: 44 }
+      : section);
+    expect(parseStorefrontSections(withSpacing)?.[0]).toMatchObject({ marginTop: 24, marginBottom: 32, paddingTop: 40, paddingBottom: 44 });
+    expect(parseStorefrontSections(withSpacing.map((section) => section.type === 'hero' ? { ...section, paddingTop: 121 } : section))).toBeNull();
+    expect(normalizeStorefrontVideoUrl('https://youtu.be/dQw4w9WgXcQ')).toBe('https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ');
+    expect(normalizeStorefrontVideoUrl('https://youtube.com.evil.test/watch?v=dQw4w9WgXcQ')).toBeNull();
+    expect(normalizeStorefrontVideoUrl('javascript:alert(1)')).toBeNull();
+  });
+
+
+  it('recognizes gallery assets as published storefront media references', () => {
+    const galleryAssetId = '12345678-1234-4234-8234-123456789abc';
+    const theme = {
+      ...DEFAULT_STOREFRONT_THEME,
+      sections: DEFAULT_STOREFRONT_THEME.sections.map((section) => section.type === 'featured_products'
+        ? { ...section, galleryAssetIds: [galleryAssetId] }
+        : section)
+    };
+    expect(storefrontThemeReferencesAsset(theme, galleryAssetId)).toBe(true);
+    expect(storefrontThemeReferencesAsset(theme, '12345678-1234-4234-8234-123456789abd')).toBe(false);
+  });
+
   it('returns the default for a store without a saved design', () => {
     expect(getStorefrontTheme({}, 'store-a')).toEqual(DEFAULT_STOREFRONT_THEME);
   });
@@ -250,4 +309,45 @@ describe('storefront theme settings', () => {
       accent: 'url(javascript:alert(1))'
     }))).toBeNull();
   });
+  it('validates SEO metadata, indexing settings and safe store redirects', () => {
+    const theme = {
+      ...DEFAULT_STOREFRONT_THEME,
+      seo: {
+        title: 'Northstar store',
+        description: 'Thoughtful products for everyday life.',
+        canonicalUrl: 'https://shop.example.test/',
+        openGraphImageUrl: 'https://cdn.example.test/social.jpg',
+        indexingEnabled: false
+      },
+      redirects: [{ id: 'redirect-old', from: '/old-page', to: '/about', permanent: true }],
+      pages: [{
+        ...DEFAULT_STOREFRONT_THEME.pages[0],
+        seoTitle: 'Meet Northstar',
+        seoDescription: 'Our story and values.',
+        canonicalUrl: 'https://shop.example.test/our-story',
+        openGraphImageUrl: 'https://cdn.example.test/story.jpg',
+        indexingEnabled: true
+      }]
+    };
+    const parsed = parseStorefrontTheme(theme);
+    expect(parsed?.seo.indexingEnabled).toBe(false);
+    expect(parsed?.redirects[0]).toMatchObject({ from: '/old-page', to: '/about', permanent: true });
+    expect(parsed?.pages[0]).toMatchObject({ seoTitle: 'Meet Northstar', indexingEnabled: true });
+
+    expect(parseStorefrontTheme({ ...theme, seo: { ...theme.seo, canonicalUrl: 'javascript:alert(1)' } })).toBeNull();
+    expect(parseStorefrontTheme({ ...theme, redirects: [{ id: 'bad', from: '//evil.test', to: '/about', permanent: true }] })).toBeNull();
+    expect(parseStorefrontTheme({ ...theme, redirects: [{ id: 'bad', from: '/old-page', to: '/old-page', permanent: true }] })).toBeNull();
+  });
+
+  it('rejects redirect cycles that could trap storefront visitors', () => {
+    const theme = {
+      ...DEFAULT_STOREFRONT_THEME,
+      redirects: [
+        { id: 'redirect-a', from: '/old-a', to: '/old-b', permanent: true },
+        { id: 'redirect-b', from: '/old-b', to: '/old-a', permanent: true }
+      ]
+    };
+    expect(parseStorefrontTheme(theme)).toBeNull();
+  });
+
 });

@@ -53,6 +53,7 @@ async function api(path: string, init: RequestInit = {}) {
   const response = await fetch(`${supabaseUrl}/rest/v1/${path}`, {
     ...init,
     headers,
+    redirect: 'error',
     signal: init.signal ?? AbortSignal.timeout(12000)
   });
   const text = await response.text();
@@ -112,6 +113,7 @@ async function verifyTransaction(event: WebhookEvent, expected: ExpectedPayment)
     method: "GET",
     headers: { Authorization: `Bearer ${secret}` },
     cache: "no-store",
+    redirect: "error",
     signal: AbortSignal.timeout(12000)
   });
   if (!response.ok) throw new Error(`${event.provider} verification API returned ${response.status}.`);
@@ -248,6 +250,7 @@ async function verifyByReference(job: ReconciliationJob): Promise<VerifiedTransa
     method: "GET",
     headers: { Authorization: `Bearer ${secret}` },
     cache: "no-store",
+    redirect: "error",
     signal: AbortSignal.timeout(12000)
   });
   if (!response.ok) throw new Error(`${job.provider} reconciliation API returned ${response.status}.`);
@@ -385,6 +388,7 @@ async function bookClaimedShipment(shipment: ClaimedShipment, apiKey: string): P
         courier_id: shipment.courier_id
       }),
       cache: "no-store",
+      redirect: "error",
       signal: AbortSignal.timeout(15000)
     });
   } catch {
@@ -505,6 +509,7 @@ async function syncShipmentTracking() {
       method: "GET",
       headers: { Authorization: `Bearer ${apiKey}`, Accept: "application/json" },
       cache: "no-store",
+      redirect: "error",
       signal: AbortSignal.timeout(12000)
     });
     if (!response.ok) throw new Error(`Shipbubble tracking API returned HTTP ${response.status}.`);

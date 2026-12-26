@@ -66,6 +66,14 @@ jobs:
         run: npx playwright install --with-deps chromium
       - name: Run public and merchant-lifecycle browser acceptance tests
         run: npm run test:e2e
+      - name: Upload Playwright failure diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-diagnostics
+          path: test-results/
+          if-no-files-found: warn
+          retention-days: 7
       - name: Stop disposable local Supabase
         if: always() && steps.supabase-cli.outcome == 'success'
         run: supabase stop --no-backup

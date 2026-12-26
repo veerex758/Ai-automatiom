@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { normalizeProductCategory, parseProductTags } from './catalogue-taxonomy';
+import { makeCatalogueSlug, normalizeProductCategory, parseProductTags } from './catalogue-taxonomy';
 
 describe('normalizeProductCategory', () => {
   it('trims and collapses whitespace', () => {
@@ -38,5 +38,18 @@ describe('parseProductTags', () => {
   it('rejects markup and unsupported punctuation in tags', () => {
     expect(parseProductTags('<script>')).toBeUndefined();
     expect(parseProductTags('bad,tag!')).toBeUndefined();
+  });
+});
+
+
+describe('makeCatalogueSlug', () => {
+  it('normalizes spacing, accents and punctuation into a stable slug', () => {
+    expect(makeCatalogueSlug('  Men’s Footwear & Accessories  ')).toBe('men-s-footwear-accessories');
+    expect(makeCatalogueSlug('Café & Kitchen')).toBe('cafe-kitchen');
+  });
+
+  it('rejects names that cannot produce a usable slug', () => {
+    expect(makeCatalogueSlug('!!!')).toBeUndefined();
+    expect(makeCatalogueSlug('---')).toBeUndefined();
   });
 });
