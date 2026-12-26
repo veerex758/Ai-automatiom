@@ -76,7 +76,7 @@ export default async function PublicProductPage({ params }: Props) {
             productTitle={data.product.title} productDescription={data.product.description}
             variants={data.product.variants} publicUrl={publicUrl} />
           {data.product.tags.length ? <div className="public-product-tags">{data.product.tags.map((tag) => <span key={tag}>{tag}</span>)}</div> : null}
-          <p className="fine-print">Checkout is completed on the merchant's own Commerce storefront. Delivery price and timing are confirmed at checkout.</p>
+          <p className="fine-print">Checkout is completed on the merchant&apos;s own Commerce storefront. Delivery price and timing are confirmed at checkout.</p>
         </section>
       </div>
       <section className="public-product-reviews">
