@@ -72,7 +72,7 @@ export default async function MarketingPage(){
           <input type="hidden" name="enabled" value={store.discovery_enabled?'false':'true'}/>
           <button className="secondary-button" type="submit">{store.discovery_enabled?'Remove from Discover':'List in Discover'}</button>
         </form>:null}
-        <Link className="text-link" href={\`/s/\${workspace.slug}/\${store.slug}\`} target="_blank">Open store</Link>
+        <Link className="text-link" href={`/s/${workspace.slug}/${store.slug}`} target="_blank">Open store</Link>
       </article>)}
       {!canManageMarketplace?<p className="fine-print">Only workspace owners and admins can change discovery participation.</p>:null}
     </section>
