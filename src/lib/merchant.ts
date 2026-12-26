@@ -1,5 +1,7 @@
 import { redirect } from 'next/navigation';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
+import { getActiveWorkspaceMembership } from '@/lib/merchant-workspace';
+import type { MerchantRole } from '@/lib/merchant-permissions';
 
 export async function getMerchantContext() {
   const supabase = await createSupabaseServerClient();
@@ -9,46 +11,48 @@ export async function getMerchantContext() {
     redirect('/login');
   }
 
-  const { data: membership, error: membershipError } = await supabase
-    .from('commerce_workspace_members')
-    .select('workspace_id, role')
-    .eq('user_id', user.id)
-    .order('created_at', { ascending: true })
-    .limit(1)
-    .maybeSingle();
-
-  if (membershipError) {
-    throw new Error('Your workspace membership could not be loaded.');
-  }
+  const { membership, memberships } = await getActiveWorkspaceMembership(supabase, user.id);
 
   if (!membership) {
     redirect('/onboarding');
   }
 
-  const { data: workspace, error: workspaceError } = await supabase
+  const workspaceIds = [...new Set(memberships.map((item) => item.workspace_id))];
+  const { data: workspaceRows, error: workspacesError } = await supabase
     .from('commerce_workspaces')
-    .select('id, name, slug, default_currency')
-    .eq('id', membership.workspace_id)
-    .single();
+    .select('id,name,slug,default_currency,public_id')
+    .in('id', workspaceIds);
 
-  if (workspaceError || !workspace) {
-    throw new Error('Your commerce workspace could not be loaded.');
+  if (workspacesError || !workspaceRows) {
+    throw new Error('Your commerce workspaces could not be loaded.');
   }
 
-  // These lookups are deliberately optional during staged rollout. The new
-  // migration backfills every current user and workspace before these IDs
-  // become part of the normal merchant experience.
-  const [accountResult, businessResult] = await Promise.all([
-    supabase.from('commerce_accounts').select('account_id').eq('user_id', user.id).maybeSingle(),
-    supabase.from('commerce_workspaces').select('public_id').eq('id', workspace.id).maybeSingle()
+  const workspace = workspaceRows.find((item) => item.id === membership.workspace_id);
+  if (!workspace) {
+    throw new Error('Your active commerce workspace could not be loaded.');
+  }
+
+  const membershipRoles = new Map(memberships.map((item) => [item.workspace_id, item.role]));
+  const availableWorkspaces = workspaceRows
+    .map((item) => ({
+      id: item.id,
+      name: item.name,
+      slug: item.slug,
+      role: membershipRoles.get(item.id) ?? 'staff'
+    }))
+    .sort((a, b) => a.name.localeCompare(b.name));
+
+  const [accountResult] = await Promise.all([
+    supabase.from('commerce_accounts').select('account_id').eq('user_id', user.id).maybeSingle()
   ]);
 
   return {
     supabase,
     user,
     workspace,
+    availableWorkspaces,
     accountId: accountResult.data?.account_id ?? null,
-    businessId: businessResult.data?.public_id ?? null,
-    role: membership.role as 'owner' | 'admin' | 'manager' | 'cashier' | 'staff'
+    businessId: workspace.public_id ?? null,
+    role: membership.role as MerchantRole
   };
 }

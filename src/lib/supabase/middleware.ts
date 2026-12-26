@@ -2,16 +2,15 @@ import { createServerClient } from '@supabase/ssr';
 import { NextResponse, type NextRequest } from 'next/server';
 import { getCommerceSupabasePublicConfig } from './config';
 
-export async function updateSupabaseSession(request: NextRequest) {
+/** Refresh the merchant session on the selected pass-through or rewrite response. */
+export async function updateSupabaseSession(
+  request: NextRequest,
+  createResponse: () => NextResponse = () => NextResponse.next({ request })
+) {
   const config = getCommerceSupabasePublicConfig();
+  if (!config) return createResponse();
 
-  // Public landing and auth screens remain testable before project credentials are configured.
-  if (!config) {
-    return NextResponse.next({ request });
-  }
-
-  let response = NextResponse.next({ request });
-
+  let response = createResponse();
   const supabase = createServerClient(config.url, config.publishableKey, {
     cookies: {
       getAll() {
@@ -22,13 +21,12 @@ export async function updateSupabaseSession(request: NextRequest) {
           request.cookies.set(name, value);
         });
 
-        response = NextResponse.next({ request });
+        // Rebuild the same response shape (rewrite or pass-through) after
+        // mutating request cookies, then attach refreshed session cookies.
+        response = createResponse();
         cookiesToSet.forEach(({ name, value, options }) => {
           response.cookies.set(name, value, options);
         });
-
-        // @supabase/ssr v0.10+ supplies cache-control headers when a session is refreshed.
-        // Apply them to the response to prevent one merchant's refreshed session being cached for another.
         Object.entries(cacheHeaders).forEach(([name, value]) => {
           response.headers.set(name, value);
         });

@@ -129,6 +129,15 @@ export async function POST(request: Request) {
       : 'The verified WhatsApp connection could not be saved.' }, { status: saveError.code === '23505' ? 409 : 503 });
   }
 
+  const { error: socialChannelError } = await admin.rpc('sync_commerce_social_whatsapp_channel', {
+    p_workspace_id: context.workspace.id
+  });
+  if (socialChannelError) {
+    return NextResponse.json({
+      error: 'Meta connection was verified and encrypted, but the unified social channel could not be synchronized. Do not reconnect; review the integration status.'
+    }, { status: 503 });
+  }
+
   await admin.from('commerce_audit_logs').insert({
     workspace_id: context.workspace.id,
     actor_user_id: context.user.id,
@@ -166,6 +175,12 @@ export async function DELETE(request: Request) {
 
   const { error } = await admin.from('commerce_whatsapp_integrations').delete().eq('workspace_id', context.workspace.id);
   if (error) return NextResponse.json({ error: 'The WhatsApp connection could not be disconnected.' }, { status: 503 });
+  const { error: socialDisconnectError } = await admin.rpc('sync_commerce_social_whatsapp_channel', {
+    p_workspace_id: context.workspace.id
+  });
+  if (socialDisconnectError) {
+    return NextResponse.json({ error: 'WhatsApp was disconnected, but Social Commerce channel status could not be updated.' }, { status: 503 });
+  }
   await admin.from('commerce_audit_logs').insert({
     workspace_id: context.workspace.id, actor_user_id: context.user.id,
     action: 'whatsapp.integration_disconnected', entity_type: 'whatsapp_integration', entity_id: null,

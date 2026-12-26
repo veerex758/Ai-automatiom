@@ -22,3 +22,11 @@ export function getConfiguredPaymentProviderSecret(
   const webhookReady = Boolean(process.env.FLUTTERWAVE_WEBHOOK_SECRET_HASH);
   return secret && webhookReady ? secret : null;
 }
+
+/**
+ * Keep online payment creation disabled until the durable webhook worker and
+ * its schedule have been deployed and verified for this environment.
+ */
+export function isCommercePaymentWorkerEnabled(): boolean {
+  return process.env.COMMERCE_PAYMENT_WORKER_ENABLED === 'true';
+}

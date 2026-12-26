@@ -1,12 +1,14 @@
 import { createHmac } from 'node:crypto';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { enqueueCommercePaymentWebhook } = vi.hoisted(() => ({
-  enqueueCommercePaymentWebhook: vi.fn()
+const { enqueueCommercePaymentWebhook, recordCommerceIntegrationWebhook } = vi.hoisted(() => ({
+  enqueueCommercePaymentWebhook: vi.fn(),
+  recordCommerceIntegrationWebhook: vi.fn()
 }));
 
 vi.mock('@/lib/payments/service', () => ({
-  enqueueCommercePaymentWebhook
+  enqueueCommercePaymentWebhook,
+  recordCommerceIntegrationWebhook
 }));
 
 import { POST } from './route';
@@ -33,6 +35,7 @@ function signedRequest(body: string, overrides: Record<string, string> = {}) {
 describe('POST /api/webhooks/paystack', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    recordCommerceIntegrationWebhook.mockResolvedValue(true);
     process.env.PAYSTACK_SECRET_KEY = apiSecret;
     process.env.PAYSTACK_WEBHOOK_SECRETS = signingSecret;
   });
@@ -48,6 +51,7 @@ describe('POST /api/webhooks/paystack', () => {
 
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ received: true, queued: true });
+    expect(recordCommerceIntegrationWebhook).toHaveBeenCalledWith({ provider: 'paystack', reference: 'commerce-ref-1', transactionId: '8123' });
     expect(enqueueCommercePaymentWebhook).toHaveBeenCalledWith(expect.objectContaining({
       provider: 'paystack',
       eventId: 'charge.success:8123',

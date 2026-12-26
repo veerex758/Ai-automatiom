@@ -14,6 +14,12 @@ export async function createSupabaseServerClient() {
   const cookieStore = await cookies();
 
   return createServerClient(config.url, config.publishableKey, {
+    // Authenticated PostgREST responses contain tenant-scoped data. Never let
+    // the Next.js Data Cache reuse a membership, role or business query across
+    // requests; browser/server session cookies are part of the security boundary.
+    global: {
+      fetch: (input, init) => fetch(input, { ...init, cache: 'no-store' })
+    },
     cookies: {
       getAll() {
         return cookieStore.getAll();

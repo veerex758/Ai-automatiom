@@ -53,6 +53,16 @@ begin
     'd8800000-0000-4000-8000-000000000101',
     'new-staff@example.invalid','staff',repeat('b',64)
   );
+  -- Operational roles exposed by the Team screen must remain invitable after
+  -- the multi-business migration replaces the invitation RPC.
+  perform public.create_commerce_workspace_invitation(
+    'd8800000-0000-4000-8000-000000000101',
+    'new-cashier@example.invalid','cashier',repeat('6',64)
+  );
+  perform public.create_commerce_workspace_invitation(
+    'd8800000-0000-4000-8000-000000000101',
+    'new-finance-manager@example.invalid','finance_manager',repeat('7',64)
+  );
   select id into v_revoked_invite
   from public.create_commerce_workspace_invitation(
     'd8800000-0000-4000-8000-000000000101',
@@ -67,6 +77,12 @@ begin
   from public.create_commerce_workspace_invitation(
     'd8800000-0000-4000-8000-000000000101',
     'unverified@example.invalid','staff',repeat('e',64)
+  );
+
+  -- A member of Workspace B may also be invited into this distinct workspace.
+  perform public.create_commerce_workspace_invitation(
+    'd8800000-0000-4000-8000-000000000101',
+    'second-owner@example.invalid','staff',repeat('9',64)
   );
 
   v_denied := false;
@@ -113,6 +129,16 @@ begin
   ) then
     raise exception 'Invite token hash or seven-day expiry was not persisted';
   end if;
+  if not exists (
+    select 1 from public.commerce_workspace_invitations
+    where email='new-cashier@example.invalid' and role='cashier'
+      and token_hash=repeat('6',64) and status='pending'
+  ) then raise exception 'Cashier invitation role was rejected or not persisted'; end if;
+  if not exists (
+    select 1 from public.commerce_workspace_invitations
+    where email='new-finance-manager@example.invalid' and role='finance_manager'
+      and token_hash=repeat('7',64) and status='pending'
+  ) then raise exception 'Finance manager invitation role was rejected or not persisted'; end if;
 end;
 $invite_hash_check$;
 
@@ -131,7 +157,7 @@ begin
   select count(id) into v_count
   from public.commerce_workspace_invitations
   where workspace_id='d8800000-0000-4000-8000-000000000101';
-  if v_count <> 5 then raise exception 'Workspace admin cannot filter and read its invitations'; end if;
+  if v_count <> 8 then raise exception 'Workspace admin can see % invitations; expected 8', v_count; end if;
 end;
 $$;
 
@@ -183,6 +209,39 @@ begin
   exception when no_data_found then v_denied := true;
   end;
   if not v_denied then raise exception 'Accepted invite was reusable'; end if;
+end;
+$$;
+
+-- An account that already owns Workspace B may join Workspace A without
+-- losing its owner membership in Workspace B.
+select set_config('request.jwt.claim.sub','d8800000-0000-4000-8000-000000000009',true);
+select set_config('request.jwt.claims','{"sub":"d8800000-0000-4000-8000-000000000009","role":"authenticated","aud":"authenticated"}',true);
+
+do $$
+declare
+  v_workspace uuid;
+  v_count integer;
+begin
+  v_workspace := public.accept_commerce_workspace_invitation(repeat('9',64));
+  if v_workspace <> 'd8800000-0000-4000-8000-000000000101'::uuid then
+    raise exception 'Existing member accepted an invitation into the wrong workspace';
+  end if;
+  if not exists (
+    select 1 from public.commerce_workspace_members
+    where workspace_id = 'd8800000-0000-4000-8000-000000000102'
+      and user_id = 'd8800000-0000-4000-8000-000000000009'
+      and role = 'owner'
+  ) then raise exception 'Existing Workspace B owner membership was lost'; end if;
+  if not exists (
+    select 1 from public.commerce_workspace_members
+    where workspace_id = 'd8800000-0000-4000-8000-000000000101'
+      and user_id = 'd8800000-0000-4000-8000-000000000009'
+      and role = 'staff'
+  ) then raise exception 'Existing member did not receive the invited Workspace A role'; end if;
+  select count(*) into v_count from public.commerce_workspaces;
+  if v_count <> 2 then
+    raise exception 'Multi-workspace member can read % workspaces; expected 2', v_count;
+  end if;
 end;
 $$;
 

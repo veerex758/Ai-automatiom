@@ -4,6 +4,7 @@ import { createSupabaseServerClient } from '@/lib/supabase/server';
 import { createCommercePaymentService } from '@/lib/payments/service';
 import { formatMinorAmount } from '@/lib/money';
 import GuestPaymentRetry from './guest-payment-retry';
+import DeliveryHandoffCode from './delivery-handoff-code';
 
 export const dynamic = 'force-dynamic';
 export const metadata = { robots: { index: false, follow: false } };
@@ -16,7 +17,9 @@ type PublicShipmentEvent = {
   happened_at: string | null;
 };
 type PublicShipment = {
+  id: string;
   status: string;
+  provider_delivered_at?: string | null;
   courier_name: string | null;
   tracking_reference: string | null;
   tracking_url: string | null;
@@ -97,6 +100,12 @@ export default async function GuestOrderStatusPage({ params }: Props) {
                   <span>Shipment status</span><strong>{shipment.status.replaceAll('_', ' ')}</strong>
                   {shipment.tracking_reference ? <><span>Tracking reference</span><strong>{shipment.tracking_reference}</strong></> : null}
                 </div>
+                {shipment.status === 'out_for_delivery' ? (
+                  <DeliveryHandoffCode publicToken={publicToken} shipmentId={shipment.id} />
+                ) : null}
+                {shipment.provider_delivered_at && shipment.status !== 'delivered' ? (
+                  <p className="notice-info">The courier has reported delivery. Your seller is waiting for the SMS handoff code to confirm you received the parcel.</p>
+                ) : null}
                 {shipment.tracking_url
                   ? <a className="primary-button full-width" href={shipment.tracking_url} target="_blank" rel="noreferrer">Track your delivery</a>
                   : <p className="muted">The courier has not supplied a public tracking link yet.</p>}
@@ -129,7 +138,7 @@ export default async function GuestOrderStatusPage({ params }: Props) {
           </>
         ) : null}
         <a className="secondary-button full-width" href={'/order-status/' + publicToken}>Refresh order status</a>
-        <p className="fine-print">This private link shows order status only. It does not display your contact or payment details.</p>
+        <p className="fine-print">This private link shows order status only. It does not display your contact or payment details. The handoff code is sent to the saved delivery phone, not shown on this page.</p>
       </section>
     </main>
   );

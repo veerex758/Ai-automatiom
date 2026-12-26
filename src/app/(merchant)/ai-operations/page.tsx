@@ -5,7 +5,10 @@ import AgentOperationsClient, { type AgentApprovalView } from './agent-operation
 
 export const dynamic = 'force-dynamic';
 
-export default async function AiOperationsPage() {
+type Props = { searchParams: Promise<{ prompt?: string }> };
+
+export default async function AiOperationsPage({ searchParams }: Props) {
+  const params = await searchParams;
   const { supabase, workspace, user, role } = await getMerchantContext();
   if (!canManageCatalogue(role)) redirect('/dashboard');
 
@@ -18,7 +21,7 @@ export default async function AiOperationsPage() {
   return (
     <>
       <div className="page-heading">
-        <div><p className="eyebrow">ASSISTED COMMERCE OPERATIONS</p><h1>AI operations</h1><p className="muted">Ask the agent to investigate catalogue and inventory tasks. Every write is proposed first and requires a separate owner/admin approval.</p></div>
+        <div><p className="eyebrow">ASSISTED COMMERCE OPERATIONS</p><h1>AI operations</h1><p className="muted">Ask the agent to prepare product creation or edits, price/status changes, stock corrections and replenishment rules. Every write is reviewed first and requires approval from a different owner/admin.</p></div>
       </div>
       {error ? <p className="notice-info">The approval workflow migration has not been applied to this database yet. The agent remains unavailable until the migration passes database CI.</p> : null}
       <AgentOperationsClient
@@ -26,6 +29,8 @@ export default async function AiOperationsPage() {
         workspaceName={workspace.name}
         userId={user.id}
         canDecide={role === 'owner' || role === 'admin'}
+        defaultCurrency={workspace.default_currency}
+        initialPrompt={typeof params.prompt === 'string' ? params.prompt.slice(0, 1800) : ''}
       />
     </>
   );

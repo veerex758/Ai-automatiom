@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { NextResponse } from 'next/server';
-import { verifyPaystackSignature } from '@/lib/payments/signatures';
-import { enqueueCommercePaymentWebhook } from '@/lib/payments/service';
+import { combinePaystackWebhookSigningSecrets, verifyPaystackSignature } from '@/lib/payments/signatures';
+import { enqueueCommercePaymentWebhook, recordCommerceIntegrationWebhook } from '@/lib/payments/service';
 
 type PaystackWebhook = { event?: unknown; data?: { id?: unknown; reference?: unknown } };
 
@@ -43,7 +43,7 @@ export async function POST(request: Request) {
     rawBody,
     request.headers,
     process.env.PAYSTACK_SECRET_KEY,
-    process.env.PAYSTACK_WEBHOOK_SECRETS
+    combinePaystackWebhookSigningSecrets(process.env.PAYSTACK_WEBHOOK_SECRETS, process.env.PAYSTACK_SANDBOX_WEBHOOK_SECRETS)
   );
   if (!valid) return NextResponse.json({ error: 'Invalid webhook signature.' }, { status: 401 });
 
@@ -68,6 +68,7 @@ export async function POST(request: Request) {
       provider: 'paystack', eventId, transactionId, eventType, reference, paymentStatus,
       payloadSha256: createHash('sha256').update(rawBody).digest('hex')
     });
+    await recordCommerceIntegrationWebhook({ provider: 'paystack', reference, transactionId });
     return NextResponse.json({ received: true, queued: true });
   } catch {
     return NextResponse.json({ error: 'Webhook queue is temporarily unavailable.' }, { status: 503 });

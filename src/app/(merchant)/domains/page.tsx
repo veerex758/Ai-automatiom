@@ -21,9 +21,8 @@ export default async function StoreDomainsPage() {
   try {
     const admin = createCommerceAdminClient();
     const result = await admin.from('commerce_store_domains')
-      .select('id,domain,store_id,status,vercel_verified,dns_verified,required_dns_records,last_checked_at,last_error_code,created_at')
+      .select('id,domain,store_id,status,vercel_verified,dns_verified,required_dns_records,last_checked_at,last_error_code,ssl_status,ssl_valid_from,ssl_expires_at,ssl_fingerprint,ssl_last_checked_at,ssl_error_code,removed_at,created_at')
       .eq('workspace_id', workspace.id)
-      .neq('status', 'removed')
       .order('created_at', { ascending: false });
     if (result.error) setupError = 'The custom-domain migration is not available on this database yet.';
     else domains = (result.data ?? []) as StoreDomainView[];

@@ -34,7 +34,7 @@ function cleanString(value: unknown, min: number, max: number): string | null {
 }
 
 export function parseCommerceAiJson(content: unknown): JsonRecord | null {
-  if (typeof content !== 'string' || content.length > 12000) return null;
+  if (typeof content !== 'string' || content.length > 30000) return null;
   const fence = String.fromCharCode(96).repeat(3);
   const cleaned = content.trim()
     .replace(new RegExp('^' + fence + '(?:json)?\\s*', 'i'), '')

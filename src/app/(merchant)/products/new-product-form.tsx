@@ -25,6 +25,7 @@ export default function NewProductForm({ currency, locations, categories = [] }:
   const [tags, setTags] = useState('');
   const [sku, setSku] = useState('');
   const [price, setPrice] = useState('');
+  const [cost, setCost] = useState('');
   const [initialStock, setInitialStock] = useState('0');
   const [shippingWeight, setShippingWeight] = useState('');
   const [locationId, setLocationId] = useState(locations[0]?.id ?? '');
@@ -107,6 +108,7 @@ export default function NewProductForm({ currency, locations, categories = [] }:
       <label>SKU<input name="sku" value={sku} onChange={(event) => setSku(event.target.value)} maxLength={80} placeholder="Optional stock code" /></label>
       <div className="form-row">
         <label>Price ({currency})<input name="price" value={price} onChange={(event) => setPrice(event.target.value)} inputMode="decimal" required placeholder="e.g. 12500.00" /></label>
+        <label>Unit cost ({currency})<input name="cost" value={cost} onChange={(event) => setCost(event.target.value)} inputMode="decimal" required placeholder="What the business pays per unit" /><small>Used to calculate cost of goods sold and gross profit. Enter zero only when there is genuinely no acquisition cost.</small></label>
         <label>Opening stock<input name="initial_stock" value={initialStock} onChange={(event) => setInitialStock(event.target.value)} type="number" min="0" step="1" required /></label>
       </div>
       <label>Shipping weight (kg)<input name="shipping_weight_kg" value={shippingWeight} onChange={(event) => setShippingWeight(event.target.value)} type="number" min="0.001" max="1000" step="0.001" placeholder="e.g. 0.75" /><small>Required for live courier rates. Use the packed item weight.</small></label>
