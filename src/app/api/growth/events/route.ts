@@ -6,7 +6,7 @@ export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
 const ALLOWED_EVENTS = new Set([
-  'store_view', 'product_view', 'add_to_cart', 'checkout_started', 'coupon_applied'
+  'store_view', 'product_view', 'share_link_clicked', 'add_to_cart', 'checkout_started', 'coupon_applied'
 ]);
 
 function isRecord(value: unknown): value is Record<string, unknown> {
