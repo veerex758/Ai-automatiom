@@ -1,3 +1,4 @@
+import { createHmac } from 'node:crypto';
 import { NextResponse } from 'next/server';
 import { createCommercePaymentService } from '@/lib/payments/service';
 
@@ -35,6 +36,18 @@ export async function POST(request: Request) {
 
   try {
     const supabase = createCommercePaymentService();
+    const secret = process.env.COMMERCE_ANALYTICS_HMAC_SECRET || process.env.COMMERCE_SUPABASE_SECRET_KEY;
+    if (!secret) return NextResponse.json({ error: 'Coupon validation is not configured.' }, { status: 503 });
+    const forwardedFor = request.headers.get('x-forwarded-for')?.split(',')[0]?.trim();
+    const clientAddress = forwardedFor || request.headers.get('x-real-ip') || 'unknown-client';
+    const rateKey = createHmac('sha256', secret).update(clientAddress).digest('hex');
+    const { data: allowed, error: rateLimitError } = await supabase.rpc('consume_commerce_coupon_preview_rate_limit', {
+      p_rate_key: rateKey,
+      p_max_requests: 20
+    });
+    if (rateLimitError || allowed !== true) {
+      return NextResponse.json({ error: 'Too many coupon checks. Please try again shortly.' }, { status: 429 });
+    }
     const { data, error } = await supabase.rpc('preview_commerce_coupon', {
       p_workspace_slug: body.workspace_slug, p_store_slug: body.store_slug,
       p_code: body.code.toUpperCase(), p_items: items
