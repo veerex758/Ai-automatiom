@@ -10,7 +10,7 @@ const TOKEN_PATTERNS: RegExp[] = [
   /\bBearer\s+[A-Za-z0-9._~+/-]{16,}={0,2}/gi
 ];
 
-const ASSIGNMENT_PATTERN = /\b(api[_ -]?key|secret(?:[_ -]?key)?|access[_ -]?token|refresh[_ -]?token|password|client[_ -]?secret|authorization)\s*[:=]\s*(?:"[^"]*"|'[^']*'|[^\s,;]+)/gi;
+const ASSIGNMENT_PATTERN = /\b(api[_ -]?key|secret(?:[_ -]?key)?|access[_ -]?token|refresh[_ -]?token|password|client[_ -]?secret|authorization)\s*[:=]\s*(?:"[^"]*"|'[^']*'|Bearer\s+[A-Za-z0-9._~+/-]{16,}={0,2}|[^\s,;]+)/gi;
 
 export function redactCommerceAiSensitiveText(value: string): string {
   let redacted = value.replace(ASSIGNMENT_PATTERN, (_match, label: string) => label + '=[REDACTED]');
