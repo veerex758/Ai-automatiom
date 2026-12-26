@@ -64,7 +64,7 @@ export default async function OnboardingPage({ searchParams }: Props) {
 
         <section className="auth-card onboarding-card">
           <div className="onboarding-step"><span>01</span><span>Business details</span><span className="onboarding-step-line" /></div>
-          <p className="eyebrow">LET'S GET STARTED</p>
+          <p className="eyebrow">LET&apos;S GET STARTED</p>
           <h1>{firstName ? `Let's set up your business, ${firstName}.` : "Let's set up your business."}</h1>
           <p className="muted">A few details will make this workspace yours. You can update your business settings later.</p>
           {error ? <p className="form-alert" role="alert">We could not create the workspace. Check the business name and workspace address, then try again.</p> : null}
