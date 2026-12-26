@@ -118,7 +118,7 @@ describe('AgentOperationsClient approval controls', () => {
       defaultCurrency="NGN"
       initialPrompt={prompt}
     />);
-    expect(screen.getByLabelText('What should the agent investigate or prepare?')).toHaveValue(prompt);
+    expect((screen.getByLabelText('What should the agent investigate or prepare?') as HTMLTextAreaElement).value).toBe(prompt);
     expect(screen.getByRole('button', { name: 'Ask Commerce agent' })).toBeTruthy();
   });
 
