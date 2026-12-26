@@ -85,7 +85,8 @@ describe('StoreBuilderAssistant', () => {
       onApply={vi.fn()}
     />);
 
-    expect(await screen.findByRole('alert')).toHaveTextContent(/conversation storage is not installed/i);
+    const historyAlert = await screen.findByRole('alert');
+    expect(historyAlert.textContent ?? '').toContain('conversation storage is not installed');
     fireEvent.change(screen.getByLabelText('What should I build or change?'), {
       target: { value: 'Build a modern storefront for my business.' }
     });
