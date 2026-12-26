@@ -82,6 +82,7 @@ export async function GET(request: Request) {
     .eq('workspace_id', membership.workspace_id)
     .eq('user_id', user.id)
     .eq('assistant_type', 'store_builder')
+    .eq('store_id', storeId)
     .order('last_message_at', { ascending: false })
     .limit(1)
     .maybeSingle();
@@ -210,6 +211,7 @@ export async function POST(request: Request) {
       .eq('workspace_id', membership.workspace_id)
       .eq('user_id', user.id)
       .eq('assistant_type', 'store_builder')
+      .eq('store_id', storeId)
       .maybeSingle();
     if (existingConversationError || !existingConversation) {
       return error('That conversation is not available in this workspace.', 404);
@@ -222,6 +224,7 @@ export async function POST(request: Request) {
       .eq('workspace_id', membership.workspace_id)
       .eq('user_id', user.id)
       .eq('assistant_type', 'store_builder')
+      .eq('store_id', storeId)
       .order('last_message_at', { ascending: false })
       .limit(1)
       .maybeSingle();
@@ -235,6 +238,7 @@ export async function POST(request: Request) {
           workspace_id: membership.workspace_id,
           user_id: user.id,
           assistant_type: 'store_builder',
+          store_id: storeId,
           title: safeCurrentMessage.slice(0, 120)
         })
         .select('id')
