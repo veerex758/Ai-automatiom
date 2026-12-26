@@ -287,6 +287,21 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
     });
     expect(productInsertError).toBeNull();
 
+    const { data: visibleMemberships, error: membershipReadError } = await authenticatedClient
+      .from('commerce_workspace_members')
+      .select('workspace_id,role')
+      .eq('user_id', ownerUserId);
+    expect(membershipReadError).toBeNull();
+    expect(visibleMemberships?.map((item) => item.workspace_id)).toContain(workspaceId);
+    expect(visibleMemberships?.map((item) => item.workspace_id)).toContain(additionalWorkspaceId);
+
+    const { data: visibleWorkspaces, error: workspaceReadError } = await authenticatedClient
+      .from('commerce_workspaces')
+      .select('id')
+      .in('id', [workspaceId, additionalWorkspaceId]);
+    expect(workspaceReadError).toBeNull();
+    expect(visibleWorkspaces?.map((item) => item.id)).toEqual(expect.arrayContaining([workspaceId, additionalWorkspaceId]));
+
     const { data: privateConversation, error: conversationInsertError } = await authenticatedClient
       .from('commerce_ai_conversations')
       .insert({
