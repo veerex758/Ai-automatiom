@@ -19,7 +19,7 @@ set local role authenticated;
 select set_config('request.jwt.claim.sub','fa280000-0000-4000-8000-000000000002',true);
 select set_config('request.jwt.claims','{"sub":"fa280000-0000-4000-8000-000000000002","role":"authenticated","aud":"authenticated"}',true);
 
-insert into public.commerce_ai_conversations(id,workspace_id,user_id,title)
+insert into public.commerce_ai_conversations(id,workspace_id,user_id,title,assistant_type)
 values ('fa280000-0000-4000-8000-000000000201','fa280000-0000-4000-8000-000000000101','fa280000-0000-4000-8000-000000000002','Inventory planning','operations'),
   ('fa280000-0000-4000-8000-000000000202','fa280000-0000-4000-8000-000000000101','fa280000-0000-4000-8000-000000000002','Store design','store_builder');
 
