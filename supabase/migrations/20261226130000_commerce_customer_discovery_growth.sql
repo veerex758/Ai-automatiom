@@ -17,7 +17,7 @@ as $$
   select
     coalesce(nullif(trim(both '-' from regexp_replace(lower(coalesce(p_title,'')), '[^a-z0-9]+', '-', 'g')), ''), 'product')
     || '-' || substr(replace(p_id::text, '-', ''), 1, 8);
-$$fn$;
+$;
 revoke all on function commerce_private.make_commerce_product_public_slug(text,uuid) from public, anon;
 grant execute on function commerce_private.make_commerce_product_public_slug(text,uuid) to authenticated, service_role;
 
@@ -42,7 +42,7 @@ begin
   end if;
   return new;
 end;
-$$fn$;
+$;
 revoke all on function commerce_private.assign_commerce_product_public_slug() from public, anon, authenticated, service_role;
 
 drop trigger if exists commerce_products_public_slug_guard on public.commerce_products;
@@ -152,7 +152,7 @@ as $$
     e.updated_at desc,e.product_id
   limit greatest(1,least(coalesce(p_limit,24),48))
   offset greatest(0,least(coalesce(p_offset,0),5000));
-$$fn$;
+$;
 revoke all on function commerce_private.search_commerce_discovery(text,text,text,integer,integer) from public, anon, authenticated;
 grant execute on function commerce_private.search_commerce_discovery(text,text,text,integer,integer) to anon, authenticated, service_role;
 
@@ -184,7 +184,7 @@ stable
 set search_path = ''
 as $$
   select * from commerce_private.search_commerce_discovery(p_query,p_category,p_sort,p_limit,p_offset);
-$$fn$;
+$;
 revoke all on function public.get_commerce_discovery(text,text,text,integer,integer) from public;
 grant execute on function public.get_commerce_discovery(text,text,text,integer,integer) to anon, authenticated;
 
@@ -264,14 +264,14 @@ begin
 exception when others then
   return jsonb_build_object('ok',false,'error','review_submission_failed');
 end;
-$$fn$;
+$;
 revoke all on function commerce_private.submit_guest_commerce_product_review(text,uuid,integer,text,text) from public,anon,authenticated;
 grant execute on function commerce_private.submit_guest_commerce_product_review(text,uuid,integer,text,text) to service_role;
 
 create or replace function public.submit_guest_commerce_product_review(p_public_token text,p_order_item_id uuid,p_rating integer,p_title text,p_body text)
 returns jsonb language sql security invoker set search_path='' as $$
   select commerce_private.submit_guest_commerce_product_review(p_public_token,p_order_item_id,p_rating,p_title,p_body);
-$$fn$;
+$;
 revoke all on function public.submit_guest_commerce_product_review(text,uuid,integer,text,text) from public,anon,authenticated;
 grant execute on function public.submit_guest_commerce_product_review(text,uuid,integer,text,text) to service_role;
 
@@ -394,7 +394,7 @@ as $$
         and greatest(0,il.quantity_on_hand-il.quantity_reserved)>0
     )
   limit 1;
-$$fn$;
+$;
 revoke all on function commerce_private.get_commerce_public_product(text,text,text) from public, anon, authenticated;
 grant execute on function commerce_private.get_commerce_public_product(text,text,text) to anon, authenticated, service_role;
 
@@ -405,7 +405,7 @@ stable
 set search_path = ''
 as $$
   select commerce_private.get_commerce_public_product(p_workspace_slug,p_store_slug,p_public_slug);
-$$fn$;
+$;
 revoke all on function public.get_commerce_public_product(text,text,text) from public;
 grant execute on function public.get_commerce_public_product(text,text,text) to anon, authenticated;
 
@@ -431,7 +431,7 @@ begin
     jsonb_build_object('enabled',p_enabled));
   return true;
 end;
-$$fn$;
+$;
 revoke all on function public.set_commerce_store_discovery_opt_in(uuid,uuid,boolean) from public,anon;
 grant execute on function public.set_commerce_store_discovery_opt_in(uuid,uuid,boolean) to authenticated;
 
@@ -670,7 +670,7 @@ begin
 exception when others then
   return jsonb_build_object('valid',false,'error','coupon_validation_failed');
 end;
-$$fn$;
+$;
 revoke all on function commerce_private.preview_commerce_coupon(text,text,text,jsonb) from public,anon,authenticated;
 grant execute on function commerce_private.preview_commerce_coupon(text,text,text,jsonb) to service_role;
 
@@ -679,7 +679,7 @@ create or replace function public.preview_commerce_coupon(
 )
 returns jsonb language sql security invoker set search_path='' as $$
   select commerce_private.preview_commerce_coupon(p_workspace_slug,p_store_slug,p_code,p_items);
-$$fn$;
+$;
 revoke all on function public.preview_commerce_coupon(text,text,text,jsonb) from public,anon,authenticated;
 grant execute on function public.preview_commerce_coupon(text,text,text,jsonb) to service_role;
 
@@ -757,7 +757,7 @@ begin
 exception when others then
   return jsonb_build_object('valid',false,'error','coupon_reservation_failed');
 end;
-$$fn$;
+$;
 revoke all on function commerce_private.reserve_commerce_coupon(text,text,text,jsonb,text) from public,anon,authenticated;
 grant execute on function commerce_private.reserve_commerce_coupon(text,text,text,jsonb,text) to service_role;
 
@@ -766,7 +766,7 @@ create or replace function public.reserve_commerce_coupon(
 )
 returns jsonb language sql security invoker set search_path='' as $$
   select commerce_private.reserve_commerce_coupon(p_workspace_slug,p_store_slug,p_code,p_items,p_idempotency_key);
-$$fn$;
+$;
 revoke all on function public.reserve_commerce_coupon(text,text,text,jsonb,text) from public,anon,authenticated;
 grant execute on function public.reserve_commerce_coupon(text,text,text,jsonb,text) to service_role;
 
@@ -782,14 +782,14 @@ begin
   where idempotency_key=p_idempotency_key and status='reserved' and order_id is null;
   return true;
 end;
-$$fn$;
+$;
 revoke all on function commerce_private.release_commerce_coupon_reservation(text) from public,anon,authenticated;
 grant execute on function commerce_private.release_commerce_coupon_reservation(text) to service_role;
 
 create or replace function public.release_commerce_coupon_reservation(p_idempotency_key text)
 returns boolean language sql security invoker set search_path='' as $$
   select commerce_private.release_commerce_coupon_reservation(p_idempotency_key);
-$$fn$;
+$;
 revoke all on function public.release_commerce_coupon_reservation(text) from public,anon,authenticated;
 grant execute on function public.release_commerce_coupon_reservation(text) to service_role;
 
@@ -867,14 +867,14 @@ begin
 exception when others then
   return jsonb_build_object('ok',false,'error','coupon_attach_failed');
 end;
-$$fn$;
+$;
 revoke all on function commerce_private.attach_commerce_coupon_to_guest_order(text,text,uuid) from public,anon,authenticated;
 grant execute on function commerce_private.attach_commerce_coupon_to_guest_order(text,text,uuid) to service_role;
 
 create or replace function public.attach_commerce_coupon_to_guest_order(p_public_token text,p_idempotency_key text,p_order_id uuid)
 returns jsonb language sql security invoker set search_path='' as $$
   select commerce_private.attach_commerce_coupon_to_guest_order(p_public_token,p_idempotency_key,p_order_id);
-$$fn$;
+$;
 revoke all on function public.attach_commerce_coupon_to_guest_order(text,text,uuid) from public,anon,authenticated;
 grant execute on function public.attach_commerce_coupon_to_guest_order(text,text,uuid) to service_role;
 
@@ -890,7 +890,7 @@ begin
   end if;
   return new;
 end;
-$$fn$;
+$;
 revoke all on function commerce_private.update_commerce_coupon_on_order_payment() from public,anon,authenticated,service_role;
 drop trigger if exists commerce_orders_coupon_payment_transition on public.commerce_orders;
 create trigger commerce_orders_coupon_payment_transition
