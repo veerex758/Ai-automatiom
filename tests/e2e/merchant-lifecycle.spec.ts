@@ -40,7 +40,7 @@ type TestTable<Row> = { Row: Row; Insert: Partial<Row>; Update: Partial<Row>; Re
 type TestDatabase = {
   public: {
     Tables: {
-      commerce_workspaces: TestTable<{ id: string; slug: string }>;
+      commerce_workspaces: TestTable<{ id: string; name: string; slug: string; default_currency: string; created_by: string }>;
       commerce_workspace_members: TestTable<{ workspace_id: string; user_id: string; role: string }>;
       commerce_customers: TestTable<{ id: string; workspace_id: string; full_name: string | null; email: string | null; phone: string | null }>;
       commerce_products: TestTable<{ id: string; workspace_id: string; title: string; description: string | null; status: string }>;
@@ -53,6 +53,7 @@ type TestDatabase = {
       commerce_payment_attempts: TestTable<{ id: string; workspace_id: string; order_id: string; provider: string; amount_minor: number; currency: string; status: string; verified_at: string | null; cash_tendered_minor: number | null; cash_change_minor: number | null }>;
       commerce_stores: TestTable<{ id: string; workspace_id: string; slug: string }>;
       commerce_sales_channels: TestTable<{ id: string; workspace_id: string; kind: string; settings: Record<string, unknown> }>;
+      commerce_ai_conversations: TestTable<{ id: string; workspace_id: string; user_id: string; assistant_type: 'operations' | 'store_builder'; store_id: string | null; title: string; last_message_at: string; created_at: string; updated_at: string }>;
     };
     Views: Record<never, never>;
     Functions: Record<never, never>;
