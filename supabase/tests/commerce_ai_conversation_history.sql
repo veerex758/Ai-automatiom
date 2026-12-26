@@ -15,18 +15,20 @@ values
   ('fa280000-0000-4000-8000-000000000101','fa280000-0000-4000-8000-000000000001','owner'),
   ('fa280000-0000-4000-8000-000000000101','fa280000-0000-4000-8000-000000000002','manager');
 
-set local role authenticated;
-select set_config('request.jwt.claim.sub','fa280000-0000-4000-8000-000000000002',true);
-select set_config('request.jwt.claims','{"sub":"fa280000-0000-4000-8000-000000000002","role":"authenticated","aud":"authenticated"}',true);
-
 insert into public.commerce_stores(id,workspace_id,name,slug,status)
 values
   ('fa280000-0000-4000-8000-000000000501','fa280000-0000-4000-8000-000000000101','Main store','main-store','active'),
   ('fa280000-0000-4000-8000-000000000502','fa280000-0000-4000-8000-000000000101','Outlet store','outlet-store','active');
 
+set local role authenticated;
+select set_config('request.jwt.claim.sub','fa280000-0000-4000-8000-000000000002',true);
+select set_config('request.jwt.claims','{"sub":"fa280000-0000-4000-8000-000000000002","role":"authenticated","aud":"authenticated"}',true);
+
 insert into public.commerce_ai_conversations(id,workspace_id,user_id,title,assistant_type,store_id)
-values ('fa280000-0000-4000-8000-000000000201','fa280000-0000-4000-8000-000000000101','fa280000-0000-4000-8000-000000000002','Inventory planning','operations'),
-  ('fa280000-0000-4000-8000-000000000202','fa280000-0000-4000-8000-000000000101','fa280000-0000-4000-8000-000000000002','Store design','store_builder');
+values
+  ('fa280000-0000-4000-8000-000000000201','fa280000-0000-4000-8000-000000000101','fa280000-0000-4000-8000-000000000002','Inventory planning','operations',null),
+  ('fa280000-0000-4000-8000-000000000202','fa280000-0000-4000-8000-000000000101','fa280000-0000-4000-8000-000000000002','Main store design','store_builder','fa280000-0000-4000-8000-000000000501'),
+  ('fa280000-0000-4000-8000-000000000203','fa280000-0000-4000-8000-000000000002','fa280000-0000-4000-8000-000000000002','Outlet store design','store_builder','fa280000-0000-4000-8000-000000000502');
 
 insert into public.commerce_ai_conversation_messages(id,workspace_id,conversation_id,user_id,role,content,request_id)
 values ('fa280000-0000-4000-8000-000000000301','fa280000-0000-4000-8000-000000000101',
@@ -43,7 +45,7 @@ begin
   if v_count <> 1 then raise exception 'A user cannot read their own Commerce AI conversation'; end if;
 
   if (select count(*) from public.commerce_ai_conversations where workspace_id='fa280000-0000-4000-8000-000000000101' and assistant_type='operations') <> 1
-    or (select count(*) from public.commerce_ai_conversations where workspace_id='fa280000-0000-4000-8000-000000000101' and assistant_type='store_builder') <> 1 then
+    or (select count(*) from public.commerce_ai_conversations where workspace_id='fa280000-0000-4000-8000-000000000101' and assistant_type='store_builder') <> 2 then
     raise exception 'Operational and Store Builder conversations must have separate assistant scopes';
   end if;
 
