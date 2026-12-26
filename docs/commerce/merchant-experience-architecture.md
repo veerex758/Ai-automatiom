@@ -27,9 +27,9 @@ Each destination should have one primary job and a small number of secondary act
 
 - **Overview:** concise business snapshot, recent activity and a few next steps. Operational identifiers stay behind a disclosure.
 - **Sales / Orders:** list, search and filter orders. A dedicated order detail view should own payment history, fulfilment transitions, delivery proof, returns and refunds rather than expanding every action inside the table.
-- **Catalogue / Products:** catalogue search, status and taxonomy filters. Product creation and editing should use a focused editor with separate sections for product identity, variants, media and stock.
+- **Catalogue / Products:** catalogue search, status and taxonomy filters live on the products page. Product creation has its own `/products/new` route with sections for product details, price and stock, and catalogue/delivery information. Product editing, variants and media remain progressive disclosures on each product row until their dedicated detail route is introduced.
 - **Inventory:** stock levels and locations first; adjustments, transfers, counts and replenishment should be opened as focused tasks with clear confirmation.
-- **Storefront:** store identity and publication overview. Store design, domain connection, sales-channel setup and dispatch/delivery configuration should be distinct tasks or sub-pages.
+- **Storefront:** store identity and publication overview stays on the primary page. Pickup addresses and Nigerian delivery zones are collapsed until needed; store design, domain connection and sales-channel authorisation remain separate focused tasks.
 - **Customers:** customer records and order history. Relationship notes and segmentation belong in the CRM area.
 - **Operations:** shipping, supplier records and purchase orders should each have their own list/detail flow.
 - **Finance:** financial overview first, with payment reconciliation, refunds and accounting reports separated into their own views.
@@ -58,4 +58,4 @@ The dashboard should use the merchant's supplied name when available, prioritise
 
 ## Scope of the navigation refinement
 
-The navigation, responsive menu interaction, semantic application shell, personalised first-workspace welcome and compact dashboard hierarchy are included in this refinement. The page-focus rules above define the next route-by-route UI work; business operations, permissions, payment flows and database behavior must remain unchanged and must not be described as complete unless their own tests and live verification support that claim.
+The navigation, responsive menu interaction, semantic application shell, personalised first-workspace welcome, compact dashboard hierarchy, separated product-creation route, focused product form and collapsible store delivery configuration are included in this refinement. The page-focus rules above define the next route-by-route UI work; business operations, permissions, payment flows and database behavior must remain unchanged and must not be described as complete unless their own tests and live verification support that claim.
