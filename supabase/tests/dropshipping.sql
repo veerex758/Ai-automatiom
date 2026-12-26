@@ -352,19 +352,18 @@ begin
   where workspace_id='e2200000-0000-4000-8000-000000000102'
     and idempotency_key='dropship-order-a-0002';
 
-  begin
-    perform public.save_commerce_shipment_quote(
-      'e2200000-0000-4000-8000-000000000102',
-      v_order_id,
-      'sb_supplier_origin_test_token',
-      '[{"courier_id":"17","courier_name":"Courier One","service_code":"courier-one","service_type":"pickup","customer_price_minor":183000,"provider_charge_minor":40000,"currency":"NGN"}]'::jsonb,
-      987001,987002,current_date + 1,3,1.25,
-      '{"length":30,"width":20,"height":12}'::jsonb
-    );
-    raise exception 'Reseller must not create pickup from its own address for a supplier-origin dropship parcel';
-  exception when check_violation then
-    null;
-  end;
+  if has_table_privilege('authenticated','public.commerce_shipping_quotes','INSERT')
+    or has_table_privilege('authenticated','public.commerce_shipments','INSERT') then
+    raise exception 'Reseller must not insert courier quote or shipment rows directly';
+  end if;
+
+  if has_function_privilege(
+    'authenticated',
+    'public.create_guest_commerce_order_with_shipping_quote(text,text,text,text,text,jsonb,text,text,text,text,uuid,text,text,text,text)',
+    'EXECUTE'
+  ) then
+    raise exception 'Reseller must not execute the service-only checkout quote creation RPC';
+  end if;
 end;
 $$;
 
