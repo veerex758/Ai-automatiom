@@ -7,6 +7,7 @@ import { parseCommerceAiJson } from '@/lib/commerce-ai-drafts';
 import { parseStorefrontThemeJson } from '@/lib/storefront-theme';
 import { buildStoreBuilderAssistantPlan } from '@/lib/store-builder-assistant';
 import { redactCommerceAiSensitiveText, redactCommerceAiValues } from '@/lib/commerce-ai-redaction';
+import { getActiveWorkspaceMembership } from '@/lib/merchant-workspace';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -57,15 +58,12 @@ export async function GET(request: Request) {
   const { data: { user }, error: userError } = await supabase.auth.getUser();
   if (userError || !user) return error('Sign in to restore your Store Builder conversation.', 401);
 
-  const { data: membership, error: membershipError } = await supabase
-    .from('commerce_workspace_members')
-    .select('workspace_id,role')
-    .eq('user_id', user.id)
-    .order('created_at', { ascending: true })
-    .limit(1)
-    .maybeSingle();
-  if (membershipError || !membership || !canManageStores(membership.role as MerchantRole)) {
-    return error('Your authorised Store Builder workspace could not be verified.', 403);
+  let activeWorkspace;
+  try { activeWorkspace = await getActiveWorkspaceMembership(supabase, user.id); }
+  catch { return error('Your authorised Store Builder workspace could not be verified.', 503); }
+  const membership = activeWorkspace.membership;
+  if (!membership || !canManageStores(membership.role as MerchantRole)) {
+    return error('Your active Store Builder workspace could not be verified.', 403);
   }
 
   const { data: store, error: storeError } = await supabase
@@ -148,14 +146,11 @@ export async function POST(request: Request) {
   const { data: { user }, error: userError } = await supabase.auth.getUser();
   if (userError || !user) return error('Sign in to use the AI Store Builder.', 401);
 
-  const { data: membership, error: membershipError } = await supabase
-    .from('commerce_workspace_members')
-    .select('workspace_id,role')
-    .eq('user_id', user.id)
-    .order('created_at', { ascending: true })
-    .limit(1)
-    .maybeSingle();
-  if (membershipError || !membership) return error('Your Commerce workspace could not be verified.', 403);
+  let activeWorkspace;
+  try { activeWorkspace = await getActiveWorkspaceMembership(supabase, user.id); }
+  catch { return error('Your Commerce workspace could not be verified.', 503); }
+  const membership = activeWorkspace.membership;
+  if (!membership) return error('Your active Commerce workspace could not be verified.', 403);
 
   const role = membership.role as MerchantRole;
   if (!canManageStores(role)) return error('Only workspace owners and admins can prepare storefront designs.', 403);
