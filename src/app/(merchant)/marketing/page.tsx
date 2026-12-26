@@ -123,10 +123,10 @@ export default async function MarketingPage(){
       {canManage?<form action={createMarketingCouponAction} className="marketing-form">
         <label>Coupon code<input name="code" required minLength={3} maxLength={32} pattern="[A-Za-z0-9_-]+" placeholder="WELCOME10"/></label>
         <label>Discount type<select name="discount_type" defaultValue="percentage"><option value="percentage">Percentage</option><option value="fixed">Fixed amount (NGN)</option></select></label>
-        <label>Discount value<input name="value" required inputMode="decimal" placeholder="10 = 10% or 1500 = ₦1,500"/></label>
+        <label>Discount value<input name="value" required inputMode="decimal" placeholder="10 = 10% or 1500 = a fixed discount"/></label>
         <label>Store<select name="store_id" defaultValue=""><option value="">All stores in this workspace</option>{stores.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}</select></label>
-        <label>Minimum subtotal (NGN)<input name="minimum_subtotal" inputMode="decimal" defaultValue="0"/></label>
-        <label>Maximum discount (NGN)<input name="maximum_discount" inputMode="decimal"/></label>
+        <label>Minimum subtotal ({workspace.default_currency})<input name="minimum_subtotal" inputMode="decimal" defaultValue="0"/></label>
+        <label>Maximum discount ({workspace.default_currency})<input name="maximum_discount" inputMode="decimal"/></label>
         <label>Total uses<input name="usage_limit" type="number" min="1" max="100000"/></label>
         <label>Expiry<input name="expires_at" type="datetime-local"/></label>
         <button className="primary-button" type="submit">Create coupon</button>
