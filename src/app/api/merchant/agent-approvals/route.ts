@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
 import { canManageCatalogue, canManageTeam, type MerchantRole } from '@/lib/merchant-permissions';
+import { getActiveWorkspaceMembership } from '@/lib/merchant-workspace';
 
 export const dynamic = 'force-dynamic';
 
@@ -20,9 +21,11 @@ async function getContext() {
   }
   const { data: { user }, error: userError } = await supabase.auth.getUser();
   if (userError || !user) return { denied: true as const, status: 401 };
-  const { data: membership, error } = await supabase.from('commerce_workspace_members')
-    .select('workspace_id,role').eq('user_id', user.id).order('created_at').limit(1).maybeSingle();
-  if (error || !membership) return { denied: true as const, status: 403 };
+  let activeWorkspace;
+  try { activeWorkspace = await getActiveWorkspaceMembership(supabase, user.id); }
+  catch { return { denied: true as const, status: 503 }; }
+  const membership = activeWorkspace.membership;
+  if (!membership) return { denied: true as const, status: 403 };
   return { denied: false as const, supabase, user, workspaceId: membership.workspace_id, role: membership.role as MerchantRole };
 }
 
