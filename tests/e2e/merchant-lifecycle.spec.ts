@@ -1140,7 +1140,7 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
     await expect(page.getByRole('heading', { name: 'WhatsApp orders', exact: true })).toBeVisible();
     await page.getByLabel('Customer name').fill('Synthetic WhatsApp Buyer');
     await page.getByLabel('WhatsApp number').fill('+2348012345678');
-    await page.getByLabel('Email (optional)').fill('whatsapp-buyer@example.test');
+    await page.locator('input[name="customer_email"]').fill('whatsapp-buyer@example.test');
     await page.getByLabel('Product').selectOption(baseVariantId!);
     await page.getByLabel('Stock location').selectOption(locationId!);
     await page.getByLabel('Quantity').fill('1');
