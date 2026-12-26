@@ -1066,7 +1066,7 @@ td strong { color: #263b2d; }
 .store-builder-preset input,.store-builder-colour input{position:absolute;opacity:0;width:1px;height:1px;pointer-events:none}
 .store-builder-preset strong{font-size:10px}
 .store-builder-preset small{font-size:8px;line-height:1.4;color:#87938a}
-.store-builder-preset-art{height:69px;border-radius:5px;display:flex;flex-direction:column;gap:5px;padding:8px;overflow:hidden}
+.store-builder-preset-art{height:69px;border-radius:5px;display:flex;flex-direction:column;gap:5px;padding:8px;overflow:hidden;pointer-events:none}
 .store-builder-preset-art i{display:block;width:34%;height:5px;border-radius:3px;background:currentColor;opacity:.45}
 .store-builder-preset-art b{display:block;width:78%;height:12px;border-radius:3px;background:currentColor;opacity:.8}
 .store-builder-preset-art em{display:block;width:45%;height:6px;border-radius:3px;background:currentColor;opacity:.3}
