@@ -37,7 +37,6 @@ export default async function sitemap():Promise<MetadataRoute.Sitemap>{
     const channels=new Map(((channelResult.data??[]) as ChannelRow[]).map(row=>[row.workspace_id,row.settings]));
     const domains=new Map<string,string>();
     for(const row of (domainResult.data??[]) as DomainRow[]) if(!domains.has(row.store_id)) domains.set(row.store_id,row.domain);
-    const eligibleStores=new Set<string>();
     const eligibleStoreKeys=new Set<string>();
     for(const store of stores){
       const workspaceSlug=workspaces.get(store.workspace_id);
@@ -49,7 +48,6 @@ export default async function sitemap():Promise<MetadataRoute.Sitemap>{
       const homeUrl=theme.seo.canonicalUrl||origin+basePath;
       if(theme.seo.indexingEnabled){
         entries.push({url:homeUrl,changeFrequency:'weekly',priority:0.8});
-        eligibleStores.add(store.id);
         if(store.discovery_enabled) eligibleStoreKeys.add(workspaceSlug+':'+store.slug);
       }
       for(const page of theme.pages){
