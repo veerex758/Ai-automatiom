@@ -275,6 +275,35 @@ revoke all on function public.submit_guest_commerce_product_review(text,uuid,int
 grant execute on function public.submit_guest_commerce_product_review(text,uuid,integer,text,text) to service_role;
 
 
+create or replace function commerce_private.get_guest_commerce_review_candidates(p_public_token text)
+returns jsonb
+language sql
+stable
+security definer
+set search_path = ''
+as $
+  select coalesce(jsonb_agg(jsonb_build_object(
+    'order_item_id',oi.id,
+    'product_title',oi.title_snapshot,
+    'review_submitted',exists(select 1 from public.commerce_product_reviews r where r.order_item_id=oi.id)
+  ) order by oi.created_at,oi.id),'[]'::jsonb)
+  from public.commerce_orders o
+  join public.commerce_order_items oi on oi.order_id=o.id and oi.workspace_id=o.workspace_id
+  where o.public_token=p_public_token
+    and o.payment_status='paid'
+    and exists(select 1 from public.commerce_shipments sh
+      where sh.order_id=o.id and sh.workspace_id=o.workspace_id and sh.status='delivered');
+$;
+revoke all on function commerce_private.get_guest_commerce_review_candidates(text) from public,anon,authenticated;
+grant execute on function commerce_private.get_guest_commerce_review_candidates(text) to service_role;
+
+create or replace function public.get_guest_commerce_review_candidates(p_public_token text)
+returns jsonb language sql security invoker set search_path='' as $
+  select commerce_private.get_guest_commerce_review_candidates(p_public_token);
+$;
+revoke all on function public.get_guest_commerce_review_candidates(text) from public,anon,authenticated;
+grant execute on function public.get_guest_commerce_review_candidates(text) to service_role;
+
 create or replace function commerce_private.get_commerce_public_product(p_workspace_slug text,p_store_slug text,p_public_slug text)
 returns jsonb
 language sql
