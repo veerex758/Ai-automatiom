@@ -14,6 +14,8 @@ type Shipment = {
   provider_shipment_id: string | null;
   tracking_reference: string | null;
   tracking_url: string | null;
+  handoff_verified_at: string | null;
+  provider_delivered_at: string | null;
   customer_fee_minor: number;
   provider_cost_minor: number;
   currency: string;
@@ -56,7 +58,7 @@ export default async function ShippingPage() {
   if (!canManageOrders(role)) redirect('/dashboard');
 
   const { data, error } = await supabase.from('commerce_shipments')
-    .select('id,order_id,status,provider,courier_name,provider_shipment_id,tracking_reference,tracking_url,customer_fee_minor,provider_cost_minor,currency,booking_attempts,next_attempt_at,last_synced_at,last_error,created_at')
+    .select('id,order_id,status,provider,courier_name,provider_shipment_id,tracking_reference,tracking_url,handoff_verified_at,provider_delivered_at,customer_fee_minor,provider_cost_minor,currency,booking_attempts,next_attempt_at,last_synced_at,last_error,created_at')
     .eq('workspace_id', workspace.id)
     .order('created_at', { ascending: false })
     .limit(250);
@@ -122,6 +124,8 @@ export default async function ShippingPage() {
               <div><span>Next booking retry</span><strong>{shipment.next_attempt_at ? new Date(shipment.next_attempt_at).toLocaleString() : 'Not scheduled'}</strong></div>
             </div>
             {shipment.tracking_url?.startsWith('https://') ? <a className="secondary-button shipment-track-link" href={shipment.tracking_url} target="_blank" rel="noopener noreferrer">Open courier tracking ↗</a> : null}
+            {shipment.provider_delivered_at && !shipment.handoff_verified_at ? <p className="notice-info">Courier reported delivery; recipient SMS handoff verification is still required.</p> : null}
+            {shipment.handoff_verified_at ? <p className="fine-print">Recipient handoff verified {new Date(shipment.handoff_verified_at).toLocaleString()}.</p> : null}
             {['failed','exception','delivery_failed'].includes(shipment.status) ? <p className="notice-error shipment-error-note">This shipment needs operator review. {shipment.last_error ? shipment.last_error.slice(0,180) : 'Check the provider dashboard and shipment event history before taking action.'}</p> : null}
             {history.length ? <details className="shipment-timeline"><summary>Tracking history ({history.length})</summary><ol>{history.map((event,index) => <li key={shipment.id + '-' + index}>
               <strong>{STATUS_LABELS[event.normalized_status] ?? event.normalized_status}</strong>

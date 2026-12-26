@@ -4,6 +4,7 @@ import { createCommercePaymentService } from '@/lib/payments/service';
 import { getConfiguredPaymentProviderSecret } from '@/lib/payments/config';
 import { createCommerceProviderReference } from '@/lib/payments/references';
 import { createCartFingerprint, createDeliveryDestinationFingerprint } from '@/lib/logistics/fingerprints';
+import { normalizeDeliveryLocation } from '@/lib/logistics/location';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -63,6 +64,13 @@ export async function POST(request: Request) {
 
   if (!isRecord(body) || !isRecord(body.customer) || !isRecord(body.delivery_address)) {
     return NextResponse.json({ error: 'Invalid checkout request.' }, { status: 400 });
+  }
+
+  let deliveryLocation: ReturnType<typeof normalizeDeliveryLocation> = null;
+  try {
+    deliveryLocation = normalizeDeliveryLocation(body.delivery_location);
+  } catch {
+    return NextResponse.json({ error: 'The shared location is invalid or not precise enough. Request a fresh courier quote or continue without location sharing.' }, { status: 400 });
   }
 
   const provider = body.provider === 'flutterwave' ? 'flutterwave' : body.provider === 'paystack' ? 'paystack' : null;
@@ -146,7 +154,7 @@ export async function POST(request: Request) {
   try {
     const supabase = createCommercePaymentService();
     const cartFingerprint = createCartFingerprint(validatedItems);
-    const destinationFingerprint = createDeliveryDestinationFingerprint(deliveryAddress);
+    const destinationFingerprint = createDeliveryDestinationFingerprint(deliveryAddress, deliveryLocation);
     const { data, error } = await supabase.rpc('create_guest_commerce_order_with_shipping_quote_v2', {
       p_workspace_slug: workspaceSlug,
       p_store_slug: storeSlug,

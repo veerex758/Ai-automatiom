@@ -129,7 +129,7 @@ export default async function StoresPage({ searchParams }: Props) {
                   <form action={updateStoreIdentityAction} className="stack-form">
                     <input type="hidden" name="store_id" value={store.id} />
                     <label>Store name<input name="name" required minLength={2} maxLength={120} defaultValue={store.name} /></label>
-                    <label>Store URL slug<input name="slug" required minLength={1} maxLength={80} defaultValue={store.slug} /><small>Used in your storefront address. Changing it updates the default store URL.</small></label>
+                    <label>Store URL slug<input name="slug" required minLength={1} maxLength={80} pattern="[a-zA-Z0-9]+(-[a-zA-Z0-9]+)*" defaultValue={store.slug} /><small>Used in your storefront address. Changing it updates the default store URL.</small></label>
                     <button className="secondary-button" type="submit">Save store details</button>
                   </form>
                 </details>
@@ -146,7 +146,7 @@ export default async function StoresPage({ searchParams }: Props) {
           <div className="quick-links">{(channels.data ?? []).map((channel: ChannelRow) => <div className="quick-link-static" key={channel.id}><span>{channel.kind === 'whatsapp' ? '◉' : channel.kind === 'pos' ? '▣' : channel.kind === 'social' ? '◎' : '⌂'}</span><div><strong>{channel.display_name}</strong><small>{channel.kind.replaceAll('_',' ')}</small></div><b className="status-text">{channel.status}</b></div>)}</div>
         </section>
         {canEditStores ? <section className="surface-card form-card"><div className="section-heading"><div><h2>Create a store</h2><p className="muted">Add another brand, branch or storefront.</p></div></div>
-          <form action={createStoreAction} className="stack-form"><label>Store name<input name="name" minLength={2} maxLength={120} required placeholder="e.g. Ikeja Outlet" /></label><label>Store URL slug<input name="slug" required placeholder="e.g. ikeja-outlet" /></label><button className="primary-button" type="submit">Create store</button></form>
+          <form action={createStoreAction} className="stack-form"><label>Store name<input name="name" minLength={2} maxLength={120} required placeholder="e.g. Ikeja Outlet" /></label><label>Store URL slug<input name="slug" pattern="[a-zA-Z0-9]+(-[a-zA-Z0-9]+)*" required placeholder="e.g. ikeja-outlet" /></label><button className="primary-button" type="submit">Create store</button></form>
           <p className="fine-print">Create a store to open its Store Builder immediately. Add an active product with available stock, activate the storefront, then publish its saved design from Store Builder. Default addresses follow /s/workspace-address/store-address.</p>
         </section> : <p className="notice-info">Only owners and admins can create stores or change publication status.</p>}
       </div>
