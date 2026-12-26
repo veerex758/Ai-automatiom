@@ -287,7 +287,7 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
     });
     expect(productInsertError).toBeNull();
 
-    const { data: privateConversation, error: conversationInsertError } = await admin!
+    const { data: privateConversation, error: conversationInsertError } = await authenticatedClient
       .from('commerce_ai_conversations')
       .insert({
         workspace_id: workspaceId,
