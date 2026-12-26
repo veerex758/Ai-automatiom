@@ -119,6 +119,7 @@ export default function StorefrontClient({ catalog }: Props) {
   const [idempotencyKey, setIdempotencyKey] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
+  const [transactionalSmsOptIn, setTransactionalSmsOptIn] = useState(false);
   const [couponCode, setCouponCode] = useState('');
   const [couponDiscountMinor, setCouponDiscountMinor] = useState(0);
   const [couponApplied, setCouponApplied] = useState(false);
@@ -429,6 +430,7 @@ export default function StorefrontClient({ catalog }: Props) {
           selected_courier_id: selectedShippingOption.courier_id,
           selected_service_code: selectedShippingOption.service_code,
           idempotency_key: key,
+          transactional_sms_opt_in: transactionalSmsOptIn,
           ...(couponApplied && couponCode ? { coupon_code: couponCode } : {}),
           ...(window.sessionStorage.getItem(`commerce-ref:${catalog.workspace.slug}:${catalog.store.slug}`)
             ? { attribution_token: window.sessionStorage.getItem(`commerce-ref:${catalog.workspace.slug}:${catalog.store.slug}`) }
@@ -581,6 +583,17 @@ export default function StorefrontClient({ catalog }: Props) {
               </div>
               {couponMessage ? <p className="storefront-field-hint" role="status" aria-live="polite">{couponMessage}</p> : null}
             </section>
+            <label className="storefront-sms-consent">
+              <input
+                type="checkbox"
+                checked={transactionalSmsOptIn}
+                onChange={(event) => setTransactionalSmsOptIn(event.target.checked)}
+                disabled={submitting}
+              />
+              <span>
+                Send me order and delivery updates by SMS. This is optional and is not marketing.
+              </span>
+            </label>
             <h3>Delivery contact</h3>
             <label>Your name<input value={customerName} onChange={(event) => { setCustomerName(event.target.value); invalidateShippingQuote(); }} required minLength={2} maxLength={120} autoComplete="name" placeholder="Full name" /></label>
             <label>Email address<input value={customerEmail} onChange={(event) => { setCustomerEmail(event.target.value); invalidateShippingQuote(); }} required type="email" maxLength={254} autoComplete="email" placeholder="you@example.com" /></label>
