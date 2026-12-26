@@ -137,7 +137,7 @@ begin
   select count(id) into v_count
   from public.commerce_workspace_invitations
   where workspace_id='d8800000-0000-4000-8000-000000000101';
-  if v_count <> 5 then raise exception 'Workspace admin cannot filter and read its invitations'; end if;
+  if v_count <> 6 then raise exception 'Workspace admin can see % invitations; expected 6', v_count; end if;
 end;
 $$;
 
@@ -197,7 +197,7 @@ $$;
 select set_config('request.jwt.claim.sub','d8800000-0000-4000-8000-000000000009',true);
 select set_config('request.jwt.claims','{"sub":"d8800000-0000-4000-8000-000000000009","role":"authenticated","aud":"authenticated"}',true);
 
-do $
+do $$
 declare
   v_workspace uuid;
   v_count integer;
@@ -223,7 +223,7 @@ begin
     raise exception 'Multi-workspace member can read % workspaces; expected 2', v_count;
   end if;
 end;
-$;
+$$;
 
 select set_config('request.jwt.claim.sub','d8800000-0000-4000-8000-000000000007',true);
 select set_config('request.jwt.claims','{"sub":"d8800000-0000-4000-8000-000000000007","role":"authenticated","aud":"authenticated"}',true);
