@@ -20,7 +20,8 @@ select set_config('request.jwt.claim.sub','fa280000-0000-4000-8000-000000000002'
 select set_config('request.jwt.claims','{"sub":"fa280000-0000-4000-8000-000000000002","role":"authenticated","aud":"authenticated"}',true);
 
 insert into public.commerce_ai_conversations(id,workspace_id,user_id,title)
-values ('fa280000-0000-4000-8000-000000000201','fa280000-0000-4000-8000-000000000101','fa280000-0000-4000-8000-000000000002','Inventory planning');
+values ('fa280000-0000-4000-8000-000000000201','fa280000-0000-4000-8000-000000000101','fa280000-0000-4000-8000-000000000002','Inventory planning','operations'),
+  ('fa280000-0000-4000-8000-000000000202','fa280000-0000-4000-8000-000000000101','fa280000-0000-4000-8000-000000000002','Store design','store_builder');
 
 insert into public.commerce_ai_conversation_messages(id,workspace_id,conversation_id,user_id,role,content,request_id)
 values ('fa280000-0000-4000-8000-000000000301','fa280000-0000-4000-8000-000000000101',
@@ -35,6 +36,11 @@ begin
   select count(*) into v_count from public.commerce_ai_conversations
   where id='fa280000-0000-4000-8000-000000000201';
   if v_count <> 1 then raise exception 'A user cannot read their own Commerce AI conversation'; end if;
+
+  if (select count(*) from public.commerce_ai_conversations where workspace_id='fa280000-0000-4000-8000-000000000101' and assistant_type='operations') <> 1
+    or (select count(*) from public.commerce_ai_conversations where workspace_id='fa280000-0000-4000-8000-000000000101' and assistant_type='store_builder') <> 1 then
+    raise exception 'Operational and Store Builder conversations must have separate assistant scopes';
+  end if;
 
   select count(*) into v_count from public.commerce_ai_conversation_messages
   where conversation_id='fa280000-0000-4000-8000-000000000201' and role='user';
