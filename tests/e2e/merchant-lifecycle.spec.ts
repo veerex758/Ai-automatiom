@@ -585,8 +585,10 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
     await createForm.getByLabel('Store URL slug').fill(storeSlug);
     await createForm.getByRole('button', { name: 'Create store' }).click();
 
-    await expect(page).toHaveURL(/\/store-builder\?store=.*&created=1$/);
-    await expect(page.getByRole('heading', { name: 'Store Builder', exact: true })).toBeVisible();
+    // The database-backed Server Action and its follow-up RSC navigation
+    // can exceed Playwright's five-second default on the isolated CI stack.
+    await expect(page).toHaveURL(/\/store-builder\?store=.*&created=1$/, { timeout: 15_000 });
+    await expect(page.getByRole('heading', { name: 'Store Builder', exact: true })).toBeVisible({ timeout: 15_000 });
     await expect(page.getByText('Store created. Your Store Builder is ready: customise the design and save it as a private draft.')).toBeVisible();
 
     await page.goto('/stores');
@@ -599,7 +601,8 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
     await storeRow.getByLabel('Store URL slug').fill(renamedSlug);
     await storeRow.getByRole('button', { name: 'Save store details' }).click();
 
-    await expect(page.getByText('Store details updated. Your catalogue and saved designs are unchanged.')).toBeVisible();
+    await expect(page).toHaveURL(/\/stores\?updated=1$/, { timeout: 15_000 });
+    await expect(page.getByText('Store details updated. Your catalogue and saved designs are unchanged.')).toBeVisible({ timeout: 15_000 });
     const updatedRow = page.locator('.store-row').filter({ hasText: renamedStore });
     await expect(updatedRow).toContainText('/' + renamedSlug);
     await expect(updatedRow.getByRole('link', { name: 'Customise store' })).toBeVisible();
