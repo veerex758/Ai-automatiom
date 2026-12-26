@@ -28,16 +28,19 @@ testing.
 | `COMMERCE_SUPABASE_SECRET_KEY` | Secret key for the dedicated Commerce Supabase project |
 | `COMMERCE_PAYMENT_ENVIRONMENT` | `sandbox` |
 | `PAYSTACK_SECRET_KEY` | Paystack test secret key |
-| `PAYSTACK_WEBHOOK_SECRETS` | JSON map of the Paystack `whk_...` key ID to its matching `whsec_...` signing secret |
+| `PAYSTACK_WEBHOOK_SECRETS` | One `whsec_...` signing secret copied from Paystack Test Mode; no `whk_...` ID is required. During rotation, use a JSON array of current and previous `whsec_...` secrets. |
 | `FLUTTERWAVE_SECRET_KEY` | Flutterwave test secret key |
 | `FLUTTERWAVE_WEBHOOK_SECRET_HASH` | Flutterwave sandbox webhook verification hash |
 | `SHIPBUBBLE_API_KEY` | Shipbubble sandbox API key |
 | `NEXT_PUBLIC_SITE_URL` | The verified Commerce Preview origin |
 
 Paystack's API secret and webhook signing secret are different credentials. The
-webhook map must contain the actual signing key ID and secret issued by the
-Paystack dashboard; do not invent either value. Keep old and new map entries
-during an approved signing-secret rotation overlap, then remove the old entry.
+`whsec_...` value is the only Paystack webhook secret you need to copy from the
+dashboard. Paystack supplies the `whk_...` signing key ID in the
+`Paystack-Signature` request header. The verifier validates that header against
+the configured signing secret; it does not require the key ID to be configured.
+Keep old and new secrets in the JSON array during an approved signing-secret
+rotation overlap, then remove the old secret.
 
 The app's checkout code fails closed until the matching provider secret and webhook
 verification material exist. Never configure sandbox values for Production.
@@ -144,5 +147,5 @@ state only after provider API verification and exact amount/currency/reference c
 For fulfilment, test quote expiry/reuse, selected-courier binding, payment-before-
 booking, concurrent worker claims, ambiguous carrier timeout (no duplicate booking),
 tracking event deduplication, delivery completion, supplier-origin dropshipping,
-and tenant/address privacy. A successful Vercel build is not proof of a live provider
-or courier transaction.
+and tenant/address privacy.
+A successful Vercel build is not proof of a live provider or courier transaction.

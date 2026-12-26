@@ -30,9 +30,13 @@ function matchesExpected(data: ProviderResponse['data'], expected: ExpectedGatew
 }
 
 export async function verifyPaystackTransaction(expected: ExpectedGatewayPayment, secret: string, fetcher: Fetcher = fetch): Promise<boolean> {
+  if (!secret.trim() || expected.amountMinor < 0 || !Number.isSafeInteger(expected.amountMinor)
+    || !/^[A-Z]{3}$/.test(expected.currency.toUpperCase()) || !expected.reference || !expected.eventId) {
+    throw new Error('Invalid stored Paystack verification expectation.');
+  }
   const response = await fetcher(
     `https://api.paystack.co/transaction/verify/${encodeURIComponent(expected.reference)}`,
-    { method: 'GET', headers: { Authorization: `Bearer ${secret}` }, cache: 'no-store', signal: AbortSignal.timeout(12000) }
+    { method: 'GET', headers: { Authorization: `Bearer ${secret}` }, cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(12000) }
   );
   if (!response.ok) throw new Error('Paystack verification request failed.');
   const result = await response.json() as ProviderResponse;
@@ -45,9 +49,13 @@ export async function verifyPaystackTransaction(expected: ExpectedGatewayPayment
 }
 
 export async function verifyFlutterwaveTransaction(expected: ExpectedGatewayPayment, secret: string, fetcher: Fetcher = fetch): Promise<boolean> {
+  if (!secret.trim() || expected.amountMinor < 0 || !Number.isSafeInteger(expected.amountMinor)
+    || !/^[A-Z]{3}$/.test(expected.currency.toUpperCase()) || !expected.reference || !expected.eventId) {
+    throw new Error('Invalid stored Flutterwave verification expectation.');
+  }
   const response = await fetcher(
     `https://api.flutterwave.com/v3/transactions/verify_by_reference?tx_ref=${encodeURIComponent(expected.reference)}`,
-    { method: 'GET', headers: { Authorization: `Bearer ${secret}` }, cache: 'no-store', signal: AbortSignal.timeout(12000) }
+    { method: 'GET', headers: { Authorization: `Bearer ${secret}` }, cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(12000) }
   );
   if (!response.ok) throw new Error('Flutterwave verification request failed.');
   const result = await response.json() as ProviderResponse;

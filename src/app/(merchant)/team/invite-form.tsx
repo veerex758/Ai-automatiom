@@ -31,7 +31,17 @@ export default function TeamInviteForm() {
           Workspace role
           <select name="role" defaultValue="staff">
             <option value="staff">Staff — day-to-day access</option>
-            <option value="manager">Manager — operational access</option>
+            <option value="manager">Manager — general operations</option>
+            <option value="cashier">Cashier — cash-only POS access</option>
+            <option value="warehouse_operator">Warehouse operator — transfers and goods receiving</option>
+            <option value="inventory_clerk">Inventory clerk — cycle counts</option>
+            <option value="purchasing_agent">Purchasing agent — supplier and PO preparation</option>
+            <option value="purchasing_manager">Purchasing manager — PO approvals and supplier settlement</option>
+            <option value="finance_manager">Finance manager — ledger, expenses and reconciliation</option>
+            <option value="accountant">Accountant — accounting and reporting</option>
+            <option value="sales_agent">Sales agent — CRM and order history</option>
+            <option value="customer_support">Customer support — CRM service history</option>
+            <option value="analyst">Analyst — aggregate reporting only</option>
           </select>
         </label>
         <button className="primary-button" type="submit" disabled={pending}>

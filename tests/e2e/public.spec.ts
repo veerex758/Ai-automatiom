@@ -82,7 +82,7 @@ test('guest checkout fails closed before order creation when Paystack sandbox cr
   });
   expect(response.status()).toBe(503);
   await expect(response.json()).resolves.toMatchObject({
-    error: expect.stringMatching(/Paystack checkout is not configured|Online checkout is not configured/)
+    error: expect.stringMatching(/Online payments are not enabled until the payment worker is verified|Paystack checkout is not configured|Online checkout is not configured|Online payment mode is not configured/)
   });
 });
 
@@ -103,4 +103,32 @@ test('guest payment retry fails closed when server payment credentials are missi
     data: { public_token: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', provider: 'paystack' }
   });
   expect(response.status()).toBe(503);
+});
+
+
+test('developer API and operational agent reject unauthenticated requests', async ({ request }) => {
+  const products = await request.get('/api/v1/products');
+  expect(products.status()).toBe(401);
+
+  const orders = await request.get('/api/v1/orders');
+  expect(orders.status()).toBe(401);
+
+  const invalidBearer = await request.get('/api/v1/products', {
+    headers: { Authorization: 'Bearer commerce_invalid_api_key' }
+  });
+  expect(invalidBearer.status()).toBe(401);
+
+  const origin = new URL(process.env.PLAYWRIGHT_BASE_URL ?? 'http://127.0.0.1:3000').origin;
+  const agent = await request.post('/api/merchant/agent', {
+    headers: { Origin: origin },
+    data: { prompt: 'Review current catalogue stock levels.' }
+  });
+  const commerceAuthConfigured = Boolean(
+    process.env.NEXT_PUBLIC_COMMERCE_SUPABASE_URL
+    && process.env.NEXT_PUBLIC_COMMERCE_SUPABASE_PUBLISHABLE_KEY
+  );
+  expect(commerceAuthConfigured ? [401, 403].includes(agent.status()) : agent.status() === 503).toBe(true);
+
+  const approvals = await request.get('/api/merchant/agent-approvals');
+  expect(approvals.status()).toBe(commerceAuthConfigured ? 401 : 503);
 });

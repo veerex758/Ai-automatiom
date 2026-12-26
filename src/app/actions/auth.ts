@@ -1,6 +1,8 @@
 'use server';
 
+import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
+import { ACTIVE_WORKSPACE_COOKIE } from '@/lib/merchant-workspace';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
 import { getCommerceSiteUrl } from '@/lib/site-url';
 import { safeInternalPath } from '@/lib/redirects';
@@ -70,5 +72,7 @@ export async function signInAction(formData: FormData) {
 export async function signOutAction() {
   const supabase = await createSupabaseServerClient();
   await supabase.auth.signOut();
+  const cookieStore = await cookies();
+  cookieStore.delete(ACTIVE_WORKSPACE_COOKIE);
   redirect('/login');
 }

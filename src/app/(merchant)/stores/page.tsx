@@ -1,10 +1,13 @@
-import { createStoreAction, saveShippingOriginAction, saveStoreDeliveryRateAction, updateStorePublicationAction } from '@/app/actions/merchant';
+import { redirect } from 'next/navigation';
+import Link from 'next/link';
+import { createStoreAction, updateStoreIdentityAction } from '@/app/actions/stores';
+import { saveShippingOriginAction, saveStoreDeliveryRateAction, updateStorePublicationAction } from '@/app/actions/merchant';
 import { formatMinorAmount } from '@/lib/money';
 import { NIGERIAN_STATES } from '@/lib/nigeria-states';
 import { getMerchantContext } from '@/lib/merchant';
 import { canManageStores } from '@/lib/merchant-permissions';
 
-type Props = { searchParams: Promise<{ error?: string; created?: string; published?: string; delivery?: string; shipping?: string }> };
+type Props = { searchParams: Promise<{ error?: string; created?: string; updated?: string; published?: string; delivery?: string; shipping?: string }> };
 type StoreRow = { id: string; name: string; slug: string; status: string; created_at: string };
 type ChannelRow = { id: string; kind: string; display_name: string; status: string };
 type DeliveryRateRow = { id: string; store_id: string; state: string; delivery_fee_minor: number; estimated_days_min: number; estimated_days_max: number; is_active: boolean };
@@ -78,6 +81,7 @@ function ShippingOriginForm({
 export default async function StoresPage({ searchParams }: Props) {
   const params = await searchParams;
   const { supabase, workspace, role } = await getMerchantContext();
+  if (role === 'cashier') redirect('/pos');
   const canEditStores = canManageStores(role);
   const canManageDeliveryRates = ['owner', 'admin', 'manager'].includes(role);
   const [stores, channels, deliveryRatesResult, originsResult] = await Promise.all([
@@ -93,7 +97,11 @@ export default async function StoresPage({ searchParams }: Props) {
   return (
     <>
       <div className="page-heading"><div><p className="eyebrow">SELLING CHANNELS</p><h1>Stores & channels</h1><p className="muted">Organise online storefronts, social orders, WhatsApp and in-person sales.</p></div></div>
-      {params.created ? <p className="notice-success">Store created.</p> : null}
+      {params.created ? <p className="notice-success">Store created. Choose <strong>Customise store</strong> on its row to continue setup.</p> : null}
+      {params.updated === '1' ? <p className="notice-success">Store details updated. Your catalogue and saved designs are unchanged.</p> : null}
+      {params.error === 'identity_invalid' ? <p className="notice-error">Enter a valid store name and URL slug. Use letters, numbers and hyphens.</p> : null}
+      {params.error === 'identity_conflict' ? <p className="notice-error">That store URL is already in use in this workspace. Choose another slug.</p> : null}
+      {params.error === 'identity_save' ? <p className="notice-error">Store details could not be updated. Please retry.</p> : null}
       {params.error === 'publish' ? <p className="notice-error">Add an active product with available stock before publishing.</p> : null}
       {params.error === 'unpublish' ? <p className="notice-error">The store could not be unpublished. Please retry.</p> : null}
       {params.error === 'permission' ? <p className="notice-error">Only owners and admins can create stores or change publication status.</p> : null}
@@ -114,20 +122,32 @@ export default async function StoresPage({ searchParams }: Props) {
               <strong>{store.name}</strong>
               <small>/{store.slug}</small>
               {store.status === 'active' ? <a className="storefront-link" href={'/s/' + workspace.slug + '/' + store.slug} target="_blank" rel="noreferrer">Open storefront ↗</a> : null}
+              {canEditStores ? <div className="store-row-actions">
+                <Link className="table-action" href={'/store-builder?store=' + encodeURIComponent(store.slug)}>Customise store</Link>
+                <details className="store-row-edit">
+                  <summary className="table-action">Edit details</summary>
+                  <form action={updateStoreIdentityAction} className="stack-form">
+                    <input type="hidden" name="store_id" value={store.id} />
+                    <label>Store name<input name="name" required minLength={2} maxLength={120} defaultValue={store.name} /></label>
+                    <label>Store URL slug<input name="slug" required minLength={1} maxLength={80} pattern="[a-zA-Z0-9]+(-[a-zA-Z0-9]+)*" defaultValue={store.slug} /><small>Used in your storefront address. Changing it updates the default store URL.</small></label>
+                    <button className="secondary-button" type="submit">Save store details</button>
+                  </form>
+                </details>
+              </div> : null}
             </div>
             <span className={`status-pill status-${store.status}`}>{store.status}</span>
             {canEditStores ? <form action={updateStorePublicationAction} className="inline-action">
               <input type="hidden" name="store_id" value={store.id} />
               <input type="hidden" name="publish" value={store.status !== 'active' ? 'true' : 'false'} />
-              <button className="table-action" type="submit">{store.status === 'active' ? 'Unpublish' : 'Publish'}</button>
+              <button className="table-action" type="submit">{store.status === 'active' ? 'Pause storefront' : 'Activate storefront'}</button>
             </form> : <span className="fine-print">Read-only</span>}
           </article>)}</div> : <div className="empty-state"><strong>No stores</strong><p>Your main draft store is created during onboarding.</p></div>}
           <div className="section-heading spacer-heading"><div><h2>Sales channels</h2><p className="muted">Ways of receiving customer orders.</p></div></div>
           <div className="quick-links">{(channels.data ?? []).map((channel: ChannelRow) => <div className="quick-link-static" key={channel.id}><span>{channel.kind === 'whatsapp' ? '◉' : channel.kind === 'pos' ? '▣' : channel.kind === 'social' ? '◎' : '⌂'}</span><div><strong>{channel.display_name}</strong><small>{channel.kind.replaceAll('_',' ')}</small></div><b className="status-text">{channel.status}</b></div>)}</div>
         </section>
         {canEditStores ? <section className="surface-card form-card"><div className="section-heading"><div><h2>Create a store</h2><p className="muted">Add another brand, branch or storefront.</p></div></div>
-          <form action={createStoreAction} className="stack-form"><label>Store name<input name="name" minLength={2} maxLength={120} required placeholder="e.g. Ikeja Outlet" /></label><label>Store address<input name="slug" pattern="[a-zA-Z0-9 -]+" required placeholder="e.g. ikeja-outlet" /></label><button className="primary-button" type="submit">Create store</button></form>
-          <p className="fine-print">Publish a store after adding an active product with stock. Public addresses follow /s/workspace-address/store-address. WhatsApp and social orders remain available for manual capture while API integrations are being connected.</p>
+          <form action={createStoreAction} className="stack-form"><label>Store name<input name="name" minLength={2} maxLength={120} required placeholder="e.g. Ikeja Outlet" /></label><label>Store URL slug<input name="slug" pattern="[a-zA-Z0-9]+(-[a-zA-Z0-9]+)*" required placeholder="e.g. ikeja-outlet" /></label><button className="primary-button" type="submit">Create store</button></form>
+          <p className="fine-print">Create a store to open its Store Builder immediately. Add an active product with available stock, activate the storefront, then publish its saved design from Store Builder. Default addresses follow /s/workspace-address/store-address.</p>
         </section> : <p className="notice-info">Only owners and admins can create stores or change publication status.</p>}
       </div>
 

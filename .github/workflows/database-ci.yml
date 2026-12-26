@@ -1,9 +1,12 @@
 name: Database CI
+concurrency:
+  group: commerce-ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 on:
   workflow_dispatch:
   push:
-    branches: [main, fix/restrict-order-address-read-roles]
+    branches: [main, fix/restrict-order-address-read-roles, feat/commerce-foundation]
   pull_request:
 
 permissions:
@@ -56,6 +59,9 @@ jobs:
             docker exec -i "$DB_CONTAINER" psql -U postgres -d postgres -v ON_ERROR_STOP=1 < "$test_file"
             echo "::endgroup::"
           done
+
+      - name: Verify a real PostgreSQL backup can be restored
+        run: bash supabase/tests/backup_restore_smoke.sh
 
       - name: Verify competing webhook workers and lease recovery
         run: bash supabase/tests/durable_payment_worker_competition.sh

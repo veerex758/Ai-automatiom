@@ -1,0 +1,61 @@
+name: Commerce operations queue worker
+
+on:
+  schedule:
+    - cron: '*/5 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: commerce-operations-queue-worker
+  cancel-in-progress: false
+
+jobs:
+  process-commerce-operations:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    env:
+      OPERATIONS_CRON_URL: \${{ vars.COMMERCE_OPERATIONS_CRON_URL }}
+      CRON_SECRET: \${{ secrets.CRON_SECRET }}
+    steps:
+      - name: Verify protected worker endpoint configuration
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$OPERATIONS_CRON_URL" == https://* ]] || {
+            echo "COMMERCE_OPERATIONS_CRON_URL must be an HTTPS route."
+            exit 1
+          }
+          [[ "$OPERATIONS_CRON_URL" == */api/cron/commerce-operations ]] || {
+            echo "Worker URL must point to /api/cron/commerce-operations."
+            exit 1
+          }
+          [[ -n "$CRON_SECRET" ]] || {
+            echo "CRON_SECRET is not configured."
+            exit 1
+          }
+
+      - name: Run durable Commerce schedules and queued jobs
+        shell: bash
+        run: |
+          set -euo pipefail
+          response="$(curl --silent --show-error --fail-with-body --max-time 60 \
+            --request GET \
+            "$OPERATIONS_CRON_URL" \
+            --header "Authorization: Bearer $CRON_SECRET" \
+            --header "Accept: application/json")"
+          claimed="$(jq -r '.claimed // 0' <<<"$response")"
+          succeeded="$(jq -r '.succeeded // 0' <<<"$response")"
+          retrying="$(jq -r '.retrying // 0' <<<"$response")"
+          dead_lettered="$(jq -r '.dead_lettered // 0' <<<"$response")"
+          {
+            echo "## Commerce operations worker"
+            echo ""
+            echo "- Jobs claimed: $claimed"
+            echo "- Jobs completed: $succeeded"
+            echo "- Jobs retrying: $retrying"
+            echo "- Jobs moved to dead letter: $dead_lettered"
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "Claimed=$claimed succeeded=$succeeded retrying=$retrying dead_lettered=$dead_lettered"

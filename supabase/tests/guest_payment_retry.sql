@@ -36,6 +36,8 @@ declare
   v_attempts integer;
   v_pending integer;
   v_status jsonb;
+  v_environment text;
+  v_mismatch jsonb;
 begin
   v_order := public.create_guest_commerce_order(
     'guest-retry-test','main','Retry Buyer','retrybuyer@example.invalid','+2348123456789',
@@ -58,7 +60,8 @@ begin
     v_token,
     'flutterwave',
     'dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd',
-    'commerce-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb'
+    'commerce-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb',
+    'sandbox'
   );
 
   if (v_retry->>'existing')::boolean is true then
@@ -71,6 +74,15 @@ begin
   if v_retry_attempt = v_first_attempt then
     raise exception 'Payment retry reused the failed attempt ID';
   end if;
+  if v_retry->>'provider_environment' is distinct from 'sandbox' then
+    raise exception 'Retry result did not preserve the configured sandbox environment';
+  end if;
+  select provider_environment into v_environment
+  from public.commerce_payment_attempts
+  where id=v_retry_attempt and workspace_id='d7700000-0000-4000-8000-000000000101';
+  if v_environment is distinct from 'sandbox' then
+    raise exception 'Retry payment attempt did not persist the configured sandbox environment';
+  end if;
   v_customer_email := v_retry->>'customer_email';
   if v_customer_email <> 'retrybuyer@example.invalid' then
     raise exception 'Server-only retry did not return the order email to the server';
@@ -80,12 +92,24 @@ begin
     v_token,
     'paystack',
     'eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee',
-    'commerce-cccccccccccccccccccccccccccccccc'
+    'commerce-cccccccccccccccccccccccccccccccc',
+    'sandbox'
   );
 
   if (v_duplicate->>'existing')::boolean is not true
     or (v_duplicate->>'payment_attempt_id')::uuid <> v_retry_attempt then
     raise exception 'Duplicate retry did not return the existing pending attempt';
+  end if;
+
+  v_mismatch := public.create_guest_commerce_payment_retry(
+    v_token,
+    'paystack',
+    'ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff',
+    'commerce-eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee',
+    'production'
+  );
+  if v_mismatch->>'error' is distinct from 'payment_environment_mismatch' then
+    raise exception 'Retry accepted a payment environment different from the existing pending attempt';
   end if;
 
   select count(*), count(*) filter (where status='pending')
@@ -117,7 +141,8 @@ begin
     perform public.create_guest_commerce_payment_retry(
       v_token,'paystack',
       'ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff',
-      'commerce-dddddddddddddddddddddddddddddddd'
+      'commerce-dddddddddddddddddddddddddddddddd',
+      'sandbox'
     );
     raise exception 'Anonymous role can invoke guest payment retry';
   exception when insufficient_privilege then null;

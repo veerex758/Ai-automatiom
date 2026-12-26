@@ -1,4 +1,5 @@
 import { createCustomerAction } from '@/app/actions/merchant';
+import { redirect } from 'next/navigation';
 import { getMerchantContext } from '@/lib/merchant';
 
 type Props = { searchParams: Promise<{ error?: string; created?: string }> };
@@ -6,7 +7,8 @@ type CustomerRow = { id: string; full_name: string | null; email: string | null;
 
 export default async function CustomersPage({ searchParams }: Props) {
   const params = await searchParams;
-  const { supabase, workspace } = await getMerchantContext();
+  const { supabase, workspace, role } = await getMerchantContext();
+  if (role === 'cashier') redirect('/pos');
   const customers = await supabase.from('commerce_customers').select('id,full_name,email,phone,created_at').eq('workspace_id', workspace.id).order('created_at', { ascending: false });
 
   return (

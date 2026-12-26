@@ -11,7 +11,6 @@ afterEach(() => {
 describe('commerce payment worker activation gate', () => {
   it('defaults to disabled when the environment flag is unset', () => {
     delete process.env.COMMERCE_PAYMENT_WORKER_ENABLED;
-
     expect(isCommercePaymentWorkerEnabled()).toBe(false);
   });
 
