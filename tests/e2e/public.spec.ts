@@ -159,3 +159,11 @@ test('new public growth endpoints reject malformed input without creating record
   });
   expect(review.status()).toBe(400);
 });
+
+
+test('campaign assistant rejects invalid input before any provider call', async ({ request }) => {
+  const response = await request.post('/api/growth/campaign-assist', {
+    data: { store_id: 'not-a-uuid', channel: 'whatsapp', goal: 'Write a message' }
+  });
+  expect(response.status()).toBe(400);
+});
