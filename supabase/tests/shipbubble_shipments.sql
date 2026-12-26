@@ -100,9 +100,9 @@ begin
  if v_status <> 'awaiting_supplier' then raise exception 'Supplier-origin shipment should wait for supplier packing'; end if;
 end $$;
 
--- Provider events are deduplicated and a delivered shipment cannot move backwards.
+-- Provider events are deduplicated. A provider-delivered report must not bypass recipient handoff.
 update public.commerce_shipments
-set provider_shipment_id='SB-TEST-EXT-002',status='delivered',tracking_reference='TRACK-002',
+set provider_shipment_id='SB-TEST-EXT-002',status='out_for_delivery',tracking_reference='TRACK-002',
     tracking_url='https://tracking.example.invalid/track/SB-TEST-EXT-002'
 where id='f2200000-0000-4000-8000-000000000602';
 
@@ -123,8 +123,128 @@ begin
  where shipment_id='f2200000-0000-4000-8000-000000000602' and event_fingerprint=repeat('e',64);
  select status into v_status from public.commerce_shipments where id='f2200000-0000-4000-8000-000000000602';
  if v_count <> 1 then raise exception 'Duplicate provider shipment event was not deduplicated'; end if;
- if v_status <> 'delivered' then raise exception 'Out-of-order older carrier event downgraded delivered shipment'; end if;
+ if v_status <> 'out_for_delivery' then raise exception 'Out-of-order older carrier event changed the out-for-delivery state'; end if;
 end $$;
+
+-- A provider-delivered event is evidence only until the recipient verifies the SMS code.
+select public.record_commerce_shipment_event(
+ 'f2200000-0000-4000-8000-000000000602',repeat('f',64),'SB-EVENT-DELIVERED','delivered','delivered',
+ 'Abuja','Delivered by courier',now(),'TRACK-002',
+ 'https://tracking.example.invalid/track/SB-TEST-EXT-002','Supplier Courier'
+);
+do $otp_test$
+declare v_status text; v_reported timestamptz; v_verified timestamptz;
+begin
+ select status,provider_delivered_at,handoff_verified_at into v_status,v_reported,v_verified
+ from public.commerce_shipments where id='f2200000-0000-4000-8000-000000000602';
+ if v_status <> 'out_for_delivery' then raise exception 'Provider delivery bypassed handoff OTP'; end if;
+ if v_reported is null or v_verified is not null then raise exception 'Provider delivery evidence or pending handoff state is incorrect'; end if;
+end $otp_test$;
+
+-- Ensure service-only RPC role claims are present in the local SQL test session.
+select set_config('request.jwt.claims','{"role":"service_role"}',true);
+
+-- Service-only OTP issuance and verification: one invalid attempt is consumed, then a valid code completes delivery.
+select public.issue_commerce_shipment_handoff_otp(
+ 'f2200000-0000-4000-8000-000000000102',
+ 'f2200000-0000-4000-8000-000000000602',
+ repeat('c',64),
+ now()+interval '15 minutes'
+);
+do $otp_test$
+declare v_result jsonb;
+begin
+ v_result:=public.verify_commerce_shipment_handoff_otp(
+  'f2200000-0000-4000-8000-000000000102',
+  'f2200000-0000-4000-8000-000000000602',
+  repeat('0',64)
+ );
+ if v_result->>'status' <> 'invalid' then raise exception 'Incorrect handoff code was not rejected'; end if;
+end $otp_test$;
+select public.verify_commerce_shipment_handoff_otp(
+ 'f2200000-0000-4000-8000-000000000102',
+ 'f2200000-0000-4000-8000-000000000602',
+ repeat('c',64)
+);
+do $otp_test$
+declare v_status text; v_verified timestamptz; v_events integer;
+begin
+ select status,handoff_verified_at into v_status,v_verified
+ from public.commerce_shipments where id='f2200000-0000-4000-8000-000000000602';
+ select count(*) into v_events from public.commerce_shipment_events where shipment_id='f2200000-0000-4000-8000-000000000602';
+ if v_status <> 'delivered' or v_verified is null then raise exception 'Valid handoff code did not confirm delivery'; end if;
+ if v_events <> 3 then raise exception 'Handoff verification event was not appended to shipment history'; end if;
+end $otp_test$;
+
+-- The order-level fulfilled state is also blocked while a shipment awaits handoff.
+do $otp_test$
+begin
+  begin
+    update public.commerce_orders set status='fulfilled'
+    where id='f2200000-0000-4000-8000-000000000301';
+    raise exception 'Order was marked fulfilled before delivery handoff';
+  exception when check_violation then
+    null;
+  end;
+end $otp_test$;
+
+-- Five invalid attempts lock a code and cannot complete delivery.
+update public.commerce_shipments set status='out_for_delivery',provider_shipment_id='SB-TEST-EXT-001'
+where id='f2200000-0000-4000-8000-000000000601';
+select public.issue_commerce_shipment_handoff_otp(
+ 'f2200000-0000-4000-8000-000000000102',
+ 'f2200000-0000-4000-8000-000000000601',
+ repeat('a',64),
+ now()+interval '15 minutes'
+);
+do $otp_test$
+declare v_result jsonb; i integer;
+begin
+ for i in 1..5 loop
+  v_result:=public.verify_commerce_shipment_handoff_otp(
+   'f2200000-0000-4000-8000-000000000102',
+   'f2200000-0000-4000-8000-000000000601',
+   repeat('0',64)
+  );
+ end loop;
+ if v_result->>'status' <> 'locked' then raise exception 'Five invalid handoff attempts did not lock the code'; end if;
+ v_result:=public.verify_commerce_shipment_handoff_otp(
+  'f2200000-0000-4000-8000-000000000102',
+  'f2200000-0000-4000-8000-000000000601',
+  repeat('a',64)
+ );
+ if v_result->>'status' <> 'locked' then raise exception 'Locked handoff code was accepted'; end if;
+end $otp_test$;
+do $otp_test$
+declare v_status text; v_verified timestamptz; v_attempts integer;
+begin
+ select s.status,s.handoff_verified_at,o.attempts into v_status,v_verified,v_attempts
+ from public.commerce_shipments s
+ join public.commerce_shipment_handoff_otps o on o.shipment_id=s.id
+ where s.id='f2200000-0000-4000-8000-000000000601';
+ if v_status <> 'out_for_delivery' or v_verified is not null or v_attempts <> 5 then
+  raise exception 'Locked OTP altered shipment delivery state';
+ end if;
+end $otp_test$;
+
+-- Browser roles cannot read the OTP store or call handoff issuance/verification.
+reset role;
+do $otp_test$
+begin
+ if has_table_privilege('anon','public.commerce_shipment_handoff_otps','SELECT')
+  or has_table_privilege('authenticated','public.commerce_shipment_handoff_otps','SELECT') then
+  raise exception 'Browser roles must not read handoff OTP records';
+ end if;
+ if has_function_privilege('anon','public.issue_commerce_shipment_handoff_otp(uuid,uuid,text,timestamptz)','EXECUTE')
+  or has_function_privilege('authenticated','public.issue_commerce_shipment_handoff_otp(uuid,uuid,text,timestamptz)','EXECUTE') then
+  raise exception 'Browser roles must not issue handoff OTPs';
+ end if;
+ if has_function_privilege('anon','public.verify_commerce_shipment_handoff_otp(uuid,uuid,text)','EXECUTE')
+  or has_function_privilege('authenticated','public.verify_commerce_shipment_handoff_otp(uuid,uuid,text)','EXECUTE') then
+  raise exception 'Browser roles must not verify handoff OTPs';
+ end if;
+end $otp_test$;
+set local role service_role;
 
 -- Authenticated reseller owner can read its own shipment and quote.
 reset role;
@@ -152,7 +272,7 @@ begin
  select count(*) into v_events from public.commerce_shipment_events where shipment_id='f2200000-0000-4000-8000-000000000602';
  if v_shipments <> 1 then raise exception 'Supplier owner cannot read its assigned source shipment'; end if;
  if v_quotes <> 0 then raise exception 'Supplier owner must not read reseller customer courier quotes'; end if;
- if v_events <> 1 then raise exception 'Supplier owner cannot read source shipment events'; end if;
+ if v_events <> 3 then raise exception 'Supplier owner cannot read the source shipment event history'; end if;
 end $$;
 
 -- Reseller staff and unrelated workspace cannot read shipment management records.

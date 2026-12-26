@@ -23,7 +23,7 @@ describe('merchant navigation', () => {
   it('keeps all workspace destinations available', () => {
     render(<MerchantNav role="owner" />);
 
-    for (const label of ['Analytics', 'AI operations', 'Payment recovery', 'Shipping & tracking', 'Products', 'Inventory', 'Customers', 'Point of sale', 'WhatsApp orders', 'Stores & channels', 'Team', 'Developer tools', 'Custom domains']) {
+    for (const label of ['Analytics', 'AI operations', 'Payment recovery', 'Shipping & tracking', 'Products', 'Inventory & warehouses', 'Customers', 'Point of sale', 'Social commerce', 'Stores & channels', 'Team & permissions', 'Custom domains']) {
       expect(screen.getByRole('link', { name: label })).toBeTruthy();
     }
   });
@@ -56,10 +56,16 @@ describe('merchant navigation', () => {
     expect(screen.queryByRole('link', { name: 'Shipping & tracking' })).toBeNull();
   });
 
+  it('does not expose order screens to reporting-only analysts', () => {
+    render(<MerchantNav role="analyst" />);
+    expect(screen.getByRole('link', { name: 'Business reports' })).toBeTruthy();
+    expect(screen.queryByRole('link', { name: 'Orders' })).toBeNull();
+  });
+
   it('hides team management from managers and staff', () => {
     for (const role of ['manager', 'staff'] as const) {
       const { unmount } = render(<MerchantNav role={role} />);
-      expect(screen.queryByRole('link', { name: 'Team' })).toBeNull();
+      expect(screen.queryByRole('link', { name: 'Team & permissions' })).toBeNull();
       expect(screen.queryByRole('link', { name: 'Developer tools' })).toBeNull();
       expect(screen.queryByRole('link', { name: 'Custom domains' })).toBeNull();
       unmount();

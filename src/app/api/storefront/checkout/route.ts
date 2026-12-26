@@ -2,8 +2,10 @@ import { createHmac } from 'node:crypto';
 import { NextResponse } from 'next/server';
 import { createCommercePaymentService } from '@/lib/payments/service';
 import { getConfiguredPaymentProviderSecret } from '@/lib/payments/config';
+import { isCommercePaymentWorkerEnabled } from '@/lib/payments/config';
 import { createCommerceProviderReference } from '@/lib/payments/references';
 import { createCartFingerprint, createDeliveryDestinationFingerprint } from '@/lib/logistics/fingerprints';
+import { normalizeDeliveryLocation } from '@/lib/logistics/location';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -42,6 +44,10 @@ function statusUrl(origin: string, token: string) {
 }
 
 export async function POST(request: Request) {
+  if (!isCommercePaymentWorkerEnabled()) {
+    return NextResponse.json({ error: 'Online payments are not enabled until the payment worker is verified.' }, { status: 503 });
+  }
+
   const serviceSecret = process.env.COMMERCE_SUPABASE_SECRET_KEY;
   const publicUrl = process.env.NEXT_PUBLIC_COMMERCE_SUPABASE_URL;
   const publishableKey = process.env.NEXT_PUBLIC_COMMERCE_SUPABASE_PUBLISHABLE_KEY;
@@ -63,6 +69,13 @@ export async function POST(request: Request) {
 
   if (!isRecord(body) || !isRecord(body.customer) || !isRecord(body.delivery_address)) {
     return NextResponse.json({ error: 'Invalid checkout request.' }, { status: 400 });
+  }
+
+  let deliveryLocation: ReturnType<typeof normalizeDeliveryLocation> = null;
+  try {
+    deliveryLocation = normalizeDeliveryLocation(body.delivery_location);
+  } catch {
+    return NextResponse.json({ error: 'The shared location is invalid or not precise enough. Request a fresh courier quote or continue without location sharing.' }, { status: 400 });
   }
 
   const provider = body.provider === 'flutterwave' ? 'flutterwave' : body.provider === 'paystack' ? 'paystack' : null;
@@ -146,7 +159,7 @@ export async function POST(request: Request) {
   try {
     const supabase = createCommercePaymentService();
     const cartFingerprint = createCartFingerprint(validatedItems);
-    const destinationFingerprint = createDeliveryDestinationFingerprint(deliveryAddress);
+    const destinationFingerprint = createDeliveryDestinationFingerprint(deliveryAddress, deliveryLocation);
     const { data, error } = await supabase.rpc('create_guest_commerce_order_with_shipping_quote_v2', {
       p_workspace_slug: workspaceSlug,
       p_store_slug: storeSlug,

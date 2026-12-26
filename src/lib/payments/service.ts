@@ -36,3 +36,17 @@ export async function enqueueCommercePaymentWebhook(input: {
   if (error || !data) throw new Error('Payment webhook could not be durably queued.');
   return data as { queued: boolean; duplicate: boolean; event_id: string };
 }
+export async function recordCommerceIntegrationWebhook(input: {
+  provider: 'paystack' | 'flutterwave';
+  reference: string;
+  transactionId: string;
+}) {
+  const supabase = createCommercePaymentService();
+  const { data, error } = await supabase.rpc('record_commerce_integration_webhook', {
+    p_provider: input.provider,
+    p_provider_reference: input.reference,
+    p_transaction_id: input.transactionId
+  });
+  if (error) throw new Error('Sandbox webhook evidence could not be stored.');
+  return data === true;
+}
