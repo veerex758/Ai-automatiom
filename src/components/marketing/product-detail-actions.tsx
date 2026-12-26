@@ -25,6 +25,20 @@ export default function ProductDetailActions(props: Props) {
       const quantity = Number(current[selected.id] ?? 0);
       current[selected.id] = Math.min(100, (Number.isInteger(quantity) && quantity > 0 ? quantity : 0) + 1);
       window.localStorage.setItem(key, JSON.stringify(current));
+      if (window.localStorage.getItem('commerce-analytics-consent') === 'granted') {
+        const visitorKey = 'commerce-marketing-session';
+        const visitorId = window.sessionStorage.getItem(visitorKey) || crypto.randomUUID();
+        window.sessionStorage.setItem(visitorKey, visitorId);
+        const shareToken = window.sessionStorage.getItem(`commerce-ref:${props.workspaceSlug}:${props.storeSlug}`);
+        void fetch('/api/growth/events', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' }, cache: 'no-store', keepalive: true,
+          body: JSON.stringify({
+            workspace_slug: props.workspaceSlug, store_slug: props.storeSlug,
+            event_type: 'add_to_cart', visitor_id: visitorId, product_slug: selected ? props.productSlug : undefined,
+            ...(shareToken && /^[a-f0-9]{48}$/.test(shareToken) ? { share_token: shareToken } : {})
+          })
+        }).catch(() => undefined);
+      }
       const ref = new URLSearchParams(window.location.search).get('commerce_ref');
       setMessage('Added to your cart. Opening the merchant store…');
       window.location.assign(storePath + (ref ? '?commerce_ref=' + encodeURIComponent(ref) : '') + '#checkout');
