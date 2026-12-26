@@ -357,6 +357,74 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
       conversations: Array<{ id: string; title: string }>;
     };
     expect(firstBusinessAgentData.conversations.some((item) => item.id === privateConversation!.id)).toBe(true);
+ 
+    // A forged workspace preference must never override the authenticated
+    // membership set. The earliest still-valid membership is selected instead.
+    const forgedWorkspaceId = randomUUID();
+    await page.context().addCookies([{
+      name: 'commerce-active-workspace',
+      value: forgedWorkspaceId,
+      url: baseUrl,
+      httpOnly: true,
+      sameSite: 'Lax'
+    }]);
+    await page.reload();
+    await expect(page.locator('.topbar')).toHaveAttribute('data-workspace-count', '2');
+    await expect(page.locator('.topbar-context')).toContainText(workspaceName);
+
+    // Membership revocation takes effect on the next server request. A stale
+    // cookie for the revoked workspace is ignored and data access is denied.
+    const { data: revokedMembership, error: revokeError } = await admin!
+      .from('commerce_workspace_members')
+      .delete()
+      .eq('workspace_id', additionalWorkspaceId)
+      .eq('user_id', ownerUserId)
+      .select('workspace_id');
+    expect(revokeError).toBeNull();
+    expect(revokedMembership).toHaveLength(1);
+
+    await page.context().addCookies([{
+      name: 'commerce-active-workspace',
+      value: additionalWorkspaceId,
+      url: baseUrl,
+      httpOnly: true,
+      sameSite: 'Lax'
+    }]);
+    await page.reload();
+    await expect(page.locator('.topbar')).toHaveAttribute('data-workspace-count', '1');
+    await expect(page.locator('.topbar-context')).toContainText(workspaceName);
+    await expect(page.getByLabel('Business')).toHaveCount(0);
+
+    const { data: revokedMembershipRows, error: revokedMembershipReadError } = await authenticatedClient
+      .from('commerce_workspace_members')
+      .select('workspace_id')
+      .eq('workspace_id', additionalWorkspaceId)
+      .eq('user_id', ownerUserId);
+    expect(revokedMembershipReadError).toBeNull();
+    expect(revokedMembershipRows).toEqual([]);
+
+    const { data: revokedWorkspaceProducts, error: revokedProductsError } = await authenticatedClient
+      .from('commerce_products')
+      .select('id')
+      .eq('workspace_id', additionalWorkspaceId);
+    expect(revokedProductsError).toBeNull();
+    expect(revokedWorkspaceProducts).toEqual([]);
+
+    const { error: revokedWorkspaceWriteError } = await authenticatedClient
+      .from('commerce_products')
+      .insert({
+        workspace_id: additionalWorkspaceId,
+        title: 'Revoked workspace write must fail',
+        status: 'draft'
+      });
+    expect(revokedWorkspaceWriteError).not.toBeNull();
+
+    const afterRevocationAgentResponse = await page.request.get('/api/merchant/agent');
+    expect(afterRevocationAgentResponse.status()).toBe(200);
+    const afterRevocationAgentData = await afterRevocationAgentResponse.json() as {
+      conversations: Array<{ id: string; title: string }>;
+    };
+    expect(afterRevocationAgentData.conversations.some((item) => item.id === privateConversation!.id)).toBe(true);
   });
 
   test('merchant reviews and applies an AI storefront proposal without publishing it', async ({ page }) => {
