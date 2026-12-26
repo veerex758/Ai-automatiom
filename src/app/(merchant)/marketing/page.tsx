@@ -172,7 +172,7 @@ export default async function MarketingPage(){
           </form>:null}
           {campaign.share_link_id?links.filter(l=>l.id===campaign.share_link_id).map(link=>{
             const url=new URL('/go/'+encodeURIComponent(link.token),siteUrl).toString();
-            return <ShareActions key={link.id} url={url} title={campaign.campaign_name} description={campaign.message_copy}/>;
+            return <ShareActions key={link.id} url={url} title={campaign.campaign_name}/>;
           }):null}
         </article>)}
         {!campaigns.length?<p className="muted">No campaign drafts saved yet.</p>:null}
