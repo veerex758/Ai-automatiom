@@ -69,7 +69,6 @@ export async function GET() {
     const variant = typeof args.variant_id === 'string' ? variants.get(args.variant_id) : undefined;
     const productId = typeof args.product_id === 'string' ? args.product_id : variant?.product_id;
     const expectedCategory = args.expected_category && typeof args.expected_category === 'object' ? args.expected_category as Record<string, unknown> : null;
-    const categoryId = typeof args.category_id === 'string' ? args.category_id : typeof args.expected_category_id === 'string' ? args.expected_category_id : typeof args.category_id === 'string' ? args.category_id : null;
     const parentCategoryId = typeof args.parent_id === 'string' ? args.parent_id : typeof expectedCategory?.parent_id === 'string' ? expectedCategory.parent_id : null;
     const storeId = typeof args.store_id === 'string' ? args.store_id : null;
     return {
