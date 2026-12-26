@@ -3,6 +3,7 @@ import { NextResponse } from 'next/server';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
 import { createCommerceAdminClient } from '@/lib/supabase/admin';
 import { canReadReports, type MerchantRole } from '@/lib/merchant-permissions';
+import { getActiveWorkspaceMembership } from '@/lib/merchant-workspace';
 import { parseCommerceAiJson } from '@/lib/commerce-ai-drafts';
 
 export const runtime = 'nodejs';
@@ -118,11 +119,17 @@ export async function POST(request: Request) {
   const { data: { user }, error: userError } = await supabase.auth.getUser();
   if (userError || !user) return response({ error: 'Sign in to ask the Business Assistant.' }, 401);
 
-  const { data: membership, error: membershipError } = await supabase.from('commerce_workspace_members')
-    .select('workspace_id,role').eq('user_id', user.id)
-    .order('created_at', { ascending: true }).limit(1).maybeSingle();
-  if (membershipError || !membership) return response({ error: 'Your Commerce workspace could not be verified.' }, 403);
-  if (!canReadReports(membership.role as MerchantRole)) return response({ error: 'Your role cannot access business intelligence.' }, 403);
+  let activeWorkspaceId: string;
+  let activeWorkspaceRole: MerchantRole;
+  try {
+    const { membership } = await getActiveWorkspaceMembership(supabase, user.id);
+    if (!membership) return response({ error: 'Your Commerce workspace could not be verified.' }, 403);
+    activeWorkspaceId = membership.workspace_id;
+    activeWorkspaceRole = membership.role;
+  } catch {
+    return response({ error: 'Your Commerce workspace could not be verified.' }, 403);
+  }
+  if (!canReadReports(activeWorkspaceRole)) return response({ error: 'Your role cannot access business intelligence.' }, 403);
 
   const apiKey = process.env.COMMERCE_AI_API_KEY;
   const endpoint = process.env.COMMERCE_AI_ENDPOINT;
@@ -153,7 +160,7 @@ export async function POST(request: Request) {
   }
 
   const { data, error } = await supabase.rpc('get_commerce_business_intelligence', {
-    p_workspace_id: membership.workspace_id
+    p_workspace_id: activeWorkspaceId
   });
   if (error) return response({ error: 'Business intelligence data could not be loaded for this workspace.' }, 503);
   const context = buildAssistantContext(data);
