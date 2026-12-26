@@ -162,7 +162,7 @@ describe('AgentOperationsClient approval controls', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Ask Commerce agent' }));
 
     expect(await screen.findAllByText('I reviewed your catalogue. Two products need stock attention.')).toHaveLength(2);
-    expect(await screen.findByText(prompt)).toBeTruthy();
+    expect(await screen.findByText(prompt, { selector: 'p' })).toBeTruthy();
 
     const postCall = fetchMock.mock.calls[1] as unknown as [string, RequestInit];
     expect(postCall[0]).toBe('/api/merchant/agent');
