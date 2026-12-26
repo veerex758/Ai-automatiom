@@ -56,7 +56,7 @@ values
   ('fa260000-0000-4000-8000-000000000102','fa260000-0000-4000-8000-000000000602','fa260000-0000-4000-8000-000000000402',5,0)
 on conflict do nothing;
 
-do $$
+do $fn$
 declare v_slug text;
 begin
   select public_slug into v_slug from public.commerce_products where id='fa260000-0000-4000-8000-000000000501';
@@ -64,25 +64,25 @@ begin
     raise exception 'Product public slug was not generated deterministically: %',v_slug;
   end if;
 end;
-$;
+$fn$;
 
 -- Before opt-in, active inventory must not leak into Discover.
 set local role anon;
-do $$
+do $fn$
 declare v_count integer;
 begin
   select count(*) into v_count from public.get_commerce_discovery(null,null,'newest',48,0)
   where product_id='fa260000-0000-4000-8000-000000000501';
   if v_count<>0 then raise exception 'A merchant product was discoverable before explicit opt-in'; end if;
 end;
-$;
+$fn$;
 
 reset role;
 set local role authenticated;
 select set_config('request.jwt.claim.sub','fa260000-0000-4000-8000-000000000001',true);
 select set_config('request.jwt.claims','{"sub":"fa260000-0000-4000-8000-000000000001","role":"authenticated","aud":"authenticated"}',true);
 
-do $$
+do $fn$
 begin
   perform public.set_commerce_store_discovery_opt_in(
     'fa260000-0000-4000-8000-000000000101',
@@ -90,11 +90,11 @@ begin
     true
   );
 end;
-$;
+$fn$;
 
 reset role;
 set local role anon;
-do $$
+do $fn$
 declare
   v_count integer;
   v_stores integer;
@@ -118,14 +118,14 @@ begin
     raise exception 'Public product projection leaked customer or tenant identity data';
   end if;
 end;
-$;
+$fn$;
 
 -- A non-member cannot change a store's discovery visibility.
 reset role;
 set local role authenticated;
 select set_config('request.jwt.claim.sub','fa260000-0000-4000-8000-000000000002',true);
 select set_config('request.jwt.claims','{"sub":"fa260000-0000-4000-8000-000000000002","role":"authenticated","aud":"authenticated"}',true);
-do $$
+do $fn$
 begin
   begin
     perform public.set_commerce_store_discovery_opt_in(
@@ -137,7 +137,7 @@ begin
   exception when insufficient_privilege then null;
   end;
 end;
-$;
+$fn$;
 
 -- Create a tracked public link and resolve it through the safe internal redirect contract.
 reset role;
@@ -151,7 +151,7 @@ insert into public.commerce_store_share_links(
   repeat('a',48),'store','Launch campaign','whatsapp','social','launch',
   'fa260000-0000-4000-8000-000000000001'
 );
-do $$
+do $fn$
 declare v_link jsonb; v_clicks integer;
 begin
   v_link:=public.resolve_commerce_share_link(repeat('a',48));
@@ -162,7 +162,7 @@ begin
   where share_link_id='fa260000-0000-4000-8000-000000000701' and event_type='share_link_clicked';
   if v_clicks<>1 then raise exception 'Share link click was not recorded'; end if;
 end;
-$;
+$fn$;
 
 -- Coupon usage reservation is idempotent and enforces the configured cap.
 insert into public.commerce_coupons(
@@ -173,7 +173,7 @@ insert into public.commerce_coupons(
   'fa260000-0000-4000-8000-000000000201',
   'LAUNCH10','percentage',1000,1,0
 );
-do $$
+do $fn$
 declare
   v_preview jsonb;
   v_first jsonb;
@@ -205,7 +205,7 @@ begin
     raise exception 'Coupon usage limit was exceeded by a second checkout: %',v_second;
   end if;
 end;
-$;
+$fn$;
 
 -- Coupon preview brute-force protection is server-only and bounded.
 do $fn$
@@ -218,21 +218,21 @@ begin
   v_allowed:=public.consume_commerce_coupon_preview_rate_limit(repeat('b',64),20);
   if v_allowed is not false then raise exception 'Coupon preview exceeded configured request limit'; end if;
 end;
-$fn$;
+$fn$fn$;
 
 -- Review submission must fail without a valid paid/delivered guest order token.
-do $$
+do $fn$
 declare v_review jsonb;
 begin
   v_review:=public.submit_guest_commerce_product_review(repeat('0',32),
     'fa260000-0000-4000-8000-000000000601',5,null,'Synthetic invalid order review');
   if v_review->>'ok'<>'false' then raise exception 'Review accepted without a paid delivered order'; end if;
 end;
-$;
+$fn$;
 
 -- New growth records cannot be read directly by anonymous users or regular customers.
 reset role;
-do $$
+do $fn$
 begin
   if has_table_privilege('anon','public.commerce_store_share_links','select')
     or has_table_privilege('anon','public.commerce_marketing_events','select')
@@ -264,6 +264,6 @@ begin
     raise exception 'Coupon reservation RPC is not server-only';
   end if;
 end;
-$;
+$fn$;
 
 rollback;
