@@ -152,10 +152,10 @@ describe('StoreBuilderAssistant', () => {
       onApply={vi.fn()}
     />);
 
-    await waitFor(() => expect((screen.getByRole('button', { name: 'Send instruction' }) as HTMLButtonElement).disabled).toBe(false));
     fireEvent.change(screen.getByLabelText('What should I build or change?'), {
       target: { value: 'Suggest a few products for my clothing store.' }
     });
+    await waitFor(() => expect((screen.getByRole('button', { name: 'Send instruction' }) as HTMLButtonElement).disabled).toBe(false));
     fireEvent.click(screen.getByRole('button', { name: 'Send instruction' }));
 
     expect(await screen.findByText('Everyday cotton shirt')).toBeTruthy();
