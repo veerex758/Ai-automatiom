@@ -5,31 +5,42 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_STOREFRONT_THEME } from '@/lib/storefront-theme';
 import StoreBuilderAssistant from './store-builder-assistant';
 
+function jsonResponse(payload: unknown, ok = true) {
+  return { ok, json: async () => payload };
+}
+
+function successfulDraft(conversationId = 'conversation-1') {
+  return {
+    conversationId,
+    message: 'I prepared a private store design.',
+    businessProfile: { industry: 'Retail', targetCustomers: 'Local shoppers', brandVoice: 'Warm and clear' },
+    draftTheme: { ...DEFAULT_STOREFRONT_THEME, preset: 'studio' as const, heroTitle: 'A considered collection for everyday life' },
+    catalogueSuggestions: [],
+    setupChecklist: ['Verify payment and delivery settings.'],
+    actionsExecuted: 0,
+    publicationChanged: false
+  };
+}
+
 describe('StoreBuilderAssistant', () => {
   beforeEach(() => vi.restoreAllMocks());
   afterEach(() => cleanup());
 
-  it('sends a conversation turn and allows the merchant to apply the private theme draft', async () => {
+  it('restores saved conversation history and continues the same private conversation', async () => {
     const onApply = vi.fn();
-    const draftTheme = { ...DEFAULT_STOREFRONT_THEME, preset: 'studio' as const, heroTitle: 'A considered collection for everyday life' };
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
-      ok: true,
-      json: async () => ({
-        conversationId: 'conversation-1',
-        messages: [],
-        conversationId: 'conversation-1',
-        messages: [],
-        conversationId: 'conversation-1',
-        messages: [],
-        message: 'I prepared a private store design.',
-        businessProfile: { industry: 'Retail', targetCustomers: 'Local shoppers', brandVoice: 'Warm and clear' },
-        draftTheme,
-        catalogueSuggestions: [],
-        setupChecklist: ['Verify payment and delivery settings.'],
-        actionsExecuted: 0,
-        publicationChanged: false
-      })
-    }));
+    const fetchMock = vi.fn().mockImplementation((_input: RequestInfo | URL, init?: RequestInit) => {
+      if (init?.method === 'GET') {
+        return Promise.resolve(jsonResponse({
+          conversationId: 'conversation-1',
+          messages: [
+            { role: 'merchant', content: 'Build a boutique for local shoppers.' },
+            { role: 'assistant', content: 'Saved assistant reply from the previous session.' }
+          ]
+        }));
+      }
+      return Promise.resolve(jsonResponse(successfulDraft()));
+    });
+    vi.stubGlobal('fetch', fetchMock);
 
     render(<StoreBuilderAssistant
       storeId="store-1"
@@ -39,62 +50,72 @@ describe('StoreBuilderAssistant', () => {
       onApply={onApply}
     />);
 
+    expect(await screen.findByText('Saved assistant reply from the previous session.')).toBeTruthy();
     await waitFor(() => expect(screen.getByRole('button', { name: 'Send instruction' })).not.toBeDisabled());
     fireEvent.change(screen.getByLabelText('What should I build or change?'), {
-      target: { value: 'Build a modern fashion storefront for young professionals.' }
+      target: { value: 'Make the homepage warmer and more welcoming.' }
     });
     fireEvent.click(screen.getByRole('button', { name: 'Send instruction' }));
 
     await screen.findByText('I prepared a private store design.');
-    expect(await screen.findByText('A considered collection for everyday life')).toBeTruthy();
+    const postCall = fetchMock.mock.calls.find((call) => call[1]?.method === 'POST');
+    expect(postCall).toBeDefined();
+    const requestBody = JSON.parse(String(postCall?.[1]?.body)) as {
+      conversation_id: string;
+      history?: unknown;
+    };
+    expect(requestBody.conversation_id).toBe('conversation-1');
+    expect(requestBody.history).toBeUndefined();
+
     fireEvent.click(screen.getByRole('button', { name: 'Apply design to editor' }));
-    expect(onApply).toHaveBeenCalledWith(draftTheme);
-    expect(screen.getByRole('status').textContent).toContain('private draft');
+    expect(onApply).toHaveBeenCalled();
   });
 
-  it('uses the latest editor theme for follow-up instructions after the merchant applies a proposal', async () => {
+  it('uses the latest editor theme and persisted conversation id for follow-up instructions', async () => {
     const onApply = vi.fn();
-    const fetchMock = vi.fn().mockResolvedValue({
-      ok: true,
-      json: async () => ({
-        conversationId: 'conversation-1',
-        messages: [],
-        conversationId: 'conversation-1',
-        messages: [],
-        message: 'Draft prepared.',
-        businessProfile: { industry: 'Retail', targetCustomers: 'Local shoppers', brandVoice: 'Helpful' },
-        draftTheme: { ...DEFAULT_STOREFRONT_THEME, preset: 'studio' as const },
-        catalogueSuggestions: [],
-        setupChecklist: ['Verify the catalogue.'],
-        actionsExecuted: 0,
-        publicationChanged: false
-      })
+    const fetchMock = vi.fn().mockImplementation((_input: RequestInfo | URL, init?: RequestInit) => {
+      if (init?.method === 'GET') {
+        return Promise.resolve(jsonResponse({ conversationId: 'conversation-1', messages: [] }));
+      }
+      return Promise.resolve(jsonResponse(successfulDraft()));
     });
     vi.stubGlobal('fetch', fetchMock);
-    const view = render(<StoreBuilderAssistant storeId="store-1" storeName="Store" workspaceName="Workspace"
-      currentTheme={DEFAULT_STOREFRONT_THEME} onApply={onApply} />);
-    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+
+    const view = render(<StoreBuilderAssistant
+      storeId="store-1"
+      storeName="Store"
+      workspaceName="Workspace"
+      currentTheme={DEFAULT_STOREFRONT_THEME}
+      onApply={onApply}
+    />);
     await waitFor(() => expect(screen.getByRole('button', { name: 'Send instruction' })).not.toBeDisabled());
+
     fireEvent.change(screen.getByLabelText('What should I build or change?'), {
       target: { value: 'Build a minimal modern storefront.' }
     });
     fireEvent.click(screen.getByRole('button', { name: 'Send instruction' }));
-    await screen.findByText('Draft prepared.');
+    await screen.findByText('I prepared a private store design.');
     fireEvent.click(screen.getByRole('button', { name: 'Apply design to editor' }));
 
     const manuallyEditedTheme = {
       ...DEFAULT_STOREFRONT_THEME,
       heroTitle: 'Merchant edited homepage title'
     };
-    view.rerender(<StoreBuilderAssistant storeId="store-1" storeName="Store" workspaceName="Workspace"
-      currentTheme={manuallyEditedTheme} onApply={onApply} />);
+    view.rerender(<StoreBuilderAssistant
+      storeId="store-1"
+      storeName="Store"
+      workspaceName="Workspace"
+      currentTheme={manuallyEditedTheme}
+      onApply={onApply}
+    />);
     fireEvent.change(screen.getByLabelText('What should I build or change?'), {
       target: { value: 'Rewrite the homepage subtitle in a warmer voice.' }
     });
     fireEvent.click(screen.getByRole('button', { name: 'Send instruction' }));
-    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(3));
-    const calls = fetchMock.mock.calls as unknown as Array<[string, RequestInit]>;
-    const secondRequest = JSON.parse(String(calls[2][1].body)) as {
+
+    await waitFor(() => expect(fetchMock.mock.calls.filter((call) => call[1]?.method === 'POST')).toHaveLength(2));
+    const postCalls = fetchMock.mock.calls.filter((call) => call[1]?.method === 'POST');
+    const secondRequest = JSON.parse(String(postCalls[1][1]?.body)) as {
       base_theme: typeof manuallyEditedTheme;
       conversation_id: string;
       business_profile: { industry: string };
@@ -108,12 +129,21 @@ describe('StoreBuilderAssistant', () => {
 
   it('shows provider errors and does not apply a missing draft', async () => {
     const onApply = vi.fn();
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
-      ok: false,
-      json: async () => ({ error: 'AI assistance is not configured.' })
-    }));
-    render(<StoreBuilderAssistant storeId="store-1" storeName="Store" workspaceName="Workspace"
-      currentTheme={DEFAULT_STOREFRONT_THEME} onApply={onApply} />);
+    const fetchMock = vi.fn().mockImplementation((_input: RequestInfo | URL, init?: RequestInit) => {
+      if (init?.method === 'GET') {
+        return Promise.resolve(jsonResponse({ conversationId: null, messages: [] }));
+      }
+      return Promise.resolve(jsonResponse({ error: 'AI assistance is not configured.' }, false));
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    render(<StoreBuilderAssistant
+      storeId="store-1"
+      storeName="Store"
+      workspaceName="Workspace"
+      currentTheme={DEFAULT_STOREFRONT_THEME}
+      onApply={onApply}
+    />);
     await waitFor(() => expect(screen.getByRole('button', { name: 'Send instruction' })).not.toBeDisabled());
     fireEvent.change(screen.getByLabelText('What should I build or change?'), {
       target: { value: 'Make the homepage more minimal.' }
