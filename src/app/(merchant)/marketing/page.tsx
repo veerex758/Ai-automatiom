@@ -15,9 +15,7 @@ type StoreRow = { id:string; name:string; slug:string; status:string; discovery_
 type ProductRow = { id:string; title:string; status:string };
 type LinkRow = { id:string; store_id:string; token:string; target_type:string; campaign_name:string; source:string; medium:string; is_active:boolean; created_at:string };
 type CouponRow = { id:string; store_id:string|null; code:string; discount_type:string; value:number; usage_limit:number|null; expires_at:string|null; is_active:boolean };
-type EventRow = { event_type:string };
-type AttrRow = { order_id:string; attribution_type:string };
-type OrderRow = { id:string; total_minor:number };
+type MarketingSummary = { store_views?:number; product_views?:number; add_to_cart?:number; checkout_started?:number; paid_orders?:number; paid_revenue_minor?:number; tagged_paid_orders?:number; tagged_paid_revenue_minor?:number; attribution_model?:string };
 type ReviewRow = { id:string; product_id:string; rating:number; title:string|null; body:string; created_at:string };
 
 export default async function MarketingPage(){
@@ -26,31 +24,23 @@ export default async function MarketingPage(){
   const canManageMarketplace=['owner','admin'].includes(role);
   const admin=createCommerceAdminClient();
   const since=new Date(Date.now()-30*24*60*60*1000).toISOString();
-  const [storeQ,productQ,linkQ,couponQ,eventQ,attrQ,orderQ,reviewQ]=await Promise.all([
+  const [storeQ,productQ,linkQ,couponQ,summaryQ,reviewQ]=await Promise.all([
     supabase.from('commerce_stores').select('id,name,slug,status,discovery_enabled').eq('workspace_id',workspace.id).order('created_at'),
     admin.from('commerce_products').select('id,title,status').eq('workspace_id',workspace.id).order('title').limit(500),
     admin.from('commerce_store_share_links').select('id,store_id,token,target_type,campaign_name,source,medium,is_active,created_at').eq('workspace_id',workspace.id).order('created_at',{ascending:false}).limit(100),
     admin.from('commerce_coupons').select('id,store_id,code,discount_type,value,usage_limit,expires_at,is_active').eq('workspace_id',workspace.id).order('created_at',{ascending:false}).limit(100),
-    admin.from('commerce_marketing_events').select('event_type').eq('workspace_id',workspace.id).gte('occurred_at',since).limit(10000),
-    admin.from('commerce_order_attributions').select('order_id,attribution_type').eq('workspace_id',workspace.id).gte('attributed_at',since),
-    admin.from('commerce_orders').select('id,total_minor').eq('workspace_id',workspace.id).eq('payment_status','paid').gte('created_at',since).limit(5000),
+    admin.rpc('get_commerce_marketing_summary',{p_workspace_id:workspace.id,p_since:since,p_until:new Date().toISOString()}),
     admin.from('commerce_product_reviews').select('id,product_id,rating,title,body,created_at').eq('workspace_id',workspace.id).eq('moderation_status','pending').order('created_at',{ascending:false}).limit(100)
   ]);
   const stores=(storeQ.data??[]) as StoreRow[];
   const products=(productQ.data??[]) as ProductRow[];
   const links=(linkQ.data??[]) as LinkRow[];
   const coupons=(couponQ.data??[]) as CouponRow[];
-  const events=(eventQ.data??[]) as EventRow[];
-  const attrs=(attrQ.data??[]) as AttrRow[];
-  const orders=(orderQ.data??[]) as OrderRow[];
+  const summary=(!summaryQ.error&&summaryQ.data?summaryQ.data:{} ) as MarketingSummary;
   const reviews=(reviewQ.data??[]) as ReviewRow[];
   const storeNames=new Map(stores.map(s=>[s.id,s.name]));
   const productNames=new Map(products.map(p=>[p.id,p.title]));
-  const paidIds=new Set(orders.map(o=>o.id));
-  const taggedIds=new Set(attrs.filter(a=>a.attribution_type==='tagged'&&paidIds.has(a.order_id)).map(a=>a.order_id));
-  const taggedRevenue=orders.filter(o=>taggedIds.has(o.id)).reduce((sum,o)=>sum+Number(o.total_minor),0);
-  const revenue=orders.reduce((sum,o)=>sum+Number(o.total_minor),0);
-  const metric=(type:string)=>events.filter(e=>e.event_type===type).length;
+  const metric=(value:number|undefined)=>Number(value??0);
   const siteUrl=getCommerceSiteUrl();
 
   return <div className="marketing-page">
@@ -60,16 +50,16 @@ export default async function MarketingPage(){
       <Link className="secondary-button" href="/analytics">Business analytics</Link>
     </header>
     <section className="marketing-metrics" aria-label="Last 30 days">
-      <article><small>Storefront views</small><strong>{metric('store_view')}</strong></article>
-      <article><small>Product views</small><strong>{metric('product_view')}</strong></article>
-      <article><small>Add to cart</small><strong>{metric('add_to_cart')}</strong></article>
-      <article><small>Checkout started</small><strong>{metric('checkout_started')}</strong></article>
-      <article><small>Paid orders</small><strong>{orders.length}</strong></article>
-      <article><small>Tagged paid orders</small><strong>{taggedIds.size}</strong></article>
-      <article><small>Paid sales</small><strong>{formatMinorAmount(revenue,workspace.default_currency)}</strong></article>
-      <article><small>Tagged sales</small><strong>{formatMinorAmount(taggedRevenue,workspace.default_currency)}</strong></article>
+      <article><small>Storefront views</small><strong>{metric(summary.store_views)}</strong></article>
+      <article><small>Product views</small><strong>{metric(summary.product_views)}</strong></article>
+      <article><small>Add to cart</small><strong>{metric(summary.add_to_cart)}</strong></article>
+      <article><small>Checkout started</small><strong>{metric(summary.checkout_started)}</strong></article>
+      <article><small>Paid orders</small><strong>{metric(summary.paid_orders)}</strong></article>
+      <article><small>Tagged paid orders</small><strong>{metric(summary.tagged_paid_orders)}</strong></article>
+      <article><small>Paid sales</small><strong>{formatMinorAmount(metric(summary.paid_revenue_minor),workspace.default_currency)}</strong></article>
+      <article><small>Tagged sales</small><strong>{formatMinorAmount(metric(summary.tagged_paid_revenue_minor),workspace.default_currency)}</strong></article>
     </section>
-    <p className="fine-print">Last 30 days. Tagged sales use first-party campaign-link attribution from persisted paid orders; no multi-touch or profitability claim is made.</p>
+    <p className="fine-print">Last 30 days. Tagged sales use the last valid tagged share link attached to a paid order. Figures reconcile to persisted Commerce orders marked paid; no multi-touch or profitability claim is made.</p>
 
     <section className="marketing-panel">
       <p className="eyebrow">COMMERCE DISCOVER</p><h2>Marketplace participation</h2>
