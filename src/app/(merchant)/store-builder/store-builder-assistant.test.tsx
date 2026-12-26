@@ -51,10 +51,10 @@ describe('StoreBuilderAssistant', () => {
     />);
 
     expect(await screen.findByText('Saved assistant reply from the previous session.')).toBeTruthy();
-    await waitFor(() => expect((screen.getByRole('button', { name: 'Send instruction' }) as HTMLButtonElement).disabled).toBe(false));
     fireEvent.change(screen.getByLabelText('What should I build or change?'), {
       target: { value: 'Make the homepage warmer and more welcoming.' }
     });
+    await waitFor(() => expect((screen.getByRole('button', { name: 'Send instruction' }) as HTMLButtonElement).disabled).toBe(false));
     fireEvent.click(screen.getByRole('button', { name: 'Send instruction' }));
 
     await screen.findByText('I prepared a private store design.');
@@ -88,11 +88,11 @@ describe('StoreBuilderAssistant', () => {
       currentTheme={DEFAULT_STOREFRONT_THEME}
       onApply={onApply}
     />);
-    await waitFor(() => expect((screen.getByRole('button', { name: 'Send instruction' }) as HTMLButtonElement).disabled).toBe(false));
-
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
     fireEvent.change(screen.getByLabelText('What should I build or change?'), {
       target: { value: 'Build a minimal modern storefront.' }
     });
+    await waitFor(() => expect((screen.getByRole('button', { name: 'Send instruction' }) as HTMLButtonElement).disabled).toBe(false));
     fireEvent.click(screen.getByRole('button', { name: 'Send instruction' }));
     await screen.findByText('I prepared a private store design.');
     fireEvent.click(screen.getByRole('button', { name: 'Apply design to editor' }));
@@ -144,10 +144,11 @@ describe('StoreBuilderAssistant', () => {
       currentTheme={DEFAULT_STOREFRONT_THEME}
       onApply={onApply}
     />);
-    await waitFor(() => expect((screen.getByRole('button', { name: 'Send instruction' }) as HTMLButtonElement).disabled).toBe(false));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
     fireEvent.change(screen.getByLabelText('What should I build or change?'), {
       target: { value: 'Make the homepage more minimal.' }
     });
+    await waitFor(() => expect((screen.getByRole('button', { name: 'Send instruction' }) as HTMLButtonElement).disabled).toBe(false));
     fireEvent.click(screen.getByRole('button', { name: 'Send instruction' }));
     expect((await screen.findByRole('alert')).textContent).toContain('AI assistance is not configured.');
     expect(onApply).not.toHaveBeenCalled();
