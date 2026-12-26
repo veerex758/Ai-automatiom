@@ -2394,3 +2394,54 @@ td strong { color: #263b2d; }
   .finance-tool-disclosure>summary { align-items:flex-start; padding:13px; }
   .finance-disclosure-body { padding:13px; }
 }
+
+
+/* Shared progressive-disclosure components for purchasing, CRM, team and dropshipping. */
+.workflow-disclosure { padding:0; overflow:hidden; }
+.workflow-disclosure>summary {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:15px;
+  min-height:68px;
+  padding:14px 18px;
+  cursor:pointer;
+  list-style:none;
+}
+.workflow-disclosure>summary::-webkit-details-marker,
+.workflow-inline-disclosure>summary::-webkit-details-marker { display:none; }
+.workflow-disclosure>summary>span { min-width:0; display:grid; gap:4px; }
+.workflow-disclosure>summary strong { color:#253c2e; font:750 11px Manrope,sans-serif; }
+.workflow-disclosure>summary small { color:#849087; font-size:9px; line-height:1.5; }
+.workflow-disclosure>summary>b { flex:0 0 auto; color:#315f43; font-size:9px; font-weight:750; }
+.workflow-disclosure[open]>summary { border-bottom:1px solid #edf1ed; background:#fbfcfa; }
+.workflow-disclosure-body { display:grid; gap:15px; padding:16px 18px 20px; }
+.workflow-disclosure-body>section.surface-card,
+.workflow-disclosure-body>.surface-card { margin:0; box-shadow:none; }
+.workflow-inline-disclosure {
+  margin:9px 0;
+  border:1px solid #e6ece6;
+  border-radius:10px;
+  background:#fbfcfa;
+}
+.workflow-inline-disclosure>summary {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:12px;
+  padding:10px 12px;
+  color:#315840;
+  cursor:pointer;
+  font-size:9px;
+  font-weight:750;
+  list-style:none;
+}
+.workflow-inline-disclosure>summary span { color:#87938a; font-size:8px; font-weight:500; }
+.workflow-inline-disclosure[open]>summary { border-bottom:1px solid #e8eee8; }
+.workflow-inline-disclosure>form { padding:12px; }
+.workflow-disclosure .section-heading { margin-top:0; }
+@media(max-width:600px){
+  .workflow-disclosure>summary { align-items:flex-start; padding:13px; }
+  .workflow-disclosure-body { padding:13px; }
+  .workflow-inline-disclosure>summary { align-items:flex-start; flex-wrap:wrap; }
+}

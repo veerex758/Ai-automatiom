@@ -91,8 +91,8 @@ export default async function CrmPage({ searchParams }: Props) {
       {params.error ? <p className="notice-error">The CRM change could not be completed. Check the customer, segment and permissions.</p> : null}
 
       <div className="content-columns">
-        <section className="surface-card form-card">
-          <div className="section-heading"><div><h2>Add customer or lead</h2><p className="muted">Start a relationship record before or after the first order.</p></div></div>
+        <details className="surface-card workflow-disclosure">
+<summary><span><strong>Add customer or lead</strong><small>Create a relationship record for a new prospect or customer.</small></span><b>Open section ⌄</b></summary><div className="workflow-disclosure-body">div></div>
           <form action={createCrmCustomerAction} className="stack-form">
             <label>Full name<input name="full_name" maxLength={160} placeholder="Customer name" /></label>
             <label>Email<input name="email" type="email" maxLength={254} placeholder="name@example.com" /></label>
@@ -106,10 +106,10 @@ export default async function CrmPage({ searchParams }: Props) {
             <label>Acquisition source<input name="source" maxLength={120} placeholder="Instagram, referral, store..." /></label>
             <button className="primary-button" type="submit">Save CRM profile</button>
           </form>
-        </section>
+        </div></details>
 
-        <section className="surface-card form-card">
-          <div className="section-heading"><div><h2>Create customer segment</h2><p className="muted">Build a saved group from tags or lifecycle stage, or create a manual list.</p></div></div>
+        <details className="surface-card workflow-disclosure">
+<summary><span><strong>Create customer segment</strong><small>Save a group using a tag, lifecycle rule or manual membership.</small></span><b>Open section ⌄</b></summary><div className="workflow-disclosure-body">div></div>
           <form action={createCustomerSegmentAction} className="stack-form">
             <label>Segment name<input name="name" minLength={2} maxLength={100} required placeholder="VIP wholesale customers" /></label>
             <label>Description<input name="description" maxLength={300} /></label>
@@ -119,7 +119,7 @@ export default async function CrmPage({ searchParams }: Props) {
             <label>Rule value<input name="match_value" maxLength={100} placeholder="vip or customer" /></label>
             <button className="primary-button" type="submit">Create segment</button>
           </form>
-        </section>
+        </div></details>
       </div>
 
       <section className="surface-card">

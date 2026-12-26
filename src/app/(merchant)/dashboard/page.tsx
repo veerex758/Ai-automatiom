@@ -36,7 +36,7 @@ export default async function DashboardPage() {
           <h1>{firstName ? `Welcome back, ${firstName}.` : 'Welcome back.'}</h1>
           <p className="muted">Here is the latest from {workspace.name}. Your business, all in one place.</p>
         </div>
-        <Link className="primary-button link-button" href="/products">＋ Add product</Link>
+        <Link className="primary-button link-button" href="/products/new">＋ Add product</Link>
       </div>
 
       <section className="metric-grid" aria-label="Business overview">
