@@ -5,6 +5,7 @@ import { createCommerceAdminClient } from '@/lib/supabase/admin';
 import { getCommerceAgentSystemPrompt, makeCommerceAgentIdempotencyKey, redactCommerceAgentSensitiveText, validateCommerceAgentResponse } from '@/lib/commerce-agent';
 import { parseCommerceAiJson } from '@/lib/commerce-ai-drafts';
 import { canManageCatalogue, type MerchantRole } from '@/lib/merchant-permissions';
+import { getActiveWorkspaceMembership } from '@/lib/merchant-workspace';
 import { getConfiguredPaymentProviderSecret } from '@/lib/payments/config';
 
 export const runtime = 'nodejs';
@@ -28,10 +29,12 @@ export async function GET(request: Request) {
   catch { return NextResponse.json({ error: 'Commerce authentication is unavailable.' }, { status: 503 }); }
   const { data: { user }, error: userError } = await supabase.auth.getUser();
   if (userError || !user) return NextResponse.json({ error: 'Sign in to view your Commerce conversations.' }, { status: 401 });
-  const { data: membership, error: membershipError } = await supabase.from('commerce_workspace_members')
-    .select('workspace_id,role').eq('user_id', user.id).order('created_at', { ascending: true }).limit(1).maybeSingle();
-  if (membershipError || !membership || !canManageCatalogue(membership.role as MerchantRole)) {
-    return NextResponse.json({ error: 'Your Commerce workspace could not be verified.' }, { status: 403 });
+  let activeWorkspace;
+  try { activeWorkspace = await getActiveWorkspaceMembership(supabase, user.id); }
+  catch { return NextResponse.json({ error: 'Your Commerce workspace could not be verified.' }, { status: 503 }); }
+  const membership = activeWorkspace.membership;
+  if (!membership || !canManageCatalogue(membership.role as MerchantRole)) {
+    return NextResponse.json({ error: 'Your active Commerce workspace could not be verified.' }, { status: 403 });
   }
   const { data: conversations, error: conversationError } = await supabase.from('commerce_ai_conversations')
     .select('id,title,last_message_at,created_at').eq('workspace_id', membership.workspace_id).eq('user_id', user.id)
@@ -94,14 +97,11 @@ export async function POST(request: Request) {
   const { data: { user }, error: userError } = await supabase.auth.getUser();
   if (userError || !user) return NextResponse.json({ error: 'Sign in to use the Commerce agent.' }, { status: 401 });
 
-  const { data: membership, error: membershipError } = await supabase
-    .from('commerce_workspace_members')
-    .select('workspace_id,role')
-    .eq('user_id', user.id)
-    .order('created_at', { ascending: true })
-    .limit(1)
-    .maybeSingle();
-  if (membershipError || !membership) return NextResponse.json({ error: 'Your Commerce workspace could not be verified.' }, { status: 403 });
+  let activeWorkspace;
+  try { activeWorkspace = await getActiveWorkspaceMembership(supabase, user.id); }
+  catch { return NextResponse.json({ error: 'Your Commerce workspace could not be verified.' }, { status: 503 }); }
+  const membership = activeWorkspace.membership;
+  if (!membership) return NextResponse.json({ error: 'Your active Commerce workspace could not be verified.' }, { status: 403 });
 
   const role = membership.role as MerchantRole;
   if (!canManageCatalogue(role)) return NextResponse.json({ error: 'Your role cannot propose catalogue or inventory actions.' }, { status: 403 });
