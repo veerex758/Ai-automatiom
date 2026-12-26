@@ -1,0 +1,101 @@
+import type { Metadata } from 'next';
+import Image from 'next/image';
+import Link from 'next/link';
+import { createSupabaseServerClient } from '@/lib/supabase/server';
+import { formatMinorAmount } from '@/lib/money';
+
+export const dynamic = 'force-dynamic';
+export const metadata: Metadata = {
+  title: 'Discover products and stores | Commerce',
+  description: 'Find products from independent businesses on Commerce.',
+  alternates: { canonical: '/discover' }
+};
+
+type DiscoveryItem = {
+  product_id: string; product_slug: string; product_title: string; product_description: string | null;
+  product_category: string | null; product_image_url: string | null; price_minor: number; currency: string;
+  store_name: string; store_slug: string; workspace_name: string; workspace_slug: string; updated_at: string;
+};
+type Props = { searchParams: Promise<{ q?: string; category?: string; sort?: string }> };
+
+export default async function DiscoverPage({ searchParams }: Props) {
+  const params = await searchParams;
+  const query = (params.q ?? '').trim().slice(0,80);
+  const category = (params.category ?? '').trim().slice(0,80);
+  const sort = ['relevance','newest','price_asc','price_desc'].includes(params.sort ?? '') ? params.sort! : 'relevance';
+  const supabase = await createSupabaseServerClient();
+  const { data, error } = await supabase.rpc('get_commerce_discovery', {
+    p_query: query || null, p_category: category || null, p_sort: sort, p_limit: 48, p_offset: 0
+  });
+  const items = (!error && Array.isArray(data) ? data : []) as DiscoveryItem[];
+  const categories = [...new Set(items.map((item) => item.product_category).filter((item): item is string => Boolean(item)))].sort();
+
+  return (
+    <main className="discover-page">
+      <header className="discover-header">
+        <Link className="auth-brand" href="/">Commerce<span>.</span></Link>
+        <p className="eyebrow">DISCOVER INDEPENDENT BUSINESSES</p>
+        <h1>Find something worth buying.</h1>
+        <p className="muted">Explore products from participating stores. Each store keeps its own catalogue, checkout and customer relationship.</p>
+        <form action="/discover" className="discover-search">
+          <label htmlFor="discover-q">Search products and stores</label>
+          <div className="discover-search-row">
+            <input id="discover-q" name="q" type="search" maxLength={80} defaultValue={query} placeholder="Search products, categories or stores" />
+            {category ? <input type="hidden" name="category" value={category} /> : null}
+            <button className="primary-button" type="submit">Search</button>
+          </div>
+        </form>
+        <nav className="discover-categories" aria-label="Product categories">
+          <Link className={!category ? 'category-chip active' : 'category-chip'} href="/discover">All</Link>
+          {categories.map((item) => (
+            <Link className={category===item ? 'category-chip active' : 'category-chip'} key={item}
+              href={'/discover?' + new URLSearchParams({ ...(query ? {q:query}:{}), category:item, sort }).toString()}>{item}</Link>
+          ))}
+        </nav>
+      </header>
+      <section className="discover-results">
+        <div className="discover-results-heading">
+          <div><p className="eyebrow">MARKETPLACE</p><h2>{category || (query ? 'Search results' : 'Available products')}</h2></div>
+          <form action="/discover" className="discover-sort">
+            {query ? <input type="hidden" name="q" value={query} /> : null}
+            {category ? <input type="hidden" name="category" value={category} /> : null}
+            <label htmlFor="discover-sort">Sort</label>
+            <select id="discover-sort" name="sort" defaultValue={sort}>
+              <option value="relevance">Relevance</option><option value="newest">Newest</option>
+              <option value="price_asc">Price: low to high</option><option value="price_desc">Price: high to low</option>
+            </select>
+            <button type="submit" className="secondary-button">Apply</button>
+          </form>
+        </div>
+        {error ? <p className="notice-error">Discovery is temporarily unavailable. Please try again.</p> : null}
+        {items.length ? (
+          <div className="discover-grid">
+            {items.map((item) => {
+              const productUrl = \`/p/\${encodeURIComponent(item.workspace_slug)}/\${encodeURIComponent(item.store_slug)}/\${encodeURIComponent(item.product_slug)}\`;
+              return (
+                <article className="discover-product-card" key={\`\${item.product_id}:\${item.store_slug}\`}>
+                  <Link href={productUrl} className="discover-product-image">
+                    {item.product_image_url ? <Image src={item.product_image_url} alt={item.product_title} width={640} height={480} sizes="(max-width: 600px) 50vw, 25vw" /> : <span aria-hidden="true">{item.product_title.slice(0,1).toUpperCase()}</span>}
+                  </Link>
+                  <div className="discover-product-copy">
+                    {item.product_category ? <small>{item.product_category}</small> : null}
+                    <h3><Link href={productUrl}>{item.product_title}</Link></h3>
+                    <p>{item.product_description || 'See product details and available options.'}</p>
+                    <strong>{formatMinorAmount(Number(item.price_minor),item.currency)}</strong>
+                    <Link className="discover-store-link" href={\`/s/\${encodeURIComponent(item.workspace_slug)}/\${encodeURIComponent(item.store_slug)}\`}>{item.store_name} · {item.workspace_name}</Link>
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+        ) : (
+          <div className="discover-empty">
+            <h3>No matching products yet</h3>
+            <p>Try another search or browse again later. Stores appear here only when merchants publish eligible products and opt in to discovery.</p>
+            <Link className="secondary-button" href="/discover">Clear search</Link>
+          </div>
+        )}
+      </section>
+    </main>
+  );
+}
