@@ -218,7 +218,7 @@ begin
   v_allowed:=public.consume_commerce_coupon_preview_rate_limit(repeat('b',64),20);
   if v_allowed is not false then raise exception 'Coupon preview exceeded configured request limit'; end if;
 end;
-$fn$fn$;
+$fn$;
 
 -- Review submission must fail without a valid paid/delivered guest order token.
 do $fn$
