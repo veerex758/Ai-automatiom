@@ -268,6 +268,7 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
         status: 200,
         contentType: 'application/json',
         body: JSON.stringify({
+          conversationId: 'e2e-store-builder-conversation',
           message: 'I prepared a private storefront proposal for your review.',
           businessProfile: {
             industry: 'Retail',
