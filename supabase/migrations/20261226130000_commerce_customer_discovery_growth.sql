@@ -623,13 +623,13 @@ security definer
 set search_path = ''
 as $$
 declare
-  v_workspace_id uuid; v_store_id uuid; v_coupon public.commerce_coupons%rowtype;
+  v_workspace_id uuid; v_store_id uuid; v_currency char(3); v_coupon public.commerce_coupons%rowtype;
   v_subtotal bigint; v_discount bigint; v_quantity_count integer;
 begin
   if p_items is null or jsonb_typeof(p_items)<>'array' or jsonb_array_length(p_items)<1 or jsonb_array_length(p_items)>20 then
     return jsonb_build_object('valid',false,'error','invalid_cart');
   end if;
-  select w.id,s.id into v_workspace_id,v_store_id
+  select w.id,s.id,w.default_currency into v_workspace_id,v_store_id,v_currency
   from public.commerce_workspaces w join public.commerce_stores s on s.workspace_id=w.id
   where w.slug=lower(p_workspace_slug) and s.slug=lower(p_store_slug) and s.status='active';
   if v_workspace_id is null then return jsonb_build_object('valid',false,'error','store_unavailable'); end if;
@@ -644,7 +644,7 @@ begin
   into v_subtotal,v_quantity_count
   from jsonb_array_elements(p_items) entry
   join public.commerce_product_variants v
-    on v.id=(entry.value->>'variant_id')::uuid and v.workspace_id=v_workspace_id
+    on v.id=(entry.value->>'variant_id')::uuid and v.workspace_id=v_workspace_id and v.currency=v_currency
   join public.commerce_products p on p.id=v.product_id and p.workspace_id=v.workspace_id and p.status='active'
   where (entry.value->>'quantity') ~ '^[1-9][0-9]{0,2}$'
     and (entry.value->>'variant_id') ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$';
@@ -666,7 +666,7 @@ begin
     v_discount:=least(v_discount,v_coupon.maximum_discount_minor);
   end if;
   v_discount:=least(v_subtotal,greatest(0,v_discount));
-  return jsonb_build_object('valid',true,'discount_minor',v_discount,'subtotal_minor',v_subtotal,'currency','NGN');
+  return jsonb_build_object('valid',true,'discount_minor',v_discount,'subtotal_minor',v_subtotal,'currency',v_currency);
 exception when others then
   return jsonb_build_object('valid',false,'error','coupon_validation_failed');
 end;
@@ -692,14 +692,14 @@ security definer
 set search_path = ''
 as $$
 declare
-  v_workspace_id uuid; v_store_id uuid; v_coupon public.commerce_coupons%rowtype;
+  v_workspace_id uuid; v_store_id uuid; v_currency char(3); v_coupon public.commerce_coupons%rowtype;
   v_existing public.commerce_coupon_redemptions%rowtype;
   v_subtotal bigint; v_count integer; v_discount bigint; v_redemption_id uuid;
 begin
   if p_idempotency_key is null or p_idempotency_key !~ '^[a-zA-Z0-9_-]{8,128}$' then
     return jsonb_build_object('valid',false,'error','invalid_idempotency_key');
   end if;
-  select w.id,s.id into v_workspace_id,v_store_id
+  select w.id,s.id,w.default_currency into v_workspace_id,v_store_id,v_currency
   from public.commerce_workspaces w join public.commerce_stores s on s.workspace_id=w.id
   where w.slug=lower(p_workspace_slug) and s.slug=lower(p_store_slug) and s.status='active';
   if v_workspace_id is null then return jsonb_build_object('valid',false,'error','store_unavailable'); end if;
@@ -728,7 +728,7 @@ begin
   into v_subtotal,v_count
   from jsonb_array_elements(p_items) entry
   join public.commerce_product_variants v
-    on v.id=(entry.value->>'variant_id')::uuid and v.workspace_id=v_workspace_id
+    on v.id=(entry.value->>'variant_id')::uuid and v.workspace_id=v_workspace_id and v.currency=v_currency
   join public.commerce_products p on p.id=v.product_id and p.workspace_id=v.workspace_id and p.status='active'
   where (entry.value->>'quantity') ~ '^[1-9][0-9]{0,2}$'
     and (entry.value->>'variant_id') ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$';
