@@ -12,7 +12,8 @@ const SCHEDULE_NAMES: Record<string,string> = {
   reservation_recovery: 'Reservation recovery',
   purchase_order_review: 'Overdue purchase order review',
   replenishment_scan: 'Replenishment threshold scan',
-  finance_integrity_check: 'Financial ledger integrity check'
+  finance_integrity_check: 'Financial ledger integrity check',
+  business_intelligence_scan: 'Business intelligence and demand forecast refresh'
 };
 
 export default async function AutomationPage({ searchParams }: Props) {

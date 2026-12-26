@@ -579,7 +579,7 @@ export async function setAutomationScheduleAction(formData: FormData) {
   const { supabase, workspace } = await getMerchantContext();
   const key = field(formData, 'schedule_key');
   const active = field(formData, 'active') === 'true';
-  if (!['reservation_recovery', 'purchase_order_review', 'replenishment_scan', 'finance_integrity_check'].includes(key)) {
+  if (!['reservation_recovery', 'purchase_order_review', 'replenishment_scan', 'finance_integrity_check', 'business_intelligence_scan'].includes(key)) {
     redirect('/automation?error=invalid');
   }
   const { error } = await supabase.rpc('set_commerce_automation_schedule', {

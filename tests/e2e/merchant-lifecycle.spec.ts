@@ -1714,11 +1714,31 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
     }
   });
 
+  test('business intelligence displays workspace analytics and a read-only assistant answer', async ({ page }) => {
+    await page.route('**/api/merchant/business-assistant', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ answer: 'Paid revenue for this workspace is based on confirmed paid orders. Review products with low stock cover before placing replenishment orders.' })
+      });
+    });
+
+    await page.goto('/business-intelligence');
+    await expect(page.getByRole('heading', { name: 'Understand what is happening in your business', exact: true })).toBeVisible();
+    await expect(page.getByText('Paid revenue', { exact: true }).first()).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Demand forecast', exact: true })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Business recommendations', exact: true })).toBeVisible();
+
+    await page.getByLabel('What would you like to understand?').fill('How are sales performing and which inventory should I review?');
+    await page.getByRole('button', { name: 'Ask Business Assistant' }).click();
+    await expect(page.getByText(/Paid revenue for this workspace is based on confirmed paid orders/)).toBeVisible();
+  });
+
   test('unauthenticated visitors cannot open merchant-only routes', async ({ browser }) => {
     const anonymousContext = await browser.newContext();
     try {
       const anonymousPage = await anonymousContext.newPage();
-      for (const path of ['/dashboard', '/products', '/catalogue/taxonomy', '/inventory', '/customers', '/orders', '/payments/recovery', '/shipping', '/analytics', '/ai-operations', '/pos', '/whatsapp', '/stores', '/store-builder', '/team']) {
+      for (const path of ['/dashboard', '/products', '/catalogue/taxonomy', '/inventory', '/customers', '/orders', '/payments/recovery', '/shipping', '/analytics', '/business-intelligence', '/ai-operations', '/pos', '/whatsapp', '/stores', '/store-builder', '/team']) {
         await anonymousPage.goto(new URL(path, baseUrl).toString());
         await expect(anonymousPage).toHaveURL(/\/login(?:\?|$)/);
       }
