@@ -727,6 +727,9 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
 
     await page.goto('/team');
     await expect(page.getByRole('heading', { name: 'Team & permissions', exact: true })).toBeVisible();
+    const invitePanel = page.locator('details.workflow-disclosure').filter({ hasText: 'Invite a team member' });
+    await invitePanel.locator('summary').click();
+    await expect(page.getByLabel('Team member email')).toBeVisible();
     await page.getByLabel('Team member email').fill(invitedManagerEmail);
     await page.getByLabel('Workspace role').selectOption('manager');
     await page.getByRole('button', { name: 'Create invitation' }).click();

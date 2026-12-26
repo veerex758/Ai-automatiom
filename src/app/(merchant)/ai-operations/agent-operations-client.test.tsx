@@ -108,6 +108,103 @@ describe('AgentOperationsClient approval controls', () => {
     expect(fetchMock).toHaveBeenCalledWith('/api/merchant/agent', { cache: 'no-store' });
   });
 
+  it('sends a merchant message to the AI and displays the saved response', async () => {
+    const conversationId = 'fa180000-0000-4000-8000-000000000811';
+    const requestId = 'fa180000-0000-4000-8000-000000000812';
+    const prompt = 'Review my current product catalogue and stock levels.';
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({ conversations: [], active_conversation_id: null, messages: [] })
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          message: 'I reviewed your catalogue. Two products need stock attention.',
+          conversation_id: conversationId,
+          request_id: requestId,
+          proposals: [],
+          actions_executed: 0
+        })
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          conversations: [{
+            id: conversationId,
+            title: prompt,
+            last_message_at: '2026-12-27T10:02:00.000Z',
+            created_at: '2026-12-27T10:00:00.000Z'
+          }],
+          active_conversation_id: conversationId,
+          messages: [
+            { id: 'fa180000-0000-4000-8000-000000000813', role: 'user', content: prompt, request_id: requestId, created_at: '2026-12-27T10:01:00.000Z' },
+            { id: 'fa180000-0000-4000-8000-000000000814', role: 'assistant', content: 'I reviewed your catalogue. Two products need stock attention.', request_id: requestId, created_at: '2026-12-27T10:02:00.000Z' }
+          ]
+        })
+      })
+      .mockResolvedValueOnce({ ok: true, json: async () => ({ data: [] }) });
+
+    vi.stubGlobal('fetch', fetchMock);
+    vi.stubGlobal('crypto', { randomUUID: () => requestId });
+
+    render(<AgentOperationsClient
+      initialApprovals={[]}
+      workspaceName="Test Workspace"
+      userId="owner-user"
+      canDecide
+      defaultCurrency="NGN"
+      initialPrompt=""
+    />);
+
+    await screen.findByText('No saved conversations yet. Your first message will start one.');
+    fireEvent.change(screen.getByLabelText('What should the agent investigate or prepare?'), { target: { value: prompt } });
+    fireEvent.click(screen.getByRole('button', { name: 'Ask Commerce agent' }));
+
+    expect(await screen.findByText('I reviewed your catalogue. Two products need stock attention.')).toBeTruthy();
+    expect(await screen.findByText(prompt)).toBeTruthy();
+
+    const postCall = fetchMock.mock.calls[1] as unknown as [string, RequestInit];
+    expect(postCall[0]).toBe('/api/merchant/agent');
+    expect(postCall[1].method).toBe('POST');
+    expect(JSON.parse(String(postCall[1].body))).toMatchObject({ prompt, request_id: requestId });
+    expect(fetchMock).toHaveBeenCalledWith('/api/merchant/agent?conversation_id=' + conversationId, { cache: 'no-store' });
+    expect(fetchMock).toHaveBeenCalledWith('/api/merchant/agent-approvals', { cache: 'no-store' });
+  });
+
+  it('keeps the merchant message visible and explains when AI conversation storage is unavailable', async () => {
+    const prompt = 'Review my current catalogue and identify low-stock products.';
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({ conversations: [], active_conversation_id: null, messages: [] })
+      })
+      .mockResolvedValueOnce({
+        ok: false,
+        status: 503,
+        json: async () => ({ error: 'Commerce AI chat storage is not installed in this database yet. Apply the Commerce AI conversation-history migration after Database CI passes, then try sending your message again.' })
+      });
+    vi.stubGlobal('fetch', fetchMock);
+
+    render(<AgentOperationsClient
+      initialApprovals={[]}
+      workspaceName="Test Workspace"
+      userId="owner-user"
+      canDecide
+      defaultCurrency="NGN"
+      initialPrompt=""
+    />);
+
+    await screen.findByText('No saved conversations yet. Your first message will start one.');
+    const textarea = screen.getByLabelText('What should the agent investigate or prepare?') as HTMLTextAreaElement;
+    fireEvent.change(textarea, { target: { value: prompt } });
+    fireEvent.click(screen.getByRole('button', { name: 'Ask Commerce agent' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(/AI chat storage is not installed in this database/i);
+    expect(textarea.value).toBe(prompt);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
   it('prefills a bounded Store Builder handoff for the merchant to review and send', () => {
     const prompt = 'Review these Store Builder product ideas. Ask for missing verified prices and stock; prepare proposals only after confirmation.';
     render(<AgentOperationsClient
