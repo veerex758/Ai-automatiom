@@ -207,6 +207,19 @@ begin
 end;
 $$;
 
+-- Coupon preview brute-force protection is server-only and bounded.
+do $
+declare v_allowed boolean; i integer;
+begin
+  for i in 1..20 loop
+    v_allowed:=public.consume_commerce_coupon_preview_rate_limit(repeat('b',64),20);
+    if v_allowed is not true then raise exception 'Coupon preview rate limit blocked an allowed request at attempt %',i; end if;
+  end loop;
+  v_allowed:=public.consume_commerce_coupon_preview_rate_limit(repeat('b',64),20);
+  if v_allowed is not false then raise exception 'Coupon preview exceeded configured request limit'; end if;
+end;
+$;
+
 -- Review submission must fail without a valid paid/delivered guest order token.
 do $$
 declare v_review jsonb;
@@ -239,6 +252,11 @@ begin
   end if;
   if not has_table_privilege('service_role','public.commerce_product_reviews','select') then
     raise exception 'Trusted application service cannot access growth records';
+  end if;
+  if has_function_privilege('anon','public.consume_commerce_coupon_preview_rate_limit(text,integer)','execute')
+    or has_function_privilege('authenticated','public.consume_commerce_coupon_preview_rate_limit(text,integer)','execute')
+    or not has_function_privilege('service_role','public.consume_commerce_coupon_preview_rate_limit(text,integer)','execute') then
+    raise exception 'Coupon preview rate-limit RPC is not server-only';
   end if;
   if has_function_privilege('anon','public.reserve_commerce_coupon(text,text,text,jsonb,text)','execute')
     or has_function_privilege('authenticated','public.reserve_commerce_coupon(text,text,text,jsonb,text)','execute')
