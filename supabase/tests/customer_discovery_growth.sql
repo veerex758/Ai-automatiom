@@ -108,8 +108,7 @@ begin
   where store_id='fa260000-0000-4000-8000-000000000201';
   if v_stores<>1 then raise exception 'Opted-in store missing from store discovery'; end if;
 
-  select public.get_commerce_public_product('growth-test','main',
-    (select public_slug from public.commerce_products where id='fa260000-0000-4000-8000-000000000501'))
+  select public.get_commerce_public_product('growth-test','main','growth-test-product-fa260000')
   into v_product;
   if v_product->'product'->>'title'<>'Growth Test Product' then
     raise exception 'Direct product page did not return the eligible product';
