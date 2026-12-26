@@ -159,7 +159,7 @@ begin
   end if;
   select count(*) into v_clicks from public.commerce_marketing_events
   where share_link_id='fa260000-0000-4000-8000-000000000701' and event_type='share_link_clicked';
-  if v_clicks<>1 then raise exception 'Share link click was not recorded'; end if;
+  if v_clicks<>0 then raise exception 'Share-link redirect tracked a visitor before analytics consent'; end if;
 end;
 $fn$;
 
