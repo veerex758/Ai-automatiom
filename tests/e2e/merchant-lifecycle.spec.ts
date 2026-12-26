@@ -272,12 +272,12 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
     // Create the second business through the merchant UI and authenticated
     // action rather than abusing the idempotent first-time onboarding RPC.
     await page.getByRole('link', { name: 'Add business' }).click();
-    await expect(page).toHaveURL(/\\/businesses\\/new$/);
+    await expect(page).toHaveURL(/\/businesses\/new$/);
     await page.getByLabel('Business name').fill(secondBusinessName);
     await page.getByLabel('Workspace address').fill(secondBusinessSlug);
     await page.getByLabel('Default currency').selectOption('NGN');
     await page.getByRole('button', { name: 'Create business' }).click();
-    await expect(page).toHaveURL(/\\/dashboard$/);
+    await expect(page).toHaveURL(/\/dashboard$/);
 
     const { data: secondWorkspace, error: secondWorkspaceError } = await admin!
       .from('commerce_workspaces')
@@ -327,7 +327,7 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
 
     // The add-business flow activates the newly created workspace after the
     // authenticated RPC confirms the new owner membership.
-    await expect(page).toHaveURL(/\\/dashboard$/);
+    await expect(page).toHaveURL(/\/dashboard$/);
     await expect(page.locator('.topbar')).toHaveAttribute('data-workspace-count', '2');
     await expect(page.getByLabel('Business')).toHaveValue(additionalWorkspaceId);
     await expect(page.locator('.topbar-context')).toContainText(secondBusinessName);
