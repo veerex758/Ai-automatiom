@@ -4,6 +4,7 @@ import { getMerchantContext } from '@/lib/merchant';
 import { getCommerceSiteUrl } from '@/lib/site-url';
 import { formatMinorAmount } from '@/lib/money';
 import ShareActions from '@/components/marketing/share-actions';
+import CampaignCopyAssistant from '@/components/marketing/campaign-copy-assistant';
 import { createMarketingCampaignDraftAction, approveMarketingCampaignAction, archiveMarketingCampaignAction } from '@/app/actions/marketing-campaigns';
 import {
   createMarketingCouponAction, createMarketingShareLinkAction, revokeMarketingShareLinkAction,
@@ -138,6 +139,12 @@ export default async function MarketingPage(){
       {!coupons.length?<p className="muted">No coupons created yet.</p>:null}
     </section>
 
+    <section className="marketing-panel">
+      <CampaignCopyAssistant
+        stores={stores.filter(s=>s.status==='active').map(s=>({id:s.id,name:s.name}))}
+        products={products.filter(p=>p.status==='active').map(p=>({id:p.id,title:p.title}))}
+      />
+    </section>
     <section className="marketing-panel">
       <p className="eyebrow">CAMPAIGN PLANNER</p><h2>Draft, review and approve campaign content</h2>
       <p className="muted">Save content and audience notes first. Approval is an explicit merchant action. Approved drafts are ready to share using their tracked link; this does not post automatically to a social network or spend ad budget.</p>
