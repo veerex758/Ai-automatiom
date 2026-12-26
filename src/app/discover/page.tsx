@@ -16,6 +16,7 @@ type DiscoveryItem = {
   product_category: string | null; product_image_url: string | null; price_minor: number; currency: string;
   store_name: string; store_slug: string; workspace_name: string; workspace_slug: string; updated_at: string;
 };
+type DiscoveryStore = { store_id:string; store_name:string; store_slug:string; workspace_name:string; workspace_slug:string; product_count:number; categories:string|null };
 type Props = { searchParams: Promise<{ q?: string; category?: string; sort?: string }> };
 
 export default async function DiscoverPage({ searchParams }: Props) {
@@ -24,10 +25,12 @@ export default async function DiscoverPage({ searchParams }: Props) {
   const category = (params.category ?? '').trim().slice(0,80);
   const sort = ['relevance','newest','price_asc','price_desc'].includes(params.sort ?? '') ? params.sort! : 'relevance';
   const supabase = await createSupabaseServerClient();
-  const { data, error } = await supabase.rpc('get_commerce_discovery', {
-    p_query: query || null, p_category: category || null, p_sort: sort, p_limit: 48, p_offset: 0
-  });
-  const items = (!error && Array.isArray(data) ? data : []) as DiscoveryItem[];
+  const [productResult,storeResult] = await Promise.all([
+    supabase.rpc('get_commerce_discovery', { p_query:query||null,p_category:category||null,p_sort:sort,p_limit:48,p_offset:0 }),
+    supabase.rpc('get_commerce_discovery_stores', { p_query:query||null,p_limit:24 })
+  ]);
+  const items = (!productResult.error && Array.isArray(productResult.data) ? productResult.data : []) as DiscoveryItem[];
+  const stores = (!storeResult.error && Array.isArray(storeResult.data) ? storeResult.data : []) as DiscoveryStore[];
   const categories = [...new Set(items.map((item) => item.product_category).filter((item): item is string => Boolean(item)))].sort();
 
   return (
@@ -67,7 +70,8 @@ export default async function DiscoverPage({ searchParams }: Props) {
             <button type="submit" className="secondary-button">Apply</button>
           </form>
         </div>
-        {error ? <p className="notice-error">Discovery is temporarily unavailable. Please try again.</p> : null}
+        {productResult.error || storeResult.error ? <p className="notice-error">Discovery is temporarily unavailable. Please try again.</p> : null}
+        {stores.length ? <section className="discover-store-section"><div className="discover-results-heading"><div><p className="eyebrow">INDEPENDENT BUSINESSES</p><h2>Stores to explore</h2></div></div><div className="discover-store-grid">{stores.map((store)=><Link className="discover-store-card" key={store.store_id} href={'/s/'+encodeURIComponent(store.workspace_slug)+'/'+encodeURIComponent(store.store_slug)}><strong>{store.store_name}</strong><small>{store.workspace_name}</small><span>{store.product_count} available products</span>{store.categories?<small>{store.categories}</small>:null}</Link>)}</div></section>:null}
         {items.length ? (
           <div className="discover-grid">
             {items.map((item) => {
