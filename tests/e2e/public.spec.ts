@@ -132,3 +132,30 @@ test('developer API and operational agent reject unauthenticated requests', asyn
   const approvals = await request.get('/api/merchant/agent-approvals');
   expect(approvals.status()).toBe(commerceAuthConfigured ? 401 : 503);
 });
+
+
+test('Commerce Discover is public and renders an honest empty catalogue state', async ({ page }) => {
+  await page.goto('/discover');
+  await expect(page.getByRole('heading', { name: /find something worth buying/i })).toBeVisible();
+  await expect(page.getByRole('heading', { name: /no matching products yet/i })).toBeVisible();
+});
+
+test('new public growth endpoints reject malformed input without creating records', async ({ request }) => {
+  const share = await request.get('/go/not-a-valid-share-token');
+  expect(share.status()).toBe(404);
+
+  const coupon = await request.post('/api/storefront/coupons/preview', {
+    data: { workspace_slug: 'bad', store_slug: 'bad', code: '!', items: [] }
+  });
+  expect(coupon.status()).toBe(400);
+
+  const event = await request.post('/api/growth/events', {
+    data: { workspace_slug: 'bad', store_slug: 'bad', event_type: 'paid_order', visitor_id: 'not-a-uuid' }
+  });
+  expect(event.status()).toBe(400);
+
+  const review = await request.post('/api/storefront/reviews', {
+    data: { public_token: 'invalid', order_item_id: 'invalid', rating: 10, body: 'not a verified purchase' }
+  });
+  expect(review.status()).toBe(400);
+});
