@@ -333,7 +333,7 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
     // authenticated RPC confirms the new owner membership.
     await expect(page).toHaveURL(/\/dashboard$/);
     await expect(page.locator('.topbar')).toHaveAttribute('data-workspace-count', '2');
-    await expect(page.getByLabel('Business')).toHaveValue(additionalWorkspaceId);
+    await expect(page.getByLabel('Switch business')).toHaveValue(additionalWorkspaceId);
     await expect(page.locator('.topbar-context')).toContainText(secondBusinessName);
     await expect(page.locator('.metric-card').filter({ hasText: 'Products' }).locator('strong')).toHaveText('1');
 
@@ -345,9 +345,9 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
     };
     expect(secondBusinessAgentData.conversations.some((item) => item.id === privateConversation!.id)).toBe(false);
 
-    await page.getByLabel('Business').selectOption(workspaceId);
+    await page.getByLabel('Switch business').selectOption(workspaceId);
     await page.getByRole('button', { name: 'Switch' }).click();
-    await expect(page.getByLabel('Business')).toHaveValue(workspaceId);
+    await expect(page.getByLabel('Switch business')).toHaveValue(workspaceId);
     await expect(page.locator('.topbar-context')).toContainText(workspaceName);
     await expect(page.locator('.metric-card').filter({ hasText: 'Products' }).locator('strong')).toHaveText('0');
 
@@ -393,7 +393,7 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
     await page.reload();
     await expect(page.locator('.topbar')).toHaveAttribute('data-workspace-count', '1');
     await expect(page.locator('.topbar-context')).toContainText(workspaceName);
-    await expect(page.getByLabel('Business')).toHaveCount(0);
+    await expect(page.getByLabel('Switch business')).toHaveCount(0);
 
     const { data: revokedMembershipRows, error: revokedMembershipReadError } = await authenticatedClient
       .from('commerce_workspace_members')
