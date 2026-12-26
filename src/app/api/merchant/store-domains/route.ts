@@ -1,0 +1,283 @@
+import { NextResponse } from 'next/server';
+import { getMerchantContext } from '@/lib/merchant';
+import { canManageStores } from '@/lib/merchant-permissions';
+import { createCommerceAdminClient } from '@/lib/supabase/admin';
+import { getStoreDomainDnsRecords, normalizeStoreDomain } from '@/lib/store-domains';
+
+export const dynamic = 'force-dynamic';
+
+type VercelConfig = { token: string; projectId: string; teamId?: string };
+
+
+function vercelConfig(): VercelConfig | null {
+  const token = process.env.COMMERCE_VERCEL_TOKEN?.trim();
+  const projectId = process.env.COMMERCE_VERCEL_PROJECT_ID?.trim();
+  const teamId = process.env.COMMERCE_VERCEL_TEAM_ID?.trim();
+  if (!token || !projectId) return null;
+  return { token, projectId, ...(teamId ? { teamId } : {}) };
+}
+
+function queryTeam(teamId?: string) {
+  return teamId ? '?teamId=' + encodeURIComponent(teamId) : '';
+}
+
+async function vercelRequest(path: string, config: VercelConfig, init: RequestInit = {}) {
+  const response = await fetch('https://api.vercel.com' + path, {
+    ...init,
+    cache: 'no-store',
+    redirect: 'error',
+    signal: init.signal ?? AbortSignal.timeout(15000),
+    headers: {
+      Authorization: 'Bearer ' + config.token,
+      'Content-Type': 'application/json',
+      ...(init.headers ?? {})
+    }
+  });
+  const body = await response.json().catch(() => null);
+  if (!response.ok) {
+    const errorObject = body && typeof body === 'object'
+      ? (body as Record<string, unknown>).error
+      : null;
+    const errorCode = errorObject && typeof errorObject === 'object'
+      ? String((errorObject as Record<string, unknown>).code ?? 'vercel_error')
+      : 'vercel_error';
+    throw Object.assign(new Error(errorCode), { status: response.status, code: errorCode });
+  }
+  return body as Record<string, unknown> | null;
+}
+
+function safeRequestBody(value: unknown): Record<string, unknown> | null {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+  return value as Record<string, unknown>;
+}
+
+async function readBody(request: Request) {
+  const raw = await request.text();
+  if (raw.length > 4096) return null;
+  try { return safeRequestBody(JSON.parse(raw)); } catch { return null; }
+}
+
+async function getContext() {
+  const merchant = await getMerchantContext();
+  if (!canManageStores(merchant.role)) return { denied: true as const };
+  let admin;
+  try { admin = createCommerceAdminClient(); } catch { return { unavailable: true as const }; }
+  return { denied: false as const, merchant, admin };
+}
+
+function sameOrigin(request: Request) {
+  const origin = request.headers.get('origin');
+  if (!origin) return true;
+  try { return new URL(origin).origin === new URL(request.url).origin; } catch { return false; }
+}
+
+function resultDomainStatus(verified: boolean, config: Record<string, unknown> | null) {
+  return verified && config?.misconfigured === false ? 'active' : 'pending_dns';
+}
+
+async function refreshVercelState(domain: string, config: VercelConfig) {
+  const team = queryTeam(config.teamId);
+  const details = await vercelRequest(
+    '/v9/projects/' + encodeURIComponent(config.projectId) + '/domains/' + encodeURIComponent(domain) + team,
+    config
+  );
+  const dnsConfig = await vercelRequest(
+    '/v6/domains/' + encodeURIComponent(domain) + '/config' + team,
+    config
+  );
+  const verified = details?.verified === true;
+  const dnsVerified = dnsConfig?.misconfigured === false;
+  return {
+    details,
+    dnsConfig,
+    verified,
+    dnsVerified,
+    status: resultDomainStatus(verified, dnsConfig),
+    records: getStoreDomainDnsRecords(details, dnsConfig)
+  };
+}
+
+export async function GET() {
+  const auth = await getContext();
+  if ('denied' in auth && auth.denied) return NextResponse.json({ error: 'Only workspace owners and admins can manage custom domains.' }, { status: 403 });
+  if ('unavailable' in auth) return NextResponse.json({ error: 'Commerce server credentials are not configured.' }, { status: 503 });
+
+  const { data, error } = await auth.admin.from('commerce_store_domains')
+    .select('id,domain,store_id,status,vercel_verified,dns_verified,required_dns_records,last_checked_at,last_error_code,created_at')
+    .eq('workspace_id', auth.merchant.workspace.id)
+    .neq('status', 'removed')
+    .order('created_at', { ascending: false });
+
+  if (error) return NextResponse.json({ error: 'Custom domain storage is unavailable. Apply the custom-domain migration first.' }, { status: 503 });
+  return NextResponse.json({ data: data ?? [] }, { headers: { 'Cache-Control': 'no-store' } });
+}
+
+export async function POST(request: Request) {
+  if (!sameOrigin(request)) return NextResponse.json({ error: 'Cross-origin domain management requests are not allowed.' }, { status: 403 });
+  const auth = await getContext();
+  if ('denied' in auth && auth.denied) return NextResponse.json({ error: 'Only workspace owners and admins can manage custom domains.' }, { status: 403 });
+  if ('unavailable' in auth) return NextResponse.json({ error: 'Commerce server credentials are not configured.' }, { status: 503 });
+
+  const config = vercelConfig();
+  if (!config) return NextResponse.json({
+    error: 'Configure COMMERCE_VERCEL_TOKEN and COMMERCE_VERCEL_PROJECT_ID as server-only Vercel project variables before using custom domains.'
+  }, { status: 503 });
+
+  const body = await readBody(request);
+  if (!body) return NextResponse.json({ error: 'A valid request body is required.' }, { status: 400 });
+  const action = typeof body.action === 'string' ? body.action : 'add';
+  const { admin, merchant } = auth;
+  const workspace = merchant.workspace;
+  const projectPath = '/v10/projects/' + encodeURIComponent(config.projectId) + '/domains';
+
+  if (action === 'add') {
+    const domain = normalizeStoreDomain(typeof body.domain === 'string' ? body.domain : '');
+    const storeId = typeof body.store_id === 'string' ? body.store_id : '';
+    if (!domain || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(storeId)) {
+      return NextResponse.json({ error: 'Enter a valid domain and select a store.' }, { status: 400 });
+    }
+
+    const { data: store, error: storeError } = await admin.from('commerce_stores')
+      .select('id,slug,status')
+      .eq('workspace_id', workspace.id)
+      .eq('id', storeId)
+      .maybeSingle();
+    if (storeError || !store || store.status !== 'active') {
+      return NextResponse.json({ error: 'A domain can only be attached to an active store in this workspace.' }, { status: 400 });
+    }
+
+    const { data: existing, error: existingError } = await admin.from('commerce_store_domains')
+      .select('id')
+      .eq('domain', domain)
+      .neq('status', 'removed')
+      .maybeSingle();
+    if (existingError) return NextResponse.json({ error: 'Domain ownership could not be checked.' }, { status: 503 });
+    if (existing) return NextResponse.json({ error: 'This domain is already registered to a Commerce workspace.' }, { status: 409 });
+
+    const { count, error: countError } = await admin.from('commerce_store_domains')
+      .select('id', { count: 'exact', head: true })
+      .eq('workspace_id', workspace.id)
+      .neq('status', 'removed');
+    if (countError) return NextResponse.json({ error: 'Workspace domain limits could not be checked.' }, { status: 503 });
+    if ((count ?? 0) >= 20) return NextResponse.json({ error: 'A workspace can connect up to twenty domains.' }, { status: 409 });
+
+    let added: Record<string, unknown> | null;
+    try {
+      added = await vercelRequest(projectPath + queryTeam(config.teamId), config, {
+        method: 'POST',
+        body: JSON.stringify({ name: domain })
+      });
+    } catch (error) {
+      const status = Number((error as { status?: number }).status ?? 502);
+      const message = status === 409 ? 'That domain is already attached to another Vercel project or account.' :
+        status === 403 ? 'The Vercel token does not have permission to add project domains.' :
+        'Vercel could not add this domain to the Commerce project.';
+      return NextResponse.json({ error: message }, { status: status >= 400 && status < 500 ? status : 502 });
+    }
+
+    let snapshot: Awaited<ReturnType<typeof refreshVercelState>> | null = null;
+    try {
+      snapshot = await refreshVercelState(domain, config);
+    } catch {
+      // Retain pending state and the TXT verification information so the
+      // merchant can retry after Vercel's project-domain record propagates.
+    }
+
+    const verified = snapshot?.verified ?? (added?.verified === true);
+    const dnsVerified = snapshot?.dnsVerified ?? false;
+    const records = snapshot?.records ?? getStoreDomainDnsRecords(added, null);
+    const status = resultDomainStatus(verified, snapshot?.dnsConfig ?? null);
+
+    const { data, error } = await admin.from('commerce_store_domains').insert({
+      workspace_id: workspace.id,
+      store_id: store.id,
+      domain,
+      workspace_slug: workspace.slug,
+      store_slug: store.slug,
+      status,
+      vercel_verified: verified,
+      dns_verified: dnsVerified,
+      required_dns_records: records,
+      vercel_project_domain_id: typeof added?.id === 'string' ? added.id : null,
+      last_checked_at: new Date().toISOString(),
+      last_error_code: status === 'active' ? null : snapshot ? 'dns_or_ownership_pending' : 'provider_check_pending',
+      created_by: merchant.user.id
+    }).select('id,domain,store_id,status,vercel_verified,dns_verified,required_dns_records,last_checked_at,last_error_code,created_at').single();
+
+    if (error || !data) {
+      // Avoid automatically removing an existing/possibly live Vercel domain.
+      return NextResponse.json({
+        error: 'Vercel accepted the domain, but Commerce could not persist its workspace record. Operator reconciliation is required before retrying.'
+      }, { status: 503 });
+    }
+    return NextResponse.json({
+      data,
+      message: status === 'active' ? 'Vercel ownership and DNS checks passed.' : 'Domain added. Apply the listed DNS and ownership records, then verify again.'
+    }, { status: 201, headers: { 'Cache-Control': 'no-store' } });
+  }
+
+  const id = typeof body.id === 'string' ? body.id : '';
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) {
+    return NextResponse.json({ error: 'A valid domain record ID is required.' }, { status: 400 });
+  }
+  const { data: row, error: rowError } = await admin.from('commerce_store_domains')
+    .select('id,domain,status')
+    .eq('id', id)
+    .eq('workspace_id', workspace.id)
+    .maybeSingle();
+  if (rowError || !row) return NextResponse.json({ error: 'Domain record was not found in this workspace.' }, { status: 404 });
+
+  if (action === 'remove') {
+    try {
+      await vercelRequest(
+        '/v9/projects/' + encodeURIComponent(config.projectId) + '/domains/' + encodeURIComponent(row.domain) + queryTeam(config.teamId),
+        config,
+        { method: 'DELETE' }
+      );
+    } catch (error) {
+      const status = Number((error as { status?: number }).status ?? 502);
+      if (status !== 404) return NextResponse.json({ error: 'Vercel did not confirm domain removal. The Commerce routing record was left unchanged.' }, { status: 502 });
+    }
+    const { error } = await admin.from('commerce_store_domains')
+      .update({ status: 'removed', updated_at: new Date().toISOString() })
+      .eq('id', id)
+      .eq('workspace_id', workspace.id);
+    if (error) return NextResponse.json({ error: 'Vercel removed the domain, but Commerce could not update its routing record. Operator reconciliation is required.' }, { status: 503 });
+    return NextResponse.json({ data: { id, status: 'removed' } }, { headers: { 'Cache-Control': 'no-store' } });
+  }
+
+  if (action !== 'verify') return NextResponse.json({ error: 'Unknown custom-domain action.' }, { status: 400 });
+  try {
+    await vercelRequest(
+      '/v9/projects/' + encodeURIComponent(config.projectId) + '/domains/' + encodeURIComponent(row.domain) + '/verify' + queryTeam(config.teamId),
+      config,
+      { method: 'POST', body: '{}' }
+    );
+  } catch {
+    // The verification call can report an incomplete TXT check. Read the
+    // latest state below and keep the route inactive until both signals pass.
+  }
+
+  let snapshot: Awaited<ReturnType<typeof refreshVercelState>>;
+  try {
+    snapshot = await refreshVercelState(row.domain, config);
+  } catch {
+    return NextResponse.json({ error: 'Vercel status could not be retrieved. The domain remains unchanged and inactive.' }, { status: 502 });
+  }
+
+  const { data, error } = await admin.from('commerce_store_domains').update({
+    status: snapshot.status,
+    vercel_verified: snapshot.verified,
+    dns_verified: snapshot.dnsVerified,
+    required_dns_records: snapshot.records,
+    last_checked_at: new Date().toISOString(),
+    last_error_code: snapshot.status === 'active' ? null : snapshot.dnsVerified ? 'ownership_verification_pending' : 'dns_configuration_pending',
+    updated_at: new Date().toISOString()
+  }).eq('id', id).eq('workspace_id', workspace.id)
+    .select('id,domain,store_id,status,vercel_verified,dns_verified,required_dns_records,last_checked_at,last_error_code,created_at').single();
+  if (error || !data) return NextResponse.json({ error: 'Verified domain status could not be saved.' }, { status: 503 });
+  return NextResponse.json({
+    data,
+    message: snapshot.status === 'active' ? 'Vercel ownership and DNS checks passed. The domain is now active.' : 'The domain still needs DNS configuration or ownership verification.'
+  }, { headers: { 'Cache-Control': 'no-store' } });
+}

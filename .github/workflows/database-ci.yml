@@ -1,0 +1,64 @@
+name: Database CI
+concurrency:
+  group: commerce-ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, fix/restrict-order-address-read-roles, feat/commerce-foundation]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  migration-and-sql-tests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Supabase CLI
+        uses: supabase/setup-cli@v3
+        with:
+          version: ^2
+
+      - name: Select an available local Supabase database port
+        shell: bash
+        run: |
+          set -euo pipefail
+          DB_PORT="$(python3 -c 'import socket; s=socket.socket(); s.bind(("0.0.0.0", 0)); print(s.getsockname()[1]); s.close()')"
+          printf '\n[db]\nport = %s\n' "$DB_PORT" >> supabase/config.toml
+          echo "Using isolated local database port ${DB_PORT}"
+      - name: Start an isolated local Supabase stack
+        run: supabase start
+
+      - name: Apply all migrations to a clean local database
+        run: supabase db reset --local --no-seed
+
+      - name: Run Supabase security advisors
+        run: supabase db advisors --type security --level info
+
+      - name: Lint database functions and schema
+        run: supabase db lint --fail-on error
+
+      - name: Run rollback-based SQL test suites
+        shell: bash
+        run: |
+          set -euo pipefail
+          DB_CONTAINER="$(docker ps --format '{{.Names}}' | grep -E '^supabase_db_' | head -n 1 || true)"
+          if [[ -z "$DB_CONTAINER" ]]; then
+            echo "Could not find the local Supabase Postgres container."
+            docker ps --format '{{.Names}}'
+            exit 1
+          fi
+
+          for test_file in supabase/tests/*.sql; do
+            echo "::group::${test_file}"
+            docker exec -i "$DB_CONTAINER" psql -U postgres -d postgres -v ON_ERROR_STOP=1 < "$test_file"
+            echo "::endgroup::"
+          done
+
+      - name: Verify competing webhook workers and lease recovery
+        run: bash supabase/tests/durable_payment_worker_competition.sh

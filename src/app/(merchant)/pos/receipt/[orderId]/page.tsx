@@ -18,7 +18,7 @@ export default async function PosReceiptPage({ params }: Props) {
 
   const { data: order, error } = await supabase
     .from('commerce_orders')
-    .select('id,order_number,status,payment_status,currency,subtotal_minor,total_minor,created_at,commerce_order_items(id,title_snapshot,sku_snapshot,quantity,unit_price_minor),commerce_payment_attempts(provider,status,cash_tendered_minor,cash_change_minor,created_at)')
+    .select('id,order_number,status,payment_status,currency,subtotal_minor,delivery_fee_minor,total_minor,created_at,commerce_order_items(id,title_snapshot,sku_snapshot,quantity,unit_price_minor),commerce_payment_attempts(provider,status,cash_tendered_minor,cash_change_minor,created_at)')
     .eq('id', orderId)
     .eq('workspace_id', workspace.id)
     .maybeSingle();
@@ -34,7 +34,7 @@ export default async function PosReceiptPage({ params }: Props) {
     <main className="receipt-page">
       <div className="receipt-toolbar no-print">
         <Link href="/pos" className="secondary-button">New sale</Link>
-        <Link href="/orders" className="secondary-button">All orders</Link>
+        {role !== 'cashier' ? <Link href="/orders" className="secondary-button">All orders</Link> : null}
         <PrintReceiptButton />
       </div>
       <article className="receipt-paper">
@@ -63,6 +63,7 @@ export default async function PosReceiptPage({ params }: Props) {
         </table>
         <section className="receipt-total">
           <div><span>Subtotal</span><strong>{formatMinorAmount(order.subtotal_minor, order.currency)}</strong></div>
+          {Number(order.delivery_fee_minor ?? 0) > 0 ? <div><span>Delivery</span><strong>{formatMinorAmount(order.delivery_fee_minor, order.currency)}</strong></div> : null}
           <div className="receipt-grand-total"><span>Total</span><strong>{formatMinorAmount(order.total_minor, order.currency)}</strong></div>
         </section>
         <section className="receipt-payment">

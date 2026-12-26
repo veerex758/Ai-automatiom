@@ -1,0 +1,103 @@
+import Link from 'next/link';
+import StoreBuilderEditor from './store-builder-editor';
+import { getMerchantContext } from '@/lib/merchant';
+import { canManageStores } from '@/lib/merchant-permissions';
+import { getStorefrontDraftTheme, getStorefrontThemeRevisions, hasStorefrontThemeDraft } from '@/lib/storefront-theme';
+import { formatMinorAmount } from '@/lib/money';
+
+type Props = { searchParams: Promise<{ store?: string; saved?: string; published?: string; restored?: string; error?: string }> };
+type StoreRow = { id: string; name: string; slug: string; status: string };
+type ProductRow = {
+  id: string;
+  title: string;
+  description: string | null;
+  category: string | null;
+  tags: string[] | null;
+  media_object_path: string | null;
+  commerce_product_variants?: { title: string; option_values: Record<string, string> | null; price_minor: number; currency: string }[];
+};
+
+export default async function StoreBuilderPage({ searchParams }: Props) {
+  const params = await searchParams;
+  const { supabase, workspace, role } = await getMerchantContext();
+  if (!canManageStores(role)) {
+    return <div className="surface-card"><h1>Store Builder</h1><p className="muted">Only workspace owners and admins can change storefront design.</p></div>;
+  }
+
+  const { data: storeData } = await supabase
+    .from('commerce_stores')
+    .select('id,name,slug,status')
+    .eq('workspace_id', workspace.id)
+    .order('created_at', { ascending: true });
+  const stores = (storeData ?? []) as StoreRow[];
+  const store = stores.find((item) => item.slug === params.store) ?? stores[0];
+
+  if (!store) {
+    return (
+      <>
+        <div className="page-heading"><div><p className="eyebrow">ONLINE STORE</p><h1>Store Builder</h1><p className="muted">Create a store before designing your storefront.</p></div></div>
+        <section className="surface-card empty-state"><strong>No store yet</strong><p>Your first store is created during onboarding.</p><Link className="primary-button" href="/stores">Go to stores & channels</Link></section>
+      </>
+    );
+  }
+
+  const [channelResult, productResult] = await Promise.all([
+    supabase.from('commerce_sales_channels').select('settings').eq('workspace_id', workspace.id).eq('kind', 'online_store').maybeSingle(),
+    supabase.from('commerce_products')
+      .select('id,title,description,category,tags,media_object_path,commerce_product_variants(title,option_values,price_minor,currency)')
+      .eq('workspace_id', workspace.id)
+      .eq('status', 'active')
+      .order('created_at', { ascending: false })
+      .limit(6)
+  ]);
+
+  const theme = getStorefrontDraftTheme(channelResult.data?.settings, store.id);
+  const hasDraft = hasStorefrontThemeDraft(channelResult.data?.settings, store.id);
+  const revisions = getStorefrontThemeRevisions(channelResult.data?.settings, store.id);
+  const products = ((productResult.data ?? []) as ProductRow[]).map((product) => ({
+    title: product.title,
+    description: product.description,
+    category: product.category,
+    tags: product.tags ?? [],
+    variants: (product.commerce_product_variants ?? []).map((variant) => ({
+      title: variant.title,
+      price: formatMinorAmount(variant.price_minor, variant.currency),
+      optionValues: variant.option_values ?? {}
+    })),
+    imageUrl: product.media_object_path ? '/api/merchant/storefront-product-media/' + store.id + '/' + product.id : null
+  }));
+
+  return (
+    <>
+      {params.error === 'permission' ? <p className="notice-error">Only workspace owners and admins can save storefront designs.</p> : null}
+      {params.error === 'invalid' || params.error === 'save' ? <p className="notice-error">The design could not be saved. Check the headline and supporting text, then try again.</p> : null}
+      {params.error === 'store_draft' ? <p className="notice-error">Activate this store from Stores & channels before publishing its design.</p> : null}
+      {params.error === 'no_draft' ? <p className="notice-error">Save a design draft before publishing it.</p> : null}
+      {params.error === 'publish' ? <p className="notice-error">The storefront design could not be published. Your current published design is unchanged.</p> : null}
+      {params.error === 'revision' ? <p className="notice-error">That design version is no longer available.</p> : null}
+      {params.restored === '1' ? <p className="notice-success">Version restored to a new draft. Review it and publish when ready.</p> : null}
+      <form className="store-builder-store-switcher" action="/store-builder" method="get">
+        <label>Store to customise
+          <select name="store" defaultValue={store.slug}>
+            {stores.map((item) => <option value={item.slug} key={item.id}>{item.name}</option>)}
+          </select>
+        </label>
+        <button className="secondary-button" type="submit">Open store</button>
+      </form>
+      <StoreBuilderEditor
+        key={store.id}
+        storeId={store.id}
+        storeName={store.name}
+        storeSlug={store.slug}
+        workspaceSlug={workspace.slug}
+        storeStatus={store.status}
+        initialTheme={theme}
+        products={products}
+        saved={params.saved === '1'}
+        published={params.published === '1'}
+        hasDraft={hasDraft}
+        revisions={revisions}
+      />
+    </>
+  );
+}

@@ -1,0 +1,253 @@
+import { describe, expect, it } from 'vitest';
+import {
+  DEFAULT_STOREFRONT_THEME,
+  createStorefrontSection,
+  getStorefrontDraftTheme,
+  getStorefrontTheme,
+  hasStorefrontThemeDraft,
+  moveStorefrontSection,
+  publishStorefrontThemeSettings,
+  parseStorefrontThemeJson,
+  parseStorefrontSections,
+  parseStorefrontTheme,
+  parseStorefrontPages,
+  getStorefrontThemeRevisions,
+  saveStorefrontThemeSettings,
+  restoreStorefrontThemeRevisionSettings,
+  updateStorefrontThemeSettings
+} from './storefront-theme';
+
+describe('storefront theme settings', () => {
+  it('returns the default for a store without a saved design', () => {
+    expect(getStorefrontTheme({}, 'store-a')).toEqual(DEFAULT_STOREFRONT_THEME);
+  });
+
+  it('keeps themes isolated by store ID', () => {
+    const settings = updateStorefrontThemeSettings({}, 'store-a', {
+      ...DEFAULT_STOREFRONT_THEME,
+      preset: 'market',
+      accent: 'clay'
+    });
+    expect(getStorefrontDraftTheme(settings, 'store-a').preset).toBe('market');
+    expect(getStorefrontTheme(settings, 'store-a')).toEqual(DEFAULT_STOREFRONT_THEME);
+    expect(getStorefrontDraftTheme(settings, 'store-b')).toEqual(DEFAULT_STOREFRONT_THEME);
+  });
+
+  it('preserves unrelated channel settings when saving a storefront theme', () => {
+    const settings = updateStorefrontThemeSettings(
+      { integration: { connected: true }, storefronts: { 'store-b': DEFAULT_STOREFRONT_THEME } },
+      'store-a',
+      { ...DEFAULT_STOREFRONT_THEME, heroTitle: 'A better store experience' }
+    );
+    expect(settings.integration).toEqual({ connected: true });
+    expect((settings.storefronts as Record<string, unknown>)['store-b']).toEqual(DEFAULT_STOREFRONT_THEME);
+    expect((settings.storefrontDrafts as Record<string, unknown>)['store-a']).toBeDefined();
+  });
+
+  it('provides a backward-compatible default section layout for older saved designs', () => {
+    const oldTheme = {
+      preset: 'atelier',
+      accent: 'forest',
+      heroTitle: 'The original custom homepage',
+      heroSubtitle: 'Copy saved by the first version of the visual editor.',
+      showCategories: true
+    };
+    const restored = getStorefrontTheme({ storefronts: { 'store-a': oldTheme } }, 'store-a');
+    expect(restored.sections.length).toBeGreaterThan(1);
+    expect(restored.sections.find((section) => section.type === 'hero')?.title).toBe(oldTheme.heroTitle);
+  });
+
+  it('reorders sections without dropping any items', () => {
+    const current = DEFAULT_STOREFRONT_THEME.sections;
+    const next = moveStorefrontSection(current, 0, 2);
+    expect(next[2].id).toBe(current[0].id);
+    expect(next).toHaveLength(current.length);
+    expect(current[0].id).toBe('hero-main');
+  });
+
+  it('rejects duplicate section IDs, missing product collections and hidden product collections', () => {
+    const duplicate = [...DEFAULT_STOREFRONT_THEME.sections, { ...DEFAULT_STOREFRONT_THEME.sections[0] }];
+    expect(parseStorefrontSections(duplicate)).toBeNull();
+    expect(parseStorefrontSections(DEFAULT_STOREFRONT_THEME.sections.filter((section) => section.type !== 'featured_products'))).toBeNull();
+    expect(parseStorefrontSections(DEFAULT_STOREFRONT_THEME.sections.map((section) => (
+      section.type === 'featured_products' ? { ...section, enabled: false } : section
+    )))).toBeNull();
+  });
+
+  it('accepts safe button destinations and rejects script or protocol-relative links', () => {
+    const base = DEFAULT_STOREFRONT_THEME.sections.map((section) => section.type === 'benefits'
+      ? { ...section, blocks: [{ id: 'safe-link', type: 'button' as const, content: 'Visit collection', href: '/collections/new' }] }
+      : section);
+    expect(parseStorefrontSections(base)).not.toBeNull();
+
+    const unsafe = base.map((section) => section.type === 'benefits'
+      ? { ...section, blocks: [{ id: 'unsafe-link', type: 'button' as const, content: 'Unsafe', href: 'javascript:alert(1)' }] }
+      : section);
+    expect(parseStorefrontSections(unsafe)).toBeNull();
+
+    const protocolRelative = base.map((section) => section.type === 'benefits'
+      ? { ...section, blocks: [{ id: 'external-link', type: 'button' as const, content: 'External', href: '//unsafe.example/path' }] }
+      : section);
+    expect(parseStorefrontSections(protocolRelative)).toBeNull();
+  });
+
+  it('creates editable sections with safe initial blocks', () => {
+    const section = createStorefrontSection('benefits', 'benefits-new');
+    expect(section.type).toBe('benefits');
+    expect(section.blocks.length).toBeGreaterThan(0);
+    expect(parseStorefrontSections([...DEFAULT_STOREFRONT_THEME.sections, section])).not.toBeNull();
+  });
+
+  it('publishes only the selected store draft and leaves its public design unchanged before publish', () => {
+    const published = { ...DEFAULT_STOREFRONT_THEME, heroTitle: 'Already published design' };
+    const draft = { ...DEFAULT_STOREFRONT_THEME, heroTitle: 'New draft design' };
+    const settings = {
+      storefronts: { 'store-a': published, 'store-b': published },
+      storefrontDrafts: { 'store-a': draft, 'store-b': draft },
+      integration: { connected: true }
+    };
+    expect(getStorefrontTheme(settings, 'store-a').heroTitle).toBe('Already published design');
+    expect(hasStorefrontThemeDraft(settings, 'store-a')).toBe(true);
+
+    const next = publishStorefrontThemeSettings(settings, 'store-a');
+    expect(next).not.toBeNull();
+    expect(getStorefrontTheme(next, 'store-a').heroTitle).toBe('New draft design');
+    expect(getStorefrontTheme(next, 'store-b').heroTitle).toBe('Already published design');
+    expect(hasStorefrontThemeDraft(next, 'store-a')).toBe(false);
+    expect(hasStorefrontThemeDraft(next, 'store-b')).toBe(true);
+    expect(next?.integration).toEqual({ connected: true });
+  });
+
+  it('normalises older themes with default brand controls and page templates', () => {
+    const oldTheme = {
+      preset: 'studio', accent: 'ocean', heroTitle: 'A considered collection',
+      heroSubtitle: 'Products and details for everyday life.', showCategories: true,
+      sections: DEFAULT_STOREFRONT_THEME.sections
+    };
+    const parsed = parseStorefrontTheme(oldTheme);
+    expect(parsed?.brand).toEqual(DEFAULT_STOREFRONT_THEME.brand);
+    expect(parsed?.pages).toEqual(DEFAULT_STOREFRONT_THEME.pages);
+  });
+
+  it('accepts valid image asset IDs and rejects malformed image references', () => {
+    const validId = '12345678-1234-4234-8234-123456789abc';
+    const valid = DEFAULT_STOREFRONT_THEME.sections.map((section) => section.type === 'hero'
+      ? { ...section, imageAssetId: validId, imageAlt: 'Store hero' }
+      : section);
+    expect(parseStorefrontSections(valid)?.find((section) => section.type === 'hero')?.imageAssetId).toBe(validId);
+
+    const invalid = valid.map((section) => section.type === 'hero'
+      ? { ...section, imageAssetId: '../private/key' }
+      : section);
+    expect(parseStorefrontSections(invalid)).toBeNull();
+  });
+
+  it('validates page slugs, templates and duplicate page IDs', () => {
+    const valid = parseStorefrontPages([{ id: 'page-about', slug: 'about-us', title: 'About us',
+      body: 'Our story and business information.', template: 'story', enabled: true, blocks: [] }]);
+    expect(valid?.[0].slug).toBe('about-us');
+    expect(parseStorefrontPages([{ id: 'bad', slug: '../admin', title: 'Unsafe',
+      body: '', template: 'story', enabled: true, blocks: [] }])).toBeNull();
+    expect(parseStorefrontPages([
+      { id: 'same', slug: 'about', title: 'About', body: '', template: 'story', enabled: true, blocks: [] },
+      { id: 'same', slug: 'contact', title: 'Contact', body: '', template: 'contact', enabled: true, blocks: [] }
+    ])).toBeNull();
+  });
+
+  it('stores bounded design revisions and restores one as a draft without publishing', () => {
+    const original = { ...DEFAULT_STOREFRONT_THEME, heroTitle: 'Published original design' };
+    const firstDraft = { ...DEFAULT_STOREFRONT_THEME, heroTitle: 'First draft design' };
+    const savedSettings = saveStorefrontThemeSettings(
+      { storefronts: { 'store-a': original } }, 'store-a', firstDraft, 'revision-1', '2026-12-17T10:00:00.000Z'
+    );
+    expect(getStorefrontThemeRevisions(savedSettings, 'store-a')).toHaveLength(1);
+    expect(getStorefrontThemeRevisions(savedSettings, 'store-a')[0].theme.heroTitle).toBe(original.heroTitle);
+
+    const restored = restoreStorefrontThemeRevisionSettings(
+      savedSettings, 'store-a', 'revision-1', 'revision-2', '2026-12-17T11:00:00.000Z'
+    );
+    expect(restored).not.toBeNull();
+    expect(getStorefrontThemeRevisions(restored, 'store-a')).toHaveLength(2);
+    expect(getStorefrontDraftTheme(restored, 'store-a').heroTitle).toBe(original.heroTitle);
+    expect(getStorefrontTheme(restored, 'store-a').heroTitle).toBe(original.heroTitle);
+  });
+
+  it('restores the newest saved revision with custom page visibility intact', () => {
+    const storyPage = {
+      id: 'page-story',
+      slug: 'our-story',
+      title: 'Our story',
+      body: 'About this business.',
+      template: 'story' as const,
+      enabled: true,
+      blocks: []
+    };
+    const firstDraft = {
+      ...DEFAULT_STOREFRONT_THEME,
+      pages: [...DEFAULT_STOREFRONT_THEME.pages, storyPage]
+    };
+    const firstSave = saveStorefrontThemeSettings(
+      { storefronts: { 'store-a': DEFAULT_STOREFRONT_THEME } },
+      'store-a',
+      firstDraft,
+      'revision-story-1',
+      '2026-12-17T10:00:00.000Z'
+    );
+    const secondDraft = {
+      ...firstDraft,
+      brand: { ...firstDraft.brand, background: 'warm' as const }
+    };
+    const secondSave = saveStorefrontThemeSettings(
+      firstSave,
+      'store-a',
+      secondDraft,
+      'revision-story-2',
+      '2026-12-17T11:00:00.000Z'
+    );
+    const newestRevision = getStorefrontThemeRevisions(secondSave, 'store-a')[0];
+    expect(newestRevision.theme.pages.find((page) => page.slug === 'our-story')?.enabled).toBe(true);
+
+    const restored = restoreStorefrontThemeRevisionSettings(
+      secondSave,
+      'store-a',
+      newestRevision.id,
+      'revision-story-3',
+      '2026-12-17T12:00:00.000Z'
+    );
+    expect(getStorefrontDraftTheme(restored, 'store-a').pages.find((page) => page.slug === 'our-story')?.enabled).toBe(true);
+  });
+
+  it('caps each store history at twenty versions and keeps other stores isolated', () => {
+    let settings: unknown = { storefronts: { 'store-a': DEFAULT_STOREFRONT_THEME, 'store-b': DEFAULT_STOREFRONT_THEME } };
+    for (let index = 1; index <= 24; index += 1) {
+      settings = saveStorefrontThemeSettings(
+        settings,
+        'store-a',
+        { ...DEFAULT_STOREFRONT_THEME, heroTitle: 'Draft version number ' + index },
+        'history-' + index,
+        '2026-12-17T10:00:' + String(index).padStart(2, '0') + '.000Z'
+      );
+    }
+    expect(getStorefrontThemeRevisions(settings, 'store-a')).toHaveLength(20);
+    expect(getStorefrontThemeRevisions(settings, 'store-a')[0].id).toBe('history-24');
+    expect(getStorefrontThemeRevisions(settings, 'store-b')).toHaveLength(0);
+  });
+
+  it('rejects missing revision IDs without modifying the published storefront', () => {
+    const published = { ...DEFAULT_STOREFRONT_THEME, heroTitle: 'Customer-facing version' };
+    const settings = { storefronts: { 'store-a': published }, storefrontDrafts: {} };
+    expect(restoreStorefrontThemeRevisionSettings(
+      settings, 'store-a', 'not-found', 'new-revision', '2026-12-17T12:00:00.000Z'
+    )).toBeNull();
+    expect(getStorefrontTheme(settings, 'store-a').heroTitle).toBe('Customer-facing version');
+  });
+
+  it('rejects malformed or unsafe theme values', () => {
+    expect(parseStorefrontThemeJson('{"preset":"unknown"}')).toBeNull();
+    expect(parseStorefrontThemeJson('not-json')).toBeNull();
+    expect(parseStorefrontThemeJson(JSON.stringify({
+      ...DEFAULT_STOREFRONT_THEME,
+      accent: 'url(javascript:alert(1))'
+    }))).toBeNull();
+  });
+});

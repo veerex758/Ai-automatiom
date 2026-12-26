@@ -1,0 +1,111 @@
+name: Commerce operations health check
+
+on:
+  schedule:
+    - cron: '*/15 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: commerce-operations-monitor
+  cancel-in-progress: true
+
+jobs:
+  health-check:
+    name: Read-only Commerce reliability checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      SUPABASE_URL: ${{ vars.COMMERCE_OPERATIONS_SUPABASE_URL }}
+      SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.COMMERCE_OPERATIONS_SUPABASE_SERVICE_ROLE_KEY }}
+      EXPECTED_PROJECT_REF: ooflgfianrnbgtrnispu
+
+    steps:
+      - name: Validate the exact Commerce project configuration
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$SUPABASE_URL" == "https://$EXPECTED_PROJECT_REF.supabase.co" ]] || { echo "Commerce operations URL is missing or does not match the dedicated project."; exit 1; }
+          [[ -n "$SUPABASE_SERVICE_ROLE_KEY" ]] || { echo "Commerce operations service credential is not configured."; exit 1; }
+
+      - name: Inspect worker, payment, refund, webhook and backup health
+        shell: bash
+        run: |
+          set -euo pipefail
+          now="$(date -u +%s)"
+          iso_cutoff="$(date -u -d '10 minutes ago' +%Y-%m-%dT%H:%M:%SZ)"
+          headers=(-H "apikey: $SUPABASE_SERVICE_ROLE_KEY" -H "Authorization: Bearer $SUPABASE_SERVICE_ROLE_KEY" -H "Accept: application/json")
+          fetch() {
+            local path="$1"
+            curl --silent --show-error --fail-with-body --max-time 15 "${SUPABASE_URL}/rest/v1/${path}" "${headers[@]}"
+          }
+
+          workers="$(fetch 'commerce_worker_heartbeats?worker_name=in.(payment-webhook,outbound-webhooks)&select=worker_name,last_seen_at,last_success_at,consecutive_failures,last_error_code')"
+          stuck_payments="$(fetch "commerce_payment_webhook_events?processed_at=is.null&received_at=lt.${iso_cutoff}&select=id&limit=100")"
+          dead_letters="$(fetch 'commerce_outbound_webhook_deliveries?status=eq.dead_letter&select=id&limit=100')"
+          pending_scheduled="$(fetch "commerce_outbound_webhook_deliveries?status=in.(queued,retry)&next_attempt_at=lt.${iso_cutoff}&select=id&limit=100")"
+          pending_leased="$(fetch "commerce_outbound_webhook_deliveries?status=eq.delivering&lease_expires_at=lt.${iso_cutoff}&select=id&limit=100")"
+          refund_exceptions="$(fetch 'commerce_refund_requests?status=in.(needs_attention,needs_reconciliation)&select=id&limit=100')"
+          latest_backup="$(fetch 'commerce_backup_runs?select=run_id,status,completed_at,restore_verified_at,sha256,storage_buckets&order=started_at.desc&limit=1')"
+
+          failures=()
+          for name in payment-webhook outbound-webhooks; do
+            worker="$(jq -c --arg name "$name" '[.[] | select(.worker_name==$name)] | first // empty' <<<"$workers")"
+            if [[ -z "$worker" ]]; then
+              failures+=("$name worker has not reported a heartbeat.")
+              continue
+            fi
+            seen="$(jq -r '.last_seen_at' <<<"$worker")"
+            seen_epoch="$(date -u -d "$seen" +%s 2>/dev/null || echo 0)"
+            age="$((now-seen_epoch))"
+            fail_count="$(jq -r '.consecutive_failures // 0' <<<"$worker")"
+            if (( seen_epoch == 0 || age > 300 || age < -60 )); then
+              failures+=("$name heartbeat is stale or invalid (age=${age}s).")
+            fi
+            if (( fail_count > 0 )); then
+              failures+=("$name reports ${fail_count} consecutive failures.")
+            fi
+          done
+
+          stuck_count="$(jq 'length' <<<"$stuck_payments")"
+          dead_count="$(jq 'length' <<<"$dead_letters")"
+          delivery_count="$(( $(jq 'length' <<<"$pending_scheduled") + $(jq 'length' <<<"$pending_leased") ))"
+          refund_count="$(jq 'length' <<<"$refund_exceptions")"
+          if (( stuck_count > 0 )); then failures+=("$stuck_count payment webhook event(s) are unprocessed for over ten minutes."); fi
+          if (( dead_count > 0 )); then failures+=("$dead_count outbound webhook delivery(ies) are dead-lettered."); fi
+          if (( delivery_count > 0 )); then failures+=("$delivery_count outbound delivery(ies) are queued/retrying/leased for over ten minutes."); fi
+          if (( refund_count > 0 )); then failures+=("$refund_count refund(s) require manual attention or reconciliation."); fi
+
+          backup_status="$(jq -r '.[0].status // empty' <<<"$latest_backup")"
+          backup_completed="$(jq -r '.[0].completed_at // empty' <<<"$latest_backup")"
+          restore_verified="$(jq -r '.[0].restore_verified_at // empty' <<<"$latest_backup")"
+          backup_sha="$(jq -r '.[0].sha256 // empty' <<<"$latest_backup")"
+          backup_buckets="$(jq -r '.[0].storage_buckets // [] | sort | join(",")' <<<"$latest_backup")"
+          if [[ "$backup_status" != "restore_verified" || -z "$backup_sha" || "$backup_buckets" != "commerce-product-media,commerce-storefront-media" || -z "$restore_verified" ]]; then
+            failures+=("Latest backup has not passed an isolated restore verification for both private media buckets.")
+          elif [[ -z "$backup_completed" ]] || (( now-$(date -u -d "$backup_completed" +%s) > 604800 )); then
+            failures+=("Latest completed/restore-verified backup is older than seven days.")
+          fi
+
+          {
+            echo "## Commerce operations health"
+            echo ""
+            echo "- Check time (UTC): $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+            echo "- Stuck payment webhook rows (>10m): $stuck_count"
+            echo "- Dead-letter outbound deliveries: $dead_count"
+            echo "- Old queued/retrying/leased deliveries (>10m): $delivery_count"
+            echo "- Refund exceptions: $refund_count"
+            echo "- Latest backup status: ${backup_status:-not recorded}"
+            echo "- Latest backup completed: ${backup_completed:-not recorded}"
+            echo "- Restore verified: ${restore_verified:-not verified}"
+            echo "- Storage buckets in backup record: ${backup_buckets:-none}"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          if (( ${#failures[@]} > 0 )); then
+            echo "Commerce operations health check found ${#failures[@]} issue(s):"
+            printf ' - %s\n' "${failures[@]}"
+            exit 1
+          fi
+          echo "All configured Commerce operational checks passed."
