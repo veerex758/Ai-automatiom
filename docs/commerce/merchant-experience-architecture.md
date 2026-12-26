@@ -1,0 +1,61 @@
+# Merchant experience architecture
+
+## Goal
+
+Give merchants a calm, predictable workspace that helps them complete everyday work without making them scan a wall of navigation links or read long explanations. The interface should feel welcoming at first sign-in and remain efficient as a business adds products, people, orders and channels.
+
+## Navigation model
+
+The persistent merchant navigation is grouped around tasks:
+
+| Group | Destinations |
+| --- | --- |
+| Overview | Business dashboard |
+| Sales | Orders, point of sale, social commerce |
+| Catalogue | Products, categories and collections, inventory and warehouses |
+| Storefront | Stores and channels, Store Builder, custom domains |
+| Operations | Shipping and tracking, suppliers, purchasing, dropshipping |
+| Customers and insights | Customers, CRM, business intelligence, analytics, business reports |
+| Finance | Finance and accounting, payment recovery |
+| Workspace and tools | AI operations, automation, team and permissions, integrations, developer tools, allowlisted platform operations |
+
+Groups expose only routes permitted by the signed-in user's existing merchant role. Cashiers get a focused point-of-sale destination. Platform operations remain controlled by the server-side operator allowlist. Navigation visibility is not a substitute for server authorization.
+
+## Page focus rules
+
+Each destination should have one primary job and a small number of secondary actions. Avoid putting unrelated workflows into one long page.
+
+- **Overview:** concise business snapshot, recent activity and a few next steps. Operational identifiers stay behind a disclosure.
+- **Sales / Orders:** list, search and filter orders. A dedicated order detail view should own payment history, fulfilment transitions, delivery proof, returns and refunds rather than expanding every action inside the table.
+- **Catalogue / Products:** catalogue search, status and taxonomy filters. Product creation and editing should use a focused editor with separate sections for product identity, variants, media and stock.
+- **Inventory:** stock levels and locations first; adjustments, transfers, counts and replenishment should be opened as focused tasks with clear confirmation.
+- **Storefront:** store identity and publication overview. Store design, domain connection, sales-channel setup and dispatch/delivery configuration should be distinct tasks or sub-pages.
+- **Customers:** customer records and order history. Relationship notes and segmentation belong in the CRM area.
+- **Operations:** shipping, supplier records and purchase orders should each have their own list/detail flow.
+- **Finance:** financial overview first, with payment reconciliation, refunds and accounting reports separated into their own views.
+- **Social commerce:** inbox first; each conversation gets its own focused workspace. Channel authorisation and automation settings remain separate from daily replies.
+
+These are page-structure requirements for the next UI pass, not a claim that every detail route has already been implemented.
+
+## Visual and interaction standards
+
+- Keep a consistent page header: concise title, one-sentence purpose and one primary action.
+- Use progressive disclosure for advanced controls, secondary metadata and infrequent actions.
+- Prefer short labels and helper text. Explain a field beside the field, not in a long paragraph above the form.
+- Keep tables focused on scanning. Put complex actions on a detail page or in a deliberate side panel.
+- Use one strong primary action per page; secondary actions should be visually quieter.
+- Keep form steps short. Group related fields and preserve entered values after validation errors.
+- Use visible keyboard focus, semantic headings, labelled controls and a skip-to-content link.
+- Make mobile navigation a deliberate menu, not a horizontal strip containing every destination.
+- Keep tap targets comfortable, avoid horizontal page overflow and preserve table alternatives on small screens.
+- Show real account and workspace context. Never invent sales, progress, recommendations or operational status to make an empty store look active.
+
+## First-run experience
+
+The first workspace screen should greet the merchant by their supplied account name when available, explain what creating the workspace provisions, and ask only for the business name, workspace address and default currency. It should not ask the merchant to configure payment credentials or delivery integrations before they have a business workspace.
+
+The dashboard should use the merchant's supplied name when available, prioritise live business data, provide a small set of useful next steps and keep permanent account/business identifiers out of the main visual flow.
+
+## Scope of the navigation refinement
+
+The navigation, responsive menu interaction, semantic application shell, personalised first-workspace welcome and compact dashboard hierarchy are included in this refinement. The page-focus rules above define the next route-by-route UI work; business operations, permissions, payment flows and database behavior must remain unchanged and must not be described as complete unless their own tests and live verification support that claim.

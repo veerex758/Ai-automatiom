@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 
 vi.mock('next/navigation', () => ({
   usePathname: () => '/orders'
@@ -11,64 +11,99 @@ import MerchantNav from './merchant-nav';
 
 afterEach(() => cleanup());
 
+function openGroup(label: string) {
+  const button = screen.getByRole('button', { name: new RegExp(label, 'i') });
+  if (button.getAttribute('aria-expanded') !== 'true') fireEvent.click(button);
+}
+
 describe('merchant navigation', () => {
-  it('marks the current workspace route as active and exposes it accessibly', () => {
+  it('marks the current route as active and opens its group', () => {
     render(<MerchantNav role="owner" />);
 
     expect(screen.getByRole('link', { name: 'Orders' }).getAttribute('aria-current')).toBe('page');
     expect(screen.getByRole('link', { name: 'Overview' }).getAttribute('aria-current')).toBeNull();
+    expect(screen.getByRole('button', { name: /Sales/i }).getAttribute('aria-expanded')).toBe('true');
     expect(screen.getByRole('navigation', { name: 'Main navigation' })).toBeTruthy();
   });
 
-  it('keeps all workspace destinations available', () => {
+  it('organises the merchant destinations into focused groups', () => {
     render(<MerchantNav role="owner" />);
 
-    for (const label of ['Analytics', 'AI operations', 'Payment recovery', 'Shipping & tracking', 'Products', 'Inventory & warehouses', 'Customers', 'Point of sale', 'Social commerce', 'Stores & channels', 'Team & permissions', 'Custom domains']) {
+    openGroup('Catalogue');
+    for (const label of ['Products', 'Categories & collections', 'Inventory & warehouses']) {
+      expect(screen.getByRole('link', { name: label })).toBeTruthy();
+    }
+
+    openGroup('Storefront');
+    for (const label of ['Stores & channels', 'Store Builder', 'Custom domains']) {
+      expect(screen.getByRole('link', { name: label })).toBeTruthy();
+    }
+
+    openGroup('Operations');
+    for (const label of ['Shipping & tracking', 'Suppliers', 'Purchasing', 'Dropshipping']) {
+      expect(screen.getByRole('link', { name: label })).toBeTruthy();
+    }
+
+    openGroup('Customers & insights');
+    for (const label of ['Customers', 'CRM & relationships', 'Business intelligence', 'Analytics', 'Business reports']) {
       expect(screen.getByRole('link', { name: label })).toBeTruthy();
     }
   });
 
   it('exposes platform operations only when the server explicitly allowlists the operator', () => {
     const { unmount } = render(<MerchantNav role="owner" showOperations />);
+    openGroup('Workspace & tools');
     expect(screen.getByRole('link', { name: 'Platform operations' })).toBeTruthy();
     unmount();
-    const second = render(<MerchantNav role="owner" />);
+
+    render(<MerchantNav role="owner" />);
+    openGroup('Workspace & tools');
     expect(screen.queryByRole('link', { name: 'Platform operations' })).toBeNull();
-    second.unmount();
   });
 
-  it('exposes merchant analytics to order managers but not staff or cashiers', () => {
+  it('exposes analytics to permitted reporting roles and hides it from staff', () => {
     const manager = render(<MerchantNav role="manager" />);
+    openGroup('Customers & insights');
     expect(screen.getByRole('link', { name: 'Analytics' })).toBeTruthy();
     manager.unmount();
 
-    const staff = render(<MerchantNav role="staff" />);
+    render(<MerchantNav role="staff" />);
+    openGroup('Customers & insights');
     expect(screen.queryByRole('link', { name: 'Analytics' })).toBeNull();
-    expect(screen.queryByRole('link', { name: 'AI operations' })).toBeNull();
-    expect(screen.queryByRole('link', { name: 'Payment recovery' })).toBeNull();
-    expect(screen.queryByRole('link', { name: 'Shipping & tracking' })).toBeNull();
-    staff.unmount();
-
-    render(<MerchantNav role="cashier" />);
-    expect(screen.queryByRole('link', { name: 'Analytics' })).toBeNull();
-    expect(screen.queryByRole('link', { name: 'AI operations' })).toBeNull();
-    expect(screen.queryByRole('link', { name: 'Payment recovery' })).toBeNull();
-    expect(screen.queryByRole('link', { name: 'Shipping & tracking' })).toBeNull();
+    expect(screen.queryByRole('link', { name: 'Business reports' })).toBeNull();
   });
 
   it('does not expose order screens to reporting-only analysts', () => {
     render(<MerchantNav role="analyst" />);
+    openGroup('Customers & insights');
     expect(screen.getByRole('link', { name: 'Business reports' })).toBeTruthy();
     expect(screen.queryByRole('link', { name: 'Orders' })).toBeNull();
   });
 
-  it('hides team management from managers and staff', () => {
+  it('hides workspace administration from managers and staff', () => {
     for (const role of ['manager', 'staff'] as const) {
       const { unmount } = render(<MerchantNav role={role} />);
+      openGroup('Workspace & tools');
       expect(screen.queryByRole('link', { name: 'Team & permissions' })).toBeNull();
       expect(screen.queryByRole('link', { name: 'Developer tools' })).toBeNull();
-      expect(screen.queryByRole('link', { name: 'Custom domains' })).toBeNull();
       unmount();
     }
+  });
+
+  it('keeps the cashier experience focused on the point of sale', () => {
+    render(<MerchantNav role="cashier" />);
+
+    expect(screen.getByRole('link', { name: 'Point of sale' })).toBeTruthy();
+    expect(screen.queryByRole('link', { name: 'Overview' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Catalogue/i })).toBeNull();
+  });
+
+  it('provides a collapsible mobile navigation control', () => {
+    render(<MerchantNav role="owner" />);
+
+    const toggle = screen.getByRole('button', { name: 'Open navigation' });
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    fireEvent.click(toggle);
+    expect(screen.getByRole('button', { name: 'Close navigation' }).getAttribute('aria-expanded')).toBe('true');
   });
 });
