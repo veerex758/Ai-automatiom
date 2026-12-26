@@ -1126,7 +1126,7 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
     const deliveryCard = page.locator('.store-delivery-settings').nth(1)
       .locator('.store-delivery-card').filter({ hasText: storeName });
     const deliveryForm = deliveryCard.locator('form');
-    await deliveryForm.getByLabel('State').selectOption('FCT');
+    await deliveryForm.locator('select[name="state"]').selectOption('FCT');
     await deliveryForm.locator('input[name="delivery_fee"]').fill('2500.00');
     await deliveryForm.getByLabel('Availability').selectOption('true');
     await deliveryForm.getByLabel('Minimum days').fill('1');
@@ -1299,7 +1299,7 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
     await expect(page.getByRole('heading', { name: 'WhatsApp orders', exact: true })).toBeVisible();
     await page.getByLabel('Customer name').fill('Synthetic WhatsApp Buyer');
     await page.getByLabel('WhatsApp number').fill('+2348012345678');
-    await page.getByLabel('Email (optional)').fill('whatsapp-buyer@example.test');
+    await page.getByLabel('Email (required for Paystack / Flutterwave)').fill('whatsapp-buyer@example.test');
     await page.getByLabel('Product').selectOption(baseVariantId!);
     await page.getByLabel('Stock location').selectOption(locationId!);
     await page.getByLabel('Quantity').fill('1');
