@@ -8,6 +8,7 @@ type WorkspaceRow = { id:string; slug:string };
 type ChannelRow = { workspace_id:string; settings:unknown };
 type DomainRow = { store_id:string; domain:string };
 type DiscoveryRow = { product_slug:string; store_slug:string; workspace_slug:string };
+type CategoryRow = { category_slug:string };
 
 export const dynamic='force-dynamic';
 
@@ -37,6 +38,7 @@ export default async function sitemap():Promise<MetadataRoute.Sitemap>{
     const domains=new Map<string,string>();
     for(const row of (domainResult.data??[]) as DomainRow[]) if(!domains.has(row.store_id)) domains.set(row.store_id,row.domain);
     const eligibleStores=new Set<string>();
+    const eligibleStoreKeys=new Set<string>();
     for(const store of stores){
       const workspaceSlug=workspaces.get(store.workspace_id);
       if(!workspaceSlug) continue;
@@ -48,6 +50,7 @@ export default async function sitemap():Promise<MetadataRoute.Sitemap>{
       if(theme.seo.indexingEnabled){
         entries.push({url:homeUrl,changeFrequency:'weekly',priority:0.8});
         eligibleStores.add(store.id);
+        if(store.discovery_enabled) eligibleStoreKeys.add(workspaceSlug+':'+store.slug);
       }
       for(const page of theme.pages){
         if(!page.enabled||!(page.indexingEnabled??theme.seo.indexingEnabled)) continue;
@@ -57,13 +60,18 @@ export default async function sitemap():Promise<MetadataRoute.Sitemap>{
 
     // Public product pages are indexed only when the merchant opted into Discover
     // and the database public-catalogue function says the product is currently eligible.
-    if(eligibleStores.size){
+    if(eligibleStoreKeys.size){
+      const {data:categoryData}=await admin.rpc('get_commerce_discovery_categories',{p_limit:100});
+      for(const category of (Array.isArray(categoryData)?categoryData:[]) as CategoryRow[]){
+        entries.push({url:new URL('/categories/'+encodeURIComponent(category.category_slug),siteUrl).toString(),changeFrequency:'daily',priority:0.7});
+      }
       for(let offset=0;offset<5000;offset+=48){
         const {data,error}=await admin.rpc('get_commerce_discovery',{
           p_query:null,p_category:null,p_sort:'newest',p_limit:48,p_offset:offset
         });
         if(error||!Array.isArray(data)||data.length===0) break;
         for(const row of data as DiscoveryRow[]){
+          if(!eligibleStoreKeys.has(row.workspace_slug+':'+row.store_slug)) continue;
           entries.push({
             url:new URL('/p/'+encodeURIComponent(row.workspace_slug)+'/'+encodeURIComponent(row.store_slug)+'/'+encodeURIComponent(row.product_slug),siteUrl).toString(),
             changeFrequency:'weekly',
