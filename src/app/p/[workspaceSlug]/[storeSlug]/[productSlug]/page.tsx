@@ -5,6 +5,7 @@ import { notFound } from 'next/navigation';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
 import { formatMinorAmount } from '@/lib/money';
 import MarketingEventTracker from '@/components/marketing/event-tracker';
+import MarketingConsent from '@/components/marketing/consent';
 import ProductDetailActions from '@/components/marketing/product-detail-actions';
 import { getCommerceSiteUrl } from '@/lib/site-url';
 
@@ -54,6 +55,7 @@ export default async function PublicProductPage({ params }: Props) {
   const available = data.product.variants.filter((variant) => variant.in_stock);
   return (
     <main className="public-product-page">
+      <MarketingConsent />
       <MarketingEventTracker workspaceSlug={workspaceSlug} storeSlug={storeSlug} eventType="product_view" productSlug={productSlug} />
       <nav className="public-product-breadcrumbs" aria-label="Breadcrumb">
         <Link href="/discover">Discover</Link><span>/</span><Link href={\`/s/\${workspaceSlug}/\${storeSlug}\`}>{data.store.name}</Link>
