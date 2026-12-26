@@ -2215,3 +2215,37 @@ td strong { color: #263b2d; }
   .navGroupChevron { transition: none; }
   .navGroupToggle { transition: none; }
 }
+
+
+/* Product catalogue: keep browsing and creating as separate, focused tasks. */
+.content-columns.content-columns-single { grid-template-columns: minmax(0,1fr); }
+.page-breadcrumb { display:flex; align-items:center; gap:9px; margin:0 0 19px; color:#8a968d; font-size:10px; }
+.page-breadcrumb a { color:#52735e; font-weight:700; }
+.page-breadcrumb a:hover { color:#1d6548; text-decoration:underline; }
+.product-create-layout { width:min(100%,900px); }
+.product-create-card { padding:clamp(18px,3vw,30px); }
+.product-create-form { gap:20px; }
+.product-form-section { display:grid; gap:14px; padding:0 0 19px; border-bottom:1px solid #edf1ed; }
+.product-form-section-heading { display:grid; gap:4px; }
+.product-form-section-heading strong { color:#233b2c; font:750 13px Manrope,sans-serif; }
+.product-form-section-heading small { color:#829087; font-size:9px; line-height:1.55; }
+.product-create-form label { font-size:10px; }
+.product-create-form input,.product-create-form textarea,.product-create-form select { border-radius:10px; }
+.product-pricing-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }
+.product-stock-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }
+.product-discovery-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }
+.product-ai-disclosure { border:1px solid #e6ece6; border-radius:12px; background:#fafcf9; }
+.product-ai-disclosure>summary { display:flex; align-items:center; flex-wrap:wrap; gap:9px; padding:13px 15px; color:#315642; cursor:pointer; font-size:10px; font-weight:750; list-style-position:inside; }
+.product-ai-disclosure>summary span { color:#879389; font-size:9px; font-weight:500; }
+.product-ai-disclosure[open]>summary { border-bottom:1px solid #e8eee8; }
+.product-ai-disclosure .catalogue-ai-panel { display:grid; gap:12px; margin:0; padding:14px; border:0; border-radius:0 0 12px 12px; background:transparent; }
+.product-create-actions { display:grid; gap:13px; }
+.product-create-actions .fine-print { margin:0; }
+.product-create-actions .primary-button { min-height:47px; border-radius:11px; }
+.product-access-message { display:grid; gap:14px; max-width:650px; }
+.product-access-message h1 { margin:0; font:800 25px Manrope,sans-serif; }
+@media(max-width:620px){
+  .product-create-card { padding:17px 14px; }
+  .product-pricing-grid,.product-stock-grid,.product-discovery-grid { grid-template-columns:1fr; }
+  .product-ai-disclosure>summary { align-items:flex-start; }
+}

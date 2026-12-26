@@ -53,10 +53,10 @@ export async function createProductAction(formData: FormData) {
   const category = normalizeProductCategory(field(formData, 'category'));
   const tags = parseProductTags(field(formData, 'tags'));
 
-  if (category === undefined || tags === undefined || (categoryId && !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(categoryId))) redirect('/products?error=taxonomy_invalid');
+  if (category === undefined || tags === undefined || (categoryId && !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(categoryId))) redirect('/products/new?error=taxonomy_invalid');
   if (!title || priceMinor === null || costMinor === null || costMinor < 0 || shippingWeight === undefined
     || !Number.isInteger(initialStock) || initialStock < 0 || !locationId) {
-    redirect('/products?error=invalid');
+    redirect('/products/new?error=invalid');
   }
 
   const { data: productId, error } = await supabase.rpc('create_commerce_product', {
@@ -69,19 +69,19 @@ export async function createProductAction(formData: FormData) {
     p_location_id: locationId
   });
 
-  if (error || !productId) redirect('/products?error=save');
+  if (error || !productId) redirect('/products/new?error=save');
   const { error: taxonomyError } = await supabase.from('commerce_products')
     .update({ category, tags })
     .eq('workspace_id', workspace.id)
     .eq('id', productId);
-  if (taxonomyError) redirect('/products?error=taxonomy_save');
+  if (taxonomyError) redirect('/products/new?error=taxonomy_save');
   if (hasStructuredCategory) {
     const { error: categoryAssignmentError } = await supabase.rpc('set_commerce_product_category', {
       p_workspace_id: workspace.id,
       p_product_id: productId,
       p_category_id: categoryId || null
     });
-    if (categoryAssignmentError) redirect('/products?error=taxonomy_save');
+    if (categoryAssignmentError) redirect('/products/new?error=taxonomy_save');
   }
   const { data: defaultVariant, error: variantLookupError } = await supabase
     .from('commerce_product_variants')
@@ -91,13 +91,13 @@ export async function createProductAction(formData: FormData) {
     .order('created_at', { ascending: true })
     .limit(1)
     .maybeSingle();
-  if (variantLookupError || !defaultVariant) redirect('/products?error=save');
+  if (variantLookupError || !defaultVariant) redirect('/products/new?error=save');
   const { error: weightError } = await supabase
     .from('commerce_product_variants')
     .update({ shipping_weight_kg: shippingWeight, cost_minor: costMinor })
     .eq('workspace_id', workspace.id)
     .eq('id', defaultVariant.id);
-  if (weightError) redirect('/products?error=shipping_weight');
+  if (weightError) redirect('/products/new?error=shipping_weight');
   revalidatePath('/products');
   revalidatePath('/inventory');
   revalidatePath('/dashboard');
