@@ -413,12 +413,14 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
     await page.getByLabel('Email address').fill('customer@example.test');
     await page.getByLabel('Phone number').fill('+2348012345678');
     await page.getByLabel('Street address').fill('12 Test Street');
-    await page.getByLabel('City / town').fill('Abuja');
-    await page.getByLabel('State').fill('FCT');
-    await page.getByRole('button', { name: 'Continue to payment' }).click();
-    await expect(page.locator('.storefront-checkout [role="alert"]')).toContainText(/Paystack checkout is not configured yet/i);
+    await page.getByLabel('City / LGA').fill('Abuja');
+    await page.getByLabel('Delivery state').selectOption('FCT');
+    // Checkout must stay disabled until the courier has returned a verified,
+    // cart- and address-bound quote. CI has no live Shipbubble account.
+    await expect(page.getByRole('button', { name: 'Continue to payment' })).toBeDisabled();
+    await expect(page.getByRole('button', { name: /Get live delivery rates/ })).toBeEnabled();
 
-    // Missing provider credentials must fail before order creation or stock reservation.
+    // No payment or order may be created before a valid courier quote exists.
     const { data: orders, error } = await admin!
       .from('commerce_orders')
       .select('id')
