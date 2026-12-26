@@ -116,3 +116,13 @@
  .storefront-coupon-row{grid-template-columns:1fr}
  .marketing-metrics strong{font-size:18px}
 }
+
+.storefront-sms-consent{display:flex;align-items:flex-start;gap:10px;padding:12px 14px;border:1px solid var(--line);border-radius:10px;background:#fff;color:var(--muted);font-size:12px;line-height:1.5}
+.storefront-sms-consent input{width:18px;height:18px;flex:0 0 auto;margin-top:1px;accent-color:var(--forest)}
+.marketing-consent{position:fixed;z-index:100;left:16px;right:16px;bottom:16px;max-width:920px;margin:0 auto;display:flex;align-items:center;justify-content:space-between;gap:22px;padding:18px 20px;background:#fff;border:1px solid var(--line);border-radius:14px;box-shadow:0 18px 50px rgba(20,40,25,.18)}
+.marketing-consent>div:first-child{max-width:600px}
+.marketing-consent strong{font:750 14px Manrope}
+.marketing-consent p{margin:6px 0;font-size:12px;line-height:1.5;color:var(--muted)}
+.marketing-consent a{font-size:11px;color:var(--forest);font-weight:700}
+.marketing-consent-actions{display:flex;gap:8px;flex-wrap:wrap}
+@media(max-width:700px){.marketing-consent{align-items:stretch;flex-direction:column;bottom:8px;left:8px;right:8px;padding:15px}.marketing-consent-actions{display:grid;grid-template-columns:1fr 1fr}}
