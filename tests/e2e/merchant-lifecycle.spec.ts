@@ -763,6 +763,15 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
     await expect(page).toHaveURL(/\/store-builder\?store=.*&created=1$/);
     await expect(page.getByRole('heading', { name: 'Store Builder', exact: true })).toBeVisible();
     await expect(page.getByText('Store created. Your Store Builder is ready: customise the design and save it as a private draft.')).toBeVisible();
+    await expect(page.locator('article.store-starter-template')).toHaveCount(3);
+    const foodTemplate = page.locator('article.store-starter-template').filter({ hasText: 'Food & Grocery' });
+    await foodTemplate.getByRole('button', { name: 'Use this template' }).click();
+    await expect(page.getByText('Stock up on what you need.', { exact: true }).first()).toBeVisible();
+    await expect(page.getByText('All changes saved privately', { exact: true })).toBeVisible({ timeout: 15_000 });
+    await page.reload();
+    const restoredFoodTemplate = page.locator('article.store-starter-template').filter({ hasText: 'Food & Grocery' });
+    await expect(restoredFoodTemplate.getByRole('button', { name: 'Apply again' })).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByText('All changes saved privately', { exact: true })).toBeVisible();
 
     await page.goto('/stores');
     const storeRow = page.locator('.store-row').filter({ hasText: storeName });
