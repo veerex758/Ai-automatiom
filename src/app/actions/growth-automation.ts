@@ -39,7 +39,7 @@ export async function updateCommerceGrowthProgramSettingsAction(formData:FormDat
   if(delay===null||expiry===null||referralWindow===null||affiliateWindow===null||affiliateReturn===null
     ||commissionBps===null||commissionBps<1||commissionBps>5000
     ||inviter===null||inviter<0||referred===null||referred<0
-    ||!/^[A-Z]{2}$/.test(feedCountry)||!/^[A-Z]{3}$/.test(feedCurrency)){
+    ||feedCountry!=='NG'||feedCurrency!=='NGN'){
     redirect('/marketing?error=growth_settings_invalid');
   }
   const admin=createCommerceAdminClient();
