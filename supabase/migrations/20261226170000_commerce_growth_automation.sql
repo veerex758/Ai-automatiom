@@ -427,6 +427,45 @@ as $fn$ select commerce_private.attach_commerce_growth_cart_to_order(p_session_h
 revoke all on function public.attach_commerce_growth_cart_to_order(text,uuid,text) from public,anon,authenticated;
 grant execute on function public.attach_commerce_growth_cart_to_order(text,uuid,text) to service_role;
 
+create or replace function commerce_private.attach_commerce_growth_cart_to_order_by_id(
+  p_cart_session_id uuid,p_order_id uuid,p_public_token text
+)
+returns boolean
+language plpgsql
+security definer
+set search_path=''
+as $fn$
+declare
+  v_order public.commerce_orders%rowtype;
+  v_cart public.commerce_growth_cart_sessions%rowtype;
+begin
+  if coalesce(auth.role(),'')<>'service_role' then
+    raise exception 'Service role required' using errcode='42501';
+  end if;
+  select * into v_order from public.commerce_orders
+  where id=p_order_id and public_token=p_public_token for update;
+  if not found then return false; end if;
+  select * into v_cart from public.commerce_growth_cart_sessions
+  where id=p_cart_session_id and workspace_id=v_order.workspace_id
+    and store_id=v_order.store_id and customer_id=v_order.customer_id
+  for update;
+  if not found or v_cart.status in ('converted','cancelled','expired') then return false; end if;
+  if v_cart.order_id is not null and v_cart.order_id<>v_order.id then return false; end if;
+  update public.commerce_growth_cart_sessions
+  set order_id=v_order.id,status='checkout_started',last_activity_at=now(),updated_at=now()
+  where id=v_cart.id and workspace_id=v_cart.workspace_id;
+  return true;
+end;
+$fn$;
+revoke all on function commerce_private.attach_commerce_growth_cart_to_order_by_id(uuid,uuid,text) from public,anon,authenticated;
+grant execute on function commerce_private.attach_commerce_growth_cart_to_order_by_id(uuid,uuid,text) to service_role;
+
+create or replace function public.attach_commerce_growth_cart_to_order_by_id(p_cart_session_id uuid,p_order_id uuid,p_public_token text)
+returns boolean language sql security invoker set search_path=''
+as $fn$ select commerce_private.attach_commerce_growth_cart_to_order_by_id(p_cart_session_id,p_order_id,p_public_token); $fn$;
+revoke all on function public.attach_commerce_growth_cart_to_order_by_id(uuid,uuid,text) from public,anon,authenticated;
+grant execute on function public.attach_commerce_growth_cart_to_order_by_id(uuid,uuid,text) to service_role;
+
 create or replace function commerce_private.resolve_commerce_growth_cart_recovery(p_recovery_token_hash text)
 returns jsonb
 language plpgsql
@@ -478,8 +517,8 @@ begin
   update public.commerce_growth_recovery_jobs set status='cancelled',updated_at=now()
   where cart_session_id=v_cart.id and status in ('pending','retry');
 
-  return jsonb_build_object('ok',true,'kind','cart','workspace_slug',v_workspace.slug,'store_slug',v_store.slug,
-    'items',v_cart.items);
+  return jsonb_build_object('ok',true,'kind','cart','cart_session_id',v_cart.id,
+    'workspace_slug',v_workspace.slug,'store_slug',v_store.slug,'items',v_cart.items);
 end;
 $fn$;
 revoke all on function commerce_private.resolve_commerce_growth_cart_recovery(text) from public,anon,authenticated;
