@@ -473,7 +473,7 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
     await expect(page.getByText('I prepared a private storefront proposal for your review.')).toBeVisible();
     await expect(page.getByRole('heading', { name: 'A thoughtful collection for everyday life' })).toBeVisible();
     await page.getByRole('button', { name: 'Apply design to editor' }).click();
-    await expect(page.locator('p.notice-success').filter({ hasText: 'Applied to the Store Builder editor' })).toContainText('private draft');
+    await expect(page.getByRole('status').filter({ hasText: 'Applied to the Store Builder editor' })).toContainText('live storefront remains unchanged');
 
     const { count: afterPublications, error: afterError } = await testAdmin
       .from('commerce_storefront_publications')
