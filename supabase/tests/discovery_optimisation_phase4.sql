@@ -25,7 +25,7 @@ on conflict(id) do nothing;
 insert into public.commerce_products(id,workspace_id,title,description,status,category,tags,media_object_path)
 values
   ('fa272000-0000-4000-8000-000000000501','fa272000-0000-4000-8000-000000000101',
-   'Phase Four Running Trainer','Lightweight daily running shoe','active','Footwear',array['running','trainer','shoe'],'products/phase-four-trainer.jpg'),
+   'Phase Four Running Trainer','Lightweight daily running shoe','active','Footwear',array['running','trainer','shoe'],'fa272000-0000-4000-8000-000000000101/fa272000-0000-4000-8000-000000000501/11111111-1111-4111-8111-111111111111.jpg'),
   ('fa272000-0000-4000-8000-000000000502','fa272000-0000-4000-8000-000000000101',
    'Phase Four Trail Shoe','Trail grip running shoe','active','Footwear',array['running','trail','shoe'],null)
 on conflict(id) do nothing;
