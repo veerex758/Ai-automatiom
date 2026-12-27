@@ -108,6 +108,8 @@ export async function POST(request: Request) {
   const attributionToken = typeof body.attribution_token === 'string'
     && /^[a-f0-9]{48}$/.test(body.attribution_token) ? body.attribution_token : null;
   const transactionalSmsOptIn = body.transactional_sms_opt_in === true;
+  const growthCartSessionId = typeof body.growth_cart_session_id === 'string' && validUuid(body.growth_cart_session_id)
+    ? body.growth_cart_session_id : null;
   const shippingQuoteId = body.shipping_quote_id;
   const selectedCourierId = body.selected_courier_id;
   const selectedServiceCode = body.selected_service_code;
@@ -144,6 +146,7 @@ export async function POST(request: Request) {
     || (couponCode !== null && !/^[A-Z0-9_-]{3,32}$/.test(couponCode))
     || (body.coupon_code !== undefined && body.coupon_code !== null && body.coupon_code !== '' && couponCode === null)
     || (body.transactional_sms_opt_in !== undefined && typeof body.transactional_sms_opt_in !== 'boolean')
+    || (body.growth_cart_session_id !== undefined && body.growth_cart_session_id !== null && !validUuid(body.growth_cart_session_id))
     || !Array.isArray(items) || items.length < 1 || items.length > 20) {
     return NextResponse.json({ error: 'Check your contact details, delivery address and cart items.' }, { status: 400 });
   }
@@ -277,6 +280,16 @@ export async function POST(request: Request) {
       await supabase.from('commerce_order_addresses')
         .update({ transactional_sms_opt_in: true })
         .eq('order_id', order.order_id);
+    }
+
+    // Attach a previously saved cart to this exact customer/store order. The RPC
+    // verifies workspace, store, customer and public order token before linking.
+    if (growthCartSessionId) {
+      await supabase.rpc('attach_commerce_growth_cart_to_order_by_id', {
+        p_cart_session_id: growthCartSessionId,
+        p_order_id: order.order_id,
+        p_public_token: order.public_token
+      });
     }
 
     let paymentAmountMinor = Number(order.amount_minor);
