@@ -103,7 +103,7 @@ begin
     join public.commerce_platform_journal_entries e on e.id=l.journal_entry_id
     where l.account_code=a.account_code
       and e.currency=v_currency
-      and e.posted_at::date between p_start_date and p_end_date
+      and e.posted_at::date<=p_end_date
   ) t on true
   where a.is_active;
 

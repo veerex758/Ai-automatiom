@@ -796,32 +796,6 @@ $function$;
 revoke all on function public.check_commerce_plan_entitlement(uuid,text) from public,anon;
 grant execute on function public.check_commerce_plan_entitlement(uuid,text) to authenticated;
 
-create or replace function commerce_private.enforce_commerce_multiwarehouse_entitlement()
-returns trigger language plpgsql security definer set search_path=''
-as $function$
-declare v_count bigint;
-begin
-  if tg_op='UPDATE' and new.workspace_id=old.workspace_id then return new; end if;
-  perform 1 from public.commerce_workspaces where id=new.workspace_id for update;
-  if tg_op='UPDATE' then
-    select count(*) into v_count from public.commerce_inventory_locations l
-    where l.workspace_id=new.workspace_id and l.id<>old.id;
-  else
-    select count(*) into v_count from public.commerce_inventory_locations l
-    where l.workspace_id=new.workspace_id;
-  end if;
-  if v_count>=1 then
-    perform commerce_private.require_commerce_plan_entitlement(new.workspace_id,'multiple_warehouses');
-  end if;
-  return new;
-end;
-$function$;
-revoke all on function commerce_private.enforce_commerce_multiwarehouse_entitlement() from public,anon,authenticated,service_role;
-drop trigger if exists commerce_inventory_location_plan_limit on public.commerce_inventory_locations;
-create trigger commerce_inventory_location_plan_limit
-before insert or update of workspace_id on public.commerce_inventory_locations
-for each row execute function commerce_private.enforce_commerce_multiwarehouse_entitlement();
-
 create or replace function public.start_commerce_subscription_trial(
   p_workspace_id uuid,
   p_plan_code text
