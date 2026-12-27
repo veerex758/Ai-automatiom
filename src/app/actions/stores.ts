@@ -32,6 +32,13 @@ export async function createStoreAction(formData: FormData) {
   });
 
   if (error) {
+    // Record only the SQLSTATE and constraint identifier. Never log store names,
+    // slugs, user data or raw database details.
+    const constraint = error.message.match(/constraint "([^"]+)"/i)?.[1] ?? null;
+    console.error('[commerce:create-store] database insert rejected', {
+      code: error.code ?? 'unknown',
+      constraint
+    });
     // Database constraints remain authoritative. Translate known failures into
     // actionable merchant messages without exposing raw Postgres details.
     if (error.code === '23505') redirect('/stores?error=duplicate');
