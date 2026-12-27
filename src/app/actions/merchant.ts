@@ -541,6 +541,16 @@ export async function publishStorefrontThemeAction(formData: FormData) {
   if (!heroSection?.imageAssetId) {
     redirect('/store-builder?store=' + encodeURIComponent(store.slug) + '&error=hero_image_required');
   }
+  const heroMediaFolder = workspace.id + '/' + store.id;
+  const { data: uploadedHeroAssets, error: heroMediaError } = await commerceAdmin.storage
+    .from('commerce-storefront-media')
+    .list(heroMediaFolder, { limit: 100 });
+  if (heroMediaError) {
+    redirect('/store-builder?store=' + encodeURIComponent(store.slug) + '&error=hero_image_check');
+  }
+  if (!uploadedHeroAssets?.some((asset) => asset.name === heroSection.imageAssetId)) {
+    redirect('/store-builder?store=' + encodeURIComponent(store.slug) + '&error=hero_image_required');
+  }
   const changeSummary = draftTheme
     ? summarizeStorefrontThemeChanges(getStorefrontTheme(channel.settings, store.id), draftTheme)
     : [];
