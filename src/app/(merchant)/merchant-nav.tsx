@@ -55,9 +55,10 @@ export default function MerchantNav({ role, showOperations = false }: Props) {
         ...(showReports ? [{ href: '/business-intelligence', label: 'Business intelligence', icon: '✧' }, { href: '/analytics', label: 'Analytics', icon: '▥' }, { href: '/reports', label: 'Business reports', icon: '▤' }] : []),
         ...(canManageOrders(role) ? [{ href: '/ai-operations', label: 'AI operations', icon: '✧' }, { href: '/payments/recovery', label: 'Payment recovery', icon: '↻' }] : []),
         ...(showTeam ? [{ href: '/team', label: 'Team & permissions', icon: '♧' }] : []),
+        ...(role === 'owner' || role === 'admin' ? [{ href: '/billing', label: 'Billing & subscription', icon: '₦' }] : []),
         ...(showIntegrations ? [{ href: '/integrations', label: 'Integrations', icon: '⌘' }] : []),
         ...(showAutomation ? [{ href: '/automation', label: 'Automation', icon: '◷' }] : []),
-        ...(showOperations && (role === 'owner' || role === 'admin') ? [{ href: '/operations', label: 'Platform operations', icon: '◴' }, { href: '/operations/financials', label: 'Platform financials', icon: '▨' }] : [])
+        ...(showOperations && (role === 'owner' || role === 'admin') ? [{ href: '/operations', label: 'Platform operations', icon: '◴' }] : [])
       ]
     },
     {

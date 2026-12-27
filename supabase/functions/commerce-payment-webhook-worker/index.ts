@@ -195,7 +195,7 @@ async function processMessage(message: QueueMessage) {
       const verified = await verifyTransaction(event, subscriptionExpected);
       if (!verified) throw new Error("Provider transaction did not match the stored subscription payment expectation.");
 
-      await rpc("process_commerce_subscription_payment_v1", {
+      const processed = await rpc<boolean>("process_commerce_subscription_payment_v1", {
         p_provider: event.provider,
         p_event_id: event.event_id,
         p_reference: event.reference,
@@ -206,6 +206,15 @@ async function processMessage(message: QueueMessage) {
         p_transaction_id: event.transaction_id
       });
 
+      const updated = await getEvent(eventRowId);
+      if (!updated?.processed_at) throw new Error("Subscription payment event was not marked processed.");
+      if (!processed) {
+        // The SQL processor deliberately consumes a permanently mismatched or
+        // no-longer-valid event. Do not retry an event already marked terminal.
+        await archive(message.message_id);
+        return "subscription_rejected";
+      }
+
       const attemptQuery = new URLSearchParams({
         id: `eq.${subscriptionExpected.id}`,
         select: "status,reconciliation_status",
@@ -215,8 +224,6 @@ async function processMessage(message: QueueMessage) {
       if (attemptRows[0]?.status !== event.payment_status || attemptRows[0]?.reconciliation_status !== "resolved") {
         throw new Error("Verified subscription payment did not reach its expected terminal state.");
       }
-      const updated = await getEvent(eventRowId);
-      if (!updated?.processed_at) throw new Error("Subscription payment event was not marked processed.");
       await archive(message.message_id);
       return "subscription_processed";
     }
