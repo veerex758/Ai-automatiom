@@ -87,6 +87,7 @@ as $fn$
     ) stock on true
     cross join query_input qi
     where p.status='active'
+      and coalesce(stock.available_units,0)>0
       and (nullif(btrim(coalesce(p_category,'')),'') is null
         or lower(coalesce(c.name,p.category,''))=lower(btrim(p_category))
         or lower(coalesce(c.slug,trim(both '-' from regexp_replace(lower(coalesce(p.category,'')),'[^a-z0-9]+','-','g'))))=lower(btrim(p_category)))
@@ -173,6 +174,7 @@ as $fn$
       select sum(greatest(0,il.quantity_on_hand-il.quantity_reserved))::bigint as available_units
       from public.commerce_inventory_levels il where il.workspace_id=v.workspace_id and il.variant_id=v.id
     ) stock on true
+    where coalesce(stock.available_units,0)>0
     group by p.id,p.public_slug,p.title,p.description,cat.name,p.category,p.media_object_path,
       t.store_name,t.store_slug,t.workspace_name,t.workspace_slug,t.workspace_id,t.store_id,p.updated_at,
       p.tags,t.tags,t.category
@@ -222,10 +224,11 @@ as $fn$
   join public.commerce_products p on p.workspace_id=w.id and p.status='active'
   join public.commerce_product_variants v on v.workspace_id=p.workspace_id and v.product_id=p.id
     and v.currency=gs.google_feed_currency
-  join public.commerce_inventory_levels il on il.workspace_id=v.workspace_id and il.variant_id=v.id
-    and greatest(0,il.quantity_on_hand-il.quantity_reserved)>0
   left join public.commerce_product_categories cat on cat.id=p.category_id and cat.workspace_id=p.workspace_id and cat.is_active
   where w.slug=lower(p_workspace_slug)
+    and exists(select 1 from public.commerce_inventory_levels il
+      where il.workspace_id=v.workspace_id and il.variant_id=v.id
+        and greatest(0,il.quantity_on_hand-il.quantity_reserved)>0)
   order by p.updated_at desc,p.id,v.id
   limit 5000;
 $fn$;
