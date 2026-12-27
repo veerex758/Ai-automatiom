@@ -697,4 +697,101 @@ as $fn$ select commerce_private.attach_commerce_order_attribution(p_public_token
 revoke all on function public.attach_commerce_order_attribution(text,text,uuid,text) from public,anon,authenticated;
 grant execute on function public.attach_commerce_order_attribution(text,text,uuid,text) to service_role;
 
+
+create or replace function commerce_private.issue_commerce_affiliate_commission(
+  p_commission_id uuid,p_workspace_id uuid,p_external_reference text,p_actor_user_id uuid
+)
+returns boolean
+language plpgsql
+security definer
+set search_path=''
+as $fn$
+declare v_commission public.commerce_affiliate_commissions%rowtype;
+begin
+  if coalesce(auth.role(),'')<>'service_role' then
+    raise exception 'Commission settlement requires trusted server' using errcode='42501';
+  end if;
+  if p_external_reference is null or char_length(btrim(p_external_reference)) not between 3 and 180
+    or p_actor_user_id is null then
+    raise exception 'A payout reference and actor are required' using errcode='22023';
+  end if;
+  select * into v_commission from public.commerce_affiliate_commissions
+  where id=p_commission_id and workspace_id=p_workspace_id
+  for update;
+  if not found or v_commission.status<>'payable' or v_commission.reversed_minor>0 then return false; end if;
+  update public.commerce_affiliate_commissions
+  set status='paid',paid_at=now(),paid_reference=btrim(p_external_reference),updated_at=now()
+  where id=v_commission.id and workspace_id=p_workspace_id and status='payable';
+  if not found then return false; end if;
+  insert into public.commerce_affiliate_commission_ledger(
+    workspace_id,affiliate_id,commission_id,order_id,entry_type,amount_minor,currency,
+    idempotency_key,external_reference
+  ) values(
+    v_commission.workspace_id,v_commission.affiliate_id,v_commission.id,v_commission.order_id,
+    'payout',-v_commission.commission_minor,v_commission.currency,
+    'affiliate-payout:'||v_commission.id::text,btrim(p_external_reference)
+  ) on conflict(workspace_id,idempotency_key) do nothing;
+  insert into public.commerce_audit_logs(workspace_id,actor_user_id,action,entity_type,entity_id,metadata)
+  values(p_workspace_id,p_actor_user_id,'affiliate.commission_issued','affiliate_commission',v_commission.id,
+    jsonb_build_object('external_reference',btrim(p_external_reference),'amount_minor',v_commission.commission_minor,
+      'currency',v_commission.currency,'affiliate_id',v_commission.affiliate_id));
+  return true;
+end;
+$fn$;
+revoke all on function commerce_private.issue_commerce_affiliate_commission(uuid,uuid,text,uuid) from public,anon,authenticated;
+grant execute on function commerce_private.issue_commerce_affiliate_commission(uuid,uuid,text,uuid) to service_role;
+
+create or replace function public.issue_commerce_affiliate_commission(p_commission_id uuid,p_workspace_id uuid,p_external_reference text,p_actor_user_id uuid)
+returns boolean language sql security invoker set search_path=''
+as $fn$ select commerce_private.issue_commerce_affiliate_commission(p_commission_id,p_workspace_id,p_external_reference,p_actor_user_id); $fn$;
+revoke all on function public.issue_commerce_affiliate_commission(uuid,uuid,text,uuid) from public,anon,authenticated;
+grant execute on function public.issue_commerce_affiliate_commission(uuid,uuid,text,uuid) to service_role;
+
+create or replace function commerce_private.issue_commerce_referral_reward(
+  p_reward_id uuid,p_workspace_id uuid,p_external_reference text,p_actor_user_id uuid
+)
+returns boolean
+language plpgsql
+security definer
+set search_path=''
+as $fn$
+declare v_reward public.commerce_referral_rewards%rowtype;
+begin
+  if coalesce(auth.role(),'')<>'service_role' then
+    raise exception 'Referral reward settlement requires trusted server' using errcode='42501';
+  end if;
+  if p_external_reference is null or char_length(btrim(p_external_reference)) not between 3 and 180
+    or p_actor_user_id is null then
+    raise exception 'A settlement reference and actor are required' using errcode='22023';
+  end if;
+  select * into v_reward from public.commerce_referral_rewards
+  where id=p_reward_id and workspace_id=p_workspace_id
+  for update;
+  if not found or v_reward.status<>'payable' then return false; end if;
+  update public.commerce_referral_rewards
+  set status='issued',issued_at=now(),issued_reference=btrim(p_external_reference),updated_at=now()
+  where id=v_reward.id and workspace_id=p_workspace_id and status='payable';
+  if not found then return false; end if;
+  insert into public.commerce_referral_reward_ledger(
+    workspace_id,reward_id,order_id,entry_type,amount_minor,currency,idempotency_key,external_reference
+  ) values(
+    p_workspace_id,v_reward.id,v_reward.order_id,'issue',-v_reward.amount_minor,v_reward.currency,
+    'referral-issue:'||v_reward.id::text,btrim(p_external_reference)
+  ) on conflict(workspace_id,idempotency_key) do nothing;
+  insert into public.commerce_audit_logs(workspace_id,actor_user_id,action,entity_type,entity_id,metadata)
+  values(p_workspace_id,p_actor_user_id,'referral.reward_issued','referral_reward',v_reward.id,
+    jsonb_build_object('external_reference',btrim(p_external_reference),'amount_minor',v_reward.amount_minor,
+      'currency',v_reward.currency,'recipient_type',v_reward.recipient_type));
+  return true;
+end;
+$fn$;
+revoke all on function commerce_private.issue_commerce_referral_reward(uuid,uuid,text,uuid) from public,anon,authenticated;
+grant execute on function commerce_private.issue_commerce_referral_reward(uuid,uuid,text,uuid) to service_role;
+
+create or replace function public.issue_commerce_referral_reward(p_reward_id uuid,p_workspace_id uuid,p_external_reference text,p_actor_user_id uuid)
+returns boolean language sql security invoker set search_path=''
+as $fn$ select commerce_private.issue_commerce_referral_reward(p_reward_id,p_workspace_id,p_external_reference,p_actor_user_id); $fn$;
+revoke all on function public.issue_commerce_referral_reward(uuid,uuid,text,uuid) from public,anon,authenticated;
+grant execute on function public.issue_commerce_referral_reward(uuid,uuid,text,uuid) to service_role;
+
 commit;
