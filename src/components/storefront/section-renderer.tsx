@@ -1,11 +1,10 @@
 import Image from 'next/image';
 import type { CSSProperties, ReactNode } from 'react';
-import { normalizeStorefrontVideoUrl, type StorefrontSection, type StorefrontStarterTemplateId } from '@/lib/storefront-theme';
+import { normalizeStorefrontVideoUrl, type StorefrontSection } from '@/lib/storefront-theme';
 
 type Props = {
   section: StorefrontSection;
   imageUrlForAsset: (assetId: string) => string;
-  starterTemplateId?: StorefrontStarterTemplateId | null;
   featuredContent?: ReactNode;
   featuredCountLabel?: string;
   categories?: string[];
@@ -24,7 +23,6 @@ type Props = {
 export default function StorefrontSectionRenderer({
   section,
   imageUrlForAsset,
-  starterTemplateId,
   featuredContent,
   featuredCountLabel,
   categories = [],
