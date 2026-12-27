@@ -48,6 +48,7 @@ export default async function DiscoverPage({ searchParams }: Props) {
           <div className="discover-search-row">
             <input id="discover-q" name="q" type="search" maxLength={80} defaultValue={query} placeholder="Search products, categories or stores" />
             {category ? <input type="hidden" name="category" value={category} /> : null}
+            {referralCode ? <input type="hidden" name="referral_code" value={referralCode} /> : null}
             <button className="primary-button" type="submit">Search</button>
           </div>
         </form>
@@ -65,6 +66,7 @@ export default async function DiscoverPage({ searchParams }: Props) {
           <form action="/discover" className="discover-sort">
             {query ? <input type="hidden" name="q" value={query} /> : null}
             {category ? <input type="hidden" name="category" value={category} /> : null}
+            {referralCode ? <input type="hidden" name="referral_code" value={referralCode} /> : null}
             <label htmlFor="discover-sort">Sort</label>
             <select id="discover-sort" name="sort" defaultValue={sort}>
               <option value="relevance">Relevance</option><option value="newest">Newest</option>
@@ -100,7 +102,7 @@ export default async function DiscoverPage({ searchParams }: Props) {
           <div className="discover-empty">
             <h3>No matching products yet</h3>
             <p>Try another search or browse again later. Stores appear here only when merchants publish eligible products and opt in to discovery.</p>
-            <Link className="secondary-button" href="/discover">Clear search</Link>
+            <Link className="secondary-button" href={referralCode?'/discover?referral_code='+encodeURIComponent(referralCode):'/discover'}>Clear search</Link>
           </div>
         )}
       </section>
