@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { createHmac,randomUUID } from 'node:crypto';
 import { NextResponse } from 'next/server';
 import { normalizeNigerianPhoneForTermii } from '@/lib/logistics/handoff-otp';
 import { getTermiiAcceptedMessageId } from '@/lib/logistics/termii-sms';
