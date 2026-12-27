@@ -19,7 +19,6 @@ import {
   createStorefrontSection,
   applyStorefrontStarterTemplate,
   STOREFRONT_STARTER_TEMPLATES,
-  STOREFRONT_STARTER_TEMPLATE_VISUALS,
   applyStorefrontThemeVariant,
   duplicateStorefrontThemeVariant,
   removeStorefrontThemeVariant,
@@ -719,16 +718,11 @@ export default function StoreBuilderEditor({
                     <div className="starter-storefront-preview-nav"><span>Shop</span><span>Collections</span></div>
                     <b className="starter-storefront-preview-bag">Bag</b>
                   </div>
-                  <div
-                    className="starter-storefront-preview-hero"
-                    style={{
-                      backgroundImage: `linear-gradient(90deg, rgba(12, 18, 14, .68), rgba(12, 18, 14, .16)), url("${STOREFRONT_STARTER_TEMPLATE_VISUALS[template.id].imageUrl}")`
-                    }}
-                  >
+                  <div className="starter-storefront-preview-hero starter-storefront-preview-placeholder">
                     <div className="starter-storefront-preview-copy">
-                      <small>THE COLLECTION</small>
-                      <strong>{STOREFRONT_STARTER_TEMPLATE_VISUALS[template.id].previewTitle}</strong>
-                      <span>Shop now ↗</span>
+                      <small>YOUR BRAND IMAGE</small>
+                      <strong>Add your own hero photograph</strong>
+                      <span>Upload in Homepage settings</span>
                     </div>
                   </div>
                   <div className="starter-storefront-preview-lower">
@@ -757,7 +751,7 @@ export default function StoreBuilderEditor({
         </div>
         <p className="store-builder-help"><strong>How to choose:</strong> Everyday Retail is the flexible starting point for multi-category shops. Specialist templates are tailored for fashion, food, beauty, electronics, home goods, jewellery and books.</p>
         <p className="store-builder-help">Applying a template replaces the current private draft&apos;s page and section layout. It never creates products, invents prices or reviews, changes inventory, or publishes the design. Delivery and returns pages stay disabled until you review their wording.</p>
-        <p className="store-builder-help">Template photography is illustrative. Replace the sample hero image with your own brand photography before publishing.</p>
+        <p className="store-builder-help">Templates provide layout and styling only. Commerce does not supply reusable template photography. Upload an image you own or are licensed to use before publishing.
         {starterTemplateNotice ? <p className="notice-success" role="status">{starterTemplateNotice}</p> : null}
       </section>
                 </>
