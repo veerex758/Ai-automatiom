@@ -46,6 +46,7 @@ export async function createMarketingShareLinkAction(formData: FormData) {
   const storeId = String(formData.get('store_id') ?? '');
   const targetType = String(formData.get('target_type') ?? 'store');
   const productId = String(formData.get('product_id') ?? '');
+  const affiliateId = String(formData.get('affiliate_id') ?? '');
   const campaignName = String(formData.get('campaign_name') ?? '').trim();
   const source = safeCampaignTag(String(formData.get('source') ?? ''),'whatsapp');
   const medium = safeCampaignTag(String(formData.get('medium') ?? ''),'social');
@@ -54,7 +55,8 @@ export async function createMarketingShareLinkAction(formData: FormData) {
   const content = rawContent ? safeCampaignTag(rawContent,'link') : null;
   if (!validUuid(storeId) || !['store','product'].includes(targetType)
     || campaignName.length<2 || campaignName.length>100
-    || (targetType==='product' && !validUuid(productId))) {
+    || (targetType==='product' && !validUuid(productId))
+    || (affiliateId && !validUuid(affiliateId))) {
     redirect('/marketing?error=share_invalid');
   }
 
@@ -71,15 +73,29 @@ export async function createMarketingShareLinkAction(formData: FormData) {
     finalProductId=product.id;
   }
 
+  let affiliateSnapshot: {id:string;commission_bps:number;attribution_window_days:number}|null=null;
+  if (affiliateId) {
+    const {data:affiliate}=await admin.from('commerce_affiliates')
+      .select('id,commission_bps,attribution_window_days,status')
+      .eq('id',affiliateId).eq('workspace_id',workspace.id).maybeSingle();
+    if (!affiliate || affiliate.status!=='active') redirect('/marketing?error=affiliate_unavailable');
+    affiliateSnapshot={id:affiliate.id,commission_bps:affiliate.commission_bps,attribution_window_days:affiliate.attribution_window_days};
+  }
+
   const token=randomBytes(24).toString('hex');
   const { data: created,error } = await admin.from('commerce_store_share_links').insert({
     workspace_id:workspace.id,store_id:store.id,product_id:finalProductId,token,
     target_type:targetType,campaign_name:campaignName,source,medium,campaign,content,
+    ...(affiliateSnapshot ? {
+      affiliate_id:affiliateSnapshot.id,
+      affiliate_commission_bps:affiliateSnapshot.commission_bps,
+      affiliate_attribution_window_days:affiliateSnapshot.attribution_window_days
+    } : {}),
     created_by:user.id
   }).select('id').single();
   if(error||!created) redirect('/marketing?error=share_save');
   await audit(admin,workspace.id,user.id,'marketing.share_link_created','share_link',created.id,{
-    store_id:store.id,target_type:targetType,source,medium,campaign
+    store_id:store.id,target_type:targetType,source,medium,campaign,affiliate_id:affiliateSnapshot?.id??null
   });
   revalidatePath('/marketing');
   redirect('/marketing?share=created');
