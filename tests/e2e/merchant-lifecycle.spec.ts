@@ -813,6 +813,14 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
     expect(baseVariantId).toBeTruthy();
     await page.goto('/inventory');
 
+    const stockRow = page.locator('.inventory-stock-table tbody tr.inventory-stock-row').first();
+    await expect(stockRow).toBeVisible();
+    for (const label of ['Product / SKU', 'Location', 'On hand', 'Reserved', 'Available']) {
+      await expect(stockRow.locator('td[data-label="' + label + '"]')).toBeVisible();
+    }
+    const isNarrowViewport = await page.evaluate(() => window.innerWidth <= 650);
+    if (isNarrowViewport) await expect(stockRow).toHaveCSS('display', 'grid');
+
     const { data: initialLevel, error: initialError } = await admin!
       .from('commerce_inventory_levels')
       .select('quantity_on_hand,quantity_reserved')
