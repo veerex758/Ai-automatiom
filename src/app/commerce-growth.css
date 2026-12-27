@@ -135,3 +135,14 @@
 .marketing-campaign-row>div:first-child{display:grid;gap:7px;min-width:0;max-width:600px}
 .marketing-campaign-row p{white-space:pre-wrap;line-height:1.5;font-size:13px;margin:0}
 @media(max-width:700px){.marketing-campaign-row{align-items:stretch;flex-direction:column}.marketing-form-wide{grid-column:auto}}
+
+.public-product-recommendations{margin-top:42px;padding-top:26px;border-top:1px solid var(--line)}
+.public-product-recommendations h2{font:750 23px Manrope;margin:0 0 18px}
+.marketing-feed-links{margin-top:18px;padding:16px;background:var(--mint);border-radius:12px}
+.marketing-feed-links h3{font:750 16px Manrope;margin:0 0 8px}
+.marketing-feed-links .marketing-link-row{border-color:rgba(30,70,45,.12)}
+.marketing-checkbox{display:flex!important;align-items:center;gap:10px;font-size:12px!important;line-height:1.45}
+.marketing-checkbox input{width:18px;height:18px;flex:0 0 auto;accent-color:var(--forest)}
+.marketing-settlement-form{display:grid;gap:8px;min-width:min(100%,330px)}
+.customer-referral-code{display:grid;gap:12px}
+.customer-referral-code>strong{display:inline-flex;align-items:center;justify-content:center;width:max-content;max-width:100%;padding:12px 18px;border:1px dashed var(--forest);border-radius:10px;font:800 24px Manrope;letter-spacing:2px;color:var(--forest)}
