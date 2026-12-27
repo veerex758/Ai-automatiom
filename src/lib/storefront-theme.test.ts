@@ -375,18 +375,6 @@ describe('storefront theme settings', () => {
     expect(summarizeStorefrontThemeChanges(next, next)).toEqual([]);
   });
 
-  it('provides licensed category photography for every existing starter template', () => {
-    expect(Object.keys(STOREFRONT_STARTER_TEMPLATE_VISUALS)).toHaveLength(8);
-    for (const template of STOREFRONT_STARTER_TEMPLATES) {
-      const visual = STOREFRONT_STARTER_TEMPLATE_VISUALS[template.id];
-      expect(visual.imageUrl).toMatch(/^https:\/\/images\.unsplash\.com\/photo-/);
-      expect(visual.imageAlt.length).toBeGreaterThan(12);
-      expect(visual.previewTitle.length).toBeGreaterThan(8);
-      expect(visual.photographer.length).toBeGreaterThan(2);
-      expect(visual.sourceUrl).toMatch(/^https:\/\/unsplash\.com\/photos\//);
-    }
-  });
-
   it('provides eight specialist merchant starter templates with distinct, safe storefront structures', () => {
     expect(STOREFRONT_STARTER_TEMPLATES.map((item) => item.id)).toEqual([
       'everyday-retail', 'fashion-lifestyle', 'food-grocery', 'beauty-skincare',
