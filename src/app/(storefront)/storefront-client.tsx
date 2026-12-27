@@ -760,7 +760,7 @@ export default function StorefrontClient({ catalog }: Props) {
               <input id="storefront-referral-code" value={referralCode}
                 onChange={(event)=>setReferralCode(event.target.value.toUpperCase().replace(/[^A-Z0-9]/g,'').slice(0,16))}
                 maxLength={16} autoComplete="off" placeholder="Enter referral code"/>
-              <p className="storefront-field-hint">Referral rewards are subject to the store's programme terms and order delivery/return checks.</p>
+              <p className="storefront-field-hint">Referral rewards are subject to the store&apos;s programme terms and order delivery/return checks.</p>
             </section>
             <label className="storefront-sms-consent">
               <input
