@@ -7,10 +7,11 @@ import { formatMinorAmount } from '@/lib/money';
 import MarketingEventTracker from '@/components/marketing/event-tracker';
 import MarketingConsent from '@/components/marketing/consent';
 import ProductDetailActions from '@/components/marketing/product-detail-actions';
+import ProductRecommendations from '@/components/marketing/product-recommendations';
 import { getCommerceSiteUrl } from '@/lib/site-url';
 
 export const dynamic = 'force-dynamic';
-type Props = { params: Promise<{ workspaceSlug: string; storeSlug: string; productSlug: string }> };
+type Props = { params: Promise<{ workspaceSlug: string; storeSlug: string; productSlug: string }>; searchParams: Promise<{ referral_code?: string }> };
 type PublicProduct = {
   product: {
     id: string; slug: string; title: string; description: string | null; category: string | null;
@@ -47,18 +48,25 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   };
 }
 
-export default async function PublicProductPage({ params }: Props) {
+export default async function PublicProductPage({ params,searchParams }: Props) {
   const { workspaceSlug,storeSlug,productSlug } = await params;
+  const query=await searchParams;
+  const referralCode=/^[A-Z0-9]{6,16}$/.test((query.referral_code??'').toUpperCase())?(query.referral_code??'').toUpperCase():'';
   const data = await loadProduct(workspaceSlug,storeSlug,productSlug);
   if (!data?.product || !data.store || !data.workspace) notFound();
   const publicUrl = new URL(`/p/${workspaceSlug}/${storeSlug}/${productSlug}`,getCommerceSiteUrl()).toString();
   const available = data.product.variants.filter((variant) => variant.in_stock);
+  const recommendationService=createCommercePaymentService();
+  const recommendationResult=await recommendationService.rpc('get_commerce_product_recommendations',{
+    p_workspace_slug:workspaceSlug,p_store_slug:storeSlug,p_product_slug:productSlug,p_limit:8
+  });
+  const recommendations=Array.isArray(recommendationResult.data)?recommendationResult.data:[];
   return (
     <main className="public-product-page">
       <MarketingConsent />
       <MarketingEventTracker workspaceSlug={workspaceSlug} storeSlug={storeSlug} eventType="product_view" productSlug={productSlug} />
       <nav className="public-product-breadcrumbs" aria-label="Breadcrumb">
-        <Link href="/discover">Discover</Link><span>/</span><Link href={`/s/${workspaceSlug}/${storeSlug}`}>{data.store.name}</Link>
+        <Link href={referralCode?'/discover?referral_code='+encodeURIComponent(referralCode):'/discover'}>Discover</Link><span>/</span><Link href={`/s/${workspaceSlug}/${storeSlug}${referralCode?'?referral_code='+encodeURIComponent(referralCode):''}`}>{data.store.name}</Link>
       </nav>
       <div className="public-product-layout">
         <div className="public-product-media">
@@ -69,12 +77,12 @@ export default async function PublicProductPage({ params }: Props) {
         <section className="public-product-info">
           <p className="eyebrow">{data.product.category || 'PRODUCT'}</p>
           <h1>{data.product.title}</h1>
-          <p className="muted">Sold by <Link href={`/s/${workspaceSlug}/${storeSlug}`}>{data.store.name}</Link></p>
+          <p className="muted">Sold by <Link href={`/s/${workspaceSlug}/${storeSlug}${referralCode?'?referral_code='+encodeURIComponent(referralCode):''}`}>{data.store.name}</Link></p>
           <p>{data.product.description || 'Contact the store for more product information.'}</p>
           {available.length ? <div className="public-product-price">{formatMinorAmount(Math.min(...available.map((variant) => Number(variant.price_minor))),available[0].currency)} <small>starting price</small></div> : <p className="notice-info">Currently unavailable</p>}
           <ProductDetailActions workspaceSlug={workspaceSlug} storeSlug={storeSlug} storeName={data.store.name}
             productSlug={productSlug} productTitle={data.product.title} productDescription={data.product.description}
-            variants={data.product.variants} publicUrl={publicUrl} />
+            variants={data.product.variants} publicUrl={publicUrl} referralCode={referralCode} />
           {data.product.tags.length ? <div className="public-product-tags">{data.product.tags.map((tag) => <span key={tag}>{tag}</span>)}</div> : null}
           <p className="fine-print">Checkout is completed on the merchant&apos;s own Commerce storefront. Delivery price and timing are confirmed at checkout.</p>
         </section>
@@ -89,6 +97,10 @@ export default async function PublicProductPage({ params }: Props) {
           </article>
         )) : <p className="muted">No approved reviews yet.</p>}
       </section>
+      <ProductRecommendations
+        items={recommendations}
+        referralCode={referralCode}
+      />
     </main>
   );
 }
