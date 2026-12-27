@@ -456,7 +456,7 @@ do $rls$
 declare t text;
 begin
   foreach t in array array[
-    'commerce_subscription_plans','commerce_plan_entitlements','commerce_subscriptions',
+    'commerce_subscription_plans','commerce_plan_entitlements','commerce_platform_settings','commerce_subscriptions',
     'commerce_subscription_trials','commerce_billing_invoices','commerce_billing_invoice_items',
     'commerce_subscription_payment_attempts','commerce_billing_notifications',
     'commerce_marketplace_attributions','commerce_marketplace_commissions',
