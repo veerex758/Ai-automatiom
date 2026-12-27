@@ -843,9 +843,18 @@ export function parseStorefrontSections(value: unknown): StorefrontSection[] | n
   return parsed;
 }
 
+export function getStorefrontThemeAssetIds(theme: StorefrontTheme): string[] {
+  const assetIds = new Set<string>();
+  if (theme.brand.logoAssetId) assetIds.add(theme.brand.logoAssetId);
+  for (const section of theme.sections) {
+    if (section.imageAssetId) assetIds.add(section.imageAssetId);
+    for (const assetId of section.galleryAssetIds ?? []) assetIds.add(assetId);
+  }
+  return [...assetIds];
+}
+
 export function storefrontThemeReferencesAsset(theme: StorefrontTheme, assetId: string): boolean {
-  return theme.brand.logoAssetId === assetId
-    || theme.sections.some((section) => section.imageAssetId === assetId || (section.galleryAssetIds ?? []).includes(assetId));
+  return getStorefrontThemeAssetIds(theme).includes(assetId);
 }
 
 export function normalizeStorefrontVideoUrl(value: string): string | null {
