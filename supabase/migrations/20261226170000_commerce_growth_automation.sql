@@ -801,4 +801,41 @@ as $fn$ select commerce_private.cancel_commerce_growth_cart_session(p_cart_sessi
 revoke all on function public.cancel_commerce_growth_cart_session(uuid,text) from public,anon,authenticated;
 grant execute on function public.cancel_commerce_growth_cart_session(uuid,text) to service_role;
 
+
+create or replace function commerce_private.cancel_commerce_growth_cart_session_by_token(
+  p_cart_session_id uuid,p_recovery_token_hash text
+)
+returns boolean
+language plpgsql
+security definer
+set search_path=''
+as $fn$
+declare v_workspace_id uuid;
+begin
+  if coalesce(auth.role(),'')<>'service_role' then
+    raise exception 'Service role required' using errcode='42501';
+  end if;
+  if p_recovery_token_hash is null or p_recovery_token_hash !~ '^[a-f0-9]{64} then return false; end if;
+  update public.commerce_growth_cart_sessions
+  set status='cancelled',recovery_due_at=null,updated_at=now()
+  where id=p_cart_session_id and recovery_token_hash=p_recovery_token_hash
+    and order_id is null and status in ('open','recovered','checkout_started')
+  returning workspace_id into v_workspace_id;
+  if v_workspace_id is null then return false; end if;
+  update public.commerce_growth_recovery_jobs
+  set status='cancelled',lease_owner=null,lease_expires_at=null,updated_at=now()
+  where cart_session_id=p_cart_session_id and workspace_id=v_workspace_id
+    and status in ('pending','retry','processing');
+  return true;
+end;
+$fn$;
+revoke all on function commerce_private.cancel_commerce_growth_cart_session_by_token(uuid,text) from public,anon,authenticated;
+grant execute on function commerce_private.cancel_commerce_growth_cart_session_by_token(uuid,text) to service_role;
+
+create or replace function public.cancel_commerce_growth_cart_session_by_token(p_cart_session_id uuid,p_recovery_token_hash text)
+returns boolean language sql security invoker set search_path=''
+as $fn$ select commerce_private.cancel_commerce_growth_cart_session_by_token(p_cart_session_id,p_recovery_token_hash); $fn$;
+revoke all on function public.cancel_commerce_growth_cart_session_by_token(uuid,text) from public,anon,authenticated;
+grant execute on function public.cancel_commerce_growth_cart_session_by_token(uuid,text) to service_role;
+
 commit;
