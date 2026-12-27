@@ -1575,6 +1575,7 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
       if (!next) throw new Error('The POS order cannot enter the fulfilled state from ' + status + '.');
       await page.goto('/orders');
       const row = page.locator('tbody tr').filter({ hasText: posOrderNumber! });
+      await row.locator('details.order-row-disclosure > summary').click();
       await row.getByRole('button', { name: 'Mark ' + next, exact: true }).click();
       await expect(page.getByText('Order status updated.')).toBeVisible();
     }
