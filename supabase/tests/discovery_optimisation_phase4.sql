@@ -44,6 +44,26 @@ values
   ('fa272000-0000-4000-8000-000000000101','fa272000-0000-4000-8000-000000000602','fa272000-0000-4000-8000-000000000401',4,0)
 on conflict do nothing;
 
+do $fn$
+begin
+  if not exists(
+    select 1 from pg_proc p
+    join pg_namespace n on n.oid=p.pronamespace
+    where n.nspname='commerce_private'
+      and p.proname='commerce_discovery_tags_vector'
+      and p.provolatile='i'
+  ) then
+    raise exception 'Discovery tag search helper must be immutable for safe expression indexing';
+  end if;
+  if not exists(
+    select 1 from pg_indexes
+    where schemaname='public' and indexname='commerce_products_discovery_search_idx'
+  ) then
+    raise exception 'Weighted product discovery search index was not created';
+  end if;
+end;
+$fn$;
+
 update public.commerce_growth_program_settings
 set google_feed_enabled=true,google_feed_country='NG',google_feed_currency='NGN'
 where workspace_id='fa272000-0000-4000-8000-000000000101';
