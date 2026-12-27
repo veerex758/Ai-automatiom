@@ -108,7 +108,7 @@ export async function GET(request:Request){
           admin.from('commerce_growth_customer_preferences').select('email_opt_in,sms_opt_in').eq('customer_id',job.customer_id).eq('workspace_id',job.workspace_id).maybeSingle()
         ]);
         if(cartError||customerError||storeError||preferencesError||!cart||!customer||!store||!preferences
-          ||cart.status==='converted'||new Date(cart.expires_at).getTime()<=Date.now()){
+          ||['converted','cancelled','expired'].includes(cart.status)||new Date(cart.expires_at).getTime()<=Date.now()){
           const {error:cancelError}=await admin.from('commerce_growth_recovery_jobs')
             .update({status:'cancelled',lease_owner:null,lease_expires_at:null,updated_at:new Date().toISOString()})
             .eq('id',job.id).eq('status','processing').eq('lease_owner',workerId);
