@@ -107,6 +107,8 @@ export async function POST(request: Request) {
     ? body.coupon_code.trim().toUpperCase() : null;
   const attributionToken = typeof body.attribution_token === 'string'
     && /^[a-f0-9]{48}$/.test(body.attribution_token) ? body.attribution_token : null;
+  const growthVisitorId = typeof body.growth_visitor_id === 'string' && validUuid(body.growth_visitor_id)
+    ? body.growth_visitor_id : null;
   const transactionalSmsOptIn = body.transactional_sms_opt_in === true;
   const growthCartSessionId = typeof body.growth_cart_session_id === 'string' && validUuid(body.growth_cart_session_id)
     ? body.growth_cart_session_id : null;
@@ -147,6 +149,7 @@ export async function POST(request: Request) {
     || (body.coupon_code !== undefined && body.coupon_code !== null && body.coupon_code !== '' && couponCode === null)
     || (body.transactional_sms_opt_in !== undefined && typeof body.transactional_sms_opt_in !== 'boolean')
     || (body.growth_cart_session_id !== undefined && body.growth_cart_session_id !== null && !validUuid(body.growth_cart_session_id))
+    || (body.growth_visitor_id !== undefined && body.growth_visitor_id !== null && !validUuid(body.growth_visitor_id))
     || !Array.isArray(items) || items.length < 1 || items.length > 20) {
     return NextResponse.json({ error: 'Check your contact details, delivery address and cart items.' }, { status: 400 });
   }
@@ -311,10 +314,15 @@ export async function POST(request: Request) {
     }
 
     // Attribution is informational. Failure to record it must not block a valid purchase.
+    const analyticsSecret = process.env.COMMERCE_ANALYTICS_HMAC_SECRET || serviceSecret;
+    const visitorHash = growthVisitorId && analyticsSecret
+      ? createHmac('sha256', analyticsSecret).update(growthVisitorId.toLowerCase()).digest('hex')
+      : null;
     await supabase.rpc('attach_commerce_order_attribution', {
       p_public_token: order.public_token,
       p_share_token: attributionToken,
-      p_order_id: order.order_id
+      p_order_id: order.order_id,
+      p_visitor_hash: visitorHash
     });
 
     // Replays return the existing capability URL, never initialize another charge.
