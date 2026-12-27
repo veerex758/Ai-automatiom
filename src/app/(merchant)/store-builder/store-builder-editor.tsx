@@ -750,7 +750,7 @@ export default function StoreBuilderEditor({
         </div>
         <p className="store-builder-help"><strong>How to choose:</strong> Everyday Retail is the flexible starting point for multi-category shops. Specialist templates are tailored for fashion, food, beauty, electronics, home goods, jewellery and books.</p>
         <p className="store-builder-help">Applying a template replaces the current private draft&apos;s page and section layout. It never creates products, invents prices or reviews, changes inventory, or publishes the design. Delivery and returns pages stay disabled until you review their wording.</p>
-        <p className="store-builder-help">Templates provide layout and styling only. Commerce does not supply reusable template photography. Upload an image you own or are licensed to use before publishing.
+        <p className="store-builder-help">Templates provide layout and styling only. Commerce does not supply reusable template photography. Upload an image you own or are licensed to use before publishing.</p>
         {starterTemplateNotice ? <p className="notice-success" role="status">{starterTemplateNotice}</p> : null}
       </section>
                 </>
