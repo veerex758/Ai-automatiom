@@ -2,12 +2,12 @@
 begin;
 
 create index if not exists commerce_products_discovery_search_idx
-  on public.commerce_products using gin (
+  on public.commerce_products using gin ((
     setweight(to_tsvector('simple',coalesce(title,'')),'A') ||
     setweight(to_tsvector('simple',coalesce(category,'')),'B') ||
     setweight(to_tsvector('simple',coalesce(array_to_string(tags,' '),'')),'B') ||
     setweight(to_tsvector('simple',coalesce(description,'')),'D')
-  )
+  ))
   where status='active';
 
 create or replace function commerce_private.search_commerce_discovery(
