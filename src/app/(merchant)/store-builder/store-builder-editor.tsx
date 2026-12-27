@@ -722,10 +722,16 @@ export default function StoreBuilderEditor({
                     className="starter-storefront-preview-hero"
                     role="img"
                     aria-label={STOREFRONT_STARTER_TEMPLATE_VISUALS[template.id].imageAlt}
-                    style={{
-                      backgroundImage: `linear-gradient(90deg, rgba(12, 18, 14, .68), rgba(12, 18, 14, .16)), url("${STOREFRONT_STARTER_TEMPLATE_VISUALS[template.id].imageUrl}")`
-                    }}
                   >
+                    <Image
+                      className="starter-storefront-preview-image"
+                      src={STOREFRONT_STARTER_TEMPLATE_VISUALS[template.id].imageUrl}
+                      alt=""
+                      width={720}
+                      height={420}
+                      sizes="(max-width: 560px) 100vw, 360px"
+                      unoptimized
+                    />
                     <div className="starter-storefront-preview-copy">
                       <small>DESIGN PREVIEW · DEMONSTRATION IMAGE</small>
                       <strong>{STOREFRONT_STARTER_TEMPLATE_VISUALS[template.id].previewTitle}</strong>
