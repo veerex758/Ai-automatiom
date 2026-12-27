@@ -41,7 +41,7 @@ export default function CustomerReferralCode({publicToken,storeName}:Props){
   return <section className="guest-review-section">
     <p className="eyebrow">REFERRAL PROGRAMME</p>
     <h2>Recommend this store</h2>
-    <p className="muted">After a delivered order, you can invite a new customer to shop at {storeName}. Any reward is subject to the store's programme, delivery and return checks.</p>
+    <p className="muted">After a delivered order, you can invite a new customer to shop at {storeName}. Any reward is subject to the store&apos;s programme, delivery and return checks.</p>
     {code?<div className="customer-referral-code">
       <strong>{code}</strong>
       <div className="marketing-share-actions">
