@@ -27,9 +27,9 @@ create table if not exists public.commerce_subscription_plans (
 insert into public.commerce_subscription_plans
   (plan_code,display_name,currency,monthly_price_minor,annual_price_minor,product_limit,trial_days,is_custom_priced)
 values
-  ('free','Free','NGN',0,0,null,0,false),
-  ('starter','Starter','NGN',750000,7500000,null,14,false),
-  ('growth','Growth','NGN',2000000,20000000,null,14,false),
+  ('free','Free','NGN',0,0,10,0,false),
+  ('starter','Starter','NGN',750000,7500000,100,14,false),
+  ('growth','Growth','NGN',2000000,20000000,1000,14,false),
   ('pro','Pro','NGN',5000000,50000000,null,14,false),
   ('enterprise','Enterprise','NGN',null,null,null,0,true)
 on conflict (plan_code) do update set
@@ -56,7 +56,7 @@ create table if not exists public.commerce_plan_entitlements (
 
 insert into public.commerce_plan_entitlements(plan_code,entitlement_key,is_enabled,limit_value,limit_unit,notes) values
   ('free','stores',true,null,'stores','No numeric store quota is enforced until the free-plan limit is approved.'),
-  ('free','products',true,null,'products','No numeric product quota is enforced until plan limits are approved.'),
+  ('free','products',true,10,'products','Approved Free plan maximum: 10 products.'),
   ('free','basic_inventory',true,null,null,'Basic inventory.'),
   ('free','basic_order_management',true,null,null,'Basic order management.'),
   ('free','basic_customer_management',true,null,null,'Basic customer management.'),
@@ -66,7 +66,7 @@ insert into public.commerce_plan_entitlements(plan_code,entitlement_key,is_enabl
   ('free','advanced_reporting',false,null,null,'Excluded from Free.'),
   ('free','advanced_integrations',false,null,null,'Excluded from Free.'),
   ('free','advanced_staff_management',false,null,null,'Excluded from Free.'),
-  ('starter','products',true,null,'products','No numeric product quota is enforced until plan limits are approved.'),
+  ('starter','products',true,100,'products','Approved Starter plan maximum: 100 products.'),
   ('starter','storefront_customization',true,null,null,'Included.'),
   ('starter','basic_inventory',true,null,null,'Included.'),
   ('starter','order_management',true,null,null,'Included.'),
@@ -75,7 +75,7 @@ insert into public.commerce_plan_entitlements(plan_code,entitlement_key,is_enabl
   ('starter','delivery_configuration',true,null,null,'Included.'),
   ('starter','basic_reporting',true,null,null,'Included.'),
   ('starter','ai_store_assistant',true,null,'usage_units','Allowance must be configured before hard usage caps are enforced.'),
-  ('growth','products',true,null,'products','No numeric product quota is enforced until plan limits are approved.'),
+  ('growth','products',true,1000,'products','Approved Growth plan maximum: 1,000 products.'),
   ('growth','multiple_warehouses',true,null,null,'Included.'),
   ('growth','advanced_inventory',true,null,null,'Included.'),
   ('growth','purchasing_supplier_management',true,null,null,'Included.'),
@@ -85,7 +85,7 @@ insert into public.commerce_plan_entitlements(plan_code,entitlement_key,is_enabl
   ('growth','customer_segmentation',true,null,null,'Included.'),
   ('growth','marketing_automation',true,null,null,'Included.'),
   ('growth','ai_store_assistant',true,null,'usage_units','Allowance must be configured before hard usage caps are enforced.'),
-  ('pro','products',true,null,'products','Higher or negotiated catalogue limits; no unapproved numeric cap is imposed.'),
+  ('pro','products',true,null,'products','Higher or negotiated catalogue limits; no fixed numeric cap.'),
   ('pro','advanced_inventory',true,null,null,'Included.'),
   ('pro','warehouse_operations',true,null,null,'Included.'),
   ('pro','accounting_financial_reporting',true,null,null,'Included.'),
