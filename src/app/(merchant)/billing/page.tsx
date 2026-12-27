@@ -99,7 +99,7 @@ export default async function BillingPage({ searchParams }: { searchParams: Sear
           <div><small>Billing interval</small><strong>{subscription?.billing_interval ?? '—'}</strong></div>
           <div><small>Current period ends</small><strong>{subscription?.current_period_end ?? subscription?.trial_ends_at ?? '—'}</strong></div>
         </div>
-        {subscription?.status === 'past_due' ? <p className="notice-error">Payment needs attention. The proposed seven-day grace period has not been approved and is not active.</p> : null}
+        {subscription?.status === 'past_due' ? <p className="notice-error">Payment needs attention. The grace-period duration is awaiting approval; existing access is retained while that policy remains unconfigured. No automatic charge will be made.</p> : null}
         {subscription?.status === 'trialing' && canManage ? <form action={cancelSubscriptionTrialAction} className="stack-form"><p className="fine-print">You can cancel this trial at any time. Your workspace will move to the Free plan; no payment will be taken.</p><button className="secondary-button" type="submit">Cancel trial</button></form> : null}
       </section>
 
