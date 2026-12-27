@@ -7,7 +7,7 @@ import { formatMinorAmount } from '@/lib/money';
 
 export const dynamic='force-dynamic';
 
-type Props={params:Promise<{categorySlug:string}>};
+type Props={params:Promise<{categorySlug:string}>;searchParams:Promise<{referral_code?:string}>};
 type Category={category_slug:string;category_name:string;product_count:number};
 type Product={
   product_id:string;product_slug:string;product_title:string;product_description:string|null;
@@ -38,8 +38,10 @@ export async function generateMetadata({params}:Props):Promise<Metadata>{
   };
 }
 
-export default async function CategoryPage({params}:Props){
+export default async function CategoryPage({params,searchParams}:Props){
   const {categorySlug}=await params;
+  const query=await searchParams;
+  const referralCode=/^[A-Z0-9]{6,16}$/.test((query.referral_code??'').toUpperCase())?(query.referral_code??'').toUpperCase():'';
   if(!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(categorySlug))notFound();
   const {category,products,error}=await getCategoryAndProducts(categorySlug);
   if(!category)notFound();
@@ -49,12 +51,12 @@ export default async function CategoryPage({params}:Props){
       <p className="eyebrow">SHOP BY CATEGORY</p>
       <h1>{category.category_name}</h1>
       <p className="muted">{category.product_count} available products from independent participating stores.</p>
-      <Link className="text-link" href="/discover">← Back to Discover</Link>
+      <Link className="text-link" href={referralCode?'/discover?referral_code='+encodeURIComponent(referralCode):'/discover'}>← Back to Discover</Link>
     </header>
     <section className="discover-results">
       {error?<p className="notice-error">This category is temporarily unavailable. Please try again.</p>:null}
       {products.length?<div className="discover-grid">{products.map((item)=>{
-        const href=`/p/${encodeURIComponent(item.workspace_slug)}/${encodeURIComponent(item.store_slug)}/${encodeURIComponent(item.product_slug)}`;
+        const href=`/p/${encodeURIComponent(item.workspace_slug)}/${encodeURIComponent(item.store_slug)}/${encodeURIComponent(item.product_slug)}${referralCode?'?referral_code='+encodeURIComponent(referralCode):''}`;
         return <article className="discover-product-card" key={item.product_id+':'+item.store_slug}>
           <Link href={href} className="discover-product-image">
             {item.product_image_url?<Image src={item.product_image_url} alt={item.product_title} width={640} height={480} sizes="(max-width: 600px) 50vw, 25vw"/>:<span aria-hidden="true">{item.product_title.slice(0,1).toUpperCase()}</span>}
@@ -63,10 +65,10 @@ export default async function CategoryPage({params}:Props){
             <h2><Link href={href}>{item.product_title}</Link></h2>
             <p>{item.product_description||'See product details and available options.'}</p>
             <strong>{formatMinorAmount(Number(item.price_minor),item.currency)}</strong>
-            <Link className="discover-store-link" href={`/s/${encodeURIComponent(item.workspace_slug)}/${encodeURIComponent(item.store_slug)}`}>{item.store_name} · {item.workspace_name}</Link>
+            <Link className="discover-store-link" href={`/s/${encodeURIComponent(item.workspace_slug)}/${encodeURIComponent(item.store_slug)}${referralCode?'?referral_code='+encodeURIComponent(referralCode):''}`}>{item.store_name} · {item.workspace_name}</Link>
           </div>
         </article>;
-      })}</div>:<div className="discover-empty"><h2>No available products in this category</h2><p>Try another category or return to all products.</p><Link className="secondary-button" href="/discover">Browse all products</Link></div>}
+      })}</div>:<div className="discover-empty"><h2>No available products in this category</h2><p>Try another category or return to all products.</p><Link className="secondary-button" href={referralCode?'/discover?referral_code='+encodeURIComponent(referralCode):'/discover'}>Browse all products</Link></div>}
     </section>
   </main>;
 }
