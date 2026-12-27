@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import Image from 'next/image';
 import { createCommerceAdminClient } from '@/lib/supabase/admin';
 import { getMerchantContext } from '@/lib/merchant';
 import { getCommerceSiteUrl } from '@/lib/site-url';
@@ -116,7 +117,7 @@ export default async function MarketingPage(){
             <ShareActions url={feedUrl} title={store.name+' product feed'}/>
           </article>;
         })}
-        <p className="fine-print">The feed exports active, in-stock product variants in NGN. Feed eligibility, shipping/tax setup and product approval remain subject to the merchant's Google Merchant Center account and policies.</p>
+        <p className="fine-print">The feed exports active, in-stock product variants in NGN. Feed eligibility, shipping/tax setup and product approval remain subject to the merchant&apos;s Google Merchant Center account and policies.</p>
       </div>:null}
       {canConfigurePrograms?<form action={updateCommerceGrowthProgramSettingsAction} className="marketing-form">
         <label className="marketing-checkbox"><input type="checkbox" name="abandoned_cart_recovery_enabled" value="true" defaultChecked={growthSettings.abandoned_cart_recovery_enabled}/> Enable consent-based abandoned-cart reminders</label>
@@ -242,7 +243,7 @@ export default async function MarketingPage(){
           </div>
           <div className="marketing-link-tools">
             {/* Only the public link is sent to the QR image service. */}
-            <img src={qrUrl} alt={'QR code for '+link.campaign_name} width="92" height="92"/>
+            <Image src={qrUrl} alt={'QR code for '+link.campaign_name} width={92} height={92} unoptimized/>
             <ShareActions url={url} title={link.campaign_name}/>
           </div>
           {canManage&&link.is_active?<form action={revokeMarketingShareLinkAction}>
