@@ -731,7 +731,7 @@ export default function StoreBuilderEditor({
         </section>
       ) : null}
 
-      <div className="store-builder-layout">
+      <div className={'store-builder-layout' + (activeStep === 'start' ? ' is-starting' : '')}>
         <section className="surface-card store-builder-controls" hidden={activeStep === 'start'}>
           <div className="section-heading"><div><h2>Store editor</h2><p className="muted">Editing {storeName} · private draft</p></div></div>
           <form action={saveStorefrontThemeAction} className="store-builder-form">
