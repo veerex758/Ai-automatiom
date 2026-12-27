@@ -393,7 +393,7 @@ describe('storefront theme settings', () => {
       expect(template.sections.some((section) => section.type === 'category_list' && section.enabled)).toBe(true);
       expect(template.sections.some((section) => section.type === 'benefits' && section.enabled)).toBe(true);
       expect(template.sections.some((section) => section.type === 'footer' && section.enabled)).toBe(true);
-      expect(JSON.stringify(template)).not.toMatch(/\\b(?:₦|NGN\\s*\\d|\\$\\d|5-star|five-star|guaranteed delivery|free delivery|10,000 customers)\\b/i);
+      expect(JSON.stringify(template)).not.toMatch(/\b(?:₦|NGN\s*\d|\$\d|5-star|five-star|guaranteed delivery|free delivery|10,000 customers)\b/i);
     }
   });;
 
