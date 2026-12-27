@@ -6,6 +6,7 @@ import { formatMinorAmount } from '@/lib/money';
 import ShareActions from '@/components/marketing/share-actions';
 import CampaignCopyAssistant from '@/components/marketing/campaign-copy-assistant';
 import CampaignScheduleField from '@/components/marketing/campaign-schedule-field';
+import { updateCommerceGrowthProgramSettingsAction, createCommerceAffiliateAction, setCommerceAffiliateStatusAction, createMerchantReferralCodeAction, issueCommerceAffiliateCommissionAction, issueCommerceReferralRewardAction } from '@/app/actions/growth-automation';
 import { createMarketingCampaignDraftAction, approveMarketingCampaignAction, archiveMarketingCampaignAction } from '@/app/actions/marketing-campaigns';
 import {
   createMarketingCouponAction, createMarketingShareLinkAction, revokeMarketingShareLinkAction,
@@ -16,11 +17,16 @@ export const dynamic = 'force-dynamic';
 
 type StoreRow = { id:string; name:string; slug:string; status:string; discovery_enabled:boolean };
 type ProductRow = { id:string; title:string; status:string };
-type LinkRow = { id:string; store_id:string; token:string; target_type:string; campaign_name:string; source:string; medium:string; is_active:boolean; created_at:string };
+type LinkRow = { id:string; store_id:string; token:string; target_type:string; campaign_name:string; source:string; medium:string; affiliate_id:string|null; is_active:boolean; created_at:string };
 type CouponRow = { id:string; store_id:string|null; code:string; discount_type:string; value:number; usage_limit:number|null; expires_at:string|null; is_active:boolean };
 type MarketingSummary = { store_views?:number; product_views?:number; add_to_cart?:number; checkout_started?:number; paid_orders?:number; paid_revenue_minor?:number; tagged_paid_orders?:number; tagged_paid_revenue_minor?:number; attribution_model?:string };
 type ReviewRow = { id:string; product_id:string; rating:number; title:string|null; body:string; created_at:string };
 type CampaignRow = { id:string; store_id:string; share_link_id:string|null; campaign_name:string; channel:string; message_copy:string; audience_notes:string|null; scheduled_at:string|null; status:string; created_at:string };
+type AffiliateRow={id:string;display_name:string;handle:string|null;channel:string;commission_bps:number;attribution_window_days:number;return_window_days:number;status:string;created_at:string};
+type CommissionRow={id:string;affiliate_id:string;order_id:string;base_minor:number;commission_minor:number;currency:string;status:string;eligible_at:string|null;created_at:string};
+type ReferralCodeRow={id:string;store_id:string|null;code:string;owner_type:string;owner_customer_id:string|null;status:string;created_at:string};
+type ReferralRewardRow={id:string;order_id:string;recipient_kind:string;recipient_type:string;recipient_customer_id:string|null;amount_minor:number;currency:string;status:string;eligible_at:string|null};
+type GrowthSettings={abandoned_cart_recovery_enabled:boolean;abandoned_cart_delay_minutes:number;abandoned_cart_expiry_hours:number;referral_program_enabled:boolean;referral_inviter_reward_minor:number;referral_referred_reward_minor:number;referral_return_window_days:number;affiliate_program_enabled:boolean;affiliate_default_commission_bps:number;affiliate_attribution_window_days:number;affiliate_return_window_days:number;google_feed_enabled:boolean;google_feed_country:string;google_feed_currency:string};
 
 export default async function MarketingPage(){
   const {supabase,workspace,role}=await getMerchantContext();
@@ -28,14 +34,19 @@ export default async function MarketingPage(){
   const canManageMarketplace=['owner','admin'].includes(role);
   const admin=createCommerceAdminClient();
   const since=new Date(Date.now()-30*24*60*60*1000).toISOString();
-  const [storeQ,productQ,linkQ,couponQ,summaryQ,reviewQ,campaignQ]=await Promise.all([
+  const [storeQ,productQ,linkQ,couponQ,summaryQ,reviewQ,campaignQ,growthSettingsQ,affiliateQ,commissionQ,referralCodeQ,referralRewardQ]=await Promise.all([
     supabase.from('commerce_stores').select('id,name,slug,status,discovery_enabled').eq('workspace_id',workspace.id).order('created_at'),
     admin.from('commerce_products').select('id,title,status').eq('workspace_id',workspace.id).order('title').limit(500),
-    admin.from('commerce_store_share_links').select('id,store_id,token,target_type,campaign_name,source,medium,is_active,created_at').eq('workspace_id',workspace.id).order('created_at',{ascending:false}).limit(100),
+    admin.from('commerce_store_share_links').select('id,store_id,token,target_type,campaign_name,source,medium,affiliate_id,is_active,created_at').eq('workspace_id',workspace.id).order('created_at',{ascending:false}).limit(100),
     admin.from('commerce_coupons').select('id,store_id,code,discount_type,value,usage_limit,expires_at,is_active').eq('workspace_id',workspace.id).order('created_at',{ascending:false}).limit(100),
     admin.rpc('get_commerce_marketing_summary',{p_workspace_id:workspace.id,p_since:since,p_until:new Date().toISOString()}),
     admin.from('commerce_product_reviews').select('id,product_id,rating,title,body,created_at').eq('workspace_id',workspace.id).eq('moderation_status','pending').order('created_at',{ascending:false}).limit(100),
-    admin.from('commerce_marketing_campaigns').select('id,store_id,share_link_id,campaign_name,channel,message_copy,audience_notes,scheduled_at,status,created_at').eq('workspace_id',workspace.id).order('created_at',{ascending:false}).limit(100)
+    admin.from('commerce_marketing_campaigns').select('id,store_id,share_link_id,campaign_name,channel,message_copy,audience_notes,scheduled_at,status,created_at').eq('workspace_id',workspace.id).order('created_at',{ascending:false}).limit(100),
+    admin.from('commerce_growth_program_settings').select('*').eq('workspace_id',workspace.id).maybeSingle(),
+    admin.from('commerce_affiliates').select('id,display_name,handle,channel,commission_bps,attribution_window_days,return_window_days,status,created_at').eq('workspace_id',workspace.id).order('created_at',{ascending:false}).limit(100),
+    admin.from('commerce_affiliate_commissions').select('id,affiliate_id,order_id,base_minor,commission_minor,currency,status,eligible_at,created_at').eq('workspace_id',workspace.id).order('created_at',{ascending:false}).limit(200),
+    admin.from('commerce_referral_codes').select('id,store_id,code,owner_type,owner_customer_id,status,created_at').eq('workspace_id',workspace.id).order('created_at',{ascending:false}).limit(100),
+    admin.from('commerce_referral_rewards').select('id,order_id,recipient_kind,recipient_type,recipient_customer_id,amount_minor,currency,status,eligible_at').eq('workspace_id',workspace.id).order('created_at',{ascending:false}).limit(200)
   ]);
   const stores=(storeQ.data??[]) as StoreRow[];
   const products=(productQ.data??[]) as ProductRow[];
@@ -44,6 +55,17 @@ export default async function MarketingPage(){
   const summary=(!summaryQ.error&&summaryQ.data?summaryQ.data:{} ) as MarketingSummary;
   const reviews=(reviewQ.data??[]) as ReviewRow[];
   const campaigns=(campaignQ.data??[]) as CampaignRow[];
+  const growthSettings=(growthSettingsQ.data??{
+    abandoned_cart_recovery_enabled:false,abandoned_cart_delay_minutes:60,abandoned_cart_expiry_hours:72,
+    referral_program_enabled:false,referral_inviter_reward_minor:0,referral_referred_reward_minor:0,
+    referral_return_window_days:14,affiliate_program_enabled:false,affiliate_default_commission_bps:500,
+    affiliate_attribution_window_days:30,affiliate_return_window_days:14,google_feed_enabled:false,
+    google_feed_country:'NG',google_feed_currency:'NGN'
+  }) as GrowthSettings;
+  const affiliates=(affiliateQ.data??[]) as AffiliateRow[];
+  const commissions=(commissionQ.data??[]) as CommissionRow[];
+  const referralCodes=(referralCodeQ.data??[]) as ReferralCodeRow[];
+  const referralRewards=(referralRewardQ.data??[]) as ReferralRewardRow[];
   const storeNames=new Map(stores.map(s=>[s.id,s.name]));
   const productNames=new Map(products.map(p=>[p.id,p.title]));
   const metric=(value:number|undefined)=>Number(value??0);
