@@ -1,6 +1,6 @@
 import Image from 'next/image';
 import type { CSSProperties, ReactNode } from 'react';
-import { normalizeStorefrontVideoUrl, STOREFRONT_STARTER_TEMPLATE_VISUALS, type StorefrontSection, type StorefrontStarterTemplateId } from '@/lib/storefront-theme';
+import { normalizeStorefrontVideoUrl, type StorefrontSection, type StorefrontStarterTemplateId } from '@/lib/storefront-theme';
 
 type Props = {
   section: StorefrontSection;
@@ -42,9 +42,6 @@ export default function StorefrontSectionRenderer({
     ...(section.paddingTop !== undefined ? { paddingTop: section.paddingTop } : {}),
     ...(section.paddingBottom !== undefined ? { paddingBottom: section.paddingBottom } : {})
   };
-  const starterVisual = starterTemplateId
-    ? STOREFRONT_STARTER_TEMPLATE_VISUALS[starterTemplateId]
-    : null;
   const image = (className = 'storefront-section-image') => {
     if (section.imageAssetId) {
       return <Image
@@ -58,16 +55,6 @@ export default function StorefrontSectionRenderer({
         priority={optimizeImages && section.type === 'hero' ? true : undefined}
         loading={optimizeImages && section.type === 'hero' ? undefined : 'lazy'}
         unoptimized={!optimizeImages}
-      />;
-    }
-
-    if (section.type === 'hero' && starterVisual) {
-      return <div
-        className={className + ' storefront-template-hero-image'}
-        aria-hidden="true"
-        style={{
-          backgroundImage: `linear-gradient(95deg, rgba(10, 20, 14, .74) 0%, rgba(10, 20, 14, .32) 54%, rgba(10, 20, 14, .08) 100%), url("${starterVisual.imageUrl}")`
-        }}
       />;
     }
 
