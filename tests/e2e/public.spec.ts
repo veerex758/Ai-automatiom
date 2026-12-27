@@ -144,7 +144,7 @@ test('Commerce Discover is public and renders eligible products or an honest emp
   if (await products.count()) {
     await expect(products.first()).toBeVisible();
     await expect(products.first().getByRole('heading')).toBeVisible();
-    await expect(products.first().getByRole('link').first()).toHaveAttribute('href', /\\/p\\//);
+    await expect(products.first().getByRole('link').first()).toHaveAttribute('href', /\/p\//);
   } else {
     await expect(page.getByRole('heading', { name: /no matching products yet/i })).toBeVisible();
   }
