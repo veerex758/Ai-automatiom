@@ -35,7 +35,7 @@ export default async function MarketingPage(){
   const canConfigurePrograms=['owner','admin'].includes(role);
   const admin=createCommerceAdminClient();
   const since=new Date(Date.now()-30*24*60*60*1000).toISOString();
-  const [storeQ,productQ,linkQ,couponQ,summaryQ,reviewQ,campaignQ,growthSettingsQ,affiliateQ,commissionQ,referralCodeQ,referralRewardQ]=await Promise.all([
+  const [storeQ,productQ,linkQ,couponQ,summaryQ,reviewQ,campaignQ,growthSettingsQ,affiliateQ,commissionQ,referralCodeQ,referralRewardQ,savedCartsQ,recoveredCartsQ,recoverySentQ]=await Promise.all([
     supabase.from('commerce_stores').select('id,name,slug,status,discovery_enabled').eq('workspace_id',workspace.id).order('created_at'),
     admin.from('commerce_products').select('id,title,status').eq('workspace_id',workspace.id).order('title').limit(500),
     admin.from('commerce_store_share_links').select('id,store_id,token,target_type,campaign_name,source,medium,affiliate_id,is_active,created_at').eq('workspace_id',workspace.id).order('created_at',{ascending:false}).limit(100),
@@ -47,7 +47,10 @@ export default async function MarketingPage(){
     admin.from('commerce_affiliates').select('id,display_name,handle,channel,commission_bps,attribution_window_days,return_window_days,status,created_at').eq('workspace_id',workspace.id).order('created_at',{ascending:false}).limit(100),
     admin.from('commerce_affiliate_commissions').select('id,affiliate_id,order_id,base_minor,commission_minor,currency,status,eligible_at,created_at').eq('workspace_id',workspace.id).order('created_at',{ascending:false}).limit(200),
     admin.from('commerce_referral_codes').select('id,store_id,code,owner_type,owner_customer_id,status,created_at').eq('workspace_id',workspace.id).order('created_at',{ascending:false}).limit(100),
-    admin.from('commerce_referral_rewards').select('id,order_id,recipient_kind,recipient_type,recipient_customer_id,amount_minor,currency,status,eligible_at').eq('workspace_id',workspace.id).order('created_at',{ascending:false}).limit(200)
+    admin.from('commerce_referral_rewards').select('id,order_id,recipient_kind,recipient_type,recipient_customer_id,amount_minor,currency,status,eligible_at').eq('workspace_id',workspace.id).order('created_at',{ascending:false}).limit(200),
+    admin.from('commerce_growth_cart_sessions').select('id',{count:'exact',head:true}).eq('workspace_id',workspace.id).gte('created_at',since),
+    admin.from('commerce_growth_cart_sessions').select('id',{count:'exact',head:true}).eq('workspace_id',workspace.id).eq('status','converted').gte('created_at',since),
+    admin.from('commerce_growth_recovery_jobs').select('id',{count:'exact',head:true}).eq('workspace_id',workspace.id).eq('status','sent').gte('created_at',since)
   ]);
   const stores=(storeQ.data??[]) as StoreRow[];
   const products=(productQ.data??[]) as ProductRow[];
@@ -70,6 +73,9 @@ export default async function MarketingPage(){
   const storeNames=new Map(stores.map(s=>[s.id,s.name]));
   const productNames=new Map(products.map(p=>[p.id,p.title]));
   const metric=(value:number|undefined)=>Number(value??0);
+  const savedCarts=Number(savedCartsQ.count??0);
+  const recoveredCarts=Number(recoveredCartsQ.count??0);
+  const recoveryMessagesAccepted=Number(recoverySentQ.count??0);
   const siteUrl=getCommerceSiteUrl();
 
   return <div className="marketing-page">
@@ -89,6 +95,14 @@ export default async function MarketingPage(){
       <article><small>Tagged sales</small><strong>{formatMinorAmount(metric(summary.tagged_paid_revenue_minor),workspace.default_currency)}</strong></article>
     </section>
     <p className="fine-print">Last 30 days. Tagged sales use the last valid tagged share link attached to a paid order. Figures reconcile to persisted Commerce orders marked paid; no multi-touch or profitability claim is made.</p>
+
+    <section className="marketing-metrics" aria-label="Cart recovery last 30 days">
+      <article><small>Saved carts</small><strong>{savedCarts}</strong></article>
+      <article><small>Converted saved carts</small><strong>{recoveredCarts}</strong></article>
+      <article><small>Reminder messages provider-accepted</small><strong>{recoveryMessagesAccepted}</strong></article>
+      <article><small>Pending affiliate commissions</small><strong>{commissions.filter(c=>c.status==='pending'||c.status==='held').length}</strong></article>
+    </section>
+    <p className="fine-print">A provider-accepted reminder is not proof of handset delivery or inbox placement. Converted saved carts are carts linked to a paid order.</p>
 
     <section className="marketing-panel">
       <p className="eyebrow">GROWTH AUTOMATION CONTROLS</p><h2>Customer recovery, referrals and creator programme</h2>
