@@ -35,8 +35,11 @@ export async function createStoreAction(formData: FormData) {
     // Database constraints remain authoritative. Translate known failures into
     // actionable merchant messages without exposing raw Postgres details.
     if (error.code === '23505') redirect('/stores?error=duplicate');
-    if (/store.{0,40}(limit|allowance|entitlement)|(?:limit|allowance|entitlement).{0,40}store/i.test(error.message)) {
+    if (error.code === '23514' && /store.{0,40}(limit|allowance|entitlement)|(?:limit|allowance|entitlement).{0,40}store/i.test(error.message)) {
       redirect('/stores?error=store_limit');
+    }
+    if (error.code === '42501' && /subscription.{0,40}(restricted|reactivate)|reactivate billing/i.test(error.message)) {
+      redirect('/stores?error=subscription_restricted');
     }
     redirect('/stores?error=save');
   }
