@@ -75,6 +75,9 @@ export async function createMarketingShareLinkAction(formData: FormData) {
 
   let affiliateSnapshot: {id:string;commission_bps:number;attribution_window_days:number}|null=null;
   if (affiliateId) {
+    const {data:program}=await admin.from('commerce_growth_program_settings')
+      .select('affiliate_program_enabled').eq('workspace_id',workspace.id).maybeSingle();
+    if (program?.affiliate_program_enabled !== true) redirect('/marketing?error=affiliate_program_disabled');
     const {data:affiliate}=await admin.from('commerce_affiliates')
       .select('id,commission_bps,attribution_window_days,status')
       .eq('id',affiliateId).eq('workspace_id',workspace.id).maybeSingle();
