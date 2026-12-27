@@ -114,21 +114,21 @@ run_race() {
   local code="$3"
   local key_a="$4"
   local key_b="$5"
-  local app_name="commerce-coupon-$\{scenario}"
-  local a_output="$TEMP_DIR/$\{scenario}-a.out"
-  local a_error="$TEMP_DIR/$\{scenario}-a.err"
-  local b_output="$TEMP_DIR/$\{scenario}-b.out"
-  local b_error="$TEMP_DIR/$\{scenario}-b.err"
+  local app_name="commerce-coupon-${scenario}"
+  local a_output="$TEMP_DIR/${scenario}-a.out"
+  local a_error="$TEMP_DIR/${scenario}-a.err"
+  local b_output="$TEMP_DIR/${scenario}-b.out"
+  local b_error="$TEMP_DIR/${scenario}-b.err"
 
-  echo "Starting $\{scenario} concurrent reservation check"
-  docker exec -e "PGAPPNAME=$\{app_name}" -i "$DB_CONTAINER" \
+  echo "Starting ${scenario} concurrent reservation check"
+  docker exec -e "PGAPPNAME=${app_name}" -i "$DB_CONTAINER" \
     psql -X -qAt -U postgres -d postgres -v ON_ERROR_STOP=1 \
     >"$a_output" 2>"$a_error" <<SQL &
 begin;
-select 1 from public.commerce_coupons where id='$\{coupon_id}' for update;
+select 1 from public.commerce_coupons where id='${coupon_id}' for update;
 select pg_sleep(1.5);
 select public.reserve_commerce_coupon(
-  'coupon-race-test','main','$\{code}','$\{ITEMS}'::jsonb,'$\{key_a}'
+  'coupon-race-test','main','${code}','${ITEMS}'::jsonb,'${key_a}'
 )::text;
 commit;
 SQL
@@ -138,7 +138,7 @@ SQL
   # it holds the transaction open. Session B therefore must contend on that row.
   local ready=0
   for _ in $(seq 1 60); do
-    ready="$(db_psql -c "select count(*) from pg_stat_activity where application_name='$\{app_name}' and query ilike '%pg_sleep(1.5)%';" | tr -d '[:space:]')"
+    ready="$(db_psql -c "select count(*) from pg_stat_activity where application_name='${app_name}' and query ilike '%pg_sleep(1.5)%';" | tr -d '[:space:]')"
     if [[ "$ready" == "1" ]]; then
       break
     fi
@@ -152,7 +152,7 @@ SQL
   fi
 
   db_psql -c "select public.reserve_commerce_coupon(
-    'coupon-race-test','main','$\{code}','$\{ITEMS}'::jsonb,'$\{key_b}'
+    'coupon-race-test','main','${code}','${ITEMS}'::jsonb,'${key_b}'
   )::text;" >"$b_output" 2>"$b_error" || {
     wait "$holder_pid" || true
     cat "$b_error" >&2
@@ -201,7 +201,7 @@ run_race "idempotency" "$REPLAY_COUPON_ID" "REPLAY10" "coupon-race-replay-same" 
 
 count="$(db_psql -c "select count(*) from public.commerce_coupon_redemptions where idempotency_key in ('coupon-race-limit-a','coupon-race-limit-b','coupon-race-replay-same');" | tr -d '[:space:]')"
 if [[ "$count" != "2" ]]; then
-  echo "Expected one limited-use redemption and one same-key replay redemption; found $\{count}." >&2
+  echo "Expected one limited-use redemption and one same-key replay redemption; found ${count}." >&2
   exit 1
 fi
 
