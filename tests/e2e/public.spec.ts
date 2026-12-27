@@ -134,8 +134,11 @@ test('developer API and operational agent reject unauthenticated requests', asyn
 });
 
 
-test('Commerce Discover is public and renders an honest empty catalogue state', async ({ page }) => {
-  await page.goto('/discover');
+test('Commerce Discover is public and renders an honest no-results search state', async ({ page }) => {
+  // CI seeds eligible public products for the shopping journey, so an unfiltered
+  // catalogue is not guaranteed to be empty. Use a deterministic unmatched term
+  // to exercise the real empty-search state without assuming an empty database.
+  await page.goto('/discover?q=commerce-e2e-no-match-7f3d9c2a');
   await expect(page.getByRole('heading', { name: /find something worth buying/i })).toBeVisible();
   await expect(page.getByRole('heading', { name: /no matching products yet/i })).toBeVisible();
 });
