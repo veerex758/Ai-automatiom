@@ -154,6 +154,8 @@ create table if not exists public.commerce_subscription_trials (
   check(plan_code in ('starter','growth','pro')),
   check(ends_at=started_at+interval '14 days')
 );
+create unique index if not exists commerce_subscription_trials_one_per_workspace
+  on public.commerce_subscription_trials(workspace_id);
 
 create table if not exists public.commerce_billing_invoices (
   id uuid primary key default gen_random_uuid(),
@@ -827,8 +829,8 @@ begin
   if v_subscription.status in ('trialing','active','past_due') then
     raise exception 'An existing subscription must be resolved before starting a trial' using errcode='23514';
   end if;
-  if exists(select 1 from public.commerce_subscription_trials t where t.workspace_id=p_workspace_id and t.owner_user_id=v_actor) then
-    raise exception 'This workspace owner has already used a Commerce trial' using errcode='23505';
+  if exists(select 1 from public.commerce_subscription_trials t where t.workspace_id=p_workspace_id) then
+    raise exception 'This workspace has already used its Commerce trial' using errcode='23505';
   end if;
   insert into public.commerce_subscription_trials(owner_user_id,workspace_id,plan_code,started_at,ends_at)
   values(v_actor,p_workspace_id,p_plan_code,now(),now()+interval '14 days')
