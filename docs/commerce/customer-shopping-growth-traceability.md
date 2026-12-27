@@ -18,7 +18,7 @@
 
 A file-name/version comparison was performed against the repository's 86 migration files:
 
-| Environment | Recorded DB migrations | Exact repository version matches | Same migration name, different timestamp | Repository files absent from DB history by name | DB-only history entries |
+| Environment | Recorded DB migrations | Exact repository version matches | Same migration name, different timestamp | Distinct repository migration names absent from DB history (excluding timestamp mismatches) | DB-only history entries |
 |---|---:|---:|---:|---:|---:|
 | Connected `commerce-platform` project | 42 | 37 | 5 | 39 | 0 |
 | `commerce-migration-rehearsal` project | 53 | 37 | 16 | 33 | 1 |
@@ -120,6 +120,13 @@ No advisor-driven setting, policy, index or schema changes were applied.
 | 14. Performance | Mobile LCP <= 2.5 seconds at p75 under representative measurement | Existing page-load smoke checks do not establish p75 LCP | **Not verified** |
 | 15. Analytics reconciliation | Paid orders/refunds dashboard reconcile to canonical orders/payment records | Aggregate RPC/dashboard exists; reconciliation test not evidenced | **Not verified** |
 | 16. Operational readiness | Alerts verified for payment, webhook, inventory, booking, notification and checkout failures | Existing scheduled workers/workflows; alert firing, provider delivery, backlog and dead-letter drills not evidenced | **Not verified** |
+
+## Pull-request dependency graph
+
+- PR #61 (merchant workspace/navigation) is draft and based on `main`.
+- PR #62 (customer discovery and merchant growth) is also based directly on `main`; it does not include PR #61's branch changes.
+- PR #65 (merchant-owned storefront imagery) is draft and based on PR #61's feature branch, not `main`.
+- Consequently, PR #65 is stacked work and must not be merged independently. The final integration sequence must reconcile PR #61, PR #62 and PR #65 against the actual current base, resolve overlapping routes/migrations, then rerun CI on the resulting exact candidate commit.
 
 ## CI and deployment evidence
 
