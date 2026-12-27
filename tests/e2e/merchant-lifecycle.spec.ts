@@ -1425,6 +1425,7 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
     await expect(page).toHaveURL(/store-builder.*created=1$/);
 
     await page.goto('/stores');
+    await page.locator('.store-settings-disclosure').filter({ hasText: 'Pickup addresses & package settings' }).locator('summary').click();
     const originCard = page.locator('.store-delivery-settings').nth(0)
       .locator('.store-delivery-card').filter({ hasText: storeName + ' pickup address' });
     const originForm = originCard.locator('form');
@@ -1445,11 +1446,13 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
     await expect(page.getByText('Dispatch address and package defaults saved. Courier address validation happens when the first live quote is requested.')).toBeVisible({ timeout: 15_000 });
 
     await page.goto('/stores');
+    await page.locator('.store-settings-disclosure').filter({ hasText: 'Pickup addresses & package settings' }).locator('summary').click();
     const savedOriginForm = page.locator('.store-delivery-settings').nth(0)
       .locator('.store-delivery-card').filter({ hasText: storeName + ' pickup address' }).locator('form');
     await expect(savedOriginForm.getByLabel('Pickup contact name')).toHaveValue('Fulfilment Test Dispatcher');
     await expect(savedOriginForm.getByLabel('State')).toHaveValue('FCT');
 
+    await page.locator('.store-settings-disclosure').filter({ hasText: 'Nigerian delivery zones' }).locator('summary').click();
     const deliveryCard = page.locator('.store-delivery-settings').nth(1)
       .locator('.store-delivery-card').filter({ hasText: storeName });
     const deliveryForm = deliveryCard.locator('form');
@@ -1462,6 +1465,7 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
     await expect(page.getByText('Delivery zone saved. Customer checkout will now calculate this fee automatically.')).toBeVisible();
 
     await page.goto('/stores');
+    await page.locator('.store-settings-disclosure').filter({ hasText: 'Nigerian delivery zones' }).locator('summary').click();
     const savedDeliveryCard = page.locator('.store-delivery-settings').nth(1)
       .locator('.store-delivery-card').filter({ hasText: storeName });
     await expect(savedDeliveryCard).toContainText('2,500.00');
