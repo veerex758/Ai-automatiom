@@ -91,6 +91,9 @@ export async function createCommerceAffiliateAction(formData:FormData){
     redirect('/marketing?error=affiliate_invalid');
   }
   const admin=createCommerceAdminClient();
+  const {data:program}=await admin.from('commerce_growth_program_settings')
+    .select('affiliate_program_enabled').eq('workspace_id',workspace.id).maybeSingle();
+  if(program?.affiliate_program_enabled!==true)redirect('/marketing?error=affiliate_program_disabled');
   const {data,error}=await admin.from('commerce_affiliates').insert({
     workspace_id:workspace.id,display_name:name,handle,channel,
     commission_bps:bps,attribution_window_days:attribution,return_window_days:returns,
@@ -125,6 +128,9 @@ export async function createMerchantReferralCodeAction(formData:FormData){
   const storeId=String(formData.get('store_id')??'');
   if(storeId&&!uuid(storeId))redirect('/marketing?error=referral_invalid');
   const admin=createCommerceAdminClient();
+  const {data:program}=await admin.from('commerce_growth_program_settings')
+    .select('referral_program_enabled').eq('workspace_id',workspace.id).maybeSingle();
+  if(program?.referral_program_enabled!==true)redirect('/marketing?error=referral_program_disabled');
   if(storeId){
     const {data:store}=await admin.from('commerce_stores').select('id').eq('id',storeId).eq('workspace_id',workspace.id).maybeSingle();
     if(!store)redirect('/marketing?error=store_unavailable');
