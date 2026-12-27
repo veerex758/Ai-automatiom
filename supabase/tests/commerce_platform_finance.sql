@@ -58,7 +58,7 @@ begin
     where table_schema='public' and table_name='commerce_merchant_settlements' and column_name='revision'
   ) or not exists(
     select 1 from pg_indexes
-    where schemaname='public' and indexname='commerce_merchant_settlements_workspace_id_period_start_period_end_revision_key'
+    where schemaname='public' and indexname='commerce_merchant_settlements_period_revision_key'
   ) then
     raise exception 'Merchant settlement statements are not versioned immutably';
   end if;
