@@ -31,7 +31,15 @@ export async function createStoreAction(formData: FormData) {
     status: 'draft'
   });
 
-  if (error) redirect('/stores?error=save');
+  if (error) {
+    // Database constraints remain authoritative. Translate known failures into
+    // actionable merchant messages without exposing raw Postgres details.
+    if (error.code === '23505') redirect('/stores?error=duplicate');
+    if (/store.{0,40}(limit|allowance|entitlement)|(?:limit|allowance|entitlement).{0,40}store/i.test(error.message)) {
+      redirect('/stores?error=store_limit');
+    }
+    redirect('/stores?error=save');
+  }
   revalidatePath('/stores');
   redirect('/store-builder?store=' + encodeURIComponent(slug) + '&created=1');
 }
