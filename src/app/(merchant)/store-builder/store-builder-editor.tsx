@@ -605,7 +605,6 @@ export default function StoreBuilderEditor({
       key={section.id}
       section={section}
       imageUrlForAsset={storefrontAssetUrl}
-      starterTemplateId={theme.starterTemplateId}
       featuredContent={previewFeaturedContent}
       featuredCountLabel={`${products.length} preview products`}
       categories={previewCategories}
