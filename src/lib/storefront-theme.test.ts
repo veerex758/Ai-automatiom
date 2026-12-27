@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import {
   DEFAULT_STOREFRONT_THEME,
   STOREFRONT_STARTER_TEMPLATES,
-  STOREFRONT_STARTER_TEMPLATE_VISUALS,
   applyStorefrontStarterTemplate,
   createStorefrontSection,
   saveStorefrontThemeVariant,
