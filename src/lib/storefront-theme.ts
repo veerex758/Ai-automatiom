@@ -493,6 +493,8 @@ export const STOREFRONT_STARTER_TEMPLATES: StorefrontStarterTemplate[] = [
       { id: 'books-footer', type: 'footer', enabled: true, title: 'Keep learning. Keep creating.', body: 'Add your verified contact and customer-policy links before publishing.', buttonLabel: '', blocks: [], layout: 'standard', spacing: 'normal' }
     ]
   }
+];
+
 export function applyStorefrontStarterTemplate(
   current: StorefrontTheme,
   templateId: StorefrontStarterTemplateId
@@ -882,7 +884,10 @@ export function parseStorefrontTheme(value: unknown): StorefrontTheme | null {
   if (typeof value.showCategories !== 'boolean' || !sections || !brand || !pages || !seo || !redirects) return null;
 
   const starterTemplateId = value.starterTemplateId === undefined ? undefined : value.starterTemplateId;
-  if (starterTemplateId !== undefined && !['everyday-retail', 'fashion-lifestyle', 'food-grocery'].includes(String(starterTemplateId))) return null;
+  if (starterTemplateId !== undefined && ![
+    'everyday-retail', 'fashion-lifestyle', 'food-grocery', 'beauty-skincare',
+    'electronics-gadgets', 'home-living', 'jewellery-accessories', 'books-stationery'
+  ].includes(String(starterTemplateId))) return null;
 
   const savedThemesValue = value.savedThemes === undefined ? [] : value.savedThemes;
   if (!Array.isArray(savedThemesValue) || savedThemesValue.length > 8) return null;
