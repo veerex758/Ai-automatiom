@@ -244,6 +244,7 @@ export default function StoreBuilderEditor({
   const [newPageTitle, setNewPageTitle] = useState('');
   const [newPageSlug, setNewPageSlug] = useState('');
   const [newPageTemplate, setNewPageTemplate] = useState<StorefrontPageTemplate>('story');
+  const [expandedPageId, setExpandedPageId] = useState<string | null>(null);
   const [newThemeName, setNewThemeName] = useState('');
   const [selectedSavedThemeId, setSelectedSavedThemeId] = useState('');
   const [themeLibraryNotice, setThemeLibraryNotice] = useState('');
@@ -507,6 +508,7 @@ export default function StoreBuilderEditor({
       template: newPageTemplate, enabled: false, blocks: []
     };
     commitTheme((current) => ({ ...current, pages: [...current.pages, page] }));
+    setExpandedPageId(page.id);
     setNewPageTitle('');
     setNewPageSlug('');
   }
@@ -848,6 +850,11 @@ export default function StoreBuilderEditor({
                     onDragOver={(event) => event.preventDefault()}
                     onDrop={(event) => handleDrop(event, index)}
                   >
+                    <details className="store-builder-section-disclosure" open={index === 0}>
+                      <summary className="store-builder-section-summary">
+                        <span><strong>{section.title}</strong><small>{SECTION_OPTIONS.find((option) => option.id === section.type)?.name ?? section.type}</small></span>
+                        <small>{section.enabled ? 'Visible to customers' : 'Hidden from customers'} · Section {index + 1}</small>
+                      </summary>
                     <div className="store-builder-section-header">
                       <button type="button" className="store-builder-drag-handle" draggable onDragStart={(event) => handleDragStart(event, index)} onDragEnd={() => setDraggedIndex(null)} aria-label={'Drag to reorder ' + section.title}>⠿</button>
                       <div><strong>{SECTION_OPTIONS.find((option) => option.id === section.type)?.name ?? section.type}</strong><small>Section {index + 1} of {sections.length}</small></div>
@@ -915,6 +922,7 @@ export default function StoreBuilderEditor({
                       <input value={section.buttonLabel} maxLength={40} onChange={(event) => updateSection(section.id, { buttonLabel: event.target.value })} />
                     </label> : null}
                     <SectionBlocks section={section} onChange={(blocks) => updateSection(section.id, { blocks })} />
+                    </details>
                   </article>
                 ))}
               </div>
@@ -985,7 +993,9 @@ export default function StoreBuilderEditor({
             <fieldset className="store-builder-fieldset">
               <legend>Pages and page templates</legend>
               <p className="store-builder-help">Create customer-facing pages with story, contact, FAQ or policy layouts. Pages remain hidden until enabled and the design is published.</p>
-              {theme.pages.map((page) => <article className="store-builder-page-editor" key={page.id}>
+              {theme.pages.map((page, index) => <details className="store-builder-page-disclosure" key={page.id} open={index === 0 || expandedPageId === page.id}>
+                <summary><strong>{page.title}</strong><small>/{page.slug} · {page.template.replaceAll('_', ' ')}</small></summary>
+                <article className="store-builder-page-editor">
                 <div className="store-builder-page-editor-heading">
                   <strong>{page.title}</strong><span>/{page.slug}</span>
                   <label><input type="checkbox" checked={page.enabled} onChange={(event) => updatePage(page.id, { enabled: event.target.checked })} /> Visible</label>
@@ -1031,7 +1041,8 @@ export default function StoreBuilderEditor({
                 <label className="store-builder-label">Additional content blocks (one per line)
                   <textarea value={page.blocks.map((block) => block.content).join('\n')} maxLength={6000} rows={3} onChange={(event) => updatePage(page.id, { blocks: event.target.value.split('\n').map((line) => line.trim()).filter(Boolean).slice(0, 12).map((content, index) => ({ id: page.blocks[index]?.id ?? newId('page-block'), type: 'text' as const, content: content.slice(0, 1000) })) })} />
                 </label>
-              </article>)}
+                </article>
+              </details>)}
               <div className="store-builder-new-page">
                 <label className="store-builder-label">New page title<input value={newPageTitle} maxLength={90} onChange={(event) => { setNewPageTitle(event.target.value); setNewPageSlug(event.target.value.toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')); }} placeholder="Our story" /></label>
                 <label className="store-builder-label">Page URL slug<input value={newPageSlug} maxLength={48} onChange={(event) => setNewPageSlug(event.target.value.toLowerCase())} placeholder="our-story" /></label>
