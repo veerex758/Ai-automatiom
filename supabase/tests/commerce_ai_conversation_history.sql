@@ -15,14 +15,6 @@ values
   ('fa280000-0000-4000-8000-000000000101','fa280000-0000-4000-8000-000000000001','owner'),
   ('fa280000-0000-4000-8000-000000000101','fa280000-0000-4000-8000-000000000002','manager');
 
--- This fixture intentionally exercises two stores, so start an authorized Growth trial.
-set local role authenticated;
-select set_config('request.jwt.claim.sub','fa280000-0000-4000-8000-000000000001',true);
-select set_config('request.jwt.claims','{"sub":"fa280000-0000-4000-8000-000000000001","role":"authenticated","aud":"authenticated"}',true);
-select public.start_commerce_subscription_trial(
-  'fa280000-0000-4000-8000-000000000101','growth'
-);
-reset role;
 
 insert into public.commerce_stores(id,workspace_id,name,slug,status)
 values
