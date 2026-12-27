@@ -1567,7 +1567,6 @@ begin
     raise exception 'Settlement statement period is invalid' using errcode='22023';
   end if;
 
-  -- Serialize statement revisions for this workspace; previously issued statements are never overwritten.
   perform 1 from public.commerce_workspaces where id=p_workspace_id for update;
   if not found then raise exception 'Workspace not found' using errcode='23503'; end if;
   select default_currency into v_currency from public.commerce_workspaces where id=p_workspace_id;
