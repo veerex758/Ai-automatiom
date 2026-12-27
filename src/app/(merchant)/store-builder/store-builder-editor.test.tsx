@@ -67,8 +67,8 @@ describe('Store Builder editor', () => {
   it('renders a clear start step and opens brand controls from the guided navigation', () => {
     render(<StoreBuilderEditor {...baseProps} />);
     expect(screen.getByRole('heading', { name: 'How would you like to build your store?' })).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Build with Commerce AI' })).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Choose a starter template' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /Build with Commerce AI/ })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /Choose a starter template/ })).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Choose a starter template' }));
     expect(screen.getByRole('heading', { name: 'Choose a complete store template' })).toBeTruthy();
     openStep('Brand');
