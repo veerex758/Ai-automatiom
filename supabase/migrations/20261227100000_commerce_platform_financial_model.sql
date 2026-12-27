@@ -306,7 +306,7 @@ create table if not exists public.commerce_merchant_settlements (
   reconciled_at timestamptz,
   paid_at timestamptz,
   created_at timestamptz not null default now(),
-  unique(workspace_id,period_start,period_end,revision),
+  constraint commerce_merchant_settlements_period_revision_key unique(workspace_id,period_start,period_end,revision),
   check(period_end>=period_start)
 );
 
