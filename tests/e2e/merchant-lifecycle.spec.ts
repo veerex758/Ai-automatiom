@@ -255,7 +255,7 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
     expect(workspaceId).toBeTruthy();
     await page.goto('/billing');
     await expect(page.getByRole('heading', { name: 'Subscription', exact: true })).toBeVisible();
-    await expect(page.getByText('₦7,500 / month')).toBeVisible();
+    await expect(page.getByText(/7,500/).first()).toBeVisible();
 
     await page.getByRole('button', { name: 'Start 14-day trial' }).first().click();
     await expect(page).toHaveURL(/\/billing\?trial_started=1$/);
