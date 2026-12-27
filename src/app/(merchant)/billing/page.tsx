@@ -1,5 +1,5 @@
 import { getMerchantContext } from '@/lib/merchant';
-import { startSubscriptionCheckoutAction, startSubscriptionTrialAction } from '@/app/actions/platform-billing';
+import { cancelSubscriptionTrialAction, startSubscriptionCheckoutAction, startSubscriptionTrialAction } from '@/app/actions/platform-billing';
 
 export const dynamic = 'force-dynamic';
 
@@ -43,6 +43,7 @@ function messageForError(error: string | undefined) {
     permission: 'Only workspace owners and admins can manage billing.',
     invalid: 'Choose a valid plan, billing interval and payment provider.',
     trial_used: 'A trial has already been used by this owner or workspace.',
+    trial_cancel_failed: 'The active trial could not be cancelled. Refresh the subscription status and try again.',
     trial_failed: 'The trial could not be started. Check the existing subscription state.',
     payments_unavailable: 'Online billing remains disabled until the payment worker and payment environment are verified.',
     provider_unconfigured: 'The selected provider is not configured for this environment.',
@@ -86,6 +87,7 @@ export default async function BillingPage({ searchParams }: { searchParams: Sear
       {notice ? <p className="notice-error">{notice}</p> : null}
       {params.trial_started ? <p className="notice-success">Your 14-day trial has started. No payment will be taken when the trial ends.</p> : null}
       {params.pending ? <p className="notice-success">Your payment is awaiting provider verification. This page will not mark it paid from a browser redirect.</p> : null}
+      {params.trial_cancelled ? <p className="notice-success">Your trial was cancelled. Your workspace is now on the Free plan.</p> : null}
       {params.trial_used ? <p className="notice-error">This account has already used its trial.</p> : null}
       <section className="surface-card">
         <div className="section-heading">
@@ -98,6 +100,7 @@ export default async function BillingPage({ searchParams }: { searchParams: Sear
           <div><small>Current period ends</small><strong>{subscription?.current_period_end ?? subscription?.trial_ends_at ?? '—'}</strong></div>
         </div>
         {subscription?.status === 'past_due' ? <p className="notice-error">Payment needs attention. The proposed seven-day grace period has not been approved and is not active.</p> : null}
+        {subscription?.status === 'trialing' && canManage ? <form action={cancelSubscriptionTrialAction} className="stack-form"><p className="fine-print">You can cancel this trial at any time. Your workspace will move to the Free plan; no payment will be taken.</p><button className="secondary-button" type="submit">Cancel trial</button></form> : null}
       </section>
 
       <section className="surface-card">
