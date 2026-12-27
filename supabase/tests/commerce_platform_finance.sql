@@ -54,6 +54,18 @@ begin
     raise exception 'Server-side product entitlements do not match approved catalogue limits';
   end if;
   if not exists(
+    select 1 from pg_indexes
+    where schemaname='public' and indexname='commerce_subscription_trials_one_per_workspace'
+  ) then
+    raise exception 'A workspace can start more than one free trial';
+  end if;
+  if to_regprocedure('public.cancel_commerce_subscription_trial(uuid)') is null
+    or has_function_privilege('anon','public.cancel_commerce_subscription_trial(uuid)','EXECUTE')
+    or not has_function_privilege('authenticated','public.cancel_commerce_subscription_trial(uuid)','EXECUTE') then
+    raise exception 'Trial cancellation RPC is missing or has unsafe grants';
+  end if;
+
+  if not exists(
     select 1 from public.commerce_platform_settings
     where singleton and commission_rate_basis_points=200
       and grace_period_policy_approved=false and grace_period_days is null
