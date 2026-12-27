@@ -297,7 +297,7 @@ export default function StorefrontClient({ catalog }: Props) {
       return;
     }
     if ((!marketingEmailOptIn&&!marketingSmsOptIn)
-      || (marketingEmailOptIn&&!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(customerEmail.trim()))
+      || (marketingEmailOptIn&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(customerEmail.trim()))
       || (marketingSmsOptIn&&(customerPhone.trim().length<7||customerPhone.trim().length>40))) {
       setCartRecoveryMessage('Choose an email or SMS reminder and provide the matching contact detail.');
       return;
@@ -719,15 +719,15 @@ export default function StorefrontClient({ catalog }: Props) {
               </span>
             </label>
             <h3>Delivery contact</h3>
-            <label>Your name<input value={customerName} onChange={(event) => { setCustomerName(event.target.value); invalidateShippingQuote(); }} required minLength={2} maxLength={120} autoComplete="name" placeholder="Full name" /></label>
-            <label>Email address<input value={customerEmail} onChange={(event) => { setCustomerEmail(event.target.value); invalidateShippingQuote(); }} required type="email" maxLength={254} autoComplete="email" placeholder="you@example.com" /></label>
-            <label>Phone number<input value={customerPhone} onChange={(event) => { setCustomerPhone(event.target.value); invalidateShippingQuote(); }} required minLength={7} maxLength={40} type="tel" autoComplete="tel" placeholder="0801 234 5678 or +234 801 234 5678" /></label>
+            <label>Your name<input value={customerName} onChange={(event) => { setCustomerName(event.target.value); invalidateShippingQuote(); if (growthCartSessionId) cancelSavedCartRecovery(); }} required minLength={2} maxLength={120} autoComplete="name" placeholder="Full name" /></label>
+            <label>Email address<input value={customerEmail} onChange={(event) => { setCustomerEmail(event.target.value); invalidateShippingQuote(); if (growthCartSessionId) cancelSavedCartRecovery(); }} required type="email" maxLength={254} autoComplete="email" placeholder="you@example.com" /></label>
+            <label>Phone number<input value={customerPhone} onChange={(event) => { setCustomerPhone(event.target.value); invalidateShippingQuote(); if (growthCartSessionId) cancelSavedCartRecovery(); }} required minLength={7} maxLength={40} type="tel" autoComplete="tel" placeholder="0801 234 5678 or +234 801 234 5678" /></label>
             <p className="storefront-field-hint">Use a Nigerian number your delivery courier can reach.</p>
             <section className="storefront-recovery-consent" aria-label="Save cart and reminder preferences">
               <h3>Save this cart for later</h3>
               <p className="storefront-field-hint">Optional. Choose how the store may remind you about this saved cart. This is separate from order updates.</p>
-              <label><input type="checkbox" checked={marketingEmailOptIn} onChange={(event)=>setMarketingEmailOptIn(event.target.checked)} disabled={savingCart||submitting}/> Email reminder</label>
-              <label><input type="checkbox" checked={marketingSmsOptIn} onChange={(event)=>setMarketingSmsOptIn(event.target.checked)} disabled={savingCart||submitting}/> SMS reminder</label>
+              <label><input type="checkbox" checked={marketingEmailOptIn} onChange={(event)=>{ if(growthCartSessionId)cancelSavedCartRecovery(); setMarketingEmailOptIn(event.target.checked); }} disabled={savingCart||submitting}/> Email reminder</label>
+              <label><input type="checkbox" checked={marketingSmsOptIn} onChange={(event)=>{ if(growthCartSessionId)cancelSavedCartRecovery(); setMarketingSmsOptIn(event.target.checked); }} disabled={savingCart||submitting}/> SMS reminder</label>
               <button type="button" className="secondary-button full-width" onClick={saveCartForRecovery} disabled={savingCart||submitting||!cartLines.length}>
                 {savingCart?'Saving cart…':'Save cart and request reminder'}
               </button>
