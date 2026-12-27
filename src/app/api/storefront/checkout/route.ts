@@ -110,6 +110,8 @@ export async function POST(request: Request) {
   const growthVisitorId = typeof body.growth_visitor_id === 'string' && validUuid(body.growth_visitor_id)
     ? body.growth_visitor_id : null;
   const transactionalSmsOptIn = body.transactional_sms_opt_in === true;
+  const referralCode = typeof body.referral_code === 'string' && body.referral_code.trim()
+    ? body.referral_code.trim().toUpperCase() : null;
   const growthCartSessionId = typeof body.growth_cart_session_id === 'string' && validUuid(body.growth_cart_session_id)
     ? body.growth_cart_session_id : null;
   const shippingQuoteId = body.shipping_quote_id;
@@ -148,6 +150,8 @@ export async function POST(request: Request) {
     || (couponCode !== null && !/^[A-Z0-9_-]{3,32}$/.test(couponCode))
     || (body.coupon_code !== undefined && body.coupon_code !== null && body.coupon_code !== '' && couponCode === null)
     || (body.transactional_sms_opt_in !== undefined && typeof body.transactional_sms_opt_in !== 'boolean')
+    || (referralCode !== null && !/^[A-Z0-9]{6,16}$/.test(referralCode))
+    || (body.referral_code !== undefined && body.referral_code !== null && body.referral_code !== '' && referralCode === null)
     || (body.growth_cart_session_id !== undefined && body.growth_cart_session_id !== null && !validUuid(body.growth_cart_session_id))
     || (body.growth_visitor_id !== undefined && body.growth_visitor_id !== null && !validUuid(body.growth_visitor_id))
     || !Array.isArray(items) || items.length < 1 || items.length > 20) {
@@ -324,6 +328,21 @@ export async function POST(request: Request) {
       p_order_id: order.order_id,
       p_visitor_hash: visitorHash
     });
+
+    if (referralCode) {
+      const referralSecret = process.env.COMMERCE_GROWTH_IDENTITY_HMAC_SECRET
+        || process.env.COMMERCE_SUPABASE_SECRET_KEY || serviceSecret;
+      const referredEmailHash = createHmac('sha256', referralSecret)
+        .update('commerce-growth-email:' + customerEmail).digest('hex');
+      const referredPhoneHash = createHmac('sha256', referralSecret)
+        .update('commerce-growth-phone:' + customerPhone.replace(/[^\d+]/g, '')).digest('hex');
+      await supabase.rpc('attach_commerce_referral_attribution', {
+        p_public_token: order.public_token,
+        p_code: referralCode,
+        p_referred_email_hash: referredEmailHash,
+        p_referred_phone_hash: referredPhoneHash
+      });
+    }
 
     // Replays return the existing capability URL, never initialize another charge.
     if (order.existing) {
