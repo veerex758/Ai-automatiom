@@ -58,3 +58,30 @@ The feature branch must pass Application CI, Database CI and browser acceptance 
 - The campaign copy assistant uses the configured Groq OpenAI-compatible chat-completions endpoint. It requires server-side GROQ_API_KEY and GROQ_MODEL values. The model receives only the selected store name, optional active product facts, channel, requested goal and tone.
 - The assistant returns draft copy only. It must not invent stock, prices, discount terms, shipping promises, guarantees, testimonials or product features. The merchant reviews and copies the generated text into a persisted campaign draft before approving it.
 - If the Groq configuration is absent, the UI reports that the assistant is not configured; it does not return fabricated AI output.
+
+
+## Phase 3 — consented growth automation
+
+- Saved carts are persisted only when the customer explicitly selects at least one reminder channel and provides that channel's contact detail. Email and SMS consent are separate from transactional order-update consent.
+- Saved cart rows contain validated item snapshots and keyed customer identity hashes; recovery jobs contain only customer/cart references, channel, retry state and provider message reference. The raw recovery token is returned to the shopper and is not persisted.
+- A recovery worker rechecks expiry, order state, store state and the customer's current channel opt-in immediately before sending. It supports Resend email and Termii SMS independently. It retries transient failures with a bounded lease/backoff and dead-letters exhausted jobs. Unsubscribe revokes channel consent and suppresses queued jobs.
+- A recovered cart is revalidated against the current active catalogue and stock and is attached to the existing merchant-scoped checkout/order. No second order or parallel payment ledger is created.
+- Referral codes are tenant/store scoped. A referred customer can earn credit only once per workspace/contact. Self-referrals and reciprocal referrals are rejected. The customer code is issued only after a paid order has a shipment marked delivered.
+- Affiliate tracking attaches only when the same visitor has a consented share-link click for an active affiliate link within that link's attribution window. The agreed commission rate is snapshotted on the link and order attribution.
+- Referral rewards and affiliate commissions accrue from persisted paid orders. They remain pending until a delivered event and the relevant return window elapses; unresolved returns/refunds hold them. Refunds and received returns create append-only negative ledger entries. Affiliate reversals are proportional to the refunded/returned merchandise base; referral rewards are conservatively reversed in full once a return/refund succeeds.
+- Settlements are manual. A payable commission/reward can be marked paid/issued only with an external bank-transfer/store-credit reference, through one database transaction that updates the record, appends the ledger entry and writes the audit entry. Commerce does not initiate an external payout.
+- An hourly reconciliation worker calls the service-only ledger reconciler. It never runs automatically from a browser request.
+
+## Phase 4 — discovery optimisation and optional feeds
+
+- Search relevance is deterministic: exact title and title prefix receive the highest weight, then category/tag and weighted full-text title/category/tag/store/description matches. Popularity and recency are secondary deterministic tie-breakers.
+- Product recommendations use same-store active products, in-stock variants, category and shared-tag similarity, recent consented product views and paid order lines. They are not personalised AI recommendations.
+- The optional Merchant Center feed exports active variants with inventory, variant-level price, product group, canonical product URL, image URL and category. It is disabled by default and currently supports Nigeria (NG) and NGN only because the feed formats two-decimal minor units. Each store feed is public only after the workspace owner enables it.
+- A product feed is an export file, not an ad campaign or an approval by Google. Merchants must independently verify Merchant Center eligibility, business details, shipping/tax configuration, policies and item approvals before using it.
+
+## Current commercial and integration boundaries
+
+- V1 carts, orders, checkout, payments, shipping, refunds and returns remain one merchant/store at a time. A referral or affiliate attribution does not merge merchant carts.
+- Creator/affiliate workflows provide tracked links, partner records, commission statements and settlement references. Commerce does not auto-publish posts or buy ads.
+- Email cart recovery requires RESEND_API_KEY and RESEND_FROM_EMAIL configured and sender/domain verified. SMS recovery requires Termii key, HTTPS base URL and approved sender ID. Missing provider configuration leaves jobs queued and unclaimed.
+- The feed, recovery and ledger workers require the configured HTTPS cron endpoint, CRON_SECRET and successful scheduled-workflow execution. Feature code alone does not prove provider delivery or payouts.
