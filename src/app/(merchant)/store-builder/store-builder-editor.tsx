@@ -112,6 +112,15 @@ const BLOCK_OPTIONS: { id: StorefrontBlockType; name: string }[] = [
   { id: 'badge', name: 'Badge' }
 ];
 
+type StoreBuilderStepId = 'start' | 'brand' | 'homepage' | 'pages' | 'review';
+const STORE_BUILDER_STEPS: { id: StoreBuilderStepId; label: string; caption: string }[] = [
+  { id: 'start', label: 'Get started', caption: 'Choose your starting point' },
+  { id: 'brand', label: 'Brand', caption: 'Style and identity' },
+  { id: 'homepage', label: 'Homepage', caption: 'Sections and layout' },
+  { id: 'pages', label: 'Pages & SEO', caption: 'Your store information' },
+  { id: 'review', label: 'Review & publish', caption: 'Save and launch safely' }
+];
+
 function newId(prefix: string) {
   return prefix + '-' + crypto.randomUUID().replaceAll('-', '').slice(0, 16);
 }
@@ -244,6 +253,9 @@ export default function StoreBuilderEditor({
   const [redirectPermanent, setRedirectPermanent] = useState(true);
   const [undoStack, setUndoStack] = useState<StorefrontTheme[]>([]);
   const [redoStack, setRedoStack] = useState<StorefrontTheme[]>([]);
+  const [activeStep, setActiveStep] = useState<StoreBuilderStepId>('start');
+  const [startMethod, setStartMethod] = useState<'choose' | 'assistant' | 'template'>('choose');
+  const activeStepIndex = STORE_BUILDER_STEPS.findIndex((step) => step.id === activeStep);
 
   const storefrontUrl = publishedStoreUrl || '/s/' + workspaceSlug + '/' + storeSlug;
   const sections = theme.sections;
@@ -351,6 +363,7 @@ export default function StoreBuilderEditor({
     setStarterTemplateNotice(
       template.name + ' is now your private draft. Your products, prices, inventory, customers, orders and published storefront were not changed.'
     );
+    setActiveStep('brand');
   }
 
   function saveCurrentThemeVariant() {
@@ -617,15 +630,66 @@ export default function StoreBuilderEditor({
       {saved ? <p className="notice-success">Your design draft has been saved. Customers still see the currently published design.</p> : null}
       {published ? <p className="notice-success">Your new storefront design is published.</p> : null}
 
-      <StoreBuilderAssistant
+
+<nav className="store-builder-stepper" aria-label="Store setup progress">
+        <div className="store-builder-stepper-heading">
+          <span>Store setup</span>
+          <strong>Step {activeStepIndex + 1} of {STORE_BUILDER_STEPS.length}</strong>
+        </div>
+        <ol>
+          {STORE_BUILDER_STEPS.map((step, index) => (
+            <li key={step.id}>
+              <button
+                type="button"
+                className={activeStep === step.id ? 'is-active' : index < activeStepIndex ? 'is-complete' : ''}
+                aria-current={activeStep === step.id ? 'step' : undefined}
+                onClick={() => setActiveStep(step.id)}
+              >
+                <span className="store-builder-step-number">{index < activeStepIndex ? '✓' : index + 1}</span>
+                <span className="store-builder-step-copy"><strong>{step.label}</strong><small>{step.caption}</small></span>
+              </button>
+            </li>
+          ))}
+        </ol>
+      </nav>
+
+      {activeStep === 'start' ? (
+        <section className="store-builder-start-step" aria-labelledby="store-builder-start-title">
+          <div className="store-builder-step-intro">
+            <p className="eyebrow">STEP 1 · GET STARTED</p>
+            <h2 id="store-builder-start-title">How would you like to build your store?</h2>
+            <p>Start with guided AI assistance or choose a professionally structured template. You can refine every detail before publishing.</p>
+          </div>
+          {startMethod === 'choose' ? (
+            <div className="store-builder-start-choices">
+              <button type="button" className="store-builder-start-choice" onClick={() => setStartMethod('assistant')}>
+                <span className="store-builder-start-choice-icon" aria-hidden="true">✦</span>
+                <span><strong>Build with Commerce AI</strong><small>Describe your business and let the assistant prepare a private first design.</small></span>
+                <b aria-hidden="true">→</b>
+              </button>
+              <button type="button" className="store-builder-start-choice" onClick={() => setStartMethod('template')}>
+                <span className="store-builder-start-choice-icon" aria-hidden="true">▦</span>
+                <span><strong>Choose a starter template</strong><small>Select a ready-made layout and customise it with your own brand and content.</small></span>
+                <b aria-hidden="true">→</b>
+              </button>
+              <button type="button" className="store-builder-start-skip" onClick={() => setActiveStep('brand')}>I’ll customise the current design manually</button>
+            </div>
+          ) : (
+            <div className="store-builder-start-selected">
+              <button type="button" className="back-link store-builder-start-back" onClick={() => setStartMethod('choose')}>← Choose another starting point</button>
+              {startMethod === 'assistant' ? (
+                <>
+<StoreBuilderAssistant
         storeId={storeId}
         storeName={storeName}
         workspaceName={workspaceName}
         currentTheme={theme}
-        onApply={(nextTheme) => commitTheme(() => nextTheme)}
+        onApply={(nextTheme) => { commitTheme(() => nextTheme); setActiveStep('brand'); }}
       />
-
-      <section className="surface-card store-starter-template-panel" aria-labelledby="store-starter-template-heading">
+                </>
+              ) : (
+                <>
+<section className="surface-card store-starter-template-panel" aria-labelledby="store-starter-template-heading">
         <div className="section-heading">
           <div>
             <p className="eyebrow">START QUICKLY</p>
@@ -659,16 +723,24 @@ export default function StoreBuilderEditor({
         <p className="store-builder-help">Applying a template replaces the current private draft&apos;s page and section layout. It never creates products, invents prices or reviews, changes inventory, or publishes the design. Delivery and returns pages stay disabled until you review their wording.</p>
         {starterTemplateNotice ? <p className="notice-success" role="status">{starterTemplateNotice}</p> : null}
       </section>
+                </>
+              )}
+            </div>
+          )}
+        </section>
+      ) : null}
 
       <div className="store-builder-layout">
-        <section className="surface-card store-builder-controls">
-          <div className="section-heading"><div><h2>Design settings</h2><p className="muted">Editing {storeName}</p></div></div>
+        <section className="surface-card store-builder-controls" hidden={activeStep === 'start'}>
+          <div className="section-heading"><div><h2>Store editor</h2><p className="muted">Editing {storeName} · private draft</p></div></div>
           <form action={saveStorefrontThemeAction} className="store-builder-form">
             <input type="hidden" name="store_id" value={storeId} />
             <input type="hidden" name="theme_json" value={themeJson} />
             <input type="hidden" name="expected_state_json" value={JSON.stringify(storefrontState)} />
 
 
+<div className="store-builder-step-panel" hidden={activeStep !== 'brand'}>
+              <div className="store-builder-panel-intro"><p className="eyebrow">STEP 2 · BRAND</p><h3>Give your store a recognisable identity</h3><p>Choose a visual direction, colours, logo and typography. Your changes remain a private draft.</p></div>
             <fieldset className="store-builder-fieldset">
               <legend>Visual style</legend>
               <div className="store-builder-presets">
@@ -751,7 +823,14 @@ export default function StoreBuilderEditor({
               {assetError ? <p className="notice-error" role="alert">{assetError}</p> : null}
               {uploadingAsset ? <p className="store-builder-help" role="status">Uploading and checking image…</p> : null}
             </fieldset>
+              <div className="store-builder-step-actions">
+                <button type="button" className="secondary-button" onClick={() => setActiveStep('start')}>Back</button>
+                <button type="button" className="primary-button" onClick={() => setActiveStep('homepage')}>Continue to homepage →</button>
+              </div>
+            </div>
 
+            <div className="store-builder-step-panel" hidden={activeStep !== 'homepage'}>
+              <div className="store-builder-panel-intro"><p className="eyebrow">STEP 3 · HOMEPAGE</p><h3>Arrange the experience customers see first</h3><p>Keep the homepage focused. Expand a section only when you need to edit its content or layout.</p></div>
             <fieldset className="store-builder-fieldset">
               <legend>Show product category filters</legend>
               <label className="store-builder-toggle"><input type="checkbox" checked={theme.showCategories} onChange={(event) => commitTheme((current) => ({ ...current, showCategories: event.target.checked }))} /><span><strong>Enable category filters</strong><small>Customers can narrow down the live catalogue.</small></span></label>
@@ -849,7 +928,14 @@ export default function StoreBuilderEditor({
                 <small>{sections.length}/12 sections. The product collection is kept available in the page structure.</small>
               </div>
             </fieldset>
+              <div className="store-builder-step-actions">
+                <button type="button" className="secondary-button" onClick={() => setActiveStep('brand')}>← Brand</button>
+                <button type="button" className="primary-button" onClick={() => setActiveStep('pages')}>Continue to pages →</button>
+              </div>
+            </div>
 
+            <div className="store-builder-step-panel" hidden={activeStep !== 'pages'}>
+              <div className="store-builder-panel-intro"><p className="eyebrow">STEP 4 · PAGES & SEO</p><h3>Prepare the information customers need</h3><p>Set up your store pages, search appearance and any redirects from old URLs. Optional details can be left for later.</p></div>
             <fieldset className="store-builder-fieldset">
               <legend>SEO and discoverability</legend>
               <p className="store-builder-help">Control how your published storefront appears in search results and social previews. Changes are saved with the draft and go live only when published.</p>
@@ -953,7 +1039,14 @@ export default function StoreBuilderEditor({
                 <small>{theme.pages.length}/20 pages. New pages start hidden until you enable them.</small>
               </div>
             </fieldset>
+              <div className="store-builder-step-actions">
+                <button type="button" className="secondary-button" onClick={() => setActiveStep('homepage')}>← Homepage</button>
+                <button type="button" className="primary-button" onClick={() => setActiveStep('review')}>Continue to review →</button>
+              </div>
+            </div>
 
+            <div className="store-builder-step-panel" hidden={activeStep !== 'review'}>
+              <div className="store-builder-panel-intro"><p className="eyebrow">STEP 5 · REVIEW & PUBLISH</p><h3>Review your saved design before launch</h3><p>Autosave keeps your draft private. Publishing is a separate, deliberate action and does not change products, inventory or checkout settings.</p></div>
             <div className="store-builder-save-row">
               <div className="store-builder-save-status" role="status" aria-live="polite">
                 <strong>{saveState === 'saving' ? 'Saving draft…' : saveState === 'saved' ? 'All changes saved privately' : saveState === 'conflict' ? 'Editing conflict' : 'Autosave needs attention'}</strong>
@@ -972,7 +1065,12 @@ export default function StoreBuilderEditor({
               </button>
               <small>Named revisions are retained separately from automatic draft saves.</small>
             </div>
+              <div className="store-builder-step-actions">
+                <button type="button" className="secondary-button" onClick={() => setActiveStep('pages')}>← Back to pages</button>
+              </div>
+            </div>
           </form>
+          <div className="store-builder-step-panel" hidden={activeStep !== 'review'}>
           <form action={publishStorefrontThemeAction} className="store-builder-publish-form">
             <input type="hidden" name="store_id" value={storeId} />
             <input type="hidden" name="expected_state_json" value={JSON.stringify(storefrontState)} />
@@ -1044,7 +1142,8 @@ export default function StoreBuilderEditor({
             )) : <p className="store-builder-help">No live publications have been recorded for this store yet.</p>}
             <small>Publishing a theme updates storefront data atomically. It does not trigger a Vercel application deployment; the current deployed application serves the newly published content.</small>
           </section>
-        </section>
+            </div>
+      </section>
 
         <section className="store-builder-preview-column">
           <div className="store-builder-preview-toolbar">
