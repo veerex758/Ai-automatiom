@@ -19,6 +19,7 @@ import {
   createStorefrontSection,
   applyStorefrontStarterTemplate,
   STOREFRONT_STARTER_TEMPLATES,
+  STOREFRONT_STARTER_TEMPLATE_VISUALS,
   applyStorefrontThemeVariant,
   duplicateStorefrontThemeVariant,
   removeStorefrontThemeVariant,
@@ -717,11 +718,18 @@ export default function StoreBuilderEditor({
                     <div className="starter-storefront-preview-nav"><span>Shop</span><span>Collections</span></div>
                     <b className="starter-storefront-preview-bag">Bag</b>
                   </div>
-                  <div className="starter-storefront-preview-hero starter-storefront-preview-placeholder">
+                  <div
+                    className="starter-storefront-preview-hero"
+                    role="img"
+                    aria-label={STOREFRONT_STARTER_TEMPLATE_VISUALS[template.id].imageAlt}
+                    style={{
+                      backgroundImage: `linear-gradient(90deg, rgba(12, 18, 14, .68), rgba(12, 18, 14, .16)), url("${STOREFRONT_STARTER_TEMPLATE_VISUALS[template.id].imageUrl}")`
+                    }}
+                  >
                     <div className="starter-storefront-preview-copy">
-                      <small>YOUR BRAND IMAGE</small>
-                      <strong>Add your own hero photograph</strong>
-                      <span>Upload in Homepage settings</span>
+                      <small>DESIGN PREVIEW · DEMONSTRATION IMAGE</small>
+                      <strong>{STOREFRONT_STARTER_TEMPLATE_VISUALS[template.id].previewTitle}</strong>
+                      <span>Preview only · upload your own image to publish</span>
                     </div>
                   </div>
                   <div className="starter-storefront-preview-lower">
