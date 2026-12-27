@@ -2696,3 +2696,21 @@ td strong { color: #263b2d; }
 
 .store-builder-layout.is-starting{grid-template-columns:minmax(0,1fr)}
 .store-builder-layout.is-starting .store-builder-preview-column{width:100%;max-width:1120px;margin:0 auto}
+
+/* Compact disclosure controls inside longer Store Builder steps */
+.store-builder-section-disclosure{min-width:0}
+.store-builder-section-summary,.store-builder-page-disclosure>summary{display:flex;align-items:center;justify-content:space-between;gap:12px;list-style:none;cursor:pointer}
+.store-builder-section-summary::-webkit-details-marker,.store-builder-page-disclosure>summary::-webkit-details-marker{display:none}
+.store-builder-section-summary:after,.store-builder-page-disclosure>summary:after{content:'+';flex:none;width:25px;height:25px;display:grid;place-items:center;border-radius:50%;background:#edf4ef;color:#3d6948;font-weight:800}
+.store-builder-section-disclosure[open]>.store-builder-section-summary:after,.store-builder-page-disclosure[open]>summary:after{content:'−'}
+.store-builder-section-summary>span:first-child{display:grid;gap:4px;min-width:0}
+.store-builder-section-summary>span:first-child strong,.store-builder-page-disclosure>summary strong{font:700 11px Manrope,sans-serif;color:#2c3b31}
+.store-builder-section-summary>span:first-child small{font-size:9px;color:#88948b}
+.store-builder-section-summary>small,.store-builder-page-disclosure>summary small{margin-left:auto;color:#87938a;font-size:9px;text-align:right}
+.store-builder-section-disclosure[open]>.store-builder-section-summary{padding-bottom:12px;border-bottom:1px solid #edf1ed;margin-bottom:12px}
+.store-builder-section-disclosure>.store-builder-section-header{margin-bottom:12px}
+.store-builder-page-disclosure{border:1px solid #e7ece8;border-radius:9px;padding:12px;margin:10px 0;background:#fff}
+.store-builder-page-disclosure>summary{min-height:32px}
+.store-builder-page-disclosure[open]>summary{padding-bottom:10px;border-bottom:1px solid #edf1ed}
+.store-builder-page-disclosure .store-builder-page-editor{border:0;padding:12px 0 0;margin:0}
+@media(max-width:650px){.store-builder-section-summary,.store-builder-page-disclosure>summary{align-items:flex-start}.store-builder-section-summary>small,.store-builder-page-disclosure>summary small{max-width:45%}}
