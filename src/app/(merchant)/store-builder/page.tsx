@@ -95,6 +95,7 @@ export default async function StoreBuilderPage({ searchParams }: Props) {
       {params.error === 'no_draft' ? <p className="notice-error">Save a design draft before publishing it.</p> : null}
       {params.error === 'publish' ? <p className="notice-error">The storefront design could not be published. Your current published design is unchanged.</p> : null}
       {params.error === 'hero_image_required' ? <p className="notice-error">Upload your own hero image in Homepage settings before publishing. Commerce template photography is not available for merchant storefronts.</p> : null}
+      {params.error === 'hero_image_check' ? <p className="notice-error">Commerce could not verify your uploaded hero image. Check storefront media storage and try again; the live storefront was not changed.</p> : null}
       {params.error === 'revision' ? <p className="notice-error">That design version is no longer available.</p> : null}
       {params.error === 'conflict' ? <p className="notice-error">This storefront changed in another editor. Reload the latest version before continuing; the published design has not been changed.</p> : null}
       {params.error === 'rollback' ? <p className="notice-error">The published theme could not be rolled back. The current live design was left unchanged.</p> : null}
