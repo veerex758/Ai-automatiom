@@ -680,8 +680,9 @@ begin
   if tg_op='UPDATE' and new.workspace_id=old.workspace_id then return new; end if;
   perform 1 from public.commerce_workspaces where id=new.workspace_id for update;
   select s.plan_code,s.status,p.product_limit,
-    (s.status in ('free','trialing','active') or
-      (s.status='past_due' and s.grace_ends_at is not null and s.grace_ends_at>=now()))
+    (s.status in ('free','active')
+      or (s.status='trialing' and s.trial_ends_at is not null and s.trial_ends_at>now())
+      or (s.status='past_due' and s.grace_ends_at is not null and s.grace_ends_at>=now()))
   into v_plan,v_status,v_limit,v_allowed
   from public.commerce_subscriptions s
   join public.commerce_subscription_plans p on p.plan_code=s.plan_code
@@ -727,6 +728,10 @@ begin
   where s.workspace_id=new.workspace_id;
   if v_status is null then v_limit:=null;v_status:='free';end if;
   if v_status='suspended' or v_status='cancelled'
+    or (v_status='trialing' and not exists(
+      select 1 from public.commerce_subscriptions s
+      where s.workspace_id=new.workspace_id and s.trial_ends_at is not null and s.trial_ends_at>now()
+    ))
     or (v_status='past_due' and (v_grace_end is null or v_grace_end<now())) then
     raise exception 'The subscription is restricted. Reactivate billing to add stores.' using errcode='42501';
   end if;
