@@ -84,13 +84,14 @@ describe('Store Builder editor', () => {
     fireEvent.click(screen.getByRole('button', { name: /Choose a starter template/ }));
 
     expect(container.querySelectorAll('.starter-storefront-preview')).toHaveLength(8);
-    expect(container.querySelectorAll('.starter-storefront-preview-placeholder')).toHaveLength(8);
-    expect(container.querySelectorAll('.starter-storefront-preview-hero[style*="background-image"]')).toHaveLength(0);
-    expect(container.textContent).toContain('Upload an image you own or are licensed to use before publishing.');
+    expect(container.querySelectorAll('.starter-storefront-preview-hero[style*="background-image"]')).toHaveLength(8);
+    expect(container.textContent).toContain('DEMONSTRATION IMAGE');
+    expect(container.textContent).toContain('upload your own image to publish');
 
     const useTemplateButtons = screen.getAllByRole('button', { name: 'Use this template' });
     fireEvent.click(useTemplateButtons[1]);
     expect(container.querySelector('.storefront-template-hero-image')).toBeNull();
+    expect(container.querySelectorAll('.starter-storefront-preview-hero[style*="background-image"]')).toHaveLength(8);
   });
 
   it('switches among desktop, tablet and mobile live preview sizes', () => {
