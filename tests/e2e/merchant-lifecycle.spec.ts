@@ -83,6 +83,12 @@ async function signIn(page: Page, email: string, userPassword = password) {
   await expect(page).toHaveURL(/\/(?:dashboard|onboarding)(?:$|[?#])/, { timeout: 20_000 });
 }
 
+async function goToStoreBuilderStep(page: Page, step: 'Brand' | 'Homepage' | 'Pages & SEO' | 'Review & publish') {
+  const stepButton = page.getByRole('button', { name: 'Go to step: ' + step });
+  if (await stepButton.getAttribute('aria-current') !== 'step') await stepButton.click();
+  await expect(stepButton).toHaveAttribute('aria-current', 'step');
+}
+
 async function loadWorkspaceRecords() {
   if (!admin || !ownerUserId) throw new Error('Isolated Supabase admin client is not ready.');
 
@@ -970,6 +976,7 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
     await page.setViewportSize({ width: 390, height: 844 });
     await expect(page.locator('.store-builder-preview-frame')).toBeVisible();
     await page.setViewportSize({ width: 1280, height: 800 });
+    await goToStoreBuilderStep(page, 'Brand');
 
     // Capture the canonical renderer at both supported viewport sizes for every preset.
     // Attach the actual PNGs to the E2E report and assert that each preset produces
@@ -1037,12 +1044,14 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
       await anonymousContext.close();
     }
 
+    await goToStoreBuilderStep(page, 'Homepage');
     const heroSection = page.locator('.store-builder-section').first();
     await heroSection.locator('input[type="file"]').setInputFiles({
       name: 'commerce-hero.png', mimeType: 'image/png', buffer: storefrontTestPng
     });
     await expect(heroSection.locator('.store-builder-section-image-preview')).toBeVisible({ timeout: 15_000 });
 
+    await goToStoreBuilderStep(page, 'Pages & SEO');
     await page.getByLabel('New page title').fill('Our story');
     await page.getByLabel('Page URL slug').fill('our-story');
     await page.getByRole('button', { name: '＋ Add page' }).click();
@@ -1101,6 +1110,7 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
       bodyFont: (node as HTMLElement).style.getPropertyValue('--storefront-body-font')
     }));
     const editorContentPageClass = await editorContentPage.getAttribute('class');
+    await goToStoreBuilderStep(page, 'Review & publish');
     await expect(page.locator('.store-builder-save-status'))
       .toContainText('All changes saved privately', { timeout: 20_000 });
     await expect(page.locator('.store-builder-page-editor').last().getByLabel('Visible')).toBeChecked();
@@ -1111,14 +1121,19 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
     const namedBaseline = page.locator('.store-builder-version-history article').filter({ hasText: 'Northstar launch baseline' });
     await expect(namedBaseline).toBeVisible();
 
+    await goToStoreBuilderStep(page, 'Brand');
     await page.getByLabel('Store background').selectOption('warm');
+    await goToStoreBuilderStep(page, 'Review & publish');
     await expect(page.getByRole('button', { name: 'Publish design' })).toBeDisabled();
     await expect(page.locator('.store-builder-save-status'))
       .toContainText('All changes saved privately', { timeout: 20_000 });
     await page.reload();
+    await goToStoreBuilderStep(page, 'Brand');
     await expect(page.getByLabel('Store background')).toHaveValue('warm');
+    await goToStoreBuilderStep(page, 'Pages & SEO');
     await expect(page.locator('.store-builder-page-editor').last().getByLabel('Visible')).toBeChecked();
     await expectStoryPageInDraft();
+    await goToStoreBuilderStep(page, 'Review & publish');
     await expect(page.locator('.store-builder-version-history')).toContainText('Northstar launch baseline');
     const savedBaseline = page.locator('.store-builder-version-history article').filter({ hasText: 'Northstar launch baseline' });
     await savedBaseline.getByRole('button', { name: 'Compare' }).click();
@@ -1187,14 +1202,17 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
     const restoreResponse = await restoreRequest.response();
     expect(restoreResponse?.status()).toBeLessThan(400);
     await expect(page).toHaveURL(/\/store-builder\?.*restored=1/);
+    await goToStoreBuilderStep(page, 'Pages & SEO');
     await expect(page.locator('.store-builder-page-editor').last().getByLabel('Visible')).toBeChecked();
     await expect(page.getByLabel(/Store title/)).toHaveValue('Northstar official store');
     await expect(page.locator('.store-builder-page-editor').last().getByLabel('SEO title')).toHaveValue('Our story | Northstar');
     await expect(page.locator('.store-builder-page-editor').last().getByLabel('Allow search engines to index this page')).not.toBeChecked();
 
+    await goToStoreBuilderStep(page, 'Review & publish');
     await page.getByLabel('Publication name').fill('Northstar launch baseline');
     await page.getByRole('button', { name: 'Publish design' }).click();
     await expect(page).toHaveURL(/\/store-builder\?.*published=1/);
+    await goToStoreBuilderStep(page, 'Review & publish');
     await expect(page.locator('.store-builder-publication-history')).toContainText('Northstar launch baseline');
     expect(await readCommerceState(), 'theme edits and publication must not mutate catalogue, inventory, customers, orders, or payments').toEqual(commerceStateBeforeThemeChanges);
     await page.addInitScript(() => {
@@ -1272,18 +1290,22 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
 
     // Publish a second version, then roll the live storefront back to the first.
     await page.goto('/store-builder');
+    await goToStoreBuilderStep(page, 'Pages & SEO');
     await page.getByLabel(/Store title/).fill('Northstar temporary release');
+    await goToStoreBuilderStep(page, 'Review & publish');
     await expect(page.locator('.store-builder-save-status'))
       .toContainText('All changes saved privately', { timeout: 20_000 });
     await page.getByLabel('Publication name').fill('Temporary storefront release');
     await page.getByRole('button', { name: 'Publish design' }).click();
     await expect(page).toHaveURL(/\/store-builder\?.*published=1/);
+    await goToStoreBuilderStep(page, 'Review & publish');
     const olderRelease = page.locator('.store-builder-publication-history article')
       .filter({ hasText: 'Northstar launch baseline' });
     await expect(olderRelease).toBeVisible();
     await expect(olderRelease.getByRole('button', { name: 'Rollback live to this version' })).toBeEnabled();
     await olderRelease.getByRole('button', { name: 'Rollback live to this version' }).click();
     await expect(page).toHaveURL(/\/store-builder\?.*rolled_back=1/);
+    await goToStoreBuilderStep(page, 'Review & publish');
     await expect(page.locator('.store-builder-publication-history')).toContainText('Rollback');
     await page.goto('/s/' + workspaceSlug + '/main');
     await expect(page).toHaveTitle('Northstar official store');
@@ -1296,6 +1318,7 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
 
     await page.goto('/store-builder');
     await expect(page.getByRole('heading', { name: 'Store Builder', exact: true })).toBeVisible();
+    await goToStoreBuilderStep(page, 'Pages & SEO');
     const primaryEditorTitle = page.getByLabel('Store title');
     const originalTitle = await primaryEditorTitle.inputValue();
     const primaryRevisionToken = await page.locator('form.store-builder-form input[name="expected_state_json"]').inputValue();
@@ -1306,15 +1329,18 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
       await signIn(secondPage, ownerEmail);
       await secondPage.goto('/store-builder');
       await expect(secondPage.getByRole('heading', { name: 'Store Builder', exact: true })).toBeVisible();
+      await goToStoreBuilderStep(secondPage, 'Pages & SEO');
       const staleEditorTitle = secondPage.getByLabel('Store title');
       const staleRevisionToken = await secondPage.locator('form.store-builder-form input[name="expected_state_json"]').inputValue();
       expect(staleRevisionToken).toBe(primaryRevisionToken);
 
       await primaryEditorTitle.fill('Concurrent edit accepted from primary session');
+      await goToStoreBuilderStep(page, 'Review & publish');
       await expect(page.locator('.store-builder-save-status'))
         .toContainText('All changes saved privately', { timeout: 20_000 });
 
       await staleEditorTitle.fill('Stale concurrent edit must not persist');
+      await goToStoreBuilderStep(secondPage, 'Review & publish');
       await expect(secondPage.locator('.store-builder-save-status'))
         .toContainText('Editing conflict', { timeout: 20_000 });
       await expect(secondPage.locator('.store-builder-save-status'))
@@ -1345,7 +1371,9 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
 
       // Restore the editor's previous value so this isolated regression does
       // not leave synthetic draft content for the following browser scenario.
+      await goToStoreBuilderStep(page, 'Pages & SEO');
       await primaryEditorTitle.fill(originalTitle);
+      await goToStoreBuilderStep(page, 'Review & publish');
       await expect(page.locator('.store-builder-save-status'))
         .toContainText('All changes saved privately', { timeout: 20_000 });
     } finally {
