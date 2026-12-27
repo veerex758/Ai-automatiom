@@ -696,20 +696,27 @@ export default function StoreBuilderEditor({
         <div className="section-heading">
           <div>
             <p className="eyebrow">START QUICKLY</p>
-            <h2 id="store-starter-template-heading">Choose a complete store template</h2>
-            <p className="muted">Start with a ready-made homepage and useful page drafts, then add your real products, photos, contact details and business policies.</p>
+            <h2 id="store-starter-template-heading">Choose a storefront designed for your business</h2>
+            <p className="muted">Each starting point has its own visual direction, homepage structure and category-specific guidance. Choose the closest match; you can customise every section before publishing.</p>
           </div>
         </div>
         <div className="store-starter-template-grid">
           {STOREFRONT_STARTER_TEMPLATES.map((template) => (
             <article className={theme.starterTemplateId === template.id ? 'store-starter-template is-selected' : 'store-starter-template'} key={template.id}>
               <div className={'store-starter-template-art starter-art-' + template.id} aria-hidden="true">
-                <span /><strong /><i /><em />
+                <div className="starter-preview-topbar"><b /><i /><i /><i /></div>
+                <div className="starter-preview-hero">
+                  <div className="starter-preview-copy"><i /><strong /><span /><span /><em /></div>
+                  <div className="starter-preview-visual"><b /><i /><span /></div>
+                </div>
+                <div className="starter-preview-products"><i /><i /><i /></div>
               </div>
               <div className="store-starter-template-copy">
                 <strong>{template.name}</strong>
                 <small>{template.audience}</small>
                 <p>{template.description}</p>
+                <span className="store-starter-template-includes">{template.sections.filter((section) => section.enabled).length} homepage sections · {template.pages.length} draft pages</span>
+                <p className="store-starter-template-setup">{template.setupNote}</p>
               </div>
               <button
                 type="button"
