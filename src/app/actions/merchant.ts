@@ -14,6 +14,7 @@ import { createShipmentHandoffCodeHash } from '@/lib/logistics/handoff-otp';
 import { inspectProductImage, sanitizeProductImage, MAX_PRODUCT_IMAGE_BYTES, PRODUCT_MEDIA_BUCKET } from '@/lib/product-media';
 import { makeCatalogueSlug, normalizeProductCategory, parseProductTags } from '@/lib/catalogue-taxonomy';
 import { parseProductVariantOptions } from '@/lib/catalogue-options';
+import { verifyStorefrontThemeMediaOwnership } from '@/lib/storefront-media-ownership';
 import {
   createStorefrontThemeRevisionSettings,
   getStorefrontDraftTheme,
@@ -23,41 +24,14 @@ import {
   publishStorefrontThemeSettings,
   restoreStorefrontThemeRevisionSettings,
   summarizeStorefrontThemeChanges,
-  updateStorefrontThemeSettings,
-  getStorefrontThemeAssetIds,
-  type StorefrontTheme
+  updateStorefrontThemeSettings
 } from '@/lib/storefront-theme';
 
 function field(formData: FormData, name: string) {
   return String(formData.get(name) ?? '').trim();
 }
 
-type StorefrontMediaVerification =
-  | { ok: true }
-  | { ok: false; reason: 'unavailable' | 'hero_missing' | 'asset_missing' };
 
-async function verifyStorefrontThemeMediaOwnership(
-  commerceAdmin: ReturnType<typeof createCommerceAdminClient>,
-  workspaceId: string,
-  storeId: string,
-  theme: StorefrontTheme
-): Promise<StorefrontMediaVerification> {
-  const heroSection = theme.sections.find((section) => section.type === 'hero' && section.enabled);
-  if (!heroSection?.imageAssetId) return { ok: false, reason: 'hero_missing' };
-
-  const folder = workspaceId + '/' + storeId;
-  const { data: uploadedAssets, error } = await commerceAdmin.storage
-    .from('commerce-storefront-media')
-    .list(folder, { limit: 100 });
-  if (error || !uploadedAssets) return { ok: false, reason: 'unavailable' };
-
-  const ownedAssetIds = new Set(uploadedAssets.map((asset) => asset.name));
-  if (!ownedAssetIds.has(heroSection.imageAssetId)) return { ok: false, reason: 'hero_missing' };
-  if (getStorefrontThemeAssetIds(theme).some((assetId) => !ownedAssetIds.has(assetId))) {
-    return { ok: false, reason: 'asset_missing' };
-  }
-  return { ok: true };
-}
 
 function parseShippingWeight(value: string): number | null | undefined {
   if (!value) return null;
