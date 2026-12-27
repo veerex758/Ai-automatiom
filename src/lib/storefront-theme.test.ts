@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   DEFAULT_STOREFRONT_THEME,
   STOREFRONT_STARTER_TEMPLATES,
+  STOREFRONT_STARTER_TEMPLATE_VISUALS,
   applyStorefrontStarterTemplate,
   createStorefrontSection,
   saveStorefrontThemeVariant,
@@ -441,6 +442,18 @@ describe('storefront theme settings', () => {
       ...DEFAULT_STOREFRONT_THEME,
       accent: 'url(javascript:alert(1))'
     }))).toBeNull();
+
+    const previewImageUrl = STOREFRONT_STARTER_TEMPLATE_VISUALS['everyday-retail'].imageUrl;
+    expect(parseStorefrontTheme({
+      ...DEFAULT_STOREFRONT_THEME,
+      seo: { ...DEFAULT_STOREFRONT_THEME.seo, openGraphImageUrl: previewImageUrl }
+    })).toBeNull();
+    expect(parseStorefrontTheme({
+      ...DEFAULT_STOREFRONT_THEME,
+      pages: DEFAULT_STOREFRONT_THEME.pages.map((page, index) => index === 0
+        ? { ...page, openGraphImageUrl: previewImageUrl }
+        : page)
+    })).toBeNull();
   });
   it('validates SEO metadata, indexing settings and safe store redirects', () => {
     const theme = {
