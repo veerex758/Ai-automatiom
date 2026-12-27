@@ -886,14 +886,15 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
     await expect(page).toHaveURL(/\/store-builder\?store=.*&created=1$/, { timeout: 15_000 });
     await expect(page.getByRole('heading', { name: 'Store Builder', exact: true })).toBeVisible();
     await expect(page.getByText('Store created. Your Store Builder is ready: customise the design and save it as a private draft.')).toBeVisible();
-    await expect(page.getByRole('heading', { name: 'Choose a complete store template' })).toBeVisible();
+    await page.getByRole('button', { name: /Choose a starter template/ }).click();
+    await expect(page.getByRole('heading', { name: 'Choose a storefront designed for your business' })).toBeVisible();
     const templateCards = page.locator('article.store-starter-template');
-    await expect(templateCards).toHaveCount(3);
+    await expect(templateCards).toHaveCount(8);
     const templateControls = await templateCards.locator('button').evaluateAll((buttons) => buttons.map((button) => ({
       accessibleName: button.textContent?.trim() || button.getAttribute('aria-label') || '',
       pressedState: button.getAttribute('aria-pressed')
     })));
-    expect(templateControls).toHaveLength(3);
+    expect(templateControls).toHaveLength(8);
     expect(templateControls.every((control) => control.accessibleName.length > 0 && control.pressedState === 'false')).toBe(true);
 
     const originalViewport = page.viewportSize() ?? { width: 1280, height: 800 };
@@ -907,11 +908,15 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
     const foodTemplate = page.locator('article.store-starter-template').filter({ hasText: 'Food & Grocery' });
     await foodTemplate.getByRole('button', { name: 'Use this template' }).click();
     await expect(page.getByText('Stock up on what you need.', { exact: true }).first()).toBeVisible();
-    await expect(page.getByText('All changes saved privately', { exact: true })).toBeVisible({ timeout: 15_000 });
+    await page.getByRole('button', { name: 'Go to step: Review & publish' }).click();
+    const saveStatus = page.getByRole('status').filter({ hasText: 'All changes saved privately' });
+    await expect(saveStatus).toBeVisible({ timeout: 15_000 });
     await page.reload();
+    await page.getByRole('button', { name: /Choose a starter template/ }).click();
     const restoredFoodTemplate = page.locator('article.store-starter-template').filter({ hasText: 'Food & Grocery' });
     await expect(restoredFoodTemplate.getByRole('button', { name: 'Apply again' })).toHaveAttribute('aria-pressed', 'true');
-    await expect(page.getByText('All changes saved privately', { exact: true })).toBeVisible();
+    await page.getByRole('button', { name: 'Go to step: Review & publish' }).click();
+    await expect(page.getByRole('status').filter({ hasText: 'All changes saved privately' })).toBeVisible();
 
     await page.goto('/stores');
     const storeRow = page.locator('.store-row').filter({ hasText: storeName });
