@@ -266,7 +266,8 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
     await page.getByRole('button', { name: 'Cancel trial' }).click();
     await expect(page).toHaveURL(/\/billing\?trial_cancelled=1$/);
     await expect(page.getByText('Your trial was cancelled. Your workspace is now on the Free plan.')).toBeVisible();
-    await expect(page.getByText('FREE', { exact: true })).toBeVisible();
+    const currentSubscription = page.locator('.surface-card').filter({ has: page.getByRole('heading', { name: 'Current subscription', exact: true }) });
+    await expect(currentSubscription.locator('.metric-grid').getByText('FREE', { exact: true })).toBeVisible();
   });
 
   test('merchant can switch businesses without mixing data or AI conversations', async ({ page }) => {
