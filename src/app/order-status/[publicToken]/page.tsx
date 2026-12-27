@@ -6,6 +6,7 @@ import { formatMinorAmount } from '@/lib/money';
 import GuestPaymentRetry from './guest-payment-retry';
 import DeliveryHandoffCode from './delivery-handoff-code';
 import ReviewSubmission from '@/components/marketing/review-submission';
+import CustomerReferralCode from '@/components/marketing/customer-referral-code';
 
 export const dynamic = 'force-dynamic';
 export const metadata = { robots: { index: false, follow: false } };
@@ -135,6 +136,8 @@ export default async function GuestOrderStatusPage({ params }: Props) {
           <p className="notice-info">Payment is confirmed. Shipment details will appear when your seller or supplier dispatches the parcel.</p>
         ) : null}
         {reviewCandidates.length ? <ReviewSubmission publicToken={publicToken} candidates={reviewCandidates} /> : null}
+        {order.payment_status==='paid'&&shipments.some((shipment)=>shipment.status==='delivered')
+          ? <CustomerReferralCode publicToken={publicToken} storeName="this store" /> : null}
         {order.payment_status === 'pending' ? (
           <p className="notice-info">Payment confirmation may take a moment. Refresh this page to check for an update. Do not pay again while this payment is pending.</p>
         ) : order.payment_status === 'paid' ? (
