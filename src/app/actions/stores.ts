@@ -24,6 +24,22 @@ export async function createStoreAction(formData: FormData) {
     redirect('/stores?error=invalid');
   }
 
+  // Give the merchant an immediate, specific duplicate-slug response. The
+  // unique database constraint below remains authoritative for concurrent submits.
+  const { data: matchingStore, error: slugLookupError } = await supabase
+    .from('commerce_stores')
+    .select('id')
+    .eq('workspace_id', workspace.id)
+    .eq('slug', slug)
+    .maybeSingle();
+  if (slugLookupError) {
+    console.error('[commerce:create-store] slug preflight failed', {
+      code: slugLookupError.code ?? 'unknown'
+    });
+    redirect('/stores?error=save');
+  }
+  if (matchingStore) redirect('/stores?error=duplicate');
+
   const { error } = await supabase.from('commerce_stores').insert({
     workspace_id: workspace.id,
     name,
