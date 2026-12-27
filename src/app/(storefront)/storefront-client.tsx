@@ -580,6 +580,11 @@ export default function StorefrontClient({ catalog }: Props) {
           idempotency_key: key,
           transactional_sms_opt_in: transactionalSmsOptIn,
           ...(growthCartSessionId ? { growth_cart_session_id: growthCartSessionId } : {}),
+          ...(window.localStorage.getItem('commerce-analytics-consent')==='granted'
+            && window.sessionStorage.getItem('commerce-marketing-session')
+            && /^[0-9a-f-]{36}$/i.test(window.sessionStorage.getItem('commerce-marketing-session')!)
+            ? { growth_visitor_id: window.sessionStorage.getItem('commerce-marketing-session') }
+            : {}),
           ...(couponApplied && couponCode ? { coupon_code: couponCode } : {}),
           ...(window.sessionStorage.getItem(`commerce-ref:${catalog.workspace.slug}:${catalog.store.slug}`)
             ? { attribution_token: window.sessionStorage.getItem(`commerce-ref:${catalog.workspace.slug}:${catalog.store.slug}`) }
