@@ -167,3 +167,48 @@ test('campaign assistant rejects invalid input before any provider call', async 
   });
   expect(response.status()).toBe(400);
 });
+
+
+test('Phase 3 recovery and referral endpoints reject malformed capability tokens', async ({ request }) => {
+  const recovery = await request.get('/recover/not-a-recovery-token');
+  expect(recovery.status()).toBe(404);
+
+  const restore = await request.get('/api/growth/cart-sessions/restore?token=bad');
+  expect(restore.status()).toBe(400);
+
+  const unsubscribe = await request.post('/api/growth/cart-sessions/preferences', {
+    data: { token: 'bad', channel: 'email' }
+  });
+  expect(unsubscribe.status()).toBe(400);
+
+  const referral = await request.post('/api/growth/referral-codes', {
+    data: { public_token: 'bad' }
+  });
+  expect(referral.status()).toBe(400);
+
+  const referralRedirect = await request.get('/r/not-a-referral-code');
+  expect(referralRedirect.status()).toBe(404);
+});
+
+test('saved-cart reminder requires explicit channel consent', async ({ request }) => {
+  const response = await request.post('/api/growth/cart-sessions', {
+    data: {
+      workspace_slug: 'phase3-test',
+      store_slug: 'main',
+      session_id: 'fa270000-0000-4000-8000-000000000601',
+      customer: { name: 'Test Customer', email: 'test@example.invalid', phone: '+2348000000000' },
+      email_opt_in: false,
+      sms_opt_in: false,
+      items: [{ variant_id: 'fa270000-0000-4000-8000-000000000602', quantity: 1 }]
+    }
+  });
+  expect(response.status()).toBe(400);
+});
+
+test('Phase 4 public feed validates its store path and does not expose private API routes', async ({ request }) => {
+  const feed = await request.get('/feeds/google-merchant/bad%2Fslug/main');
+  expect([400, 404]).toContain(feed.status());
+
+  const adminFeedApi = await request.get('/api/growth/campaign-assist');
+  expect([405, 404]).toContain(adminFeedApi.status());
+});
