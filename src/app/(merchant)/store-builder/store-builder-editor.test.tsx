@@ -5,7 +5,7 @@ import { createElement } from 'react';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import StoreBuilderEditor from './store-builder-editor';
 import { autosaveStorefrontThemeDraftAction, saveNamedStorefrontThemeRevisionAction } from '@/app/actions/merchant';
-import { DEFAULT_STOREFRONT_THEME } from '@/lib/storefront-theme';
+import { applyStorefrontStarterTemplate, DEFAULT_STOREFRONT_THEME, STOREFRONT_STARTER_TEMPLATES, STOREFRONT_STARTER_TEMPLATE_VISUALS } from '@/lib/storefront-theme';
 
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ refresh: vi.fn() })
@@ -64,6 +64,17 @@ afterEach(() => {
 });
 
 describe('Store Builder editor', () => {
+  it('keeps demonstration photography in template previews only, never in applied merchant themes', () => {
+    expect(Object.keys(STOREFRONT_STARTER_TEMPLATE_VISUALS)).toHaveLength(8);
+    for (const template of STOREFRONT_STARTER_TEMPLATES) {
+      const visual = STOREFRONT_STARTER_TEMPLATE_VISUALS[template.id];
+      expect(visual.imageUrl).toMatch(/^https:\/\/images\.unsplash\.com\//);
+      const applied = applyStorefrontStarterTemplate(DEFAULT_STOREFRONT_THEME, template.id);
+      expect(JSON.stringify(applied)).not.toContain(visual.imageUrl);
+      expect(applied.sections.every((section) => !section.imageAssetId && !(section.galleryAssetIds?.length))).toBe(true);
+    }
+  });
+
   it('renders a clear start step and opens brand controls from the guided navigation', () => {
     render(<StoreBuilderEditor {...baseProps} />);
     expect(screen.getByRole('heading', { name: 'How would you like to build your store?' })).toBeTruthy();
