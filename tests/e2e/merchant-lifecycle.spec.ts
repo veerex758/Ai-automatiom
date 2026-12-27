@@ -1348,6 +1348,51 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
       await expect(mainStoreRow.getByRole('button', { name: 'Pause storefront', exact: true })).toBeVisible();
     }
 
+    // Exercise the public customer path with the real persisted merchant fixture.
+    // Discovery visibility is opt-in and is enabled through the owner-authorised RPC.
+    const { data: publicStore, error: publicStoreError } = await admin!
+      .from('commerce_stores')
+      .select('id')
+      .eq('workspace_id', workspaceId)
+      .eq('slug', 'main')
+      .single();
+    expect(publicStoreError).toBeNull();
+    expect(publicStore).toBeTruthy();
+
+    const publishableKey = process.env.NEXT_PUBLIC_COMMERCE_SUPABASE_PUBLISHABLE_KEY;
+    expect(publishableKey).toBeTruthy();
+    const ownerClient = createClient(supabaseUrl, publishableKey!, {
+      auth: { autoRefreshToken: false, persistSession: false }
+    });
+    const { error: ownerSignInError } = await ownerClient.auth.signInWithPassword({
+      email: ownerEmail,
+      password
+    });
+    expect(ownerSignInError).toBeNull();
+    const { error: discoveryOptInError } = await (ownerClient as unknown as SupabaseClient).rpc(
+      'set_commerce_store_discovery_opt_in',
+      { p_workspace_id: workspaceId, p_store_id: publicStore!.id, p_enabled: true }
+    );
+    expect(discoveryOptInError).toBeNull();
+
+    await page.goto('/discover');
+    await expect(page.getByRole('heading', { name: 'Find something worth buying.', exact: true })).toBeVisible();
+    await page.getByRole('link', { name: productTitle, exact: true }).click();
+    await expect(page).toHaveURL(new RegExp('/p/' + workspaceSlug + '/main/'));
+    await expect(page.getByRole('heading', { name: productTitle, exact: true })).toBeVisible();
+    await page.getByRole('button', { name: 'Add to cart', exact: true }).click();
+    await expect(page).toHaveURL('/s/' + workspaceSlug + '/main#checkout');
+    await expect(page.getByText('Your cart · 1')).toBeVisible({ timeout: 15_000 });
+    const cartKey = 'commerce-cart:' + workspaceSlug + ':main';
+    const publicJourneyCart = await page.evaluate((key) => window.localStorage.getItem(key), cartKey);
+    expect(publicJourneyCart).toBeTruthy();
+    expect(Object.values(JSON.parse(publicJourneyCart!))).toContain(1);
+
+    // Isolate the existing storefront-search and multi-add assertions below.
+    await page.evaluate((key) => window.localStorage.removeItem(key), cartKey);
+    await page.reload();
+    await expect(page.getByText('Your cart · 1')).toHaveCount(0);
+
     await page.goto('/s/' + workspaceSlug + '/main');
     await expect(page.getByRole('heading', { name: 'Available products', exact: true })).toBeVisible();
     let productCard = page.locator('.storefront-product-card').filter({ hasText: productTitle });
