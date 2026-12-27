@@ -69,7 +69,7 @@ describe('Store Builder editor', () => {
     expect(screen.getByRole('heading', { name: 'How would you like to build your store?' })).toBeTruthy();
     expect(screen.getByRole('button', { name: /Build with Commerce AI/ })).toBeTruthy();
     expect(screen.getByRole('button', { name: /Choose a starter template/ })).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Choose a starter template' }));
+    fireEvent.click(screen.getByRole('button', { name: /Choose a starter template/ }));
     expect(screen.getByRole('heading', { name: 'Choose a complete store template' })).toBeTruthy();
     openStep('Brand');
     expect(screen.getByRole('heading', { name: 'Store Builder' })).toBeTruthy();
@@ -81,7 +81,7 @@ describe('Store Builder editor', () => {
 
   it('shows photographic storefront mockups and uses the selected template image in the live preview', () => {
     const { container } = render(<StoreBuilderEditor {...baseProps} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Choose a starter template' }));
+    fireEvent.click(screen.getByRole('button', { name: /Choose a starter template/ }));
 
     expect(container.querySelectorAll('.starter-storefront-preview')).toHaveLength(8);
     expect(container.querySelectorAll('.starter-storefront-preview-hero')).toHaveLength(8);

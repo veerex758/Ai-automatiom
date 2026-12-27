@@ -381,6 +381,7 @@ describe('storefront theme settings', () => {
       const visual = STOREFRONT_STARTER_TEMPLATE_VISUALS[template.id];
       expect(visual.imageUrl).toMatch(/^https:\/\/images\.unsplash\.com\/photo-/);
       expect(visual.imageAlt.length).toBeGreaterThan(12);
+      expect(visual.previewTitle.length).toBeGreaterThan(8);
       expect(visual.photographer.length).toBeGreaterThan(2);
       expect(visual.sourceUrl).toMatch(/^https:\/\/unsplash\.com\/photos\//);
     }

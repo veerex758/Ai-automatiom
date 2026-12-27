@@ -720,7 +720,7 @@ export default function StoreBuilderEditor({
                   >
                     <div className="starter-storefront-preview-copy">
                       <small>THE COLLECTION</small>
-                      <strong>{template.heroTitle}</strong>
+                      <strong>{STOREFRONT_STARTER_TEMPLATE_VISUALS[template.id].previewTitle}</strong>
                       <span>Shop now ↗</span>
                     </div>
                   </div>
