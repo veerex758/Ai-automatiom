@@ -12,6 +12,14 @@ insert into public.commerce_workspace_members(workspace_id,user_id,role)
 values
 ('d6600000-0000-4000-8000-000000000101','d6600000-0000-4000-8000-000000000001','owner'),
 ('d6600000-0000-4000-8000-000000000101','d6600000-0000-4000-8000-000000000002','staff');
+-- This fixture models a multi-store merchant, so obtain the Growth entitlement through the trial RPC.
+set local role authenticated;
+select set_config('request.jwt.claim.sub','d6600000-0000-4000-8000-000000000001',true);
+select set_config('request.jwt.claims','{"sub":"d6600000-0000-4000-8000-000000000001","role":"authenticated","aud":"authenticated"}',true);
+select public.start_commerce_subscription_trial(
+  'd6600000-0000-4000-8000-000000000101','growth'
+);
+reset role;
 insert into public.commerce_stores(id,workspace_id,name,slug,status)
 values
 ('d6600000-0000-4000-8000-000000000201','d6600000-0000-4000-8000-000000000101','Main Store','main','draft'),
