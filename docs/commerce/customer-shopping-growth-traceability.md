@@ -14,6 +14,26 @@
 4. **Do not apply these migrations to the connected database yet.** The repository and database migration histories must first be reconciled, including the existing later-dated migration already applied to the connected project. Confirm the environment boundary (Preview/Production sharing) and migration ordering, then rehearse against a disposable database.
 5. PR #62's last successful Database CI for the audited commit passed. Application CI for that commit was still running at the time this register was written. No provider sandbox purchase, live logistics test, notification delivery test, production migration, merge or production deployment is evidenced.
 
+## Migration-history reconciliation detail
+
+A file-name/version comparison was performed against the repository's 86 migration files:
+
+| Environment | Recorded DB migrations | Exact repository version matches | Same migration name, different timestamp | Repository files absent from DB history by name | DB-only history entries |
+|---|---:|---:|---:|---:|---:|
+| Connected `commerce-platform` project | 42 | 37 | 5 | 39 | 0 |
+| `commerce-migration-rehearsal` project | 53 | 37 | 16 | 33 | 1 |
+
+The connected project’s five timestamp mismatches are:
+- `commerce_delivery_rate_rpc_invoker_security`: DB `20261217231535`, repository `20261217061000`.
+- `commerce_product_taxonomy`: DB `20261217231538`, repository `20261217110000`.
+- `commerce_ai_assist_rate_limit`: DB `20261217231541`, repository `20261217143000`.
+- `commerce_storefront_media`: DB `20261217231545`, repository `20261217150000`.
+- `commerce_ai_conversation_history`: DB `20261227092117`, repository `20261224180000`.
+
+The rehearsal project contains equivalent-name version drift for those features and additional later migrations, including business operations, accounting, inventory operations and AI catalogue approvals, under different timestamps. It also contains the database-only `rehearsal_validate_restored_constraints` migration.
+
+**Interpretation:** local clean-reset CI proves that the repository's own 86-file migration chain can be applied to a fresh disposable local database. It does not prove that this chain can safely be pushed onto either already-migrated remote project. A direct `db push` could duplicate schema effects, skip expected dependencies or produce an inaccurate migration ledger. Reconcile actual SQL definitions, migration contents and intended environment history before any remote migration operation. Do not resolve mismatches by blindly inserting history rows, renaming existing migrations, or applying only the six customer-growth migrations.
+
 ## Migration map
 
 | Migration | Intended capability | Connected database state |
