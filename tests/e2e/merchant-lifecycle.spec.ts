@@ -1066,6 +1066,14 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
       await anonymousContext.close();
     }
 
+    await goToStoreBuilderStep(page, 'Review & publish');
+    await expect(page.locator('.store-builder-save-status'))
+      .toContainText('All changes saved privately', { timeout: 20_000 });
+    await page.getByLabel('Publication name').fill('Image-less release must be blocked');
+    await page.getByRole('button', { name: 'Publish design' }).click();
+    await expect(page).toHaveURL(/\\/store-builder\\?.*error=hero_image_required/);
+    await expect(page.getByText(/Upload your own hero image in Homepage settings before publishing/)).toBeVisible();
+
     await goToStoreBuilderStep(page, 'Homepage');
     const heroSection = page.locator('.store-builder-section').first();
     await heroSection.locator('input[type="file"]').setInputFiles({
