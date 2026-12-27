@@ -106,6 +106,7 @@ export default async function StoresPage({ searchParams }: Props) {
       {params.error === 'unpublish' ? <p className="notice-error">The store could not be unpublished. Please retry.</p> : null}
       {params.error === 'permission' ? <p className="notice-error">Only owners and admins can create stores or change publication status.</p> : null}
       {params.error === 'store_limit' ? <p className="notice-error">Your current Commerce plan has reached its store allowance. Change your plan before creating another store.</p> : null}
+      {params.error === 'subscription_restricted' ? <p className="notice-error">This workspace subscription is restricted. Reactivate billing before adding stores.</p> : null}
       {params.error === 'duplicate' ? <p className="notice-error">That store URL is already in use in this workspace. Choose another slug.</p> : null}
       {params.error === 'save' || params.error === 'invalid' ? <p className="notice-error">That store name or address could not be saved.</p> : null}
       {params.published === '1' ? <p className="notice-success">Your storefront is live.</p> : null}
