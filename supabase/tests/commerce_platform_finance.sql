@@ -11,6 +11,9 @@ declare
   v_credits bigint;
   v_rejected boolean := false;
   v_expected_count integer;
+  v_store_user uuid := 'f8800000-0000-4000-8000-000000000001';
+  v_store_workspace uuid := 'f8800000-0000-4000-8000-000000000101';
+  v_store_count integer;
 begin
   if not exists(
     select 1 from public.commerce_subscription_plans
@@ -76,6 +79,42 @@ begin
     or has_function_privilege('anon','public.cancel_commerce_subscription_trial(uuid)','EXECUTE')
     or not has_function_privilege('authenticated','public.cancel_commerce_subscription_trial(uuid)','EXECUTE') then
     raise exception 'Trial cancellation RPC is missing or has unsafe grants';
+  end if;
+
+  if not exists(
+    select 1 from public.commerce_plan_entitlements
+    where plan_code='free' and entitlement_key='stores' and is_enabled=true and limit_value is null
+  ) then
+    raise exception 'Free plan must not impose a numeric store allowance without an approved policy';
+  end if;
+
+  insert into auth.users(id,aud,role,email,encrypted_password,email_confirmed_at,raw_app_meta_data,raw_user_meta_data,created_at,updated_at)
+  values (v_store_user,'authenticated','authenticated','commerce-free-multi-store@example.invalid','',now(),
+    '{"provider":"email","providers":["email"]}','{}',now(),now())
+  on conflict (id) do nothing;
+
+  insert into public.commerce_workspaces(id,name,slug,created_by,default_currency)
+  values(v_store_workspace,'Free multi-store regression','free-multi-store-regression',v_store_user,'NGN');
+
+  insert into public.commerce_workspace_members(workspace_id,user_id,role)
+  values(v_store_workspace,v_store_user,'owner');
+
+  if not exists(
+    select 1 from public.commerce_subscriptions
+    where workspace_id=v_store_workspace and plan_code='free' and status='free'
+  ) then
+    raise exception 'New workspace must receive the default Free subscription';
+  end if;
+
+  insert into public.commerce_stores(workspace_id,name,slug,status)
+  values
+    (v_store_workspace,'First store','first-store','draft'),
+    (v_store_workspace,'Second store','second-store','draft');
+
+  select count(*) into v_store_count
+  from public.commerce_stores where workspace_id=v_store_workspace;
+  if v_store_count<>2 then
+    raise exception 'Free plan store creation should not be blocked by an unapproved numeric cap; found % stores',v_store_count;
   end if;
 
   if not exists(
