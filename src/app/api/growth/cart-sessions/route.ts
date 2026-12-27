@@ -79,6 +79,7 @@ export async function POST(request:Request){
     return NextResponse.json({
       ok:true,
       cart_session_id:data.cart_session_id,
+      recovery_token:token,
       recovery_enabled:data.recovery_enabled===true,
       recovery_scheduled_at:data.recovery_scheduled_at??null,
       message:data.recovery_enabled===true
