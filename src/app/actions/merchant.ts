@@ -536,6 +536,11 @@ export async function publishStorefrontThemeAction(formData: FormData) {
   const draftValue = isActionRecord(channel.settings) && isActionRecord(channel.settings.storefrontDrafts)
     ? channel.settings.storefrontDrafts[store.id] : null;
   const draftTheme = parseStorefrontThemeJson(JSON.stringify(draftValue));
+  if (!draftTheme) redirect('/store-builder?store=' + encodeURIComponent(store.slug) + '&error=no_draft');
+  const heroSection = draftTheme.sections.find((section) => section.type === 'hero' && section.enabled);
+  if (!heroSection?.imageAssetId) {
+    redirect('/store-builder?store=' + encodeURIComponent(store.slug) + '&error=hero_image_required');
+  }
   const changeSummary = draftTheme
     ? summarizeStorefrontThemeChanges(getStorefrontTheme(channel.settings, store.id), draftTheme)
     : [];
