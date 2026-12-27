@@ -99,6 +99,9 @@ export async function GET(request:Request){
         suppressed++;
         continue;
       }
+      if (!address || !address.phone) {
+        throw new Error('invalid_contact');
+      }
       const phone=normalizeNigerianPhoneForTermii(address.phone);
       const orderUrl=new URL('/order-status/'+encodeURIComponent(order.public_token),getCommerceSiteUrl()).toString();
       const message=messageFor(job.notification_type,order.order_number,orderUrl);
