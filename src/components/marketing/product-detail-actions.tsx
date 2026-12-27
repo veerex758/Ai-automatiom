@@ -7,7 +7,7 @@ type Variant = { id: string; title: string; price_minor: number; currency: strin
 type Props = {
   workspaceSlug: string; storeSlug: string; storeName: string;
   productSlug: string; productTitle: string; productDescription: string | null;
-  variants: Variant[]; publicUrl: string;
+  variants: Variant[]; publicUrl: string; referralCode?: string;
 };
 
 export default function ProductDetailActions(props: Props) {
@@ -67,7 +67,7 @@ export default function ProductDetailActions(props: Props) {
       ) : <p className="notice-info">This item is currently unavailable.</p>}
       <button type="button" className="primary-button full-width" disabled={!selected?.in_stock} onClick={addToCart}>Add to cart</button>
       {message ? <p role="status">{message}</p> : null}
-      <Link className="secondary-button full-width" href={storePath+(typeof window!=='undefined'&&new URLSearchParams(window.location.search).get('referral_code')?'?referral_code='+encodeURIComponent(new URLSearchParams(window.location.search).get('referral_code')??''):'')}>Visit {props.storeName}</Link>
+      <Link className="secondary-button full-width" href={storePath+(props.referralCode?'?referral_code='+encodeURIComponent(props.referralCode):'')}>Visit {props.storeName}</Link>
       <ShareActions url={props.publicUrl} title={props.productTitle} description={props.productDescription ?? undefined} />
     </div>
   );
