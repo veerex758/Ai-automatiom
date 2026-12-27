@@ -59,12 +59,13 @@ as $fn$
           case when lower(coalesce(c.name,p.category,''))=lower(qi.q) then 2.5 else 0.0 end +
           ts_rank_cd(
             setweight(to_tsvector('simple',coalesce(p.title,'')),'A') ||
-            setweight(to_tsvector('simple',coalesce(c.name,p.category,'')),'B') ||
+            setweight(to_tsvector('simple',coalesce(p.category,'')),'B') ||
             setweight(to_tsvector('simple',coalesce(array_to_string(p.tags,' '),'')),'B') ||
-            setweight(to_tsvector('simple',coalesce(s.name,'')),'C') ||
             setweight(to_tsvector('simple',coalesce(p.description,'')),'D'),
             qi.tsq,32
-          )
+          ) +
+          case when coalesce(c.name,'') ilike '%'||qi.q||'%' then 0.75 else 0.0 end +
+          case when s.name ilike '%'||qi.q||'%' then 0.50 else 0.0 end
       end as relevance,
       (select count(*)::integer from public.commerce_marketing_events me
         where me.workspace_id=p.workspace_id and me.store_id=s.id and me.product_id=p.id
@@ -92,9 +93,8 @@ as $fn$
       and (qi.q is null
         or (
           setweight(to_tsvector('simple',coalesce(p.title,'')),'A') ||
-          setweight(to_tsvector('simple',coalesce(c.name,p.category,'')),'B') ||
+          setweight(to_tsvector('simple',coalesce(p.category,'')),'B') ||
           setweight(to_tsvector('simple',coalesce(array_to_string(p.tags,' '),'')),'B') ||
-          setweight(to_tsvector('simple',coalesce(s.name,'')),'C') ||
           setweight(to_tsvector('simple',coalesce(p.description,'')),'D')
         ) @@ qi.tsq
         or p.title ilike '%'||qi.q||'%'
