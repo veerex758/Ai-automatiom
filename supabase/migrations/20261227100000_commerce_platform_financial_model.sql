@@ -27,7 +27,7 @@ create table if not exists public.commerce_subscription_plans (
 insert into public.commerce_subscription_plans
   (plan_code,display_name,currency,monthly_price_minor,annual_price_minor,product_limit,trial_days,is_custom_priced)
 values
-  ('free','Free','NGN',0,0,10,0,false),
+  ('free','Free','NGN',0,0,null,0,false),
   ('starter','Starter','NGN',750000,7500000,100,14,false),
   ('growth','Growth','NGN',2000000,20000000,1000,14,false),
   ('pro','Pro','NGN',5000000,50000000,null,14,false),
@@ -56,7 +56,7 @@ create table if not exists public.commerce_plan_entitlements (
 
 insert into public.commerce_plan_entitlements(plan_code,entitlement_key,is_enabled,limit_value,limit_unit,notes) values
   ('free','stores',true,null,'stores','No numeric store allowance is approved; do not restrict store creation until a customer-facing limit is formally approved.'),
-  ('free','products',true,10,'products','Approved Free plan maximum: 10 products.'),
+  ('free','products',true,null,'products','No numeric catalogue allowance is approved; do not restrict product creation until a customer-facing limit is formally approved.'),
   ('free','basic_inventory',true,null,null,'Basic inventory.'),
   ('free','basic_order_management',true,null,null,'Basic order management.'),
   ('free','basic_customer_management',true,null,null,'Basic customer management.'),
