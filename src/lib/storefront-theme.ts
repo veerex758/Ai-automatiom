@@ -1,6 +1,72 @@
 export type StorefrontThemePreset = 'atelier' | 'studio' | 'market' | 'luxe' | 'bold' | 'nature';
 export type StorefrontStarterTemplateId = 'everyday-retail' | 'fashion-lifestyle' | 'food-grocery' | 'beauty-skincare' | 'electronics-gadgets' | 'home-living' | 'jewellery-accessories' | 'books-stationery';
 
+export type StorefrontStarterTemplateVisual = {
+  imageUrl: string;
+  imageAlt: string;
+  photographer: string;
+  sourceUrl: string;
+};
+
+const unsplashPhoto = (photoId: string) =>
+  `https://images.unsplash.com/${photoId}?auto=format&fit=crop&w=1800&q=82`;
+
+/**
+ * Photography is illustrative starter-theme atmosphere, not merchant product
+ * media. The merchant's own uploaded hero image always takes precedence.
+ * The source pages are published under the Unsplash License.
+ */
+export const STOREFRONT_STARTER_TEMPLATE_VISUALS: Record<StorefrontStarterTemplateId, StorefrontStarterTemplateVisual> = {
+  'everyday-retail': {
+    imageUrl: unsplashPhoto('photo-1740803292374-1b167c1558b1'),
+    imageAlt: 'A curated kitchenware and home-appliance retail display',
+    photographer: 'Zoshua Colah',
+    sourceUrl: 'https://unsplash.com/photos/a-room-filled-with-lots-of-different-types-of-microwaves-q2Cri6LS8iI'
+  },
+  'fashion-lifestyle': {
+    imageUrl: unsplashPhoto('photo-1643935242152-bccdddd3b816'),
+    imageAlt: 'A boutique rail displaying carefully styled clothing',
+    photographer: 'Adiel Gavish',
+    sourceUrl: 'https://unsplash.com/photos/a-bunch-of-clothes-hanging-on-a-rack-7E-bTt8i28k'
+  },
+  'food-grocery': {
+    imageUrl: unsplashPhoto('photo-1775830443507-2a047e6eb49a'),
+    imageAlt: 'Fresh fruit and vegetables arranged in a grocery market',
+    photographer: 'Lucy Davis',
+    sourceUrl: 'https://unsplash.com/photos/fresh-produce-displayed-in-a-grocery-store-kp_-_J3m8G8'
+  },
+  'beauty-skincare': {
+    imageUrl: unsplashPhoto('photo-1771519902689-0a5c7be8efe6'),
+    imageAlt: 'A clean, colourful arrangement of skincare and body-care bottles',
+    photographer: 'Andrew Davies',
+    sourceUrl: 'https://unsplash.com/photos/three-colorful-pump-bottles-with-a-flower-EcatBSsexsw'
+  },
+  'electronics-gadgets': {
+    imageUrl: unsplashPhoto('photo-1564286026068-768c72de7855'),
+    imageAlt: 'Wireless headphones and a smartphone arranged for a product shoot',
+    photographer: "I'm Zion",
+    sourceUrl: 'https://unsplash.com/photos/gray-and-black-headphones-beside-smartphone-Ww66l0QjKdA'
+  },
+  'home-living': {
+    imageUrl: unsplashPhoto('photo-1768904228330-62196a0171d6'),
+    imageAlt: 'A modern neutral living room with furniture and artwork',
+    photographer: 'Puscas Adryan',
+    sourceUrl: 'https://unsplash.com/photos/modern-living-room-with-a-large-white-sofa-and-artwork-JXFnfu15SgI'
+  },
+  'jewellery-accessories': {
+    imageUrl: unsplashPhoto('photo-1793054733110-b22c822e97b6'),
+    imageAlt: 'Gold jewellery arranged on a soft white fabric backdrop',
+    photographer: 'Diego Castañeda',
+    sourceUrl: 'https://unsplash.com/photos/gold-jewelry-set-with-diamond-accents-Uv5_xs6IG9k'
+  },
+  'books-stationery': {
+    imageUrl: unsplashPhoto('photo-1523634921619-37ce98c1877f'),
+    imageAlt: 'An open book and stationery arranged on a desk',
+    photographer: 'Lauren Sauder',
+    sourceUrl: 'https://unsplash.com/photos/flat-lay-photography-of-textbook-and-eyeglasses-6GPBVYLapYQ'
+  }
+};
+
 export const STOREFRONT_ACCENTS = {
   forest: '#1d6548',
   ocean: '#245b78',

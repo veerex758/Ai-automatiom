@@ -79,6 +79,18 @@ describe('Store Builder editor', () => {
     expect(screen.getByText('Everyday Trainers')).toBeTruthy();
   });
 
+  it('shows photographic storefront mockups and uses the selected template image in the live preview', () => {
+    const { container } = render(<StoreBuilderEditor {...baseProps} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Choose a starter template' }));
+
+    expect(container.querySelectorAll('.starter-storefront-preview')).toHaveLength(8);
+    expect(container.querySelectorAll('.starter-storefront-preview-hero')).toHaveLength(8);
+
+    const useTemplateButtons = screen.getAllByRole('button', { name: 'Use this template' });
+    fireEvent.click(useTemplateButtons[1]);
+    expect(container.querySelector('.storefront-template-hero-image')).not.toBeNull();
+  });
+
   it('switches among desktop, tablet and mobile live preview sizes', () => {
     const { container } = render(<StoreBuilderEditor {...baseProps} />);
     fireEvent.click(screen.getByRole('button', { name: 'Tablet' }));

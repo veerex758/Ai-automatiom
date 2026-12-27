@@ -19,6 +19,7 @@ import {
   createStorefrontSection,
   applyStorefrontStarterTemplate,
   STOREFRONT_STARTER_TEMPLATES,
+  STOREFRONT_STARTER_TEMPLATE_VISUALS,
   applyStorefrontThemeVariant,
   duplicateStorefrontThemeVariant,
   removeStorefrontThemeVariant,
@@ -604,6 +605,7 @@ export default function StoreBuilderEditor({
       key={section.id}
       section={section}
       imageUrlForAsset={storefrontAssetUrl}
+      starterTemplateId={theme.starterTemplateId}
       featuredContent={previewFeaturedContent}
       featuredCountLabel={`${products.length} preview products`}
       categories={previewCategories}
@@ -704,12 +706,29 @@ export default function StoreBuilderEditor({
           {STOREFRONT_STARTER_TEMPLATES.map((template) => (
             <article className={theme.starterTemplateId === template.id ? 'store-starter-template is-selected' : 'store-starter-template'} key={template.id}>
               <div className={'store-starter-template-art starter-art-' + template.id} aria-hidden="true">
-                <div className="starter-preview-topbar"><b /><i /><i /><i /></div>
-                <div className="starter-preview-hero">
-                  <div className="starter-preview-copy"><i /><strong /><span /><span /><em /></div>
-                  <div className="starter-preview-visual"><b /><i /><span /></div>
+                <div className="starter-storefront-preview">
+                  <div className="starter-storefront-preview-topbar">
+                    <strong>{template.name.split(' ')[0]}</strong>
+                    <div className="starter-storefront-preview-nav"><span>Shop</span><span>Collections</span></div>
+                    <b className="starter-storefront-preview-bag">Bag</b>
+                  </div>
+                  <div
+                    className="starter-storefront-preview-hero"
+                    style={{
+                      backgroundImage: `linear-gradient(90deg, rgba(12, 18, 14, .68), rgba(12, 18, 14, .16)), url("${STOREFRONT_STARTER_TEMPLATE_VISUALS[template.id].imageUrl}")`
+                    }}
+                  >
+                    <div className="starter-storefront-preview-copy">
+                      <small>THE COLLECTION</small>
+                      <strong>{template.heroTitle}</strong>
+                      <span>Shop now ↗</span>
+                    </div>
+                  </div>
+                  <div className="starter-storefront-preview-lower">
+                    <strong>Explore the store</strong>
+                    <div><span>New in</span><span>Collections</span><span>Shop all</span></div>
+                  </div>
                 </div>
-                <div className="starter-preview-products"><i /><i /><i /></div>
               </div>
               <div className="store-starter-template-copy">
                 <strong>{template.name}</strong>
@@ -731,6 +750,7 @@ export default function StoreBuilderEditor({
         </div>
         <p className="store-builder-help"><strong>How to choose:</strong> Everyday Retail is the flexible starting point for multi-category shops. Specialist templates are tailored for fashion, food, beauty, electronics, home goods, jewellery and books.</p>
         <p className="store-builder-help">Applying a template replaces the current private draft&apos;s page and section layout. It never creates products, invents prices or reviews, changes inventory, or publishes the design. Delivery and returns pages stay disabled until you review their wording.</p>
+        <p className="store-builder-help">Template photography is illustrative. Replace the sample hero image with your own brand photography before publishing.</p>
         {starterTemplateNotice ? <p className="notice-success" role="status">{starterTemplateNotice}</p> : null}
       </section>
                 </>

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   DEFAULT_STOREFRONT_THEME,
   STOREFRONT_STARTER_TEMPLATES,
+  STOREFRONT_STARTER_TEMPLATE_VISUALS,
   applyStorefrontStarterTemplate,
   createStorefrontSection,
   saveStorefrontThemeVariant,
@@ -372,6 +373,17 @@ describe('storefront theme settings', () => {
     expect(summary).not.toContain('URL redirects changed');
     expect(summary.length).toBeLessThanOrEqual(30);
     expect(summarizeStorefrontThemeChanges(next, next)).toEqual([]);
+  });
+
+  it('provides licensed category photography for every existing starter template', () => {
+    expect(Object.keys(STOREFRONT_STARTER_TEMPLATE_VISUALS)).toHaveLength(8);
+    for (const template of STOREFRONT_STARTER_TEMPLATES) {
+      const visual = STOREFRONT_STARTER_TEMPLATE_VISUALS[template.id];
+      expect(visual.imageUrl).toMatch(/^https:\/\/images\.unsplash\.com\/photo-/);
+      expect(visual.imageAlt.length).toBeGreaterThan(12);
+      expect(visual.photographer.length).toBeGreaterThan(2);
+      expect(visual.sourceUrl).toMatch(/^https:\/\/unsplash\.com\/photos\//);
+    }
   });
 
   it('provides eight specialist merchant starter templates with distinct, safe storefront structures', () => {

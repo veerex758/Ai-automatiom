@@ -1,10 +1,11 @@
 import Image from 'next/image';
 import type { CSSProperties, ReactNode } from 'react';
-import { normalizeStorefrontVideoUrl, type StorefrontSection } from '@/lib/storefront-theme';
+import { normalizeStorefrontVideoUrl, STOREFRONT_STARTER_TEMPLATE_VISUALS, type StorefrontSection, type StorefrontStarterTemplateId } from '@/lib/storefront-theme';
 
 type Props = {
   section: StorefrontSection;
   imageUrlForAsset: (assetId: string) => string;
+  starterTemplateId?: StorefrontStarterTemplateId | null;
   featuredContent?: ReactNode;
   featuredCountLabel?: string;
   categories?: string[];
@@ -23,6 +24,7 @@ type Props = {
 export default function StorefrontSectionRenderer({
   section,
   imageUrlForAsset,
+  starterTemplateId,
   featuredContent,
   featuredCountLabel,
   categories = [],
@@ -40,8 +42,12 @@ export default function StorefrontSectionRenderer({
     ...(section.paddingTop !== undefined ? { paddingTop: section.paddingTop } : {}),
     ...(section.paddingBottom !== undefined ? { paddingBottom: section.paddingBottom } : {})
   };
-  const image = (className = 'storefront-section-image') => section.imageAssetId
-    ? <Image
+  const starterVisual = starterTemplateId
+    ? STOREFRONT_STARTER_TEMPLATE_VISUALS[starterTemplateId]
+    : null;
+  const image = (className = 'storefront-section-image') => {
+    if (section.imageAssetId) {
+      return <Image
         className={className}
         src={imageUrlForAsset(section.imageAssetId)}
         alt={section.imageAlt || section.title}
@@ -52,8 +58,21 @@ export default function StorefrontSectionRenderer({
         priority={optimizeImages && section.type === 'hero' ? true : undefined}
         loading={optimizeImages && section.type === 'hero' ? undefined : 'lazy'}
         unoptimized={!optimizeImages}
-      />
-    : null;
+      />;
+    }
+
+    if (section.type === 'hero' && starterVisual) {
+      return <div
+        className={className + ' storefront-template-hero-image'}
+        aria-hidden="true"
+        style={{
+          backgroundImage: `linear-gradient(95deg, rgba(10, 20, 14, .74) 0%, rgba(10, 20, 14, .32) 54%, rgba(10, 20, 14, .08) 100%), url("${starterVisual.imageUrl}")`
+        }}
+      />;
+    }
+
+    return null;
+  };
   const blockLink = (block: typeof blocks[number]) =>
     <a className="storefront-block-link" href={block.href ?? '#catalogue'} key={block.id}>{block.content} ↗</a>;
 
