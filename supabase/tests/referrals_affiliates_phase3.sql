@@ -67,6 +67,18 @@ begin
     raise exception 'Merchant referral code was not persisted';
   end if;
 
+  select count(*) into v_count
+  from pg_trigger t
+  join pg_proc p on p.oid=t.tgfoid
+  join pg_namespace n on n.oid=p.pronamespace
+  where not t.tgisinternal
+    and t.tgname='commerce_orders_paid_growth_ledger'
+    and n.nspname='commerce_private'
+    and p.proname='record_commerce_paid_growth_ledger_entries';
+  if v_count<>1 then
+    raise exception 'Paid-order growth trigger must call the existing record_commerce_paid_growth_ledger_entries function';
+  end if;
+
   select count(*) into v_count from pg_trigger
   where not tgisinternal and tgname in ('commerce_affiliate_ledger_immutable','commerce_referral_reward_ledger_immutable');
   if v_count<>2 then raise exception 'Both growth reward ledgers must be append-only'; end if;
