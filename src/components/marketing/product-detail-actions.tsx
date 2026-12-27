@@ -39,9 +39,14 @@ export default function ProductDetailActions(props: Props) {
           })
         }).catch(() => undefined);
       }
-      const ref = new URLSearchParams(window.location.search).get('commerce_ref');
+      const params=new URLSearchParams(window.location.search);
+      const ref=params.get('commerce_ref');
+      const referralCode=params.get('referral_code');
+      if(ref) params.set('commerce_ref',ref);
+      if(referralCode&&/^[A-Z0-9]{6,16}$/i.test(referralCode)) params.set('referral_code',referralCode.toUpperCase());
+      const query=params.toString();
       setMessage('Added to your cart. Opening the merchant store…');
-      window.location.assign(storePath + (ref ? '?commerce_ref=' + encodeURIComponent(ref) : '') + '#checkout');
+      window.location.assign(storePath+(query?'?'+query:'')+'#checkout');
     } catch {
       setMessage('Your browser could not save this cart. Open the store and add the item there.');
     }
@@ -62,7 +67,7 @@ export default function ProductDetailActions(props: Props) {
       ) : <p className="notice-info">This item is currently unavailable.</p>}
       <button type="button" className="primary-button full-width" disabled={!selected?.in_stock} onClick={addToCart}>Add to cart</button>
       {message ? <p role="status">{message}</p> : null}
-      <Link className="secondary-button full-width" href={storePath}>Visit {props.storeName}</Link>
+      <Link className="secondary-button full-width" href={storePath+(typeof window!=='undefined'&&new URLSearchParams(window.location.search).get('referral_code')?'?referral_code='+encodeURIComponent(new URLSearchParams(window.location.search).get('referral_code')??''):'')}>Visit {props.storeName}</Link>
       <ShareActions url={props.publicUrl} title={props.productTitle} description={props.productDescription ?? undefined} />
     </div>
   );
