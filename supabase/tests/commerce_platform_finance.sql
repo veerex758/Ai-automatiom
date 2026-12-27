@@ -54,6 +54,19 @@ begin
     raise exception 'Server-side product entitlements do not match approved catalogue limits';
   end if;
   if not exists(
+    select 1 from information_schema.columns
+    where table_schema='public' and table_name='commerce_merchant_settlements' and column_name='revision'
+  ) or not exists(
+    select 1 from pg_indexes
+    where schemaname='public' and indexname='commerce_merchant_settlements_workspace_id_period_start_period_end_revision_key'
+  ) then
+    raise exception 'Merchant settlement statements are not versioned immutably';
+  end if;
+  if position('DO UPDATE' in upper(pg_get_functiondef('public.create_commerce_merchant_settlement_statement(uuid,date,date)'::regprocedure)))>0 then
+    raise exception 'Merchant settlement statement generation must not overwrite an issued statement';
+  end if;
+
+  if not exists(
     select 1 from pg_indexes
     where schemaname='public' and indexname='commerce_subscription_trials_one_per_workspace'
   ) then
