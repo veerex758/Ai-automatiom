@@ -3,6 +3,7 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
+import { createCommercePaymentService } from '@/lib/payments/service';
 import { formatMinorAmount } from '@/lib/money';
 import MarketingEventTracker from '@/components/marketing/event-tracker';
 import MarketingConsent from '@/components/marketing/consent';
