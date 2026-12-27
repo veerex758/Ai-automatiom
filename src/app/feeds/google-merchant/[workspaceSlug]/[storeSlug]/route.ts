@@ -30,11 +30,13 @@ export async function GET(_request:Request,{params}:Props){
   }
   try{
     const supabase=createCommercePaymentService();
+    const {data:workspace,error:workspaceError}=await supabase.from('commerce_workspaces')
+      .select('id').eq('slug',workspaceSlug).maybeSingle();
+    if(workspaceError||!workspace)return new NextResponse('Product feed is unavailable.',{status:404});
     const [{data:settings,error:settingsError},{data:rows,error:feedError}]=await Promise.all([
       supabase.from('commerce_growth_program_settings')
         .select('google_feed_enabled,google_feed_country,google_feed_currency')
-        .eq('workspace_id',(await supabase.from('commerce_workspaces').select('id').eq('slug',workspaceSlug).maybeSingle()).data?.id??'')
-        .maybeSingle(),
+        .eq('workspace_id',workspace.id).maybeSingle(),
       supabase.rpc('get_commerce_google_feed_records',{p_workspace_slug:workspaceSlug,p_store_slug:storeSlug})
     ]);
     if(settingsError||feedError)return new NextResponse('Product feed is temporarily unavailable.',{status:503});
