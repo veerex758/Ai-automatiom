@@ -720,7 +720,7 @@ begin
   if coalesce(auth.role(),'')<>'service_role' then
     raise exception 'Service role required' using errcode='42501';
   end if;
-  if p_recovery_token_hash is null or p_recovery_token_hash !~ '^[a-f0-9]{64}
+  if p_recovery_token_hash is null or p_recovery_token_hash !~ '^[a-f0-9]{64}$'
     or p_channel not in ('email','sms') then
     raise exception 'Invalid recovery consent request' using errcode='22023';
   end if;
@@ -778,7 +778,7 @@ begin
   if coalesce(auth.role(),'')<>'service_role' then
     raise exception 'Service role required' using errcode='42501';
   end if;
-  if p_session_hash is null or p_session_hash !~ '^[a-f0-9]{64} then return false; end if;
+  if p_session_hash is null or p_session_hash !~ '^[a-f0-9]{64}$' then return false; end if;
   update public.commerce_growth_cart_sessions
   set status='cancelled',recovery_due_at=null,updated_at=now()
   where id=p_cart_session_id and session_hash=p_session_hash
@@ -815,7 +815,7 @@ begin
   if coalesce(auth.role(),'')<>'service_role' then
     raise exception 'Service role required' using errcode='42501';
   end if;
-  if p_recovery_token_hash is null or p_recovery_token_hash !~ '^[a-f0-9]{64} then return false; end if;
+  if p_recovery_token_hash is null or p_recovery_token_hash !~ '^[a-f0-9]{64}$' then return false; end if;
   update public.commerce_growth_cart_sessions
   set status='cancelled',recovery_due_at=null,updated_at=now()
   where id=p_cart_session_id and recovery_token_hash=p_recovery_token_hash
