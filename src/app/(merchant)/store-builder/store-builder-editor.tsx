@@ -643,6 +643,7 @@ export default function StoreBuilderEditor({
                 type="button"
                 className={activeStep === step.id ? 'is-active' : index < activeStepIndex ? 'is-complete' : ''}
                 aria-current={activeStep === step.id ? 'step' : undefined}
+                aria-label={"Go to step: " + step.label}
                 onClick={() => setActiveStep(step.id)}
               >
                 <span className="store-builder-step-number">{index < activeStepIndex ? '✓' : index + 1}</span>
