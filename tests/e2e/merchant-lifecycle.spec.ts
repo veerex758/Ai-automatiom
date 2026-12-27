@@ -464,6 +464,7 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
     });
 
     await page.goto('/store-builder');
+    await page.getByRole('button', { name: /Build with Commerce AI/ }).click();
     await expect(page.getByRole('heading', { name: 'Build your store with AI' })).toBeVisible();
     await page.getByLabel('What should I build or change?').fill(
       'Build a modern retail storefront and prepare the homepage and standard information pages.'
