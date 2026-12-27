@@ -473,7 +473,11 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
     await expect(page.getByText('I prepared a private storefront proposal for your review.')).toBeVisible();
     await expect(page.getByRole('heading', { name: 'A thoughtful collection for everyday life' })).toBeVisible();
     await page.getByRole('button', { name: 'Apply design to editor' }).click();
-    await expect(page.getByRole('status').filter({ hasText: 'Applied to the Store Builder editor' })).toContainText('live storefront remains unchanged');
+    const applyNotice = page.getByRole('status').filter({ hasText: 'AI storefront design applied' });
+    await expect(applyNotice).toContainText('Brand step');
+    await expect(applyNotice).toContainText('Review the editor save status to confirm the private draft autosaved.');
+    await expect(applyNotice).toContainText('The live storefront remains unchanged until you publish it separately.');
+    await expect(page.getByRole('button', { name: 'Go to step: Brand' })).toHaveAttribute('aria-current', 'step');
 
     const { count: afterPublications, error: afterError } = await testAdmin
       .from('commerce_storefront_publications')
