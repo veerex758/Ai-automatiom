@@ -125,6 +125,8 @@ export default function StorefrontClient({ catalog }: Props) {
   const [savingCart, setSavingCart] = useState(false);
   const [cartRecoveryMessage, setCartRecoveryMessage] = useState('');
   const [growthCartSessionId, setGrowthCartSessionId] = useState('');
+  const [growthCartRecoveryToken, setGrowthCartRecoveryToken] = useState('');
+  const [growthCartSourceSessionId, setGrowthCartSourceSessionId] = useState('');
   const [couponCode, setCouponCode] = useState('');
   const [couponDiscountMinor, setCouponDiscountMinor] = useState(0);
   const [couponApplied, setCouponApplied] = useState(false);
@@ -139,6 +141,8 @@ export default function StorefrontClient({ catalog }: Props) {
 
   const cartStorageKey = `commerce-cart:${catalog.workspace.slug}:${catalog.store.slug}`;
   const growthCartSessionStorageKey = `commerce-growth-cart-id:${catalog.workspace.slug}:${catalog.store.slug}`;
+  const growthCartRecoveryTokenStorageKey = `commerce-growth-cart-token:${catalog.workspace.slug}:${catalog.store.slug}`;
+  const growthCartSourceSessionStorageKey = `commerce-growth-cart-source:${catalog.workspace.slug}:${catalog.store.slug}`;
 
   useEffect(() => {
     try {
@@ -181,8 +185,12 @@ export default function StorefrontClient({ catalog }: Props) {
       window.history.replaceState({}, '', url.pathname + url.search + url.hash);
     };
     try {
-      const existingSession = window.sessionStorage.getItem(growthCartSessionStorageKey);
-      if (existingSession && /^[0-9a-f-]{36}$/i.test(existingSession)) setGrowthCartSessionId(existingSession);
+      const existingCartId = window.sessionStorage.getItem(growthCartSessionStorageKey);
+      const existingToken = window.sessionStorage.getItem(growthCartRecoveryTokenStorageKey);
+      const existingSourceId = window.sessionStorage.getItem(growthCartSourceSessionStorageKey);
+      if (existingCartId && /^[0-9a-f-]{36}$/i.test(existingCartId)) setGrowthCartSessionId(existingCartId);
+      if (existingToken && /^[a-f0-9]{64}$/.test(existingToken)) setGrowthCartRecoveryToken(existingToken);
+      if (existingSourceId && /^[0-9a-f-]{36}$/i.test(existingSourceId)) setGrowthCartSourceSessionId(existingSourceId);
     } catch {
       // Recovery still works in memory if browser storage is unavailable.
     }
@@ -200,10 +208,11 @@ export default function StorefrontClient({ catalog }: Props) {
       const result = await response.json().catch(() => ({})) as {
         items?: Array<{variant_id:string;quantity:number}>;
         cart_session_id?:string;
+        recovery_token?:string;
         error?:string;
       };
       if (!active) return;
-      if (!response.ok || !Array.isArray(result.items) || typeof result.cart_session_id !== 'string') {
+      if (!response.ok || !Array.isArray(result.items) || typeof result.cart_session_id !== 'string' || typeof result.recovery_token !== 'string') {
         setCartRecoveryMessage(result.error ?? 'This saved cart can no longer be restored.');
         return;
       }
@@ -220,14 +229,20 @@ export default function StorefrontClient({ catalog }: Props) {
       }
       setCart(restored);
       setGrowthCartSessionId(result.cart_session_id);
-      try { window.sessionStorage.setItem(growthCartSessionStorageKey,result.cart_session_id); } catch {}
+      setGrowthCartRecoveryToken(result.recovery_token);
+      setGrowthCartSourceSessionId('');
+      try {
+        window.sessionStorage.setItem(growthCartSessionStorageKey,result.cart_session_id);
+        window.sessionStorage.setItem(growthCartRecoveryTokenStorageKey,result.recovery_token);
+        window.sessionStorage.removeItem(growthCartSourceSessionStorageKey);
+      } catch {}
       setCartRecoveryMessage('Your saved cart has been restored. Check current prices and delivery options before checkout.');
       cleanRecoveryParameter();
     }).catch(() => {
       if (active) setCartRecoveryMessage('Cart recovery is temporarily unavailable. Please retry the link.');
     });
     return () => { active = false; };
-  }, [cartLoaded, growthCartSessionStorageKey, variants]);
+  }, [cartLoaded, growthCartSessionStorageKey, growthCartRecoveryTokenStorageKey, growthCartSourceSessionStorageKey, variants]);
 
   const categories = useMemo(() => Array.from(new Set(
     catalog.products.map((product) => product.category?.trim()).filter((value): value is string => Boolean(value))
@@ -278,16 +293,24 @@ export default function StorefrontClient({ catalog }: Props) {
   }
 
   function cancelSavedCartRecovery() {
-    const sessionId=growthCartSessionId;
-    if (!sessionId) return;
-    try { window.sessionStorage.removeItem(growthCartSessionStorageKey); } catch {}
+    const cartId=growthCartSessionId;
+    const recoveryToken=growthCartRecoveryToken;
+    const sourceSessionId=growthCartSourceSessionId;
+    try {
+      window.sessionStorage.removeItem(growthCartSessionStorageKey);
+      window.sessionStorage.removeItem(growthCartRecoveryTokenStorageKey);
+      window.sessionStorage.removeItem(growthCartSourceSessionStorageKey);
+    } catch {}
     setGrowthCartSessionId('');
-    void fetch('/api/growth/cart-sessions/cancel',{
-      method:'POST',headers:{'Content-Type':'application/json'},cache:'no-store',
-      body:JSON.stringify({
-        workspace_slug:catalog.workspace.slug,store_slug:catalog.store.slug,session_id:sessionId
-      })
-    }).catch(()=>undefined);
+    setGrowthCartRecoveryToken('');
+    setGrowthCartSourceSessionId('');
+    if (cartId && recoveryToken) {
+      void fetch('/api/growth/cart-sessions/cancel',{
+        method:'POST',headers:{'Content-Type':'application/json'},cache:'no-store',
+        body:JSON.stringify({cart_session_id:cartId,recovery_token:recoveryToken})
+      }).catch(()=>undefined);
+    }
+    void sourceSessionId;
   }
 
   async function saveCartForRecovery() {
@@ -305,11 +328,11 @@ export default function StorefrontClient({ catalog }: Props) {
     setSavingCart(true);
     setCartRecoveryMessage('');
     try {
-      let sessionId=growthCartSessionId;
+      let sessionId=growthCartSourceSessionId;
       if (!sessionId) {
         sessionId=crypto.randomUUID();
-        setGrowthCartSessionId(sessionId);
-        try { window.sessionStorage.setItem(growthCartSessionStorageKey,sessionId); } catch {}
+        setGrowthCartSourceSessionId(sessionId);
+        try { window.sessionStorage.setItem(growthCartSourceSessionStorageKey,sessionId); } catch {}
       }
       const response=await fetch('/api/growth/cart-sessions',{
         method:'POST',headers:{'Content-Type':'application/json'},cache:'no-store',
@@ -321,14 +344,18 @@ export default function StorefrontClient({ catalog }: Props) {
         })
       });
       const result=await response.json().catch(()=>({})) as {
-        ok?:boolean;cart_session_id?:string;message?:string;error?:string;recovery_enabled?:boolean;
+        ok?:boolean;cart_session_id?:string;recovery_token?:string;message?:string;error?:string;recovery_enabled?:boolean;
       };
-      if (!response.ok || result.ok!==true || typeof result.cart_session_id!=='string') {
+      if (!response.ok || result.ok!==true || typeof result.cart_session_id!=='string' || typeof result.recovery_token!=='string') {
         setCartRecoveryMessage(result.error??'Your cart could not be saved. Please retry.');
         return;
       }
       setGrowthCartSessionId(result.cart_session_id);
-      try { window.sessionStorage.setItem(growthCartSessionStorageKey,result.cart_session_id); } catch {}
+      setGrowthCartRecoveryToken(result.recovery_token);
+      try {
+        window.sessionStorage.setItem(growthCartSessionStorageKey,result.cart_session_id);
+        window.sessionStorage.setItem(growthCartRecoveryTokenStorageKey,result.recovery_token);
+      } catch {}
       setCartRecoveryMessage(result.message??'Your cart has been saved.');
     } catch {
       setCartRecoveryMessage('Cart saving is temporarily unavailable. Please retry.');
