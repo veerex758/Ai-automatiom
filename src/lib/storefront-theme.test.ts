@@ -10,6 +10,7 @@ import {
   applyStorefrontThemeVariant,
   normalizeStorefrontVideoUrl,
   storefrontThemeReferencesAsset,
+  getStorefrontThemeAssetIds,
   getStorefrontDraftTheme,
   getStorefrontTheme,
   hasStorefrontThemeDraft,
@@ -70,14 +71,21 @@ describe('storefront theme settings', () => {
   });
 
 
-  it('recognizes gallery assets as published storefront media references', () => {
-    const galleryAssetId = '12345678-1234-4234-8234-123456789abc';
+  it('collects every unique uploaded image referenced by a storefront theme', () => {
+    const logoAssetId = '12345678-1234-4234-8234-123456789a01';
+    const sectionAssetId = '12345678-1234-4234-8234-123456789a02';
+    const galleryAssetId = '12345678-1234-4234-8234-123456789a03';
     const theme = {
       ...DEFAULT_STOREFRONT_THEME,
-      sections: DEFAULT_STOREFRONT_THEME.sections.map((section) => section.type === 'featured_products'
-        ? { ...section, galleryAssetIds: [galleryAssetId] }
-        : section)
+      brand: { ...DEFAULT_STOREFRONT_THEME.brand, logoAssetId },
+      sections: DEFAULT_STOREFRONT_THEME.sections.map((section) => section.type === 'hero'
+        ? { ...section, imageAssetId: sectionAssetId }
+        : section.type === 'featured_products'
+          ? { ...section, galleryAssetIds: [galleryAssetId, sectionAssetId] }
+          : section)
     };
+
+    expect(getStorefrontThemeAssetIds(theme)).toEqual([logoAssetId, sectionAssetId, galleryAssetId]);
     expect(storefrontThemeReferencesAsset(theme, galleryAssetId)).toBe(true);
     expect(storefrontThemeReferencesAsset(theme, '12345678-1234-4234-8234-123456789abd')).toBe(false);
   });
