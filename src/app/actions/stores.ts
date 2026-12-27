@@ -61,8 +61,11 @@ export async function createStoreAction(formData: FormData) {
     if (error.code === '23514' && /store.{0,40}(limit|allowance|entitlement)|(?:limit|allowance|entitlement).{0,40}store/i.test(error.message)) {
       redirect('/stores?error=store_limit');
     }
-    if (error.code === '42501' && /subscription.{0,40}(restricted|reactivate)|reactivate billing/i.test(error.message)) {
-      redirect('/stores?error=subscription_restricted');
+    if (error.code === '42501') {
+      if (/subscription.{0,40}(restricted|reactivate)|reactivate billing/i.test(error.message)) {
+        redirect('/stores?error=subscription_restricted');
+      }
+      redirect('/stores?error=permission');
     }
     redirect('/stores?error=save');
   }
