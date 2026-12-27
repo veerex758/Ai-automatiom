@@ -1663,6 +1663,13 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
     await expect(page.getByText(posOrderNumber!)).toBeVisible();
     await expect(page.getByText(whatsappOrderNumber!)).toBeVisible();
 
+    const posRow = page.locator('.orders-table tbody tr.order-table-row').filter({ hasText: posOrderNumber! });
+    for (const label of ['Order', 'Channel', 'Order status', 'Payment', 'Total', 'Next action', 'Courier / tracking']) {
+      await expect(posRow.locator('td[data-label="' + label + '"]')).toBeVisible();
+    }
+    const isNarrowViewport = await page.evaluate(() => window.innerWidth <= 650);
+    if (isNarrowViewport) await expect(posRow).toHaveCSS('display', 'grid');
+
     const { data: orders, error } = await admin!
       .from('commerce_orders')
       .select('order_number,payment_status')
