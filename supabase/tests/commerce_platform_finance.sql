@@ -35,7 +35,7 @@ begin
   end if;
   if not exists(
     select 1 from public.commerce_subscription_plans
-    where plan_code='free' and product_limit=10
+    where plan_code='free' and product_limit is null
   ) or not exists(
     select 1 from public.commerce_subscription_plans
     where plan_code='starter' and product_limit=100
@@ -46,15 +46,15 @@ begin
     select 1 from public.commerce_subscription_plans
     where plan_code='pro' and product_limit is null
   ) then
-    raise exception 'Approved catalogue limits (10/100/1,000/unbounded) are incorrect';
+    raise exception 'Catalogue plan allowances do not match the approved no-cap Free policy and Starter/Growth/Pro plan limits';
   end if;
   if not exists(select 1 from public.commerce_plan_entitlements where plan_code='free' and entitlement_key='stores' and is_enabled=true and limit_value is null) then
     raise exception 'Free plan must not enforce an unapproved numeric store allowance';
   end if;
-  if not exists(select 1 from public.commerce_plan_entitlements where plan_code='free' and entitlement_key='products' and limit_value=10)
+  if not exists(select 1 from public.commerce_plan_entitlements where plan_code='free' and entitlement_key='products' and is_enabled=true and limit_value is null)
     or not exists(select 1 from public.commerce_plan_entitlements where plan_code='starter' and entitlement_key='products' and limit_value=100)
     or not exists(select 1 from public.commerce_plan_entitlements where plan_code='growth' and entitlement_key='products' and limit_value=1000) then
-    raise exception 'Server-side product entitlements do not match approved catalogue limits';
+    raise exception 'Server-side product entitlements do not match the approved Free no-cap policy and paid catalogue limits';
   end if;
   if not exists(
     select 1 from information_schema.columns
