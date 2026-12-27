@@ -230,6 +230,10 @@ export const DEFAULT_STOREFRONT_THEME: StorefrontTheme = {
   redirects: []
 };
 
+const STOREFRONT_TEMPLATE_PREVIEW_IMAGE_PATHS = new Set(
+  Object.values(STOREFRONT_STARTER_TEMPLATE_VISUALS).map((visual) => new URL(visual.imageUrl).pathname)
+);
+
 export type StorefrontStarterTemplate = {
   id: StorefrontStarterTemplateId;
   name: string;
@@ -626,7 +630,9 @@ function safeSeoUrl(value: unknown): value is string {
   if (!value) return true;
   try {
     const url = new URL(value);
-    return url.protocol === 'https:' && !url.username && !url.password;
+    const isTemplatePreviewPhoto = url.hostname === 'images.unsplash.com'
+      && STOREFRONT_TEMPLATE_PREVIEW_IMAGE_PATHS.has(url.pathname);
+    return url.protocol === 'https:' && !url.username && !url.password && !isTemplatePreviewPhoto;
   } catch {
     return false;
   }
