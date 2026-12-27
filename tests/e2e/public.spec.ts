@@ -134,12 +134,23 @@ test('developer API and operational agent reject unauthenticated requests', asyn
 });
 
 
-test('Commerce Discover is public and renders an honest no-results search state', async ({ page }) => {
-  // CI seeds eligible public products for the shopping journey, so an unfiltered
-  // catalogue is not guaranteed to be empty. Use a deterministic unmatched term
-  // to exercise the real empty-search state without assuming an empty database.
-  await page.goto('/discover?q=commerce-e2e-no-match-7f3d9c2a');
+test('Commerce Discover is public and renders eligible products or an honest empty state', async ({ page }) => {
+  await page.goto('/discover');
   await expect(page.getByRole('heading', { name: /find something worth buying/i })).toBeVisible();
+
+  // Test data may contain eligible merchant products. Assert their real public
+  // product links when present; never require a populated catalogue in a clean DB.
+  const products = page.locator('.discover-product-card');
+  if (await products.count()) {
+    await expect(products.first()).toBeVisible();
+    await expect(products.first().getByRole('heading')).toBeVisible();
+    await expect(products.first().getByRole('link').first()).toHaveAttribute('href', /\\/p\\//);
+  } else {
+    await expect(page.getByRole('heading', { name: /no matching products yet/i })).toBeVisible();
+  }
+
+  // Also exercise the deterministic zero-result path regardless of seeded data.
+  await page.goto('/discover?q=commerce-e2e-no-match-7f3d9c2a');
   await expect(page.getByRole('heading', { name: /no matching products yet/i })).toBeVisible();
 });
 
