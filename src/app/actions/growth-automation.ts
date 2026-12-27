@@ -8,7 +8,6 @@ import { createCommerceAdminClient } from '@/lib/supabase/admin';
 import { parseMajorAmount } from '@/lib/money';
 
 function ownerOrAdmin(role:string){return role==='owner'||role==='admin';}
-function canManage(role:string){return ['owner','admin','manager'].includes(role);}
 function uuid(value:string){return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);}
 function checked(formData:FormData,name:string){return String(formData.get(name)??'')==='true';}
 function intValue(formData:FormData,name:string,min:number,max:number,fallback:number){
