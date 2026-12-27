@@ -196,17 +196,17 @@ export default async function InventoryPage({ searchParams }: Props) {
           <div><h2>Stock by warehouse</h2><p className="muted">Available stock is on-hand minus reserved stock. Reserved units are committed to open orders.</p></div>
         </div>
         {inventoryLevels.length ? (
-          <div className="table-wrap">
-            <table>
+          <div className="table-wrap inventory-stock-table-wrap">
+            <table className="inventory-stock-table">
               <thead><tr><th>Product / SKU</th><th>Location</th><th>On hand</th><th>Reserved</th><th>Available</th></tr></thead>
               <tbody>
                 {inventoryLevels.map((level) => (
-                  <tr key={level.id}>
-                    <td><strong>{productNames.get(level.variant_id) ?? 'Product'}</strong><small>{level.commerce_product_variants?.[0]?.sku || 'No SKU'}</small></td>
-                    <td>{locationName(inventoryLocations,level.location_id)}</td>
-                    <td>{level.quantity_on_hand}</td>
-                    <td>{level.quantity_reserved}</td>
-                    <td><strong>{level.quantity_on_hand-level.quantity_reserved}</strong></td>
+                  <tr key={level.id} className="inventory-stock-row">
+                    <td data-label="Product / SKU"><strong>{productNames.get(level.variant_id) ?? 'Product'}</strong><small>{level.commerce_product_variants?.[0]?.sku || 'No SKU'}</small></td>
+                    <td data-label="Location">{locationName(inventoryLocations,level.location_id)}</td>
+                    <td data-label="On hand">{level.quantity_on_hand}</td>
+                    <td data-label="Reserved">{level.quantity_reserved}</td>
+                    <td data-label="Available"><strong>{level.quantity_on_hand-level.quantity_reserved}</strong></td>
                   </tr>
                 ))}
               </tbody>
