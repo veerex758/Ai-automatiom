@@ -18,6 +18,7 @@ export async function GET(request:Request){
     }
     return NextResponse.json({
       cart_session_id:data.cart_session_id,
+      recovery_token:token,
       items:data.items.map((item:Record<string,unknown>)=>({
         variant_id:item.variant_id,quantity:item.quantity
       })),
