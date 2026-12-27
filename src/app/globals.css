@@ -2587,3 +2587,68 @@ td strong { color: #263b2d; }
     flex-wrap: wrap;
   }
 }
+
+
+/* Inventory uses the same compact mobile-first pattern as orders without hiding stock values. */
+.inventory-stock-table-wrap { width: 100%; }
+.inventory-stock-table { min-width: 560px; }
+.inventory-stock-table td { vertical-align: middle; }
+.inventory-stock-table td:first-child { min-width: 180px; }
+.inventory-stock-table td:last-child strong { color: var(--forest); }
+
+@media (max-width: 650px) {
+  .inventory-stock-table-wrap { margin: 0; overflow: visible; }
+  .inventory-stock-table { display: block; min-width: 0; width: 100%; }
+  .inventory-stock-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
+  }
+  .inventory-stock-table tbody { display: grid; gap: 10px; }
+  .inventory-stock-table tr.inventory-stock-row {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    overflow: hidden;
+    border: 1px solid #e5ebe6;
+    border-radius: 11px;
+    background: #fff;
+  }
+  .inventory-stock-table tr.inventory-stock-row td {
+    display: grid;
+    align-content: start;
+    gap: 4px;
+    min-width: 0;
+    padding: 10px 12px;
+    border-bottom: 1px solid #eff2ef;
+    font-size: 11px;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .inventory-stock-table tr.inventory-stock-row td::before {
+    content: attr(data-label);
+    color: #849187;
+    font-size: 8px;
+    font-weight: 800;
+    letter-spacing: .06em;
+    line-height: 1.3;
+    text-transform: uppercase;
+  }
+  .inventory-stock-table tr.inventory-stock-row td:first-child,
+  .inventory-stock-table tr.inventory-stock-row td:nth-child(2),
+  .inventory-stock-table tr.inventory-stock-row td:last-child {
+    grid-column: 1 / -1;
+  }
+  .inventory-stock-table tr.inventory-stock-row td:first-child { background: #fbfcfa; }
+  .inventory-stock-table tr.inventory-stock-row td:last-child {
+    border-bottom: 0;
+    background: #f3f8f3;
+  }
+  .inventory-stock-table tr.inventory-stock-row td strong { font-size: 12px; }
+  .inventory-stock-table tr.inventory-stock-row td small { margin: 0; font-size: 9px; }
+}
