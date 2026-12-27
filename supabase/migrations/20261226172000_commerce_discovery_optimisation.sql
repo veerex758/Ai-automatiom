@@ -232,4 +232,15 @@ $fn$;
 revoke all on function commerce_private.get_commerce_google_feed_records(text,text) from public,anon,authenticated;
 grant execute on function commerce_private.get_commerce_google_feed_records(text,text) to service_role;
 
+create or replace function public.get_commerce_google_feed_records(p_workspace_slug text,p_store_slug text)
+returns table(
+  store_name text,store_slug text,workspace_name text,workspace_slug text,
+  product_id uuid,variant_id uuid,product_slug text,product_title text,variant_title text,
+  description text,category text,image_path text,sku text,price_minor bigint,currency text
+)
+language sql security invoker set search_path=''
+as $fn$ select * from commerce_private.get_commerce_google_feed_records(p_workspace_slug,p_store_slug); $fn$;
+revoke all on function public.get_commerce_google_feed_records(text,text) from public,anon,authenticated;
+grant execute on function public.get_commerce_google_feed_records(text,text) to service_role;
+
 commit;
