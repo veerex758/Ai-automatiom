@@ -93,6 +93,17 @@ export default async function MarketingPage(){
     <section className="marketing-panel">
       <p className="eyebrow">GROWTH AUTOMATION CONTROLS</p><h2>Customer recovery, referrals and creator programme</h2>
       <p className="muted">All programmes are disabled by default. Contact preferences are captured separately for each channel. Rewards and commissions only become payable after verified delivery and the configured return window.</p>
+      {growthSettings.google_feed_enabled?<div className="marketing-feed-links">
+        <h3>Public feed URLs</h3>
+        {stores.filter(s=>s.status==='active').map(store=>{
+          const feedUrl=new URL('/feeds/google-merchant/'+encodeURIComponent(workspace.slug)+'/'+encodeURIComponent(store.slug),siteUrl).toString();
+          return <article className="marketing-link-row" key={store.id}>
+            <div><strong>{store.name}</strong><a className="text-link" href={feedUrl} target="_blank" rel="noreferrer">{feedUrl}</a></div>
+            <ShareActions url={feedUrl} title={store.name+' product feed'}/>
+          </article>;
+        })}
+        <p className="fine-print">The feed exports active, in-stock product variants in NGN. Feed eligibility, shipping/tax setup and product approval remain subject to the merchant's Google Merchant Center account and policies.</p>
+      </div>:null}
       {canConfigurePrograms?<form action={updateCommerceGrowthProgramSettingsAction} className="marketing-form">
         <label className="marketing-checkbox"><input type="checkbox" name="abandoned_cart_recovery_enabled" value="true" defaultChecked={growthSettings.abandoned_cart_recovery_enabled}/> Enable consent-based abandoned-cart reminders</label>
         <label>Reminder delay (minutes)<input name="abandoned_cart_delay_minutes" type="number" min="15" max="1440" defaultValue={growthSettings.abandoned_cart_delay_minutes}/></label>
@@ -106,8 +117,8 @@ export default async function MarketingPage(){
         <label>Affiliate attribution window (days)<input name="affiliate_attribution_window_days" type="number" min="1" max="90" defaultValue={growthSettings.affiliate_attribution_window_days}/></label>
         <label>Affiliate return window (days)<input name="affiliate_return_window_days" type="number" min="1" max="90" defaultValue={growthSettings.affiliate_return_window_days}/></label>
         <label className="marketing-checkbox"><input type="checkbox" name="google_feed_enabled" value="true" defaultChecked={growthSettings.google_feed_enabled}/> Enable Google Merchant product feed</label>
-        <label>Feed country<input name="google_feed_country" maxLength={2} pattern="[A-Za-z]{2}" defaultValue={growthSettings.google_feed_country}/></label>
-        <label>Feed currency<input name="google_feed_currency" maxLength={3} pattern="[A-Za-z]{3}" defaultValue={growthSettings.google_feed_currency}/></label>
+        <label>Feed country<select name="google_feed_country" defaultValue="NG"><option value="NG">Nigeria (NG)</option></select></label>
+        <label>Feed currency<select name="google_feed_currency" defaultValue="NGN"><option value="NGN">Naira (NGN)</option></select></label>
         <button className="primary-button" type="submit">Save growth programme settings</button>
       </form>:<p className="fine-print">Only workspace owners and admins can enable or configure programmes.</p>}
     </section>
@@ -141,10 +152,13 @@ export default async function MarketingPage(){
         <label>Apply code to store (optional)<select name="store_id" defaultValue=""><option value="">All stores</option>{stores.filter(s=>s.status==='active').map(s=><option key={s.id} value={s.id}>{s.name}</option>)}</select></label>
         <button className="primary-button" type="submit">Create merchant referral code</button>
       </form>:null}
-      {referralCodes.map(code=><article className="marketing-link-row" key={code.id}>
-        <div><strong>{code.code}</strong><small>{code.owner_type==='merchant'?'Merchant code':'Customer code'} · {code.store_id?storeNames.get(code.store_id)??'Store':'All stores'} · {code.status}</small></div>
-        <button type="button" className="secondary-button" onClick={()=>{}}>Code available in checkout; share with your audience.</button>
-      </article>)}
+      {referralCodes.map(code=>{
+        const referralUrl=new URL('/r/'+encodeURIComponent(code.code),siteUrl).toString();
+        return <article className="marketing-link-row" key={code.id}>
+          <div><strong>{code.code}</strong><small>{code.owner_type==='merchant'?'Merchant code':'Customer code'} · {code.store_id?storeNames.get(code.store_id)??'Store':'All stores'} · {code.status}</small></div>
+          <ShareActions url={referralUrl} title={'Commerce referral code '+code.code}/>
+        </article>;
+      })}
       {!referralCodes.length?<p className="muted">No referral codes have been created yet.</p>:null}
     </section>
 
