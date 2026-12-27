@@ -251,6 +251,24 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
     expect(membership?.role).toBe('owner');
   });
 
+  test('merchant can start and cancel a 14-day paid-plan trial without a charge', async ({ page }) => {
+    expect(workspaceId).toBeTruthy();
+    await page.goto('/billing');
+    await expect(page.getByRole('heading', { name: 'Subscription', exact: true })).toBeVisible();
+    await expect(page.getByText('₦7,500 / month')).toBeVisible();
+
+    await page.getByRole('button', { name: 'Start 14-day trial' }).first().click();
+    await expect(page).toHaveURL(/\/billing\?trial_started=1$/);
+    await expect(page.getByText('Your 14-day trial has started. No payment will be taken when the trial ends.')).toBeVisible();
+    await expect(page.getByText('trialing', { exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Cancel trial' })).toBeVisible();
+
+    await page.getByRole('button', { name: 'Cancel trial' }).click();
+    await expect(page).toHaveURL(/\/billing\?trial_cancelled=1$/);
+    await expect(page.getByText('Your trial was cancelled. Your workspace is now on the Free plan.')).toBeVisible();
+    await expect(page.getByText('FREE', { exact: true })).toBeVisible();
+  });
+
   test('merchant can switch businesses without mixing data or AI conversations', async ({ page }) => {
     expect(admin).toBeDefined();
     expect(workspaceId).toBeTruthy();
