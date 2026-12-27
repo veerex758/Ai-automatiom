@@ -127,6 +127,7 @@ export default function StorefrontClient({ catalog }: Props) {
   const [growthCartSessionId, setGrowthCartSessionId] = useState('');
   const [growthCartRecoveryToken, setGrowthCartRecoveryToken] = useState('');
   const [growthCartSourceSessionId, setGrowthCartSourceSessionId] = useState('');
+  const [referralCode,setReferralCode]=useState('');
   const [couponCode, setCouponCode] = useState('');
   const [couponDiscountMinor, setCouponDiscountMinor] = useState(0);
   const [couponApplied, setCouponApplied] = useState(false);
@@ -176,6 +177,21 @@ export default function StorefrontClient({ catalog }: Props) {
       // A blocked or full browser storage quota must not block shopping or checkout.
     }
   }, [cart, cartLoaded, cartStorageKey]);
+  useEffect(() => {
+    try {
+      const key=`commerce-referral-code:${catalog.workspace.slug}:${catalog.store.slug}`;
+      const queryCode=new URLSearchParams(window.location.search).get('referral_code');
+      const stored=window.sessionStorage.getItem(key);
+      const candidate=(queryCode??stored??'').trim().toUpperCase();
+      if (/^[A-Z0-9]{6,16}$/.test(candidate)) {
+        setReferralCode(candidate);
+        window.sessionStorage.setItem(key,candidate);
+      }
+    } catch {
+      // Referral codes are still available as a manually entered checkout field.
+    }
+  },[catalog.workspace.slug,catalog.store.slug]);
+
   useEffect(() => {
     if (!cartLoaded) return;
     let active = true;
@@ -580,6 +596,7 @@ export default function StorefrontClient({ catalog }: Props) {
           idempotency_key: key,
           transactional_sms_opt_in: transactionalSmsOptIn,
           ...(growthCartSessionId ? { growth_cart_session_id: growthCartSessionId } : {}),
+          ...(referralCode.trim() ? { referral_code: referralCode.trim().toUpperCase() } : {}),
           ...(window.localStorage.getItem('commerce-analytics-consent')==='granted'
             && window.sessionStorage.getItem('commerce-marketing-session')
             && /^[0-9a-f-]{36}$/i.test(window.sessionStorage.getItem('commerce-marketing-session')!)
@@ -736,6 +753,14 @@ export default function StorefrontClient({ catalog }: Props) {
                 </button>
               </div>
               {couponMessage ? <p className="storefront-field-hint" role="status" aria-live="polite">{couponMessage}</p> : null}
+            </section>
+            <section className="storefront-coupon" aria-label="Referral code">
+              <h3>Referral code (optional)</h3>
+              <label htmlFor="storefront-referral-code">Code from a friend or creator</label>
+              <input id="storefront-referral-code" value={referralCode}
+                onChange={(event)=>setReferralCode(event.target.value.toUpperCase().replace(/[^A-Z0-9]/g,'').slice(0,16))}
+                maxLength={16} autoComplete="off" placeholder="Enter referral code"/>
+              <p className="storefront-field-hint">Referral rewards are subject to the store's programme terms and order delivery/return checks.</p>
             </section>
             <label className="storefront-sms-consent">
               <input
