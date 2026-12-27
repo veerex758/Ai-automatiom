@@ -545,7 +545,7 @@ begin
 
   return query
   with candidates as (
-    select j.id
+    select j.id,j.workspace_id,j.cart_session_id
     from public.commerce_growth_recovery_jobs j
     join public.commerce_growth_cart_sessions c on c.id=j.cart_session_id and c.workspace_id=j.workspace_id
     join public.commerce_growth_program_settings s on s.workspace_id=j.workspace_id and s.abandoned_cart_recovery_enabled
@@ -576,7 +576,8 @@ begin
   set status='processing',attempts=j.attempts+1,lease_owner=p_worker_id,
       lease_expires_at=now()+interval '90 seconds',updated_at=now()
   from candidates cnd
-  join public.commerce_growth_cart_sessions c on c.id=(select cart_session_id from public.commerce_growth_recovery_jobs where id=cnd.id)
+  join public.commerce_growth_cart_sessions c
+    on c.id=cnd.cart_session_id and c.workspace_id=cnd.workspace_id
   where j.id=cnd.id
   returning j.id,j.workspace_id,j.cart_session_id,c.customer_id,c.store_id,j.channel,j.attempts,c.order_id;
 end;
@@ -663,5 +664,65 @@ returns boolean language sql security invoker set search_path=''
 as $fn$ select commerce_private.suppress_commerce_growth_recovery_job(p_id,p_worker_id,p_reason); $fn$;
 revoke all on function public.suppress_commerce_growth_recovery_job(uuid,text,text) from public,anon,authenticated;
 grant execute on function public.suppress_commerce_growth_recovery_job(uuid,text,text) to service_role;
+
+
+create or replace function commerce_private.revoke_commerce_growth_cart_consent(
+  p_recovery_token_hash text,p_channel text
+)
+returns boolean
+language plpgsql
+security definer
+set search_path=''
+as $fn$
+declare
+  v_cart public.commerce_growth_cart_sessions%rowtype;
+  v_changed integer;
+begin
+  if coalesce(auth.role(),'')<>'service_role' then
+    raise exception 'Service role required' using errcode='42501';
+  end if;
+  if p_recovery_token_hash is null or p_recovery_token_hash !~ '^[a-f0-9]{64}
+    or p_channel not in ('email','sms') then
+    raise exception 'Invalid recovery consent request' using errcode='22023';
+  end if;
+  select * into v_cart from public.commerce_growth_cart_sessions
+  where recovery_token_hash=p_recovery_token_hash
+  for update;
+  if not found then return false; end if;
+
+  if p_channel='email' then
+    update public.commerce_growth_customer_preferences
+      set email_opt_in=false,revoked_at=now(),updated_at=now()
+      where workspace_id=v_cart.workspace_id and customer_id=v_cart.customer_id;
+    update public.commerce_growth_cart_sessions set email_opt_in=false,updated_at=now()
+      where id=v_cart.id and workspace_id=v_cart.workspace_id;
+  else
+    update public.commerce_growth_customer_preferences
+      set sms_opt_in=false,revoked_at=now(),updated_at=now()
+      where workspace_id=v_cart.workspace_id and customer_id=v_cart.customer_id;
+    update public.commerce_growth_cart_sessions set sms_opt_in=false,updated_at=now()
+      where id=v_cart.id and workspace_id=v_cart.workspace_id;
+  end if;
+
+  update public.commerce_growth_recovery_jobs
+  set status='suppressed',suppressed_reason='customer_opted_out',lease_owner=null,lease_expires_at=null,
+      last_error_code=null,updated_at=now()
+  where cart_session_id=v_cart.id and channel=p_channel
+    and status in ('pending','retry','processing');
+  get diagnostics v_changed=row_count;
+  insert into public.commerce_audit_logs(workspace_id,action,entity_type,entity_id,metadata)
+  values(v_cart.workspace_id,'growth.recovery_consent_revoked','customer',v_cart.customer_id,
+    jsonb_build_object('channel',p_channel,'suppressed_jobs',v_changed));
+  return true;
+end;
+$fn$;
+revoke all on function commerce_private.revoke_commerce_growth_cart_consent(text,text) from public,anon,authenticated;
+grant execute on function commerce_private.revoke_commerce_growth_cart_consent(text,text) to service_role;
+
+create or replace function public.revoke_commerce_growth_cart_consent(p_recovery_token_hash text,p_channel text)
+returns boolean language sql security invoker set search_path=''
+as $fn$ select commerce_private.revoke_commerce_growth_cart_consent(p_recovery_token_hash,p_channel); $fn$;
+revoke all on function public.revoke_commerce_growth_cart_consent(text,text) from public,anon,authenticated;
+grant execute on function public.revoke_commerce_growth_cart_consent(text,text) to service_role;
 
 commit;
