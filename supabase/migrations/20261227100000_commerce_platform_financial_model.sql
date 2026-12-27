@@ -55,7 +55,7 @@ create table if not exists public.commerce_plan_entitlements (
 );
 
 insert into public.commerce_plan_entitlements(plan_code,entitlement_key,is_enabled,limit_value,limit_unit,notes) values
-  ('free','stores',true,1,'stores','Approved Free plan maximum: one store.'),
+  ('free','stores',true,null,'stores','No numeric store allowance is approved; do not restrict store creation until a customer-facing limit is formally approved.'),
   ('free','products',true,10,'products','Approved Free plan maximum: 10 products.'),
   ('free','basic_inventory',true,null,null,'Basic inventory.'),
   ('free','basic_order_management',true,null,null,'Basic order management.'),
