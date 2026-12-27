@@ -51,7 +51,7 @@ type TestDatabase = {
       commerce_inventory_levels: TestTable<{ workspace_id: string; variant_id: string; location_id: string; quantity_on_hand: number; quantity_reserved: number }>;
       commerce_orders: TestTable<{ id: string; workspace_id: string; order_number: string; payment_status: string; total_minor: number; currency: string; status: string; created_at: string }>;
       commerce_payment_attempts: TestTable<{ id: string; workspace_id: string; order_id: string; provider: string; amount_minor: number; currency: string; status: string; verified_at: string | null; cash_tendered_minor: number | null; cash_change_minor: number | null }>;
-      commerce_stores: TestTable<{ id: string; workspace_id: string; slug: string }>;
+      commerce_stores: TestTable<{ id: string; workspace_id: string; name: string; slug: string; status: string }>;
       commerce_sales_channels: TestTable<{ id: string; workspace_id: string; kind: string; settings: Record<string, unknown> }>;
       commerce_ai_conversations: TestTable<{ id: string; workspace_id: string; user_id: string; assistant_type: 'operations' | 'store_builder'; store_id: string | null; title: string; last_message_at: string; created_at: string; updated_at: string }>;
     };
@@ -892,6 +892,14 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
     await expect(page).toHaveURL(/\/store-builder\?store=.*&created=1$/, { timeout: 15_000 });
     await expect(page.getByRole('heading', { name: 'Store Builder', exact: true })).toBeVisible();
     await expect(page.getByText('Store created. Your Store Builder is ready: customise the design and save it as a private draft.')).toBeVisible();
+    const { data: persistedStore, error: persistedStoreError } = await admin!
+      .from('commerce_stores')
+      .select('id,name,slug,status')
+      .eq('workspace_id', workspaceId)
+      .eq('slug', storeSlug)
+      .single();
+    expect(persistedStoreError, 'Create Store must persist the selected workspace, name, slug and draft status').toBeNull();
+    expect(persistedStore).toMatchObject({ name: storeName, slug: storeSlug, status: 'draft' });
     await page.getByRole('button', { name: /Choose a starter template/ }).click();
     await expect(page.getByRole('heading', { name: 'Choose a storefront designed for your business' })).toBeVisible();
     const templateCards = page.locator('article.store-starter-template');
@@ -925,6 +933,20 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
     await expect(page.getByRole('status').filter({ hasText: 'All changes saved privately' })).toBeVisible();
 
     await page.goto('/stores');
+    const duplicateForm = page.locator('section.surface-card.form-card').filter({ hasText: 'Create a store' }).locator('form');
+    await duplicateForm.getByLabel('Store name').fill(storeName + ' Duplicate');
+    await duplicateForm.getByLabel('Store URL slug').fill(storeSlug);
+    await duplicateForm.getByRole('button', { name: 'Create store' }).click();
+    await expect(page).toHaveURL(/\\/stores\\?error=duplicate$/, { timeout: 15_000 });
+    await expect(page.getByText('That store URL is already in use in this workspace. Choose another slug.')).toBeVisible();
+    const { data: duplicateRows, error: duplicateRowsError } = await admin!
+      .from('commerce_stores')
+      .select('id')
+      .eq('workspace_id', workspaceId)
+      .eq('slug', storeSlug);
+    expect(duplicateRowsError).toBeNull();
+    expect(duplicateRows).toHaveLength(1);
+
     const storeRow = page.locator('.store-row').filter({ hasText: storeName });
     await expect(storeRow.getByRole('link', { name: 'Customise store' })).toBeVisible();
     await storeRow.locator('details.store-row-edit summary').click();
