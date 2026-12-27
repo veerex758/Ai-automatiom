@@ -617,4 +617,84 @@ as $fn$ select commerce_private.reconcile_commerce_growth_ledgers(p_workspace_id
 revoke all on function public.reconcile_commerce_growth_ledgers(uuid) from public,anon,authenticated;
 grant execute on function public.reconcile_commerce_growth_ledgers(uuid) to service_role;
 
+
+alter table public.commerce_order_attributions
+  add constraint commerce_order_attributions_id_workspace_key unique(id,workspace_id);
+
+create or replace function commerce_private.attach_commerce_order_attribution(
+  p_public_token text,p_share_token text,p_order_id uuid,p_visitor_hash text default null
+)
+returns boolean
+language plpgsql
+security definer
+set search_path=''
+as $fn$
+declare
+  v_order public.commerce_orders%rowtype;
+  v_link public.commerce_store_share_links%rowtype;
+  v_has_link boolean:=false;
+  v_affiliate_id uuid;
+  v_affiliate_bps integer;
+  v_affiliate_expires timestamptz;
+  v_click_at timestamptz;
+begin
+  if coalesce(auth.role(),'')<>'service_role' then
+    raise exception 'Service role required' using errcode='42501';
+  end if;
+  select * into v_order from public.commerce_orders where id=p_order_id and public_token=p_public_token;
+  if not found or v_order.store_id is null then return false; end if;
+  if p_visitor_hash is not null and p_visitor_hash !~ '^[a-f0-9]{64}
+ then return false; end if;
+
+  if p_share_token is not null and p_share_token ~ '^[a-f0-9]{48}
+ then
+    select * into v_link from public.commerce_store_share_links
+    where token=p_share_token and workspace_id=v_order.workspace_id and store_id=v_order.store_id and is_active;
+    v_has_link:=found;
+  end if;
+  if v_has_link and v_link.affiliate_id is not null and p_visitor_hash is not null then
+    select min(e.occurred_at) into v_click_at
+    from public.commerce_marketing_events e
+    where e.workspace_id=v_order.workspace_id and e.store_id=v_order.store_id
+      and e.share_link_id=v_link.id and e.visitor_hash=p_visitor_hash
+      and e.event_type='share_link_clicked' and e.occurred_at<=v_order.created_at;
+    if v_click_at is not null
+      and v_click_at+make_interval(days=>v_link.affiliate_attribution_window_days)>=v_order.created_at then
+      select a.id into v_affiliate_id from public.commerce_affiliates a
+      where a.id=v_link.affiliate_id and a.workspace_id=v_order.workspace_id and a.status='active';
+      if found then
+        v_affiliate_bps:=v_link.affiliate_commission_bps;
+        v_affiliate_expires:=v_click_at+make_interval(days=>v_link.affiliate_attribution_window_days);
+      end if;
+    end if;
+  end if;
+
+  insert into public.commerce_order_attributions(
+    workspace_id,order_id,store_id,share_link_id,attribution_type,source,medium,campaign,content,
+    affiliate_id,affiliate_commission_bps,affiliate_attribution_expires_at
+  ) values (
+    v_order.workspace_id,v_order.id,v_order.store_id,
+    case when v_has_link then v_link.id else null end,
+    case when v_has_link then 'tagged' else 'direct' end,
+    case when v_has_link then v_link.source else null end,
+    case when v_has_link then v_link.medium else null end,
+    case when v_has_link then v_link.campaign else null end,
+    case when v_has_link then v_link.content else null end,
+    v_affiliate_id,v_affiliate_bps,v_affiliate_expires
+  )
+  on conflict(order_id) do nothing;
+  return true;
+end;
+$fn$;
+revoke all on function commerce_private.attach_commerce_order_attribution(text,text,uuid,text) from public,anon,authenticated;
+grant execute on function commerce_private.attach_commerce_order_attribution(text,text,uuid,text) to service_role;
+
+create or replace function public.attach_commerce_order_attribution(
+  p_public_token text,p_share_token text,p_order_id uuid,p_visitor_hash text default null
+)
+returns boolean language sql security invoker set search_path=''
+as $fn$ select commerce_private.attach_commerce_order_attribution(p_public_token,p_share_token,p_order_id,p_visitor_hash); $fn$;
+revoke all on function public.attach_commerce_order_attribution(text,text,uuid,text) from public,anon,authenticated;
+grant execute on function public.attach_commerce_order_attribution(text,text,uuid,text) to service_role;
+
 commit;
