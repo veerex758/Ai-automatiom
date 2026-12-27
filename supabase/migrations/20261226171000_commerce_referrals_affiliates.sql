@@ -637,6 +637,7 @@ declare
   v_affiliate_bps integer;
   v_affiliate_expires timestamptz;
   v_click_at timestamptz;
+  v_program_enabled boolean:=false;
 begin
   if coalesce(auth.role(),'')<>'service_role' then
     raise exception 'Service role required' using errcode='42501';
@@ -653,12 +654,15 @@ begin
     v_has_link:=found;
   end if;
   if v_has_link and v_link.affiliate_id is not null and p_visitor_hash is not null then
+    select affiliate_program_enabled into v_program_enabled
+    from public.commerce_growth_program_settings
+    where workspace_id=v_order.workspace_id;
     select min(e.occurred_at) into v_click_at
     from public.commerce_marketing_events e
     where e.workspace_id=v_order.workspace_id and e.store_id=v_order.store_id
       and e.share_link_id=v_link.id and e.visitor_hash=p_visitor_hash
       and e.event_type='share_link_clicked' and e.occurred_at<=v_order.created_at;
-    if v_click_at is not null
+    if v_program_enabled is true and v_click_at is not null
       and v_click_at+make_interval(days=>v_link.affiliate_attribution_window_days)>=v_order.created_at then
       select a.id into v_affiliate_id from public.commerce_affiliates a
       where a.id=v_link.affiliate_id and a.workspace_id=v_order.workspace_id and a.status='active';
