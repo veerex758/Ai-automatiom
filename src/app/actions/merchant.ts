@@ -14,6 +14,7 @@ import { createShipmentHandoffCodeHash } from '@/lib/logistics/handoff-otp';
 import { inspectProductImage, sanitizeProductImage, MAX_PRODUCT_IMAGE_BYTES, PRODUCT_MEDIA_BUCKET } from '@/lib/product-media';
 import { makeCatalogueSlug, normalizeProductCategory, parseProductTags } from '@/lib/catalogue-taxonomy';
 import { parseProductVariantOptions } from '@/lib/catalogue-options';
+import { verifyStorefrontThemeMediaOwnership } from '@/lib/storefront-media-ownership';
 import {
   createStorefrontThemeRevisionSettings,
   getStorefrontDraftTheme,
@@ -29,6 +30,8 @@ import {
 function field(formData: FormData, name: string) {
   return String(formData.get(name) ?? '').trim();
 }
+
+
 
 function parseShippingWeight(value: string): number | null | undefined {
   if (!value) return null;
@@ -536,6 +539,14 @@ export async function publishStorefrontThemeAction(formData: FormData) {
   const draftValue = isActionRecord(channel.settings) && isActionRecord(channel.settings.storefrontDrafts)
     ? channel.settings.storefrontDrafts[store.id] : null;
   const draftTheme = parseStorefrontThemeJson(JSON.stringify(draftValue));
+  if (!draftTheme) redirect('/store-builder?store=' + encodeURIComponent(store.slug) + '&error=no_draft');
+  const mediaVerification = await verifyStorefrontThemeMediaOwnership(commerceAdmin.storage, workspace.id, store.id, draftTheme);
+  if (!mediaVerification.ok) {
+    const error = mediaVerification.reason === 'unavailable'
+      ? 'hero_image_check'
+      : mediaVerification.reason === 'hero_missing' ? 'hero_image_required' : 'media_invalid';
+    redirect('/store-builder?store=' + encodeURIComponent(store.slug) + '&error=' + error);
+  }
   const changeSummary = draftTheme
     ? summarizeStorefrontThemeChanges(getStorefrontTheme(channel.settings, store.id), draftTheme)
     : [];
@@ -633,6 +644,14 @@ export async function rollbackStorefrontPublicationAction(formData: FormData) {
     .eq('id', publicationId).eq('workspace_id', workspace.id).eq('store_id', store.id).maybeSingle();
   const sourceTheme = source ? parseStorefrontThemeJson(JSON.stringify(source.published_theme)) : null;
   if (sourceError || !source || !sourceTheme) redirect('/store-builder?store=' + encodeURIComponent(store.slug) + '&error=revision');
+
+  const mediaVerification = await verifyStorefrontThemeMediaOwnership(commerceAdmin.storage, workspace.id, store.id, sourceTheme);
+  if (!mediaVerification.ok) {
+    const error = mediaVerification.reason === 'unavailable'
+      ? 'hero_image_check'
+      : mediaVerification.reason === 'hero_missing' ? 'hero_image_required' : 'media_invalid';
+    redirect('/store-builder?store=' + encodeURIComponent(store.slug) + '&error=' + error);
+  }
 
   const summary = summarizeStorefrontThemeChanges(getStorefrontTheme(channel.settings, store.id), sourceTheme);
   const { error } = await supabase.rpc('rollback_commerce_storefront_publication', {

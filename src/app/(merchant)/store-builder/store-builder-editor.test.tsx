@@ -5,7 +5,7 @@ import { createElement } from 'react';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import StoreBuilderEditor from './store-builder-editor';
 import { autosaveStorefrontThemeDraftAction, saveNamedStorefrontThemeRevisionAction } from '@/app/actions/merchant';
-import { DEFAULT_STOREFRONT_THEME } from '@/lib/storefront-theme';
+import { applyStorefrontStarterTemplate, DEFAULT_STOREFRONT_THEME, STOREFRONT_STARTER_TEMPLATES, STOREFRONT_STARTER_TEMPLATE_VISUALS } from '@/lib/storefront-theme';
 
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ refresh: vi.fn() })
@@ -64,6 +64,17 @@ afterEach(() => {
 });
 
 describe('Store Builder editor', () => {
+  it('keeps demonstration photography in template previews only, never in applied merchant themes', () => {
+    expect(Object.keys(STOREFRONT_STARTER_TEMPLATE_VISUALS)).toHaveLength(8);
+    for (const template of STOREFRONT_STARTER_TEMPLATES) {
+      const visual = STOREFRONT_STARTER_TEMPLATE_VISUALS[template.id];
+      expect(visual.imageUrl).toMatch(/^https:\/\/images\.unsplash\.com\//);
+      const applied = applyStorefrontStarterTemplate(DEFAULT_STOREFRONT_THEME, template.id);
+      expect(JSON.stringify(applied)).not.toContain(visual.imageUrl);
+      expect(applied.sections.every((section) => !section.imageAssetId && !(section.galleryAssetIds?.length))).toBe(true);
+    }
+  });
+
   it('renders a clear start step and opens brand controls from the guided navigation', () => {
     render(<StoreBuilderEditor {...baseProps} />);
     expect(screen.getByRole('heading', { name: 'How would you like to build your store?' })).toBeTruthy();
@@ -79,16 +90,27 @@ describe('Store Builder editor', () => {
     expect(screen.getByText('Everyday Trainers')).toBeTruthy();
   });
 
-  it('shows photographic storefront mockups and uses the selected template image in the live preview', () => {
+  it('shows demonstration photography in template previews only and keeps it out of the storefront', () => {
     const { container } = render(<StoreBuilderEditor {...baseProps} />);
     fireEvent.click(screen.getByRole('button', { name: /Choose a starter template/ }));
 
     expect(container.querySelectorAll('.starter-storefront-preview')).toHaveLength(8);
-    expect(container.querySelectorAll('.starter-storefront-preview-hero')).toHaveLength(8);
+    const previewImages = Array.from(container.querySelectorAll<HTMLImageElement>(
+      '.starter-storefront-preview-hero img.starter-storefront-preview-image'
+    ));
+    expect(previewImages).toHaveLength(8);
+    expect(previewImages.map((image) => image.getAttribute('src'))).toEqual(
+      STOREFRONT_STARTER_TEMPLATES.map((template) => STOREFRONT_STARTER_TEMPLATE_VISUALS[template.id].imageUrl)
+    );
+    expect(container.textContent).toContain('DEMONSTRATION IMAGE');
+    expect(container.textContent).toContain('upload your own image to publish');
 
     const useTemplateButtons = screen.getAllByRole('button', { name: 'Use this template' });
     fireEvent.click(useTemplateButtons[1]);
-    expect(container.querySelector('.storefront-template-hero-image')).not.toBeNull();
+    expect(container.querySelector('.storefront-template-hero-image')).toBeNull();
+    expect(container.querySelector('.store-builder-preview-frame .storefront-hero-image')).toBeNull();
+    expect(container.querySelectorAll('.store-builder-preview-frame img[src*="images.unsplash.com"]')).toHaveLength(0);
+    expect(container.querySelectorAll('.starter-storefront-preview-hero img.starter-storefront-preview-image')).toHaveLength(0);
   });
 
   it('switches among desktop, tablet and mobile live preview sizes', () => {

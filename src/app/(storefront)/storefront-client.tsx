@@ -415,7 +415,7 @@ export default function StorefrontClient({ catalog }: Props) {
       return <StorefrontSectionRenderer
         key={section.id}
         section={section}
-        starterTemplateId={theme.starterTemplateId}
+        
         imageUrlForAsset={storefrontAssetUrl}
         featuredContent={featuredContent}
         featuredCountLabel={`${visibleProducts.length} of ${catalog.products.length} products`}
@@ -427,7 +427,7 @@ export default function StorefrontClient({ catalog }: Props) {
       return <StorefrontSectionRenderer
         key={section.id}
         section={section}
-        starterTemplateId={theme.starterTemplateId}
+        
         imageUrlForAsset={storefrontAssetUrl}
         categories={categories}
         showCategories={theme.showCategories}
@@ -437,7 +437,7 @@ export default function StorefrontClient({ catalog }: Props) {
       />;
     }
 
-    return <StorefrontSectionRenderer key={section.id} section={section} starterTemplateId={theme.starterTemplateId} imageUrlForAsset={storefrontAssetUrl} optimizeImages />;
+    return <StorefrontSectionRenderer key={section.id} section={section}  imageUrlForAsset={storefrontAssetUrl} optimizeImages />;
   }
 
   return (
