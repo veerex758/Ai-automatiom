@@ -18,13 +18,14 @@ type DiscoveryItem = {
 };
 type DiscoveryStore = { store_id:string; store_name:string; store_slug:string; workspace_name:string; workspace_slug:string; product_count:number; categories:string|null };
 type DiscoveryCategory = { category_slug:string; category_name:string; product_count:number };
-type Props = { searchParams: Promise<{ q?: string; category?: string; sort?: string }> };
+type Props = { searchParams: Promise<{ q?: string; category?: string; sort?: string; referral_code?: string }> };
 
 export default async function DiscoverPage({ searchParams }: Props) {
   const params = await searchParams;
   const query = (params.q ?? '').trim().slice(0,80);
   const category = (params.category ?? '').trim().slice(0,80);
   const sort = ['relevance','newest','price_asc','price_desc'].includes(params.sort ?? '') ? params.sort! : 'relevance';
+  const referralCode = /^[A-Z0-9]{6,16}$/.test((params.referral_code??'').toUpperCase()) ? (params.referral_code??'').toUpperCase() : '';
   const supabase = await createSupabaseServerClient();
   const [productResult,storeResult,categoryResult] = await Promise.all([
     supabase.rpc('get_commerce_discovery', { p_query:query||null,p_category:category||null,p_sort:sort,p_limit:48,p_offset:0 }),
@@ -51,10 +52,10 @@ export default async function DiscoverPage({ searchParams }: Props) {
           </div>
         </form>
         <nav className="discover-categories" aria-label="Product categories">
-          <Link className={!category ? 'category-chip active' : 'category-chip'} href="/discover">All</Link>
+          <Link className={!category ? 'category-chip active' : 'category-chip'} href={referralCode?'/discover?referral_code='+encodeURIComponent(referralCode):'/discover'}>All</Link>
           {categories.map((item) => (
             <Link className={category===item.category_slug || category===item.category_name ? 'category-chip active' : 'category-chip'} key={item.category_slug}
-              href={'/categories/'+encodeURIComponent(item.category_slug)}>{item.category_name}</Link>
+              href={'/categories/'+encodeURIComponent(item.category_slug)+(referralCode?'?referral_code='+encodeURIComponent(referralCode):'')}>{item.category_name}</Link>
           ))}
         </nav>
       </header>
@@ -73,12 +74,12 @@ export default async function DiscoverPage({ searchParams }: Props) {
           </form>
         </div>
         {productResult.error || storeResult.error ? <p className="notice-error">Discovery is temporarily unavailable. Please try again.</p> : null}
-        {categories.length ? <section className="discover-store-section"><div className="discover-results-heading"><div><p className="eyebrow">SHOP BY CATEGORY</p><h2>Browse categories</h2></div></div><nav className="discover-categories" aria-label="Browse product categories">{categories.map((item)=><Link className="category-chip" key={item.category_slug} href={'/categories/'+encodeURIComponent(item.category_slug)}>{item.category_name} <span>({item.product_count})</span></Link>)}</nav></section>:null}
-        {stores.length ? <section className="discover-store-section"><div className="discover-results-heading"><div><p className="eyebrow">INDEPENDENT BUSINESSES</p><h2>Stores to explore</h2></div></div><div className="discover-store-grid">{stores.map((store)=><Link className="discover-store-card" key={store.store_id} href={'/s/'+encodeURIComponent(store.workspace_slug)+'/'+encodeURIComponent(store.store_slug)}><strong>{store.store_name}</strong><small>{store.workspace_name}</small><span>{store.product_count} available products</span>{store.categories?<small>{store.categories}</small>:null}</Link>)}</div></section>:null}
+        {categories.length ? <section className="discover-store-section"><div className="discover-results-heading"><div><p className="eyebrow">SHOP BY CATEGORY</p><h2>Browse categories</h2></div></div><nav className="discover-categories" aria-label="Browse product categories">{categories.map((item)=><Link className="category-chip" key={item.category_slug} href={'/categories/'+encodeURIComponent(item.category_slug)+(referralCode?'?referral_code='+encodeURIComponent(referralCode):'')}>{item.category_name} <span>({item.product_count})</span></Link>)}</nav></section>:null}
+        {stores.length ? <section className="discover-store-section"><div className="discover-results-heading"><div><p className="eyebrow">INDEPENDENT BUSINESSES</p><h2>Stores to explore</h2></div></div><div className="discover-store-grid">{stores.map((store)=><Link className="discover-store-card" key={store.store_id} href={'/s/'+encodeURIComponent(store.workspace_slug)+'/'+encodeURIComponent(store.store_slug)+(referralCode?'?referral_code='+encodeURIComponent(referralCode):'')}><strong>{store.store_name}</strong><small>{store.workspace_name}</small><span>{store.product_count} available products</span>{store.categories?<small>{store.categories}</small>:null}</Link>)}</div></section>:null}
         {items.length ? (
           <div className="discover-grid">
             {items.map((item) => {
-              const productUrl = `/p/${encodeURIComponent(item.workspace_slug)}/${encodeURIComponent(item.store_slug)}/${encodeURIComponent(item.product_slug)}`;
+              const productUrl = `/p/${encodeURIComponent(item.workspace_slug)}/${encodeURIComponent(item.store_slug)}/${encodeURIComponent(item.product_slug)}${referralCode?'?referral_code='+encodeURIComponent(referralCode):''}`;
               return (
                 <article className="discover-product-card" key={`${item.product_id}:${item.store_slug}`}>
                   <Link href={productUrl} className="discover-product-image">
@@ -89,7 +90,7 @@ export default async function DiscoverPage({ searchParams }: Props) {
                     <h3><Link href={productUrl}>{item.product_title}</Link></h3>
                     <p>{item.product_description || 'See product details and available options.'}</p>
                     <strong>{formatMinorAmount(Number(item.price_minor),item.currency)}</strong>
-                    <Link className="discover-store-link" href={`/s/${encodeURIComponent(item.workspace_slug)}/${encodeURIComponent(item.store_slug)}`}>{item.store_name} · {item.workspace_name}</Link>
+                    <Link className="discover-store-link" href={`/s/${encodeURIComponent(item.workspace_slug)}/${encodeURIComponent(item.store_slug)}${referralCode?'?referral_code='+encodeURIComponent(referralCode):''}`}>{item.store_name} · {item.workspace_name}</Link>
                   </div>
                 </article>
               );
