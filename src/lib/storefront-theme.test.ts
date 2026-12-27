@@ -395,7 +395,7 @@ describe('storefront theme settings', () => {
       expect(template.sections.some((section) => section.type === 'footer' && section.enabled)).toBe(true);
       expect(JSON.stringify(template)).not.toMatch(/\b(?:₦|NGN\s*\d|\$\d|5-star|five-star|guaranteed delivery|free delivery|10,000 customers)\b/i);
     }
-  });;
+  });
 
   it('applies a complete starter layout without changing business records or other store-specific settings', () => {
     const theme = {
