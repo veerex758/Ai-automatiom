@@ -23,11 +23,40 @@ import {
   publishStorefrontThemeSettings,
   restoreStorefrontThemeRevisionSettings,
   summarizeStorefrontThemeChanges,
-  updateStorefrontThemeSettings
+  updateStorefrontThemeSettings,
+  getStorefrontThemeAssetIds,
+  type StorefrontTheme
 } from '@/lib/storefront-theme';
 
 function field(formData: FormData, name: string) {
   return String(formData.get(name) ?? '').trim();
+}
+
+type StorefrontMediaVerification =
+  | { ok: true }
+  | { ok: false; reason: 'unavailable' | 'hero_missing' | 'asset_missing' };
+
+async function verifyStorefrontThemeMediaOwnership(
+  commerceAdmin: ReturnType<typeof createCommerceAdminClient>,
+  workspaceId: string,
+  storeId: string,
+  theme: StorefrontTheme
+): Promise<StorefrontMediaVerification> {
+  const heroSection = theme.sections.find((section) => section.type === 'hero' && section.enabled);
+  if (!heroSection?.imageAssetId) return { ok: false, reason: 'hero_missing' };
+
+  const folder = workspaceId + '/' + storeId;
+  const { data: uploadedAssets, error } = await commerceAdmin.storage
+    .from('commerce-storefront-media')
+    .list(folder, { limit: 100 });
+  if (error || !uploadedAssets) return { ok: false, reason: 'unavailable' };
+
+  const ownedAssetIds = new Set(uploadedAssets.map((asset) => asset.name));
+  if (!ownedAssetIds.has(heroSection.imageAssetId)) return { ok: false, reason: 'hero_missing' };
+  if (getStorefrontThemeAssetIds(theme).some((assetId) => !ownedAssetIds.has(assetId))) {
+    return { ok: false, reason: 'asset_missing' };
+  }
+  return { ok: true };
 }
 
 function parseShippingWeight(value: string): number | null | undefined {
@@ -537,19 +566,12 @@ export async function publishStorefrontThemeAction(formData: FormData) {
     ? channel.settings.storefrontDrafts[store.id] : null;
   const draftTheme = parseStorefrontThemeJson(JSON.stringify(draftValue));
   if (!draftTheme) redirect('/store-builder?store=' + encodeURIComponent(store.slug) + '&error=no_draft');
-  const heroSection = draftTheme.sections.find((section) => section.type === 'hero' && section.enabled);
-  if (!heroSection?.imageAssetId) {
-    redirect('/store-builder?store=' + encodeURIComponent(store.slug) + '&error=hero_image_required');
-  }
-  const heroMediaFolder = workspace.id + '/' + store.id;
-  const { data: uploadedHeroAssets, error: heroMediaError } = await commerceAdmin.storage
-    .from('commerce-storefront-media')
-    .list(heroMediaFolder, { limit: 100 });
-  if (heroMediaError) {
-    redirect('/store-builder?store=' + encodeURIComponent(store.slug) + '&error=hero_image_check');
-  }
-  if (!uploadedHeroAssets?.some((asset) => asset.name === heroSection.imageAssetId)) {
-    redirect('/store-builder?store=' + encodeURIComponent(store.slug) + '&error=hero_image_required');
+  const mediaVerification = await verifyStorefrontThemeMediaOwnership(commerceAdmin, workspace.id, store.id, draftTheme);
+  if (!mediaVerification.ok) {
+    const error = mediaVerification.reason === 'unavailable'
+      ? 'hero_image_check'
+      : mediaVerification.reason === 'hero_missing' ? 'hero_image_required' : 'media_invalid';
+    redirect('/store-builder?store=' + encodeURIComponent(store.slug) + '&error=' + error);
   }
   const changeSummary = draftTheme
     ? summarizeStorefrontThemeChanges(getStorefrontTheme(channel.settings, store.id), draftTheme)
@@ -648,6 +670,14 @@ export async function rollbackStorefrontPublicationAction(formData: FormData) {
     .eq('id', publicationId).eq('workspace_id', workspace.id).eq('store_id', store.id).maybeSingle();
   const sourceTheme = source ? parseStorefrontThemeJson(JSON.stringify(source.published_theme)) : null;
   if (sourceError || !source || !sourceTheme) redirect('/store-builder?store=' + encodeURIComponent(store.slug) + '&error=revision');
+
+  const mediaVerification = await verifyStorefrontThemeMediaOwnership(commerceAdmin, workspace.id, store.id, sourceTheme);
+  if (!mediaVerification.ok) {
+    const error = mediaVerification.reason === 'unavailable'
+      ? 'hero_image_check'
+      : mediaVerification.reason === 'hero_missing' ? 'hero_image_required' : 'media_invalid';
+    redirect('/store-builder?store=' + encodeURIComponent(store.slug) + '&error=' + error);
+  }
 
   const summary = summarizeStorefrontThemeChanges(getStorefrontTheme(channel.settings, store.id), sourceTheme);
   const { error } = await supabase.rpc('rollback_commerce_storefront_publication', {
