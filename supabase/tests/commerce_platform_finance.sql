@@ -30,8 +30,25 @@ begin
   ) then
     raise exception 'Pro plan pricing, annual discount or 14-day trial is incorrect';
   end if;
-  if exists(select 1 from public.commerce_subscription_plans where plan_code in ('free','starter','growth') and product_limit is not null) then
-    raise exception 'Unapproved numeric product limits must not be enforced';
+  if not exists(
+    select 1 from public.commerce_subscription_plans
+    where plan_code='free' and product_limit=10
+  ) or not exists(
+    select 1 from public.commerce_subscription_plans
+    where plan_code='starter' and product_limit=100
+  ) or not exists(
+    select 1 from public.commerce_subscription_plans
+    where plan_code='growth' and product_limit=1000
+  ) or not exists(
+    select 1 from public.commerce_subscription_plans
+    where plan_code='pro' and product_limit is null
+  ) then
+    raise exception 'Approved catalogue limits (10/100/1,000/unbounded) are incorrect';
+  end if;
+  if not exists(select 1 from public.commerce_plan_entitlements where plan_code='free' and entitlement_key='products' and limit_value=10)
+    or not exists(select 1 from public.commerce_plan_entitlements where plan_code='starter' and entitlement_key='products' and limit_value=100)
+    or not exists(select 1 from public.commerce_plan_entitlements where plan_code='growth' and entitlement_key='products' and limit_value=1000) then
+    raise exception 'Server-side product entitlements do not match approved catalogue limits';
   end if;
   if not exists(
     select 1 from public.commerce_platform_settings
