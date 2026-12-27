@@ -43,6 +43,9 @@ alter table public.commerce_order_attributions
   add constraint commerce_order_attributions_affiliate_workspace_fk
   foreign key(affiliate_id,workspace_id) references public.commerce_affiliates(id,workspace_id) on delete set null (affiliate_id);
 
+alter table public.commerce_order_attributions
+  add constraint commerce_order_attributions_id_workspace_key unique(id,workspace_id);
+
 create table public.commerce_affiliate_commissions (
   id uuid primary key default gen_random_uuid(),
   workspace_id uuid not null references public.commerce_workspaces(id) on delete cascade,
@@ -617,9 +620,6 @@ as $fn$ select commerce_private.reconcile_commerce_growth_ledgers(p_workspace_id
 revoke all on function public.reconcile_commerce_growth_ledgers(uuid) from public,anon,authenticated;
 grant execute on function public.reconcile_commerce_growth_ledgers(uuid) to service_role;
 
-
-alter table public.commerce_order_attributions
-  add constraint commerce_order_attributions_id_workspace_key unique(id,workspace_id);
 
 create or replace function commerce_private.attach_commerce_order_attribution(
   p_public_token text,p_share_token text,p_order_id uuid,p_visitor_hash text default null
