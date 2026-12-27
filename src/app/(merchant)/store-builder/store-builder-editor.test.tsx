@@ -70,7 +70,7 @@ describe('Store Builder editor', () => {
     expect(screen.getByRole('button', { name: /Build with Commerce AI/ })).toBeTruthy();
     expect(screen.getByRole('button', { name: /Choose a starter template/ })).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: /Choose a starter template/ }));
-    expect(screen.getByRole('heading', { name: 'Choose a complete store template' })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Choose a storefront designed for your business' })).toBeTruthy();
     openStep('Brand');
     expect(screen.getByRole('heading', { name: 'Store Builder' })).toBeTruthy();
     expect(screen.getByText('Brand identity and typography')).toBeTruthy();
@@ -107,7 +107,7 @@ describe('Store Builder editor', () => {
     expect(screen.getByRole('option', { name: 'Campaign' })).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Duplicate selected' }));
     expect(screen.getByRole('option', { name: 'Copy of Campaign' })).toBeTruthy();
-    expect(screen.getByText('Thoughtful finds. Easy ordering.')).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Thoughtful finds. Easy ordering.' })).toBeTruthy();
   });
 
   it('exposes section layout and spacing controls and page-specific style controls', () => {
