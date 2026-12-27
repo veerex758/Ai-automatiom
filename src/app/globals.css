@@ -2693,3 +2693,6 @@ td strong { color: #263b2d; }
 .store-builder-step-actions .primary-button,.store-builder-step-actions .secondary-button{min-width:135px}
 @media(max-width:920px){.store-builder-stepper ol{grid-template-columns:repeat(5,minmax(132px,1fr));overflow-x:auto;padding-bottom:3px}.store-builder-stepper li button{min-height:55px}}
 @media(max-width:650px){.store-builder-stepper{padding:11px;margin:12px 0 15px}.store-builder-stepper ol{grid-template-columns:repeat(5,minmax(118px,1fr));gap:6px}.store-builder-step-copy small{display:none}.store-builder-step-number{width:24px;height:24px}.store-builder-start-step{padding:16px;margin-bottom:15px}.store-builder-step-intro h2{font-size:20px}.store-builder-start-choices{grid-template-columns:1fr}.store-builder-start-choice{min-height:84px;padding:13px}.store-builder-step-actions{position:sticky;bottom:8px;z-index:4;background:rgba(255,255,255,.97);padding:12px;border:1px solid #e8eee9;border-radius:10px;box-shadow:0 8px 25px rgba(29,47,34,.08)}.store-builder-step-actions .primary-button,.store-builder-step-actions .secondary-button{min-width:0;flex:1;font-size:10px;padding:10px 9px}}
+
+.store-builder-layout.is-starting{grid-template-columns:minmax(0,1fr)}
+.store-builder-layout.is-starting .store-builder-preview-column{width:100%;max-width:1120px;margin:0 auto}
