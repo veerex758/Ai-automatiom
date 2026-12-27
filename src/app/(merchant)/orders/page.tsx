@@ -207,8 +207,8 @@ export default async function OrdersPage({ searchParams }: Props) {
         </form>
 
         {ordersResult.data?.length ? (
-          <div className="table-wrap">
-            <table>
+          <div className="table-wrap orders-table-wrap">
+            <table className="orders-table">
               <thead>
                 <tr>
                   <th>Order</th>
@@ -261,20 +261,20 @@ export default async function OrdersPage({ searchParams }: Props) {
                   const orderReturns = returnsByOrder.get(order.id) ?? [];
 
                   return (
-                    <tr key={order.id}>
-                      <td>
+                    <tr key={order.id} className="order-table-row">
+                      <td data-label="Order">
                         <strong>{order.order_number}</strong>
                         <small>{new Date(order.created_at).toLocaleString()}</small>
                         {delivery ? <small>Ship to: {delivery.recipient_name}, {delivery.address_line1}, {delivery.city}, {delivery.region}</small> : null}
                       </td>
-                      <td>{order.commerce_sales_channels?.[0]?.display_name ?? 'Sales channel'}</td>
-                      <td><span className={'status-pill status-' + order.status}>{order.status}</span></td>
-                      <td>{order.payment_status}</td>
-                      <td>
+                      <td data-label="Channel">{order.commerce_sales_channels?.[0]?.display_name ?? 'Sales channel'}</td>
+                      <td data-label="Order status"><span className={'status-pill status-' + order.status}>{order.status}</span></td>
+                      <td data-label="Payment"><span className={'status-pill status-' + order.payment_status}>{order.payment_status}</span></td>
+                      <td data-label="Total">
                         {formatMinorAmount(order.total_minor, order.currency)}
                         {order.delivery_fee_minor > 0 ? <small>Includes {formatMinorAmount(order.delivery_fee_minor, order.currency)} delivery</small> : null}
                       </td>
-                      <td>
+                      <td data-label="Next action">
                         <details className="order-row-disclosure">
                           <summary>{nextActionLabel}</summary>
                           <div className="order-row-disclosure-content">
@@ -305,7 +305,7 @@ export default async function OrdersPage({ searchParams }: Props) {
                           </div>
                         </details>
                       </td>
-                      <td>
+                      <td data-label="Courier / tracking">
                         {canUpdateOrders && (order.payment_status === 'paid' || order.payment_status === 'refunded') ? (
                           <details className="order-returns-refunds">
                             <summary>Returns &amp; refunds ({orderRefunds.length + orderReturns.length})</summary>
