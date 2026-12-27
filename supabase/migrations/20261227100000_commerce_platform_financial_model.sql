@@ -858,6 +858,60 @@ $function$;
 revoke all on function public.start_commerce_subscription_trial(uuid,text) from public,anon;
 grant execute on function public.start_commerce_subscription_trial(uuid,text) to authenticated;
 
+create or replace function public.cancel_commerce_subscription_trial(p_workspace_id uuid)
+returns boolean
+language plpgsql security definer set search_path=''
+as $function$
+declare
+  v_actor uuid := (select auth.uid());
+  v_subscription public.commerce_subscriptions%rowtype;
+begin
+  if v_actor is null or not exists(
+    select 1 from public.commerce_workspace_members wm
+    where wm.workspace_id=p_workspace_id and wm.user_id=v_actor and wm.role in ('owner','admin')
+  ) then
+    raise exception 'Only workspace owners and admins can cancel a trial' using errcode='42501';
+  end if;
+
+  select * into v_subscription
+  from public.commerce_subscriptions
+  where workspace_id=p_workspace_id and status='trialing'
+  for update;
+  if not found then
+    raise exception 'There is no active trial to cancel' using errcode='23514';
+  end if;
+
+  update public.commerce_subscriptions set
+    plan_code='free',status='free',billing_interval='monthly',
+    current_period_start=null,current_period_end=null,
+    trial_started_at=null,trial_ends_at=null,
+    grace_started_at=null,grace_ends_at=null,
+    cancel_at_period_end=false,cancelled_at=now(),updated_at=now()
+  where id=v_subscription.id;
+
+  update public.commerce_subscription_trials
+  set cancelled_at=coalesce(cancelled_at,now())
+  where workspace_id=p_workspace_id;
+
+  insert into public.commerce_billing_notifications(
+    workspace_id,notification_key,notification_type,title,message
+  ) values(
+    p_workspace_id,'trial-cancelled:'||v_subscription.id,'subscription_changed',
+    'Trial cancelled','Your trial has been cancelled and your workspace is now on the Free plan. No payment has been taken.'
+  ) on conflict(workspace_id,notification_key) do nothing;
+
+  insert into public.commerce_financial_audit_events(
+    workspace_id,actor_user_id,action,entity_type,entity_id,metadata
+  ) values(
+    p_workspace_id,v_actor,'subscription.trial_cancelled','subscription',v_subscription.id,
+    jsonb_build_object('previous_plan_code',v_subscription.plan_code,'cancelled_at',now())
+  );
+  return true;
+end;
+$function$;
+revoke all on function public.cancel_commerce_subscription_trial(uuid) from public,anon;
+grant execute on function public.cancel_commerce_subscription_trial(uuid) to authenticated;
+
 create or replace function public.create_commerce_subscription_checkout(
   p_workspace_id uuid,
   p_plan_code text,
