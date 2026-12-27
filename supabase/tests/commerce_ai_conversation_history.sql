@@ -15,6 +15,11 @@ values
   ('fa280000-0000-4000-8000-000000000101','fa280000-0000-4000-8000-000000000001','owner'),
   ('fa280000-0000-4000-8000-000000000101','fa280000-0000-4000-8000-000000000002','manager');
 
+-- This fixture intentionally exercises two stores, so give it a plan that permits multiple stores.
+update public.commerce_subscriptions
+set plan_code='growth',status='active'
+where workspace_id='fa280000-0000-4000-8000-000000000101';
+
 insert into public.commerce_stores(id,workspace_id,name,slug,status)
 values
   ('fa280000-0000-4000-8000-000000000501','fa280000-0000-4000-8000-000000000101','Main store','main-store','active'),
