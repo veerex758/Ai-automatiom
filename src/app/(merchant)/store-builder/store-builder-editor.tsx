@@ -257,6 +257,7 @@ export default function StoreBuilderEditor({
   const [redoStack, setRedoStack] = useState<StorefrontTheme[]>([]);
   const [activeStep, setActiveStep] = useState<StoreBuilderStepId>('start');
   const [startMethod, setStartMethod] = useState<'choose' | 'assistant' | 'template'>('choose');
+  const [assistantApplyNotice, setAssistantApplyNotice] = useState('');
   const activeStepIndex = STORE_BUILDER_STEPS.findIndex((step) => step.id === activeStep);
 
   const storefrontUrl = publishedStoreUrl || '/s/' + workspaceSlug + '/' + storeSlug;
@@ -658,6 +659,8 @@ export default function StoreBuilderEditor({
         </ol>
       </nav>
 
+      {assistantApplyNotice ? <p className="notice-success" role="status">{assistantApplyNotice}</p> : null}
+
       {activeStep === 'start' ? (
         <section className="store-builder-start-step" aria-labelledby="store-builder-start-title">
           <div className="store-builder-step-intro">
@@ -689,7 +692,11 @@ export default function StoreBuilderEditor({
         storeName={storeName}
         workspaceName={workspaceName}
         currentTheme={theme}
-        onApply={(nextTheme) => { commitTheme(() => nextTheme); setActiveStep('brand'); }}
+        onApply={(nextTheme) => {
+          commitTheme(() => nextTheme);
+          setAssistantApplyNotice('AI storefront design applied. You are now reviewing it in the Brand step. Review the editor save status to confirm the private draft autosaved. The live storefront remains unchanged until you publish it separately.');
+          setActiveStep('brand');
+        }}
       />
                 </>
               ) : (
