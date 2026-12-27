@@ -86,11 +86,11 @@ describe('Store Builder editor', () => {
     expect(container.querySelectorAll('.starter-storefront-preview')).toHaveLength(8);
     expect(container.querySelectorAll('.starter-storefront-preview-placeholder')).toHaveLength(8);
     expect(container.querySelectorAll('.starter-storefront-preview-hero[style*="background-image"]')).toHaveLength(0);
+    expect(container.textContent).toContain('Upload an image you own or are licensed to use before publishing.');
 
     const useTemplateButtons = screen.getAllByRole('button', { name: 'Use this template' });
     fireEvent.click(useTemplateButtons[1]);
     expect(container.querySelector('.storefront-template-hero-image')).toBeNull();
-    expect(container.textContent).toContain('Upload an image you own or are licensed to use before publishing.');
   });
 
   it('switches among desktop, tablet and mobile live preview sizes', () => {
