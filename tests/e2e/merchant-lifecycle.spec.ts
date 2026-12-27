@@ -907,7 +907,7 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
 
     const foodTemplate = page.locator('article.store-starter-template').filter({ hasText: 'Food & Grocery' });
     await foodTemplate.getByRole('button', { name: 'Use this template' }).click();
-    await expect(page.getByText('Stock up on what you need.', { exact: true }).first()).toBeVisible();
+    await expect(page.locator('.store-builder-preview-frame > main[data-storefront-renderer="true"]').getByRole('heading', { name: 'Stock up on what you need.' })).toBeVisible();
     await page.getByRole('button', { name: 'Go to step: Review & publish' }).click();
     const saveStatus = page.getByRole('status').filter({ hasText: 'All changes saved privately' });
     await expect(saveStatus).toBeVisible({ timeout: 15_000 });
