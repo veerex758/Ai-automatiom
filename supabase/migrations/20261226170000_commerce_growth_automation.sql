@@ -76,7 +76,7 @@ create table public.commerce_growth_customer_preferences (
   updated_at timestamptz not null default now(),
   primary key(workspace_id,customer_id),
   foreign key(customer_id,workspace_id) references public.commerce_customers(id,workspace_id) on delete cascade,
-  check((email_opt_in or sms_opt_in) implies consented_at is not null)
+  check(not (email_opt_in or sms_opt_in) or consented_at is not null)
 );
 
 create table public.commerce_growth_cart_sessions (
