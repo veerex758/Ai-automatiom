@@ -720,6 +720,21 @@ begin
     and (c.store_id is null or c.store_id=v_store_id)
   for update;
   if not found then return jsonb_build_object('valid',false,'error','coupon_invalid'); end if;
+
+  -- Re-check idempotency after acquiring the per-coupon lock. A concurrent
+  -- request using the same checkout key may have committed while this call
+  -- waited for the lock; return its reservation instead of attempting a
+  -- duplicate insert and translating the unique violation into a failure.
+  select * into v_existing from public.commerce_coupon_redemptions r
+  where r.workspace_id=v_workspace_id and r.idempotency_key=p_idempotency_key;
+  if found then
+    if v_existing.status='reserved' and v_existing.reserved_until>now()
+      and v_existing.coupon_id=v_coupon.id then
+      return jsonb_build_object('valid',true,'redemption_id',v_existing.id,'discount_minor',v_existing.discount_minor);
+    end if;
+    return jsonb_build_object('valid',false,'error','checkout_coupon_conflict');
+  end if;
+
   if p_items is null or jsonb_typeof(p_items)<>'array' or jsonb_array_length(p_items)<1 or jsonb_array_length(p_items)>20 then
     return jsonb_build_object('valid',false,'error','invalid_cart');
   end if;
