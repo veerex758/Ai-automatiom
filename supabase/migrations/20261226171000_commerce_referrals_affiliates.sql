@@ -436,7 +436,7 @@ revoke all on function commerce_private.record_commerce_paid_growth_ledger_entri
 drop trigger if exists commerce_orders_paid_growth_ledger on public.commerce_orders;
 create trigger commerce_orders_paid_growth_ledger
 after update of payment_status on public.commerce_orders
-for each row execute function commerce_private.record_commerce_paid_growth_ledger();
+for each row execute function commerce_private.record_commerce_paid_growth_ledger_entries();
 
 create or replace function commerce_private.reconcile_commerce_growth_ledgers(p_workspace_id uuid default null)
 returns jsonb
