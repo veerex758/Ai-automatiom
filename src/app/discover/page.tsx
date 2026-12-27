@@ -24,7 +24,7 @@ export default async function DiscoverPage({ searchParams }: Props) {
   const params = await searchParams;
   const query = (params.q ?? '').trim().slice(0,80);
   const category = (params.category ?? '').trim().slice(0,80);
-  const sort = ['relevance','newest','price_asc','price_desc'].includes(params.sort ?? '') ? params.sort! : 'relevance';
+  const sort = ['relevance','popular','newest','price_asc','price_desc'].includes(params.sort ?? '') ? params.sort! : 'relevance';
   const referralCode = /^[A-Z0-9]{6,16}$/.test((params.referral_code??'').toUpperCase()) ? (params.referral_code??'').toUpperCase() : '';
   const supabase = await createSupabaseServerClient();
   const [productResult,storeResult,categoryResult] = await Promise.all([
@@ -69,7 +69,7 @@ export default async function DiscoverPage({ searchParams }: Props) {
             {referralCode ? <input type="hidden" name="referral_code" value={referralCode} /> : null}
             <label htmlFor="discover-sort">Sort</label>
             <select id="discover-sort" name="sort" defaultValue={sort}>
-              <option value="relevance">Relevance</option><option value="newest">Newest</option>
+              <option value="relevance">Relevance</option><option value="popular">Popular</option><option value="newest">Newest</option>
               <option value="price_asc">Price: low to high</option><option value="price_desc">Price: high to low</option>
             </select>
             <button type="submit" className="secondary-button">Apply</button>
