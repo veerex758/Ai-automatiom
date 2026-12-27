@@ -11,6 +11,7 @@ type WebhookEvent = {
 };
 
 type ExpectedPayment = { id: string; amount_minor: number | string; currency: string; provider_environment: 'sandbox' | 'production' | 'unknown' };
+type ExpectedSubscriptionPayment = ExpectedPayment;
 type QueueMessage = { message_id: number; read_count: number; message: { event_row_id?: string } };
 
 const supabaseUrl = (Deno.env.get("SUPABASE_URL") ?? "").replace(/\/+$/, "");
@@ -84,6 +85,18 @@ async function getExpectedPayment(event: WebhookEvent): Promise<ExpectedPayment 
     limit: "1"
   });
   const rows = await api(`commerce_payment_attempts?${query.toString()}`) as ExpectedPayment[];
+  return rows[0] ?? null;
+}
+
+async function getExpectedSubscriptionPayment(event: WebhookEvent): Promise<ExpectedSubscriptionPayment | null> {
+  const query = new URLSearchParams({
+    provider: `eq.${event.provider}`,
+    provider_reference: `eq.${event.reference}`,
+    status: "in.(pending,failed)",
+    select: "id,amount_minor,currency,provider_environment",
+    limit: "1"
+  });
+  const rows = await api(`commerce_subscription_payment_attempts?${query.toString()}`) as ExpectedSubscriptionPayment[];
   return rows[0] ?? null;
 }
 
@@ -175,11 +188,44 @@ async function processMessage(message: QueueMessage) {
       return "archived_processed";
     }
 
+    // Subscription attempts live in their own table. Route these first so the
+    // generic order-payment RPC cannot mark a valid subscription event as unmatched.
+    const subscriptionExpected = await getExpectedSubscriptionPayment(event);
+    if (subscriptionExpected) {
+      const verified = await verifyTransaction(event, subscriptionExpected);
+      if (!verified) throw new Error("Provider transaction did not match the stored subscription payment expectation.");
+
+      await rpc("process_commerce_subscription_payment_v1", {
+        p_provider: event.provider,
+        p_event_id: event.event_id,
+        p_reference: event.reference,
+        p_payment_status: event.payment_status,
+        p_amount_minor: Number(subscriptionExpected.amount_minor),
+        p_currency: String(subscriptionExpected.currency).toUpperCase(),
+        p_payload_sha256: event.payload_sha256,
+        p_transaction_id: event.transaction_id
+      });
+
+      const attemptQuery = new URLSearchParams({
+        id: `eq.${subscriptionExpected.id}`,
+        select: "status,reconciliation_status",
+        limit: "1"
+      });
+      const attemptRows = await api(`commerce_subscription_payment_attempts?${attemptQuery.toString()}`) as Array<{status:string;reconciliation_status:string}>;
+      if (attemptRows[0]?.status !== event.payment_status || attemptRows[0]?.reconciliation_status !== "resolved") {
+        throw new Error("Verified subscription payment did not reach its expected terminal state.");
+      }
+      const updated = await getEvent(eventRowId);
+      if (!updated?.processed_at) throw new Error("Subscription payment event was not marked processed.");
+      await archive(message.message_id);
+      return "subscription_processed";
+    }
+
     const expected = await getExpectedPayment(event);
     if (!expected) {
-      // The provider can notify before the transaction reference is visible in
-      // our database. Retry instead of discarding a potentially valid event.
-      throw new Error("Matching payment attempt is not visible yet; retry scheduled.");
+      // A provider may notify before the attempt is visible. Retry rather than
+      // marking the event consumed or letting the order RPC misclassify it.
+      throw new Error("Matching order or subscription payment attempt is not visible yet; retry scheduled.");
     }
 
     const verified = await verifyTransaction(event, expected);
@@ -273,8 +319,9 @@ async function verifyByReference(job: ReconciliationJob): Promise<VerifiedTransa
     ? typeof data.amount === "number" && Number.isSafeInteger(data.amount) ? data.amount : null
     : amountToMinor(data.amount);
 
+  if (!String(data.id ?? "")) throw new Error("Provider response omitted its transaction ID.");
   if (returnedReference !== job.provider_reference) throw new Error("Reconciliation reference did not match.");
-  if (amountMinor !== Number(job.amount_minor)) throw new Error("Reconciliation amount did not exactly match the order.");
+  if (amountMinor !== Number(job.amount_minor)) throw new Error("Reconciliation amount did not exactly match the expected payment.");
   if (String(data.currency ?? "").toUpperCase() !== String(job.currency).toUpperCase()) {
     throw new Error("Reconciliation currency did not match the order.");
   }
@@ -581,6 +628,65 @@ async function syncShipmentTracking() {
   return { checked: active.length, outcomes };
 }
 
+
+async function reconcilePendingSubscriptionPayments() {
+  const jobs = await rpc<ReconciliationJob[]>("claim_commerce_subscription_reconciliation_jobs", { p_batch_size: 5 });
+  const outcomes: Record<string, number> = {};
+
+  for (const job of jobs ?? []) {
+    try {
+      const verified = await verifyByReference(job);
+      if (!verified.status) {
+        await rpc("record_commerce_subscription_reconciliation_error", {
+          p_payment_attempt_id: job.payment_attempt_id,
+          p_error: "Provider subscription transaction remains non-terminal."
+        });
+        outcomes.pending = (outcomes.pending ?? 0) + 1;
+        continue;
+      }
+
+      const eventId = `subscription_reconcile_${job.payment_attempt_id}_${verified.status}`;
+      const eventHash = await sha256Hex(JSON.stringify({
+        provider: job.provider,
+        transaction_id: verified.transactionId,
+        reference: verified.reference,
+        status: verified.status,
+        amount_minor: verified.amountMinor,
+        currency: verified.currency
+      }));
+      await rpc("process_commerce_subscription_payment_v1", {
+        p_provider: job.provider,
+        p_event_id: eventId,
+        p_reference: job.provider_reference,
+        p_payment_status: verified.status,
+        p_amount_minor: verified.amountMinor,
+        p_currency: verified.currency,
+        p_payload_sha256: eventHash,
+        p_transaction_id: verified.transactionId
+      });
+
+      const attemptQuery = new URLSearchParams({
+        id: `eq.${job.payment_attempt_id}`,
+        select: "status,reconciliation_status",
+        limit: "1"
+      });
+      const attempts = await api(`commerce_subscription_payment_attempts?${attemptQuery.toString()}`) as Array<{status:string;reconciliation_status:string}>;
+      if (attempts[0]?.status !== verified.status || attempts[0]?.reconciliation_status !== "resolved") {
+        throw new Error("Verified subscription reconciliation did not reach its expected terminal state.");
+      }
+      outcomes[verified.status] = (outcomes[verified.status] ?? 0) + 1;
+    } catch (error) {
+      const detail = error instanceof Error ? error.message : "Unknown subscription reconciliation failure.";
+      await rpc("record_commerce_subscription_reconciliation_error", {
+        p_payment_attempt_id: job.payment_attempt_id,
+        p_error: detail
+      });
+      outcomes.retry_scheduled = (outcomes.retry_scheduled ?? 0) + 1;
+    }
+  }
+  return { count: jobs?.length ?? 0, outcomes };
+}
+
 async function reconcilePendingPayments() {
   const jobs = await rpc<ReconciliationJob[]>("claim_commerce_payment_reconciliation_jobs", { p_batch_size: 5 });
   const outcomes: Record<string, number> = {};
@@ -671,6 +777,9 @@ Deno.serve(async (request: Request) => {
       counts[result] = (counts[result] ?? 0) + 1;
     }
     const reconciliation = await reconcilePendingPayments();
+    const subscriptionReconciliation = await reconcilePendingSubscriptionPayments();
+    const subscriptionLifecycle = await rpc("expire_commerce_subscription_lifecycle", {});
+    const subscriptionRevenueRecognition = await rpc("recognize_due_commerce_subscription_revenue", {});
     const shipmentBooking = await bookPendingShipments();
     let shipmentTracking: { checked: number; outcomes: Record<string, number> } = { checked: 0, outcomes: {} };
     try {
@@ -682,6 +791,9 @@ Deno.serve(async (request: Request) => {
       queued_count: messages?.length ?? 0,
       queue_outcomes: counts,
       reconciliation,
+      subscription_reconciliation: subscriptionReconciliation,
+      subscription_lifecycle: subscriptionLifecycle,
+      subscription_revenue_recognition: subscriptionRevenueRecognition,
       shipment_booking: shipmentBooking,
       shipment_tracking: shipmentTracking
     };

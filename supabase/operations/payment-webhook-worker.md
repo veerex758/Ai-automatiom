@@ -9,8 +9,9 @@ the ProofPort-shared `supabase-bistre-mirror` or any Aivanta project.
 - Vercel handles storefront checkout, provider initialization, raw-body webhook
   signature verification, and durable insertion into the webhook ledger/PGMQ queue.
 - The Supabase Edge Function consumes queued events, re-verifies the transaction
-  directly with Paystack or Flutterwave, reconciles pending attempts, books eligible
-  paid shipments, and syncs courier tracking.
+  directly with Paystack or Flutterwave, reconciles pending order and subscription
+  attempts, expires completed trials, recognizes due subscription revenue, books
+  eligible paid shipments, and syncs courier tracking.
 - The worker reads provider credentials and its request-authentication secret
   through the restricted `commerce_get_worker_secret` RPC from Supabase Vault.
 - Supabase automatically provides `SUPABASE_URL` and
