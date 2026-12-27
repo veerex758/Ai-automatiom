@@ -32,6 +32,7 @@ export default async function MarketingPage(){
   const {supabase,workspace,role}=await getMerchantContext();
   const canManage=['owner','admin','manager'].includes(role);
   const canManageMarketplace=['owner','admin'].includes(role);
+  const canConfigurePrograms=['owner','admin'].includes(role);
   const admin=createCommerceAdminClient();
   const since=new Date(Date.now()-30*24*60*60*1000).toISOString();
   const [storeQ,productQ,linkQ,couponQ,summaryQ,reviewQ,campaignQ,growthSettingsQ,affiliateQ,commissionQ,referralCodeQ,referralRewardQ]=await Promise.all([
@@ -90,6 +91,89 @@ export default async function MarketingPage(){
     <p className="fine-print">Last 30 days. Tagged sales use the last valid tagged share link attached to a paid order. Figures reconcile to persisted Commerce orders marked paid; no multi-touch or profitability claim is made.</p>
 
     <section className="marketing-panel">
+      <p className="eyebrow">GROWTH AUTOMATION CONTROLS</p><h2>Customer recovery, referrals and creator programme</h2>
+      <p className="muted">All programmes are disabled by default. Contact preferences are captured separately for each channel. Rewards and commissions only become payable after verified delivery and the configured return window.</p>
+      {canConfigurePrograms?<form action={updateCommerceGrowthProgramSettingsAction} className="marketing-form">
+        <label className="marketing-checkbox"><input type="checkbox" name="abandoned_cart_recovery_enabled" value="true" defaultChecked={growthSettings.abandoned_cart_recovery_enabled}/> Enable consent-based abandoned-cart reminders</label>
+        <label>Reminder delay (minutes)<input name="abandoned_cart_delay_minutes" type="number" min="15" max="1440" defaultValue={growthSettings.abandoned_cart_delay_minutes}/></label>
+        <label>Saved cart expiry (hours)<input name="abandoned_cart_expiry_hours" type="number" min="24" max="720" defaultValue={growthSettings.abandoned_cart_expiry_hours}/></label>
+        <label className="marketing-checkbox"><input type="checkbox" name="referral_program_enabled" value="true" defaultChecked={growthSettings.referral_program_enabled}/> Enable customer and merchant referrals</label>
+        <label>Referrer reward ({workspace.default_currency})<input name="referral_inviter_reward" inputMode="decimal" defaultValue={(Number(growthSettings.referral_inviter_reward_minor)/100).toFixed(2)}/></label>
+        <label>Referred-customer reward ({workspace.default_currency})<input name="referral_referred_reward" inputMode="decimal" defaultValue={(Number(growthSettings.referral_referred_reward_minor)/100).toFixed(2)}/></label>
+        <label>Referral return window (days)<input name="referral_return_window_days" type="number" min="1" max="90" defaultValue={growthSettings.referral_return_window_days}/></label>
+        <label className="marketing-checkbox"><input type="checkbox" name="affiliate_program_enabled" value="true" defaultChecked={growthSettings.affiliate_program_enabled}/> Enable creator and affiliate commissions</label>
+        <label>Default affiliate commission (%)<input name="affiliate_default_commission_percent" inputMode="decimal" defaultValue={(Number(growthSettings.affiliate_default_commission_bps)/100).toFixed(2)}/></label>
+        <label>Affiliate attribution window (days)<input name="affiliate_attribution_window_days" type="number" min="1" max="90" defaultValue={growthSettings.affiliate_attribution_window_days}/></label>
+        <label>Affiliate return window (days)<input name="affiliate_return_window_days" type="number" min="1" max="90" defaultValue={growthSettings.affiliate_return_window_days}/></label>
+        <label className="marketing-checkbox"><input type="checkbox" name="google_feed_enabled" value="true" defaultChecked={growthSettings.google_feed_enabled}/> Enable Google Merchant product feed</label>
+        <label>Feed country<input name="google_feed_country" maxLength={2} pattern="[A-Za-z]{2}" defaultValue={growthSettings.google_feed_country}/></label>
+        <label>Feed currency<input name="google_feed_currency" maxLength={3} pattern="[A-Za-z]{3}" defaultValue={growthSettings.google_feed_currency}/></label>
+        <button className="primary-button" type="submit">Save growth programme settings</button>
+      </form>:<p className="fine-print">Only workspace owners and admins can enable or configure programmes.</p>}
+    </section>
+
+    <section className="marketing-panel">
+      <p className="eyebrow">CREATOR & AFFILIATE PARTNERS</p><h2>Manage affiliate partners</h2>
+      <p className="muted">Affiliates can be creators, publishers or agencies. Approval is required before their link can accrue commission. Commission is calculated on merchandise value after coupon discount, excluding delivery.</p>
+      {canConfigurePrograms&&growthSettings.affiliate_program_enabled?<form action={createCommerceAffiliateAction} className="marketing-form">
+        <label>Partner / creator name<input name="display_name" required minLength={2} maxLength={120} placeholder="Creator name"/></label>
+        <label>Public handle (optional)<input name="handle" maxLength={80} placeholder="@creator"/></label>
+        <label>Partner type<select name="channel" defaultValue="creator"><option value="creator">Creator</option><option value="influencer">Influencer</option><option value="publisher">Publisher</option><option value="agency">Agency</option><option value="other">Other</option></select></label>
+        <label>Commission rate (%)<input name="commission_percent" inputMode="decimal" defaultValue={(Number(growthSettings.affiliate_default_commission_bps)/100).toFixed(2)}/></label>
+        <label>Attribution window (days)<input name="attribution_window_days" type="number" min="1" max="90" defaultValue={growthSettings.affiliate_attribution_window_days}/></label>
+        <label>Return window (days)<input name="return_window_days" type="number" min="1" max="90" defaultValue={growthSettings.affiliate_return_window_days}/></label>
+        <button className="primary-button" type="submit">Add affiliate partner</button>
+      </form>:null}
+      {affiliates.map(affiliate=><article className="marketing-store-row" key={affiliate.id}>
+        <div><strong>{affiliate.display_name}</strong><small>{affiliate.handle??affiliate.channel} · {(affiliate.commission_bps/100).toFixed(2)}% · {affiliate.attribution_window_days}-day attribution · {affiliate.return_window_days}-day return window</small></div>
+        <span>{affiliate.status}</span>
+        {canConfigurePrograms&&affiliate.status==='pending'?<form action={setCommerceAffiliateStatusAction}><input type="hidden" name="affiliate_id" value={affiliate.id}/><input type="hidden" name="status" value="active"/><button className="primary-button" type="submit">Approve</button></form>:null}
+        {canConfigurePrograms&&affiliate.status==='active'?<form action={setCommerceAffiliateStatusAction}><input type="hidden" name="affiliate_id" value={affiliate.id}/><input type="hidden" name="status" value="paused"/><button className="secondary-button" type="submit">Pause</button></form>:null}
+        {canConfigurePrograms&&affiliate.status==='paused'?<form action={setCommerceAffiliateStatusAction}><input type="hidden" name="affiliate_id" value={affiliate.id}/><input type="hidden" name="status" value="active"/><button className="secondary-button" type="submit">Reactivate</button></form>:null}
+      </article>)}
+      {!affiliates.length?<p className="muted">No affiliate partners registered yet.</p>:null}
+    </section>
+
+    <section className="marketing-panel">
+      <p className="eyebrow">REFERRAL PROGRAMME</p><h2>Merchant referral codes</h2>
+      <p className="muted">Customers may receive a personal referral code after a paid order is delivered. Merchant codes can be used for store or workspace campaigns. Rewards remain pending until delivery and the return window are complete.</p>
+      {canConfigurePrograms&&growthSettings.referral_program_enabled?<form action={createMerchantReferralCodeAction} className="marketing-form">
+        <label>Apply code to store (optional)<select name="store_id" defaultValue=""><option value="">All stores</option>{stores.filter(s=>s.status==='active').map(s=><option key={s.id} value={s.id}>{s.name}</option>)}</select></label>
+        <button className="primary-button" type="submit">Create merchant referral code</button>
+      </form>:null}
+      {referralCodes.map(code=><article className="marketing-link-row" key={code.id}>
+        <div><strong>{code.code}</strong><small>{code.owner_type==='merchant'?'Merchant code':'Customer code'} · {code.store_id?storeNames.get(code.store_id)??'Store':'All stores'} · {code.status}</small></div>
+        <button type="button" className="secondary-button" onClick={()=>{}}>Code available in checkout; share with your audience.</button>
+      </article>)}
+      {!referralCodes.length?<p className="muted">No referral codes have been created yet.</p>:null}
+    </section>
+
+    <section className="marketing-panel">
+      <p className="eyebrow">COMMISSION & REWARD LEDGERS</p><h2>Reconciled partner earnings</h2>
+      <p className="muted">Payable balances are reconciled from paid orders, delivery events, refund records and received returns. Settlement is manual; record the external payout or store-credit reference before marking an item issued.</p>
+      <h3>Affiliate commissions</h3>
+      {commissions.map(commission=><article className="marketing-coupon-row" key={commission.id}>
+        <div><strong>{affiliates.find(a=>a.id===commission.affiliate_id)?.display_name??'Affiliate'} · {formatMinorAmount(Number(commission.commission_minor),commission.currency)}</strong><small>Order {commission.order_id.slice(0,8)} · merchandise base {formatMinorAmount(Number(commission.base_minor),commission.currency)} · {commission.status}{commission.eligible_at?' · eligible '+new Date(commission.eligible_at).toLocaleDateString():''}</small></div>
+        {commission.status==='payable'&&canConfigurePrograms?<form action={issueCommerceAffiliateCommissionAction} className="marketing-settlement-form">
+          <input type="hidden" name="commission_id" value={commission.id}/>
+          <label>External payout reference<input name="external_reference" required minLength={3} maxLength={180} placeholder="Bank transfer / payment reference"/></label>
+          <button className="primary-button" type="submit">Record payout</button>
+        </form>:null}
+      </article>)}
+      {!commissions.length?<p className="muted">No affiliate commissions have accrued yet.</p>:null}
+      <h3>Referral rewards</h3>
+      {referralRewards.map(reward=><article className="marketing-coupon-row" key={reward.id}>
+        <div><strong>{reward.recipient_kind==='referrer'?'Referrer reward':'New customer reward'} · {formatMinorAmount(Number(reward.amount_minor),reward.currency)}</strong><small>Order {reward.order_id.slice(0,8)} · {reward.recipient_type} · {reward.status}{reward.eligible_at?' · eligible '+new Date(reward.eligible_at).toLocaleDateString():''}</small></div>
+        {reward.status==='payable'&&canConfigurePrograms?<form action={issueCommerceReferralRewardAction} className="marketing-settlement-form">
+          <input type="hidden" name="reward_id" value={reward.id}/>
+          <label>External issue reference<input name="external_reference" required minLength={3} maxLength={180} placeholder="Store credit / payout reference"/></label>
+          <button className="primary-button" type="submit">Record reward issued</button>
+        </form>:null}
+      </article>)}
+      {!referralRewards.length?<p className="muted">No referral rewards have accrued yet.</p>:null}
+    </section>
+
+    <section className="marketing-panel">
       <p className="eyebrow">COMMERCE DISCOVER</p><h2>Marketplace participation</h2>
       <p className="muted">Discovery is opt-in. Direct store links remain available independently.</p>
       {stores.map(store=><article className="marketing-store-row" key={store.id}>
@@ -112,6 +196,7 @@ export default async function MarketingPage(){
         <label>Destination type<select name="target_type" defaultValue="store"><option value="store">Store</option><option value="product">Product</option></select></label>
         <label>Store<select name="store_id" required defaultValue=""><option value="" disabled>Select a store</option>{stores.filter(s=>s.status==='active').map(s=><option key={s.id} value={s.id}>{s.name}</option>)}</select></label>
         <label>Product (required for product link)<select name="product_id" defaultValue=""><option value="">Store link</option>{products.filter(p=>p.status==='active').map(p=><option key={p.id} value={p.id}>{p.title}</option>)}</select></label>
+        <label>Affiliate partner (optional)<select name="affiliate_id" defaultValue=""><option value="">Standard campaign (no affiliate commission)</option>{affiliates.filter(a=>a.status==='active').map(a=><option key={a.id} value={a.id}>{a.display_name} · {(a.commission_bps/100).toFixed(2)}%</option>)}</select></label>
         <label>Campaign name<input name="campaign_name" required minLength={2} maxLength={100} placeholder="December launch"/></label>
         <label>Source<select name="source" defaultValue="whatsapp"><option value="whatsapp">WhatsApp</option><option value="instagram">Instagram</option><option value="facebook">Facebook</option><option value="tiktok">TikTok</option><option value="creator">Creator</option><option value="offline">Offline / QR</option><option value="email">Email</option><option value="other">Other</option></select></label>
         <label>Medium<select name="medium" defaultValue="social"><option value="social">Social</option><option value="creator">Creator</option><option value="qr">QR</option><option value="email">Email</option><option value="direct_message">Direct message</option></select></label>
