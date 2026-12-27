@@ -34,6 +34,18 @@ The rehearsal project contains equivalent-name version drift for those features 
 
 **Interpretation:** local clean-reset CI proves that the repository's own 86-file migration chain can be applied to a fresh disposable local database. It does not prove that this chain can safely be pushed onto either already-migrated remote project. A direct `db push` could duplicate schema effects, skip expected dependencies or produce an inaccurate migration ledger. Reconcile actual SQL definitions, migration contents and intended environment history before any remote migration operation. Do not resolve mismatches by blindly inserting history rows, renaming existing migrations, or applying only the six customer-growth migrations.
 
+## Live Supabase advisor findings
+
+Read-only Supabase advisors on the connected `commerce-platform` project reported:
+
+- **Security warning:** leaked-password protection is disabled in Supabase Auth. This is a release-security setting to review and enable deliberately. [Supabase guidance](https://supabase.com/docs/guides/auth/password-security#password-strength-and-leaked-password-protection).
+- **Performance information:** 29 foreign keys lack a covering index. Review query patterns and index only where justified; do not create 29 indexes blindly. [Supabase database linter guidance](https://supabase.com/docs/guides/database/database-linter?lint=0001_unindexed_foreign_keys).
+- **Performance warning:** `commerce_order_addresses` has two permissive SELECT policies for authenticated users (workspace operators and assigned supplier operators). Review policy consolidation and prove both access cases remain correct before changing policy structure. [Supabase policy guidance](https://supabase.com/docs/guides/database/database-linter?lint=0006_multiple_permissive_policies).
+- **Informational:** 21 indexes were reported unused at the time of inspection. Do not drop them on a young/low-traffic database without measuring representative production workload. [Supabase index guidance](https://supabase.com/docs/guides/database/database-linter?lint=0005_unused_index).
+- **Health advisor:** no health lints were returned.
+
+No advisor-driven setting, policy, index or schema changes were applied.
+
 ## Migration map
 
 | Migration | Intended capability | Connected database state |
