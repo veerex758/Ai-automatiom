@@ -540,7 +540,7 @@ export async function publishStorefrontThemeAction(formData: FormData) {
     ? channel.settings.storefrontDrafts[store.id] : null;
   const draftTheme = parseStorefrontThemeJson(JSON.stringify(draftValue));
   if (!draftTheme) redirect('/store-builder?store=' + encodeURIComponent(store.slug) + '&error=no_draft');
-  const mediaVerification = await verifyStorefrontThemeMediaOwnership(commerceAdmin, workspace.id, store.id, draftTheme);
+  const mediaVerification = await verifyStorefrontThemeMediaOwnership(commerceAdmin.storage, workspace.id, store.id, draftTheme);
   if (!mediaVerification.ok) {
     const error = mediaVerification.reason === 'unavailable'
       ? 'hero_image_check'
@@ -645,7 +645,7 @@ export async function rollbackStorefrontPublicationAction(formData: FormData) {
   const sourceTheme = source ? parseStorefrontThemeJson(JSON.stringify(source.published_theme)) : null;
   if (sourceError || !source || !sourceTheme) redirect('/store-builder?store=' + encodeURIComponent(store.slug) + '&error=revision');
 
-  const mediaVerification = await verifyStorefrontThemeMediaOwnership(commerceAdmin, workspace.id, store.id, sourceTheme);
+  const mediaVerification = await verifyStorefrontThemeMediaOwnership(commerceAdmin.storage, workspace.id, store.id, sourceTheme);
   if (!mediaVerification.ok) {
     const error = mediaVerification.reason === 'unavailable'
       ? 'hero_image_check'
