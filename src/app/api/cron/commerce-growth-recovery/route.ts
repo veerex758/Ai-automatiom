@@ -9,9 +9,6 @@ export const runtime='nodejs';
 export const dynamic='force-dynamic';
 
 type Job={id:string;workspace_id:string;cart_session_id:string;customer_id:string;store_id:string;channel:'email'|'sms';attempts:number;order_id:string|null};
-type Cart={session_hash:string;expires_at:string;status:string};
-type Customer={full_name:string|null;email:string|null;phone:string|null};
-type Store={name:string};
 
 function providerConfig(){
   const termiiKey=process.env.TERMII_API_KEY;
