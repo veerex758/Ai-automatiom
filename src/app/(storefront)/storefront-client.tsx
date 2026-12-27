@@ -295,7 +295,6 @@ export default function StorefrontClient({ catalog }: Props) {
   function cancelSavedCartRecovery() {
     const cartId=growthCartSessionId;
     const recoveryToken=growthCartRecoveryToken;
-    const sourceSessionId=growthCartSourceSessionId;
     try {
       window.sessionStorage.removeItem(growthCartSessionStorageKey);
       window.sessionStorage.removeItem(growthCartRecoveryTokenStorageKey);
@@ -310,7 +309,6 @@ export default function StorefrontClient({ catalog }: Props) {
         body:JSON.stringify({cart_session_id:cartId,recovery_token:recoveryToken})
       }).catch(()=>undefined);
     }
-    void sourceSessionId;
   }
 
   async function saveCartForRecovery() {
