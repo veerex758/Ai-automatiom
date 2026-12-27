@@ -49,6 +49,18 @@ export async function startSubscriptionTrialAction(formData: FormData) {
   redirect('/billing?trial_started=1');
 }
 
+export async function cancelSubscriptionTrialAction() {
+  const { supabase, workspace, role } = await getMerchantContext();
+  if (!ownerOrAdmin(role)) redirect('/billing?error=permission');
+  const { error } = await supabase.rpc('cancel_commerce_subscription_trial', {
+    p_workspace_id: workspace.id
+  });
+  if (error) redirect('/billing?error=trial_cancel_failed');
+  revalidatePath('/billing');
+  revalidatePath('/dashboard');
+  redirect('/billing?trial_cancelled=1');
+}
+
 export async function startSubscriptionCheckoutAction(formData: FormData) {
   const { supabase, workspace, role, user } = await getMerchantContext();
   if (!ownerOrAdmin(role)) redirect('/billing?error=permission');
