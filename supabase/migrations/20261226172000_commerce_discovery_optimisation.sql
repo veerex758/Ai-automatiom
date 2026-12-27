@@ -1,11 +1,37 @@
 -- Phase 4: deterministic catalogue relevance, same-store recommendations and optional feed export.
 begin;
 
+-- PostgreSQL does not consider generic anyarray text formatting immutable.
+-- Process text[] items separately so index values ignore session formatting.
+create or replace function commerce_private.commerce_discovery_tags_vector(p_tags text[])
+returns tsvector
+language plpgsql
+immutable
+parallel safe
+set search_path=''
+as $fn$
+declare
+  v_tag text;
+  v_result tsvector;
+  v_part tsvector;
+begin
+  foreach v_tag in array coalesce(p_tags,array[]::text[]) loop
+    if v_tag is not null then
+      v_part:=to_tsvector('simple'::regconfig,v_tag);
+      v_result:=case when v_result is null then v_part else v_result||v_part end;
+    end if;
+  end loop;
+  return coalesce(v_result,''::tsvector);
+end;
+$fn$;
+revoke all on function commerce_private.commerce_discovery_tags_vector(text[]) from public,anon,authenticated;
+grant execute on function commerce_private.commerce_discovery_tags_vector(text[]) to anon,authenticated,service_role;
+
 create index if not exists commerce_products_discovery_search_idx
   on public.commerce_products using gin ((
     setweight(to_tsvector('simple',coalesce(title,'')),'A') ||
     setweight(to_tsvector('simple',coalesce(category,'')),'B') ||
-    setweight(to_tsvector('simple',coalesce(array_to_string(tags,' '),'')),'B') ||
+    setweight(commerce_private.commerce_discovery_tags_vector(tags),'B') ||
     setweight(to_tsvector('simple',coalesce(description,'')),'D')
   ))
   where status='active';
@@ -60,7 +86,7 @@ as $fn$
           ts_rank_cd(
             setweight(to_tsvector('simple',coalesce(p.title,'')),'A') ||
             setweight(to_tsvector('simple',coalesce(p.category,'')),'B') ||
-            setweight(to_tsvector('simple',coalesce(array_to_string(p.tags,' '),'')),'B') ||
+            setweight(commerce_private.commerce_discovery_tags_vector(p.tags),'B') ||
             setweight(to_tsvector('simple',coalesce(p.description,'')),'D'),
             qi.tsq,32
           ) +
@@ -95,7 +121,7 @@ as $fn$
         or (
           setweight(to_tsvector('simple',coalesce(p.title,'')),'A') ||
           setweight(to_tsvector('simple',coalesce(p.category,'')),'B') ||
-          setweight(to_tsvector('simple',coalesce(array_to_string(p.tags,' '),'')),'B') ||
+          setweight(commerce_private.commerce_discovery_tags_vector(p.tags),'B') ||
           setweight(to_tsvector('simple',coalesce(p.description,'')),'D')
         ) @@ qi.tsq
         or p.title ilike '%'||qi.q||'%'
