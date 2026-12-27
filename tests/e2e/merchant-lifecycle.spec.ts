@@ -937,7 +937,7 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
     await duplicateForm.getByLabel('Store name').fill(storeName + ' Duplicate');
     await duplicateForm.getByLabel('Store URL slug').fill(storeSlug);
     await duplicateForm.getByRole('button', { name: 'Create store' }).click();
-    await expect(page).toHaveURL(/\\/stores\\?error=duplicate$/, { timeout: 15_000 });
+    await expect(page).toHaveURL(/\/stores\?error=duplicate$/, { timeout: 15_000 });
     await expect(page.getByText('That store URL is already in use in this workspace. Choose another slug.')).toBeVisible();
     const { data: duplicateRows, error: duplicateRowsError } = await admin!
       .from('commerce_stores')
