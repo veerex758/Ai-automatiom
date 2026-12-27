@@ -17,6 +17,7 @@ export async function GET(request:Request){
       return NextResponse.json({error:'This cart can no longer be recovered.'},{status:410,headers:{'Cache-Control':'no-store'}});
     }
     return NextResponse.json({
+      cart_session_id:data.cart_session_id,
       items:data.items.map((item:Record<string,unknown>)=>({
         variant_id:item.variant_id,quantity:item.quantity
       })),
