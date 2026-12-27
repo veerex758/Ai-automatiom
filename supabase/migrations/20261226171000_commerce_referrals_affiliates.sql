@@ -644,11 +644,9 @@ begin
   end if;
   select * into v_order from public.commerce_orders where id=p_order_id and public_token=p_public_token;
   if not found or v_order.store_id is null then return false; end if;
-  if p_visitor_hash is not null and p_visitor_hash !~ '^[a-f0-9]{64}
- then return false; end if;
+  if p_visitor_hash is not null and p_visitor_hash !~ '^[a-f0-9]{64}$' then return false; end if;
 
-  if p_share_token is not null and p_share_token ~ '^[a-f0-9]{48}
- then
+  if p_share_token is not null and p_share_token ~ '^[a-f0-9]{48}$' then
     select * into v_link from public.commerce_store_share_links
     where token=p_share_token and workspace_id=v_order.workspace_id and store_id=v_order.store_id and is_active;
     v_has_link:=found;
