@@ -45,8 +45,8 @@ begin
   ) then
     raise exception 'Approved catalogue limits (10/100/1,000/unbounded) are incorrect';
   end if;
-  if not exists(select 1 from public.commerce_plan_entitlements where plan_code='free' and entitlement_key='stores' and limit_value=1) then
-    raise exception 'Approved Free plan single-store entitlement is missing';
+  if not exists(select 1 from public.commerce_plan_entitlements where plan_code='free' and entitlement_key='stores' and is_enabled=true and limit_value is null) then
+    raise exception 'Free plan must not enforce an unapproved numeric store allowance';
   end if;
   if not exists(select 1 from public.commerce_plan_entitlements where plan_code='free' and entitlement_key='products' and limit_value=10)
     or not exists(select 1 from public.commerce_plan_entitlements where plan_code='starter' and entitlement_key='products' and limit_value=100)
