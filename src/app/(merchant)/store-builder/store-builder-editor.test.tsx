@@ -95,7 +95,13 @@ describe('Store Builder editor', () => {
     fireEvent.click(screen.getByRole('button', { name: /Choose a starter template/ }));
 
     expect(container.querySelectorAll('.starter-storefront-preview')).toHaveLength(8);
-    expect(container.querySelectorAll('.starter-storefront-preview-hero[style*="background-image"]')).toHaveLength(8);
+    const previewImages = Array.from(container.querySelectorAll<HTMLImageElement>(
+      '.starter-storefront-preview-hero img.starter-storefront-preview-image'
+    ));
+    expect(previewImages).toHaveLength(8);
+    expect(previewImages.map((image) => image.getAttribute('src'))).toEqual(
+      STOREFRONT_STARTER_TEMPLATES.map((template) => STOREFRONT_STARTER_TEMPLATE_VISUALS[template.id].imageUrl)
+    );
     expect(container.textContent).toContain('DEMONSTRATION IMAGE');
     expect(container.textContent).toContain('upload your own image to publish');
 
@@ -103,7 +109,8 @@ describe('Store Builder editor', () => {
     fireEvent.click(useTemplateButtons[1]);
     expect(container.querySelector('.storefront-template-hero-image')).toBeNull();
     expect(container.querySelector('.store-builder-preview-frame .storefront-hero-image')).toBeNull();
-    expect(container.querySelectorAll('.starter-storefront-preview-hero[style*="background-image"]')).toHaveLength(0);
+    expect(container.querySelectorAll('.store-builder-preview-frame img[src*="images.unsplash.com"]')).toHaveLength(0);
+    expect(container.querySelectorAll('.starter-storefront-preview-hero img.starter-storefront-preview-image')).toHaveLength(0);
   });
 
   it('switches among desktop, tablet and mobile live preview sizes', () => {
