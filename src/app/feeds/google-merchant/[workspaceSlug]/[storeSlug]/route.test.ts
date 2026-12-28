@@ -14,18 +14,17 @@ const mocks = vi.hoisted(() => {
     feedError: null as unknown
   };
 
-  const from = vi.fn((table: string) => {
-    const result = table === 'commerce_workspaces'
+  class MockQuery {
+    constructor(private readonly result: { data: unknown; error: unknown }) {}
+    select() { return this; }
+    eq() { return this; }
+    async maybeSingle() { return this.result; }
+  }
+  const from = vi.fn((table: string) => new MockQuery(
+    table === 'commerce_workspaces'
       ? { data: state.workspace, error: state.workspaceError }
-      : { data: state.settings, error: state.settingsError };
-    let query: any;
-    query = {
-      select: vi.fn(() => query),
-      eq: vi.fn(() => query),
-      maybeSingle: vi.fn(async () => result)
-    };
-    return query;
-  });
+      : { data: state.settings, error: state.settingsError }
+  ));
 
   const rpc = vi.fn(async () => ({ data: state.rows, error: state.feedError }));
   return { state, from, rpc };
