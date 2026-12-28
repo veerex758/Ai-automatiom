@@ -28,6 +28,14 @@ export default async function DiscoverPage({ searchParams }: Props) {
   const city = (params.city ?? '').trim().slice(0,80);
   const requestedRegion = (params.region ?? '').trim().toUpperCase();
   const region = NIGERIAN_STATES.find(([code]) => code === requestedRegion)?.[0] ?? '';
+  const allDiscoverHref = (() => {
+    const search = new URLSearchParams();
+    if (city) search.set('city', city);
+    if (region) search.set('region', region);
+    if (referralCode) search.set('referral_code', referralCode);
+    const suffix = search.toString();
+    return '/discover' + (suffix ? '?' + suffix : '');
+  })();
   const categoryHref = (slug: string) => {
     const search = new URLSearchParams();
     if (city) search.set('city', city);
@@ -61,22 +69,23 @@ export default async function DiscoverPage({ searchParams }: Props) {
             <input id="discover-q" name="q" type="search" maxLength={80} defaultValue={query} placeholder="Search products, categories or stores" />
             {category ? <input type="hidden" name="category" value={category} /> : null}
             {referralCode ? <input type="hidden" name="referral_code" value={referralCode} /> : null}
-            <div className="form-row discover-location-filters">
-              <label htmlFor="discover-city">Merchant dispatch city
-                <input id="discover-city" name="city" type="text" maxLength={80} defaultValue={city} placeholder="e.g. Kano" />
-              </label>
-              <label htmlFor="discover-region">Delivery state
-                <select id="discover-region" name="region" defaultValue={region}>
-                  <option value="">All delivery states</option>
-                  {NIGERIAN_STATES.map(([code,label]) => <option value={code} key={code}>{label}</option>)}
-                </select>
-              </label>
-            </div>
             <button className="primary-button" type="submit">Search</button>
+          </div>
+          <div className="form-row discover-location-filters">
+            <label htmlFor="discover-city">Merchant dispatch city
+              <input id="discover-city" name="city" type="text" maxLength={80} defaultValue={city} placeholder="e.g. Kano" />
+            </label>
+            <label htmlFor="discover-region">Delivery state
+              <select id="discover-region" name="region" defaultValue={region}>
+                <option value="">All delivery states</option>
+                {NIGERIAN_STATES.map(([code,label]) => <option value={code} key={code}>{label}</option>)}
+              </select>
+            </label>
+          </div>
           </div>
         </form>
         <nav className="discover-categories" aria-label="Product categories">
-          <Link className={!category ? 'category-chip active' : 'category-chip'} href={referralCode?'/discover?referral_code='+encodeURIComponent(referralCode)+(city?'&city='+encodeURIComponent(city):'')+(region?'&region='+encodeURIComponent(region):''):(city||region?'/discover?'+(city?'city='+encodeURIComponent(city):'')+(city&&region?'&':'')+(region?'region='+encodeURIComponent(region):''):'/discover')}>All</Link>
+          <Link className={!category ? 'category-chip active' : 'category-chip'} href={allDiscoverHref}>All</Link>
           {categories.map((item) => (
             <Link className={category===item.category_slug || category===item.category_name ? 'category-chip active' : 'category-chip'} key={item.category_slug}
               href={categoryHref(item.category_slug)}>{item.category_name}</Link>
