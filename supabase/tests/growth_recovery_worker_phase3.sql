@@ -70,9 +70,9 @@ insert into public.commerce_growth_recovery_jobs(
  ('fa274000-0000-4000-8000-000000000601','fa274000-0000-4000-8000-000000000101',
   'fa274000-0000-4000-8000-000000000501','email','pending','p3-recovery-retry-job',0,3,now()-interval '1 minute'),
  ('fa274000-0000-4000-8000-000000000602','fa274000-0000-4000-8000-000000000101',
-  'fa274000-0000-4000-8000-000000000502','email','pending','p3-recovery-complete-job',0,3,now()-interval '1 minute'),
+  'fa274000-0000-4000-8000-000000000502','email','pending','p3-recovery-complete-job',0,3,now()+interval '1 day'),
  ('fa274000-0000-4000-8000-000000000603','fa274000-0000-4000-8000-000000000101',
-  'fa274000-0000-4000-8000-000000000503','email','pending','p3-recovery-optout-job',0,3,now()-interval '1 minute'),
+  'fa274000-0000-4000-8000-000000000503','email','pending','p3-recovery-optout-job',0,3,now()+interval '1 day'),
  ('fa274000-0000-4000-8000-000000000604','fa274000-0000-4000-8000-000000000101',
   'fa274000-0000-4000-8000-000000000504','email','pending','p3-recovery-expired-job',0,3,now()-interval '1 minute')
 on conflict(id) do nothing;
@@ -84,6 +84,7 @@ do $fn$
 declare
  v_claim record;
  v_state text;
+ v_owner text;
  v_ok boolean;
  v_count integer;
 begin
@@ -103,8 +104,8 @@ begin
 
  v_state:=public.fail_commerce_growth_recovery_job(v_claim.id,'phase3-worker-alpha','stale_worker');
  if v_state is not null then raise exception 'Expired worker was able to mutate a reclaimed job'; end if;
- select status,lease_owner into v_state,v_state from public.commerce_growth_recovery_jobs where id=v_claim.id;
- if v_state<>'processing' then raise exception 'Reclaimed job unexpectedly left processing state'; end if;
+ select status,lease_owner into v_state,v_owner from public.commerce_growth_recovery_jobs where id=v_claim.id;
+ if v_state<>'processing' or v_owner<>'phase3-worker-bravo' then raise exception 'Reclaimed job unexpectedly left its current lease: %, %',v_state,v_owner; end if;
 
  v_state:=public.fail_commerce_growth_recovery_job(v_claim.id,'phase3-worker-bravo','provider_error');
  if v_state<>'retry' then raise exception 'Provider failure should move job to retry, got %',v_state; end if;
@@ -119,6 +120,8 @@ begin
  if v_state<>'dead_letter' then raise exception 'Max attempts should move recovery job to dead letter, got %',v_state; end if;
 
  -- Provider acceptance is recorded once; duplicate completion is rejected.
+ update public.commerce_growth_recovery_jobs set next_attempt_at=now()-interval '1 minute'
+ where id='fa274000-0000-4000-8000-000000000602';
  select * into strict v_claim
  from public.claim_commerce_growth_recovery_jobs('phase3-worker-delta','email',10)
  where id='fa274000-0000-4000-8000-000000000602';
@@ -137,6 +140,8 @@ begin
  end if;
 
  -- Consent revocation suppresses a currently leased job and invalidates its worker.
+ update public.commerce_growth_recovery_jobs set next_attempt_at=now()-interval '1 minute'
+ where id='fa274000-0000-4000-8000-000000000603';
  select * into strict v_claim
  from public.claim_commerce_growth_recovery_jobs('phase3-worker-echo','email',10)
  where id='fa274000-0000-4000-8000-000000000603';
