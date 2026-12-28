@@ -31,7 +31,7 @@ update public.commerce_order_attributions oa
 set affiliate_return_window_days=coalesce(l.affiliate_return_window_days,a.return_window_days)
 from public.commerce_affiliates a
 left join public.commerce_store_share_links l
-  on l.affiliate_id=a.id and l.workspace_id=a.workspace_id
+  on l.id=oa.share_link_id and l.affiliate_id=a.id and l.workspace_id=a.workspace_id
 where oa.affiliate_id=a.id and oa.workspace_id=a.workspace_id
   and oa.affiliate_return_window_days is null;
 
