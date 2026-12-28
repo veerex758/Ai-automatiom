@@ -13,12 +13,12 @@ const mocks = vi.hoisted(() => {
     from: vi.fn()
   };
 
-  type MockQuery = {
+  type MockQueryContract = {
     select: () => MockQuery;
     eq: () => MockQuery;
     maybeSingle: () => Promise<{ data: unknown; error: unknown }>;
   };
-  class MockQuery implements MockQuery {
+  class MockQuery implements MockQueryContract {
     constructor(private readonly table: string) {}
     select(): MockQuery { return this; }
     eq(): MockQuery { return this; }
@@ -86,14 +86,14 @@ describe('transactional SMS notification worker', () => {
 
   it('does not claim jobs until an approved sender ID is configured', async () => {
     vi.stubEnv('TERMII_SENDER_ID', '');
+    const send = vi.fn();
+    vi.stubGlobal('fetch', send);
     const response = await GET(request());
 
     expect(response.status).toBe(200);
     expect(await response.json()).toMatchObject({ ok: true, provider_configured: false, claimed: 0, sent: 0 });
     expect(mocks.rpc).not.toHaveBeenCalled();
     expect(mocks.from).not.toHaveBeenCalled();
-    const send = vi.fn();
-    vi.stubGlobal('fetch', send);
     expect(send).not.toHaveBeenCalled();
   });
 
