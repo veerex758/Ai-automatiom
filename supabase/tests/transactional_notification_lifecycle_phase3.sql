@@ -96,12 +96,24 @@ insert into public.commerce_shipments(
  'fa275000-0000-4000-8000-000000000403','fa275000-0000-4000-8000-000000000101',
  'fa275000-0000-4000-8000-000000000101','fa275000-0000-4000-8000-000000000201',
  'fa275000-0000-4000-8000-000000000301','fa275000-0000-4000-8000-000000000402',
- 'p3-notify-shipment-key','test-courier','Test Courier','standard','pickup','NGN',10000,8000,'awaiting_payment'
+ 'p3-notify-shipment-key','test-courier','Test Courier','standard','pickup','NGN',10000,8000,'booking'
 );
 
--- Shipment transition creates the next customer-facing event.
-update public.commerce_shipments set status='booked'
-where id='fa275000-0000-4000-8000-000000000403';
+-- Complete a provider-accepted booking through the real validated shipment RPC.
+set local role service_role;
+select set_config('request.jwt.claims','{"role":"service_role"}',true);
+do $fn$
+begin
+ if not public.complete_commerce_shipment_booking(
+   'fa275000-0000-4000-8000-000000000403',
+   'shipbubble-p3-notify-shipment-001',
+   'TRACK-P3-NOTIFY',
+   null,
+   'Test Courier',
+   'confirmed'
+ ) then raise exception 'Verified courier booking did not transition to booked'; end if;
+end;
+$fn$;
 
 -- Force the shipment job to be first for deterministic queue acceptance tests.
 update public.commerce_transactional_notification_outbox
