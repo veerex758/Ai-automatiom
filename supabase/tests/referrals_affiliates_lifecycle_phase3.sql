@@ -192,10 +192,6 @@ begin
  update public.commerce_affiliates
  set commission_bps=1500,return_window_days=60
  where id='fa273000-0000-4000-8000-000000000701';
- update public.commerce_growth_program_settings
- set referral_return_window_days=45
- where workspace_id='fa273000-0000-4000-8000-000000000101';
-
  if not exists(
    select 1 from public.commerce_order_attributions
    where order_id='fa273000-0000-4000-8000-000000000901'
@@ -232,6 +228,12 @@ $fn$;
 update public.commerce_orders
 set payment_status='paid',updated_at=now()
 where id='fa273000-0000-4000-8000-000000000901';
+
+-- The reward is created at the verified-paid transition. Later programme edits
+-- must not change the already-accrued reward's return-window snapshot.
+update public.commerce_growth_program_settings
+set referral_return_window_days=45
+where workspace_id='fa273000-0000-4000-8000-000000000101';
 
 do $fn$
 declare
