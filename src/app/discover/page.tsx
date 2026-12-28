@@ -3,6 +3,7 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
 import { formatMinorAmount } from '@/lib/money';
+import { NIGERIAN_STATES } from '@/lib/nigeria-states';
 
 export const dynamic = 'force-dynamic';
 export const metadata: Metadata = {
@@ -18,18 +19,29 @@ type DiscoveryItem = {
 };
 type DiscoveryStore = { store_id:string; store_name:string; store_slug:string; workspace_name:string; workspace_slug:string; product_count:number; categories:string|null };
 type DiscoveryCategory = { category_slug:string; category_name:string; product_count:number };
-type Props = { searchParams: Promise<{ q?: string; category?: string; sort?: string; referral_code?: string }> };
+type Props = { searchParams: Promise<{ q?: string; category?: string; sort?: string; referral_code?: string; city?: string; region?: string }> };
 
 export default async function DiscoverPage({ searchParams }: Props) {
   const params = await searchParams;
   const query = (params.q ?? '').trim().slice(0,80);
   const category = (params.category ?? '').trim().slice(0,80);
+  const city = (params.city ?? '').trim().slice(0,80);
+  const requestedRegion = (params.region ?? '').trim().toUpperCase();
+  const region = NIGERIAN_STATES.find(([code]) => code === requestedRegion)?.[0] ?? '';
+  const categoryHref = (slug: string) => {
+    const search = new URLSearchParams();
+    if (city) search.set('city', city);
+    if (region) search.set('region', region);
+    if (referralCode) search.set('referral_code', referralCode);
+    const suffix = search.toString();
+    return '/categories/' + encodeURIComponent(slug) + (suffix ? '?' + suffix : '');
+  };
   const sort = ['relevance','popular','newest','price_asc','price_desc'].includes(params.sort ?? '') ? params.sort! : 'relevance';
   const referralCode = /^[A-Z0-9]{6,16}$/.test((params.referral_code??'').toUpperCase()) ? (params.referral_code??'').toUpperCase() : '';
   const supabase = await createSupabaseServerClient();
   const [productResult,storeResult,categoryResult] = await Promise.all([
-    supabase.rpc('get_commerce_discovery', { p_query:query||null,p_category:category||null,p_sort:sort,p_limit:48,p_offset:0 }),
-    supabase.rpc('get_commerce_discovery_stores', { p_query:query||null,p_limit:24 }),
+    supabase.rpc('get_commerce_discovery_by_location', { p_query:query||null,p_category:category||null,p_sort:sort,p_limit:48,p_offset:0,p_city:city||null,p_region:region||null }),
+    supabase.rpc('get_commerce_discovery_stores_by_location', { p_query:query||null,p_city:city||null,p_region:region||null,p_limit:24 }),
     supabase.rpc('get_commerce_discovery_categories',{p_limit:48})
   ]);
   const items = (!productResult.error && Array.isArray(productResult.data) ? productResult.data : []) as DiscoveryItem[];
@@ -49,14 +61,25 @@ export default async function DiscoverPage({ searchParams }: Props) {
             <input id="discover-q" name="q" type="search" maxLength={80} defaultValue={query} placeholder="Search products, categories or stores" />
             {category ? <input type="hidden" name="category" value={category} /> : null}
             {referralCode ? <input type="hidden" name="referral_code" value={referralCode} /> : null}
+            <div className="form-row discover-location-filters">
+              <label htmlFor="discover-city">Merchant dispatch city
+                <input id="discover-city" name="city" type="text" maxLength={80} defaultValue={city} placeholder="e.g. Kano" />
+              </label>
+              <label htmlFor="discover-region">Delivery state
+                <select id="discover-region" name="region" defaultValue={region}>
+                  <option value="">All delivery states</option>
+                  {NIGERIAN_STATES.map(([code,label]) => <option value={code} key={code}>{label}</option>)}
+                </select>
+              </label>
+            </div>
             <button className="primary-button" type="submit">Search</button>
           </div>
         </form>
         <nav className="discover-categories" aria-label="Product categories">
-          <Link className={!category ? 'category-chip active' : 'category-chip'} href={referralCode?'/discover?referral_code='+encodeURIComponent(referralCode):'/discover'}>All</Link>
+          <Link className={!category ? 'category-chip active' : 'category-chip'} href={referralCode?'/discover?referral_code='+encodeURIComponent(referralCode)+(city?'&city='+encodeURIComponent(city):'')+(region?'&region='+encodeURIComponent(region):''):(city||region?'/discover?'+(city?'city='+encodeURIComponent(city):'')+(city&&region?'&':'')+(region?'region='+encodeURIComponent(region):''):'/discover')}>All</Link>
           {categories.map((item) => (
             <Link className={category===item.category_slug || category===item.category_name ? 'category-chip active' : 'category-chip'} key={item.category_slug}
-              href={'/categories/'+encodeURIComponent(item.category_slug)+(referralCode?'?referral_code='+encodeURIComponent(referralCode):'')}>{item.category_name}</Link>
+              href={categoryHref(item.category_slug)}>{item.category_name}</Link>
           ))}
         </nav>
       </header>
@@ -67,6 +90,8 @@ export default async function DiscoverPage({ searchParams }: Props) {
             {query ? <input type="hidden" name="q" value={query} /> : null}
             {category ? <input type="hidden" name="category" value={category} /> : null}
             {referralCode ? <input type="hidden" name="referral_code" value={referralCode} /> : null}
+            {city ? <input type="hidden" name="city" value={city} /> : null}
+            {region ? <input type="hidden" name="region" value={region} /> : null}
             <label htmlFor="discover-sort">Sort</label>
             <select id="discover-sort" name="sort" defaultValue={sort}>
               <option value="relevance">Relevance</option><option value="popular">Popular</option><option value="newest">Newest</option>
