@@ -103,7 +103,7 @@ The public route names below are the actual routes found in the repository branc
 
 | Capability group | Current implementation state | Verified evidence | Remaining work / blocker |
 |---|---|---|---|
-| Discover / stores / categories / search | Partial implementation in PR #62 | Real server components, database projections, SQL visibility/search tests | Feature migrations absent in connected DB; location filter absent/not evidenced; search filters incomplete; no complete mobile browse-to-purchase test. |
+| Discover / stores / categories / search | Partial implementation in PR #62; location filters added 2026-12-28 | Real server components, database projections, SQL visibility/search tests; new dispatch-city/state filter regression coverage | Feature migrations absent in connected DB; location-filter CI pending; price/availability filters incomplete; no complete mobile browse-to-purchase test. |
 | Storefront / product details | Existing storefront reused; public product route added | Existing storefront route and renderer; public projection tests | Policy distinction, image accessibility, variants, availability and browser-to-cart end-to-end proof. |
 | Cart / guest checkout | Existing cart and checkout stack extended | Server checkout code, guest fail-closed tests, existing order RPC | Explicit one-merchant cart UX, stale cart revalidation, last-stock concurrency, purchase idempotency and secure guest order privacy tests. |
 | Payment integrity | Existing Paystack/Flutterwave stack reused | Existing webhook routes and verifier; unsigned webhook rejection | No verified successful real sandbox transaction for both providers, mismatch, delayed and duplicate-webhook matrix. Payment worker/config must be enabled only after verification. |
@@ -135,3 +135,8 @@ The public route names below are the actual routes found in the repository branc
 4. Complete P0 customer acceptance and adversarial tenant/privacy tests on the exact candidate commit.
 5. Verify Paystack/Flutterwave sandbox, Shipbubble sandbox and approved notification providers in an isolated environment.
 6. Keep Preview and production financial data out of test runs; require separate approval for any production migration or release.
+
+
+## 2026-12-28 addendum — location relevance
+
+The feature branch now includes server-side dispatch-city and delivery-state filters based on the existing `commerce_shipping_origins` and `commerce_store_delivery_rates` records. The filter implementation is additive and its automated SQL/browser tests are in the latest PR head. The implementation is not yet CI-verified in this snapshot, and no remote Supabase migration has been applied. City is the merchant dispatch location; state is a merchant-configured active delivery-rate zone. This is not a geospatial distance search or a guarantee of courier availability at a particular street address.
