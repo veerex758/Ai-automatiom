@@ -46,6 +46,14 @@ export default async function CategoryPage({params,searchParams}:Props){
   const city=(query.city??'').trim().slice(0,80);
   const requestedRegion=(query.region??'').trim().toUpperCase();
   const region=NIGERIAN_STATES.find(([code])=>code===requestedRegion)?.[0]??'';
+  const discoverHref=(()=>{
+    const search=new URLSearchParams();
+    if(city)search.set('city',city);
+    if(region)search.set('region',region);
+    if(referralCode)search.set('referral_code',referralCode);
+    const suffix=search.toString();
+    return '/discover'+(suffix?'?'+suffix:'');
+  })();
   if(!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(categorySlug))notFound();
   const {category,products,error}=await getCategoryAndProducts(categorySlug,city,region);
   if(!category)notFound();
@@ -54,7 +62,7 @@ export default async function CategoryPage({params,searchParams}:Props){
       <Link className="auth-brand" href="/">Commerce<span>.</span></Link>
       <p className="eyebrow">SHOP BY CATEGORY</p>
       <h1>{category.category_name}</h1>
-      <p className="muted">{category.product_count} available products from independent participating stores.</p>
+      <p className="muted">{city || region ? `Showing up to ${products.length} matching products` : `${category.product_count} available products`} from independent participating stores.</p>
       <form action={'/categories/'+encodeURIComponent(categorySlug)} className="discover-search">
         <div className="form-row discover-location-filters">
           <label htmlFor="category-discover-city">Merchant dispatch city
@@ -70,7 +78,7 @@ export default async function CategoryPage({params,searchParams}:Props){
         {referralCode?<input type="hidden" name="referral_code" value={referralCode}/>:null}
         <button className="primary-button" type="submit">Apply location</button>
       </form>
-      <Link className="text-link" href={'/discover'+((city||region||referralCode)?'?'+new URLSearchParams({...(city?{city}:{}),...(region?{region}:{}),...(referralCode?{referral_code:referralCode}:{})}).toString():'')}>← Back to Discover</Link>
+      <Link className="text-link" href={discoverHref}>← Back to Discover</Link>
     </header>
     <section className="discover-results">
       {error?<p className="notice-error">This category is temporarily unavailable. Please try again.</p>:null}
@@ -87,7 +95,7 @@ export default async function CategoryPage({params,searchParams}:Props){
             <Link className="discover-store-link" href={`/s/${encodeURIComponent(item.workspace_slug)}/${encodeURIComponent(item.store_slug)}${referralCode?'?referral_code='+encodeURIComponent(referralCode):''}`}>{item.store_name} · {item.workspace_name}</Link>
           </div>
         </article>;
-      })}</div>:<div className="discover-empty"><h2>No available products in this category</h2><p>Try another category or return to all products.</p><Link className="secondary-button" href={referralCode?'/discover?referral_code='+encodeURIComponent(referralCode):'/discover'}>Browse all products</Link></div>}
+      })}</div>:<div className="discover-empty"><h2>No available products in this category</h2><p>Try another category or return to all products.</p><Link className="secondary-button" href={discoverHref}>Browse all products</Link></div>}
     </section>
   </main>;
 }
