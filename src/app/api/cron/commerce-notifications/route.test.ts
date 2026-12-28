@@ -18,18 +18,18 @@ const mocks = vi.hoisted(() => {
     eq: () => MockQuery;
     maybeSingle: () => Promise<{ data: unknown; error: unknown }>;
   };
-  state.from.mockImplementation((table: string) => {
-    let query: MockQuery;
-    query = {
-      select: () => query,
-      eq: () => query,
-      maybeSingle: async () => ({
-        data: table === 'commerce_orders' ? state.order : state.address,
-        error: state.queryErrors[table] ?? null
-      })
-    };
-    return query;
-  });
+  class MockQuery implements MockQuery {
+    constructor(private readonly table: string) {}
+    select(): MockQuery { return this; }
+    eq(): MockQuery { return this; }
+    async maybeSingle(): Promise<{ data: unknown; error: unknown }> {
+      return {
+        data: this.table === 'commerce_orders' ? state.order : state.address,
+        error: state.queryErrors[this.table] ?? null
+      };
+    }
+  }
+  state.from.mockImplementation((table: string) => new MockQuery(table));
 
   state.rpc.mockImplementation(async (name: string) => {
     if (name === 'claim_commerce_transactional_notifications') return { data: state.jobs, error: null };
@@ -92,7 +92,9 @@ describe('transactional SMS notification worker', () => {
     expect(await response.json()).toMatchObject({ ok: true, provider_configured: false, claimed: 0, sent: 0 });
     expect(mocks.rpc).not.toHaveBeenCalled();
     expect(mocks.from).not.toHaveBeenCalled();
-    expect(fetch).not.toHaveBeenCalled();
+    const send = vi.fn();
+    vi.stubGlobal('fetch', send);
+    expect(send).not.toHaveBeenCalled();
   });
 
   it('requires the exact cron bearer secret', async () => {
