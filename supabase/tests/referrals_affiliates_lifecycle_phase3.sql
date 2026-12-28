@@ -177,7 +177,6 @@ select set_config('request.jwt.claims','{"role":"service_role"}',true);
 do $fn$
 declare
  v_attached boolean;
- v_referred boolean;
  v_self boolean;
  v_duplicate boolean;
 begin
@@ -186,13 +185,9 @@ begin
  );
  if not v_attached then raise exception 'Valid creator click did not attach order attribution'; end if;
 
- v_referred:=public.attach_commerce_referral_attribution(
+ if not public.attach_commerce_referral_attribution(
    repeat('a',32),'P3REFERRAL1',repeat('a',64),repeat('b',64)
- );
- if not v_referred then raise exception 'Eligible customer referral did not attach to the order'; end if;
-
- select return_window_days into strict v_referred
- from public.commerce_affiliates where id='fa273000-0000-4000-8000-000000000701';
+ ) then raise exception 'Eligible customer referral did not attach to the order'; end if;
  -- The share link terms remain 30 days even when the partner changes their terms later.
  update public.commerce_affiliates
  set commission_bps=1500,return_window_days=60
