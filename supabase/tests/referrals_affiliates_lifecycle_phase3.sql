@@ -278,14 +278,14 @@ begin
  v_code:=public.create_commerce_referral_code_for_customer(
    repeat('a',32),'P3CUSTOMER01',repeat('a',64),repeat('b',64)
  );
- if v_code->>'ok'<>'true' or v_code->>'code'<>'P3CUSTOMER01' then
-   raise exception 'Delivered paid customer could not receive a referral code: %',v_code;
+ if v_code->>'ok'<>'true' or v_code->>'code'<>'P3REFERRAL2' then
+   raise exception 'Delivered paid customer did not reuse their existing referral code: %',v_code;
  end if;
  v_code:=public.create_commerce_referral_code_for_customer(
    repeat('a',32),'P3CUSTOMER02',repeat('a',64),repeat('b',64)
  );
- if v_code->>'ok'<>'true' or v_code->>'code'<>'P3CUSTOMER01' then
-   raise exception 'Customer referral-code issuance is not idempotent: %',v_code;
+ if v_code->>'ok'<>'true' or v_code->>'code'<>'P3REFERRAL2' then
+   raise exception 'Customer referral-code retrieval is not idempotent: %',v_code;
  end if;
 end;
 $fn$;
