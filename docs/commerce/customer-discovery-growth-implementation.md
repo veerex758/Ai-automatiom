@@ -85,3 +85,10 @@ The feature branch must pass Application CI, Database CI and browser acceptance 
 - Creator/affiliate workflows provide tracked links, partner records, commission statements and settlement references. Commerce does not auto-publish posts or buy ads.
 - Email cart recovery requires RESEND_API_KEY and RESEND_FROM_EMAIL configured and sender/domain verified. SMS recovery requires Termii key, HTTPS base URL and approved sender ID. Missing provider configuration leaves jobs queued and unclaimed.
 - The feed, recovery and ledger workers require the configured HTTPS cron endpoint, CRON_SECRET and successful scheduled-workflow execution. Feature code alone does not prove provider delivery or payouts.
+
+
+## Discovery location filters (added 2026-12-28)
+
+Commerce Discover and category pages accept optional `city` and `region` query parameters. The server filters products and stores using the merchant's active pickup origin and active Nigerian delivery-rate records. For pickup city, an active store-specific origin takes precedence over the active workspace-default origin. For delivery state, a merchant must have an active state-rate row. The public catalogue projections do not return pickup address fields.
+
+This intentionally does not estimate shopper location, perform radius/geospatial matching, or claim that every street in a state is courier-serviceable. A customer must still enter a delivery address and obtain a real checkout quote before ordering. The feature migration and tests are in PR #62; the connected database has not been migrated.
