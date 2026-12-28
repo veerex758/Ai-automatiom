@@ -3,6 +3,15 @@
 -- This does not infer customer location or publish private address fields.
 begin;
 
+-- Support the correlated eligibility filters without scanning all merchant origins/zones.
+create index if not exists commerce_shipping_origins_discovery_city_idx
+  on public.commerce_shipping_origins(workspace_id,(lower(btrim(city))),store_id)
+  where is_active;
+
+create index if not exists commerce_store_delivery_rates_discovery_location_idx
+  on public.commerce_store_delivery_rates(workspace_id,store_id,state)
+  where is_active;
+
 create or replace function commerce_private.search_commerce_discovery_by_location(
   p_query text,
   p_category text,
