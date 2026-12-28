@@ -10,6 +10,9 @@ create index if not exists commerce_products_description_trgm_idx
   on public.commerce_products using gin (lower(coalesce(description,'')) extensions.gin_trgm_ops);
 create index if not exists commerce_products_category_trgm_idx
   on public.commerce_products using gin (lower(coalesce(category,'')) extensions.gin_trgm_ops);
+create index if not exists commerce_product_categories_name_trgm_idx
+  on public.commerce_product_categories using gin (lower(name) extensions.gin_trgm_ops)
+  where is_active;
 create index if not exists commerce_stores_name_trgm_idx
   on public.commerce_stores using gin (lower(name) extensions.gin_trgm_ops);
 
@@ -76,6 +79,7 @@ as $fn$
             greatest(
               extensions.similarity(lower(p.title),lower(qi.q))*3.0,
               extensions.similarity(lower(coalesce(c.name,p.category,'')),lower(qi.q))*1.5,
+              extensions.similarity(lower(coalesce(p.description,'')),lower(qi.q))*0.75,
               extensions.similarity(lower(s.name),lower(qi.q))*1.0,
               coalesce((
                 select max(extensions.similarity(lower(tag),lower(qi.q)))
@@ -155,6 +159,7 @@ as $fn$
         or (char_length(qi.q)>=4 and (
           lower(p.title) OPERATOR(extensions.%) lower(qi.q)
           or lower(coalesce(c.name,p.category,'')) OPERATOR(extensions.%) lower(qi.q)
+          or lower(coalesce(p.description,'')) OPERATOR(extensions.%) lower(qi.q)
           or lower(s.name) OPERATOR(extensions.%) lower(qi.q)
           or exists(
             select 1 from unnest(coalesce(p.tags,'{}'::text[])) tag
