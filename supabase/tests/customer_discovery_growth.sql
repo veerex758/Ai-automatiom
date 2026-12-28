@@ -182,14 +182,19 @@ begin
     raise exception 'Public location filtering leaked a merchant pickup street address';
   end if;
 
-  reset role;
-  set local role service_role;
-  update public.commerce_store_delivery_rates set is_active=false
-  where workspace_id='fa260000-0000-4000-8000-000000000101'
-    and store_id='fa260000-0000-4000-8000-000000000201' and state='KANO';
-  reset role;
-  set local role anon;
+end;
+$fn$;
 
+reset role;
+set local role service_role;
+update public.commerce_store_delivery_rates set is_active=false
+where workspace_id='fa260000-0000-4000-8000-000000000101'
+  and store_id='fa260000-0000-4000-8000-000000000201' and state='KANO';
+reset role;
+set local role anon;
+do $fn$
+declare v_count integer;
+begin
   select count(*) into v_count
   from public.get_commerce_discovery_by_location(null,null,'newest',48,0,null,'KANO')
   where product_id='fa260000-0000-4000-8000-000000000501';
