@@ -21,7 +21,12 @@ function plainText(value:string){
     .replace(/<script\b[^>]*>[\s\S]*?<\/script\s*>/gi,' ')
     .replace(/<style\b[^>]*>[\s\S]*?<\/style\s*>/gi,' ')
     .replace(/<[^>]*>/g,' ')
-    .replace(/&nbsp;/gi,' ')
+    .replace(/&nbsp;|&#160;/gi,' ')
+    .replace(/&amp;/gi,'&')
+    .replace(/&lt;/gi,'<')
+    .replace(/&gt;/gi,'>')
+    .replace(/&quot;/gi,'"')
+    .replace(/&apos;|&#39;/gi,"'")
     .replace(/\s+/g,' ')
     .trim()
     .slice(0,5000);
