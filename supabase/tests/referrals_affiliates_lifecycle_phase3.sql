@@ -378,7 +378,7 @@ begin
  );
  reset role;
  set local role service_role;
- select set_config('request.jwt.claims','{"role":"service_role"}',true);
+ perform set_config('request.jwt.claims','{"role":"service_role"}',true);
  if not public.update_commerce_refund_submission(v_refund_id,'succeeded','p3-refund-provider-id','p3-refund-provider-reference') then
    raise exception 'Provider-confirmed partial refund transition was rejected';
  end if;
