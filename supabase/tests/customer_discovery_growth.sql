@@ -95,6 +95,27 @@ $fn$;
 select set_config('commerce_test.product_slug',
   (select public_slug from public.commerce_products where id='fa260000-0000-4000-8000-000000000501'),true);
 
+-- Location data reuses the merchant's dispatch origin and configured delivery rate.
+reset role;
+set local role service_role;
+select set_config('request.jwt.claims','{"role":"service_role"}',true);
+insert into public.commerce_shipping_origins(
+  workspace_id,store_id,contact_name,phone,email,address_line1,city,region,
+  package_category_id,package_length_cm,package_width_cm,package_height_cm
+) values (
+  'fa260000-0000-4000-8000-000000000101',
+  'fa260000-0000-4000-8000-000000000201',
+  'Growth Dispatch','+2348000000001','dispatch@growth-test.invalid',
+  '100 Test Way','Kano','KANO',1,25,20,10
+);
+insert into public.commerce_store_delivery_rates(
+  workspace_id,store_id,state,delivery_fee_minor,estimated_days_min,estimated_days_max,is_active
+) values (
+  'fa260000-0000-4000-8000-000000000101',
+  'fa260000-0000-4000-8000-000000000201',
+  'KANO',120000,1,2,true
+);
+
 reset role;
 set local role anon;
 do $fn$
@@ -118,6 +139,37 @@ begin
   end if;
   if v_product::text ilike '%growth-owner@example.invalid%' or v_product::text ilike '%growth-outsider@example.invalid%' then
     raise exception 'Public product projection leaked customer or tenant identity data';
+  end if;
+end;
+$fn$;
+
+-- City means configured merchant dispatch city; state means an active delivery zone.
+do $fn$
+declare
+  v_count integer;
+  v_projection jsonb;
+begin
+  select count(*) into v_count
+  from public.get_commerce_discovery_by_location(null,null,'newest',48,0,'kano','KANO')
+  where product_id='fa260000-0000-4000-8000-000000000501';
+  if v_count<>1 then raise exception 'Matching dispatch city and active delivery state did not return the eligible product'; end if;
+
+  select count(*) into v_count
+  from public.get_commerce_discovery_by_location(null,null,'newest',48,0,'Abuja','FCT')
+  where product_id='fa260000-0000-4000-8000-000000000501';
+  if v_count<>0 then raise exception 'Discovery returned a store outside its configured dispatch/delivery location'; end if;
+
+  select count(*) into v_count
+  from public.get_commerce_discovery_stores_by_location(null,'Kano','KANO',24)
+  where store_id='fa260000-0000-4000-8000-000000000201';
+  if v_count<>1 then raise exception 'Location-filtered store discovery did not return its eligible merchant'; end if;
+
+  select to_jsonb(d) into v_projection
+  from public.get_commerce_discovery_by_location(null,null,'newest',48,0,'Kano','KANO') d
+  where d.product_id='fa260000-0000-4000-8000-000000000501'
+  limit 1;
+  if v_projection::text ilike '%100 Test Way%' or v_projection ? 'address_line1' then
+    raise exception 'Public location filtering leaked a merchant pickup street address';
   end if;
 end;
 $fn$;
