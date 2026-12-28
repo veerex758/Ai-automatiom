@@ -19,12 +19,12 @@ values('fa275000-0000-4000-8000-000000000201','fa275000-0000-4000-8000-000000000
 on conflict(id) do nothing;
 
 insert into public.commerce_orders(
- id,workspace_id,order_number,idempotency_key,status,payment_status,currency,subtotal_minor,total_minor,public_token
+ id,workspace_id,store_id,order_number,idempotency_key,status,payment_status,currency,subtotal_minor,total_minor,public_token
 ) values
  ('fa275000-0000-4000-8000-000000000301','fa275000-0000-4000-8000-000000000101',
-  'P3-NOTIFY-OPTIN','p3-notify-optin-key','pending','pending','NGN',250000,250000,repeat('a',32)),
+  'fa275000-0000-4000-8000-000000000201','P3-NOTIFY-OPTIN','p3-notify-optin-key','pending','pending','NGN',250000,250000,repeat('a',32)),
  ('fa275000-0000-4000-8000-000000000302','fa275000-0000-4000-8000-000000000101',
-  'P3-NOTIFY-OPTOUT','p3-notify-optout-key','pending','pending','NGN',250000,250000,repeat('b',32));
+  'fa275000-0000-4000-8000-000000000201','P3-NOTIFY-OPTOUT','p3-notify-optout-key','pending','pending','NGN',250000,250000,repeat('b',32));
 
 insert into public.commerce_order_addresses(
  workspace_id,order_id,recipient_name,phone,address_line1,city,region,country_code,transactional_sms_opt_in
@@ -142,6 +142,10 @@ begin
  ) is not false then raise exception 'Duplicate notification completion was accepted'; end if;
 
  -- Payment confirmation enters retry on provider failure, then dead-letters at max attempts.
+ update public.commerce_transactional_notification_outbox
+ set next_attempt_at=now()-interval '1 minute'
+ where order_id='fa275000-0000-4000-8000-000000000301'
+   and notification_type='payment_confirmed';
  select * into strict v_job
  from public.claim_commerce_transactional_notifications('p3-notify-worker-pay-a',5)
  where notification_type='payment_confirmed';
