@@ -64,6 +64,26 @@ begin
 end;
 $fn$;
 
+insert into public.commerce_shipping_origins(
+  id,workspace_id,store_id,contact_name,phone,email,address_line1,city,region,package_category_id,
+  package_length_cm,package_width_cm,package_height_cm
+) values (
+  'fa272000-0000-4000-8000-000000000901',
+  'fa272000-0000-4000-8000-000000000101',
+  'fa272000-0000-4000-8000-000000000201',
+  'Phase Four Dispatch','+2348000000000','phase4-dispatch@example.invalid',
+  '10 Market Road','Kano','KANO',1,20,15,10
+) on conflict(id) do nothing;
+
+insert into public.commerce_store_delivery_rates(
+  workspace_id,store_id,state,delivery_fee_minor,estimated_days_min,estimated_days_max,is_active
+) values(
+  'fa272000-0000-4000-8000-000000000101',
+  'fa272000-0000-4000-8000-000000000201',
+  'KANO',250000,1,3,true
+) on conflict(store_id,state) do update
+  set delivery_fee_minor=excluded.delivery_fee_minor,is_active=true;
+
 update public.commerce_growth_program_settings
 set google_feed_enabled=true,google_feed_country='NG',google_feed_currency='NGN'
 where workspace_id='fa272000-0000-4000-8000-000000000101';
@@ -91,6 +111,30 @@ begin
   select count(*) into v_count
   from public.get_commerce_discovery(null,'footwear','popular',48,0);
   if v_count<>2 then raise exception 'Category and popularity discovery did not include both eligible products'; end if;
+
+  select count(*) into v_count
+  from public.get_commerce_discovery_by_location(
+    'Phase Four Running Trainr',null,'relevance',48,0,'Kano','KANO'
+  )
+  where product_id='fa272000-0000-4000-8000-000000000501';
+  if v_count<>1 then raise exception 'Typo-tolerant discovery or the configured city/state filters failed'; end if;
+
+  select count(*) into v_count
+  from public.get_commerce_discovery_by_location(
+    'Phase Four Running Trainer',null,'relevance',48,0,'Lagos','KANO'
+  );
+  if v_count<>0 then raise exception 'Location discovery returned a store outside its configured dispatch city'; end if;
+
+  select count(*) into v_count
+  from public.get_commerce_discovery_by_location(
+    'Phase Four Running Trainer',null,'relevance',48,0,'Kano','LAGOS'
+  );
+  if v_count<>0 then raise exception 'Location discovery returned a store outside its configured delivery-state coverage'; end if;
+
+  select count(*) into v_count
+  from public.get_commerce_discovery_stores_by_location('Phase 4 Stroe','Kano','KANO',24)
+  where store_id='fa272000-0000-4000-8000-000000000201';
+  if v_count<>1 then raise exception 'Typo-tolerant store discovery failed inside its configured service zone'; end if;
 
   select product_id into v_first
   from public.get_commerce_product_recommendations('phase4-test','main',v_slug,8)
