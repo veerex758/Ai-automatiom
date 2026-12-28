@@ -93,7 +93,7 @@ describe('Google Merchant product feed', () => {
     expect(response.headers.get('Cache-Control')).toContain('s-maxage=900');
     expect(xml).toContain('<title>Demo &amp; Sons</title>');
     expect(xml).toContain('<g:title>Trainer &amp; Shoe - Blue &lt;Large&gt;</g:title>');
-    expect(xml).toContain('<g:description>Comfortable &amp;amp; durable.</g:description>');
+    expect(xml).toContain('<g:description>Comfortable &amp; durable.</g:description>');
     expect(xml).not.toContain('alert(');
     expect(xml).not.toContain('color:red');
     expect(xml).toContain('<g:price>123.45 NGN</g:price>');
