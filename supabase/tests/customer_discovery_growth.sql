@@ -164,6 +164,16 @@ begin
   where store_id='fa260000-0000-4000-8000-000000000201';
   if v_count<>1 then raise exception 'Location-filtered store discovery did not return its eligible merchant'; end if;
 
+  select count(*) into v_count
+  from public.get_commerce_discovery_by_location(null,null,'newest',48,0,'Kano','FCT')
+  where product_id='fa260000-0000-4000-8000-000000000501';
+  if v_count<>0 then raise exception 'Product was returned without a configured delivery rate for the requested state'; end if;
+
+  select count(*) into v_count
+  from public.get_commerce_discovery_by_location(null,null,'newest',48,0,'Abuja','KANO')
+  where product_id='fa260000-0000-4000-8000-000000000501';
+  if v_count<>0 then raise exception 'Product was returned for a city with no configured dispatch origin'; end if;
+
   select to_jsonb(d) into v_projection
   from public.get_commerce_discovery_by_location(null,null,'newest',48,0,'Kano','KANO') d
   where d.product_id='fa260000-0000-4000-8000-000000000501'
@@ -171,6 +181,19 @@ begin
   if v_projection::text ilike '%100 Test Way%' or v_projection ? 'address_line1' then
     raise exception 'Public location filtering leaked a merchant pickup street address';
   end if;
+
+  reset role;
+  set local role service_role;
+  update public.commerce_store_delivery_rates set is_active=false
+  where workspace_id='fa260000-0000-4000-8000-000000000101'
+    and store_id='fa260000-0000-4000-8000-000000000201' and state='KANO';
+  reset role;
+  set local role anon;
+
+  select count(*) into v_count
+  from public.get_commerce_discovery_by_location(null,null,'newest',48,0,null,'KANO')
+  where product_id='fa260000-0000-4000-8000-000000000501';
+  if v_count<>0 then raise exception 'Inactive delivery zones remained visible in public discovery'; end if;
 end;
 $fn$;
 
