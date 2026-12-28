@@ -6,22 +6,27 @@ const mocks = vi.hoisted(() => {
       id: string; workspace_id: string; order_id: string; shipment_id: string | null;
       notification_type: string; attempts: number;
     }>,
-    order: { order_number: string; public_token: string; payment_status: string } | null,
-    address: { phone: string; transactional_sms_opt_in: boolean } | null,
+    order: null as { order_number: string; public_token: string; payment_status: string } | null,
+    address: null as { phone: string; transactional_sms_opt_in: boolean } | null,
     queryErrors: {} as Record<string, unknown>,
     rpc: vi.fn(),
     from: vi.fn()
   };
 
+  type MockQuery = {
+    select: () => MockQuery;
+    eq: () => MockQuery;
+    maybeSingle: () => Promise<{ data: unknown; error: unknown }>;
+  };
   state.from.mockImplementation((table: string) => {
-    let query: any;
+    let query: MockQuery;
     query = {
-      select: vi.fn(() => query),
-      eq: vi.fn(() => query),
-      maybeSingle: vi.fn(async () => ({
+      select: () => query,
+      eq: () => query,
+      maybeSingle: async () => ({
         data: table === 'commerce_orders' ? state.order : state.address,
         error: state.queryErrors[table] ?? null
-      }))
+      })
     };
     return query;
   });
