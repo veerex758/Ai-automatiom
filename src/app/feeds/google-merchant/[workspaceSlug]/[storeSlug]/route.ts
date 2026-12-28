@@ -17,7 +17,14 @@ function xml(value:unknown){
     .replace(/"/g,'&quot;').replace(/'/g,'&apos;');
 }
 function plainText(value:string){
-  return value.replace(/<[^>]*>/g,' ').replace(/\s+/g,' ').trim().slice(0,5000);
+  return value
+    .replace(/<script\b[^>]*>[\s\S]*?<\/script\s*>/gi,' ')
+    .replace(/<style\b[^>]*>[\s\S]*?<\/style\s*>/gi,' ')
+    .replace(/<[^>]*>/g,' ')
+    .replace(/&nbsp;/gi,' ')
+    .replace(/\s+/g,' ')
+    .trim()
+    .slice(0,5000);
 }
 function money(minor:number,currency:string){
   return (minor/100).toFixed(2)+' '+currency;
