@@ -150,7 +150,7 @@ test('Commerce Discover is public and renders eligible products or an honest emp
   }
 
   // Also exercise the deterministic zero-result path regardless of seeded data.
-  await page.goto('/discover?q=commerce-e2e-no-match-7f3d9c2a');
+  await page.goto('/discover?q=qzxvpt-kp91mz-no-catalogue-item');
   await expect(page.getByRole('heading', { name: /no matching products yet/i })).toBeVisible();
 });
 
