@@ -210,7 +210,11 @@ begin
    ('fa273000-0000-4000-8000-000000000903','fa273000-0000-4000-8000-000000000101',
     'fa273000-0000-4000-8000-000000000013','fa273000-0000-4000-8000-000000000301',
     'fa273000-0000-4000-8000-000000000201','P3-LIFECYCLE-DUPLICATE','p3-lifecycle-duplicate-key',
-    'pending','pending','NGN',100000,100000,repeat('f',32));
+    'pending','pending','NGN',100000,100000,repeat('f',32)),
+   ('fa273000-0000-4000-8000-000000000904','fa273000-0000-4000-8000-000000000101',
+    'fa273000-0000-4000-8000-000000000011','fa273000-0000-4000-8000-000000000301',
+    'fa273000-0000-4000-8000-000000000201','P3-LIFECYCLE-CYCLE','p3-lifecycle-cycle-key',
+    'pending','pending','NGN',100000,100000,repeat('c',32));
 
  v_self:=public.attach_commerce_referral_attribution(
    repeat('b',32),'P3REFERRAL1',repeat('d',64),repeat('f',64)
@@ -221,6 +225,17 @@ begin
    repeat('f',32),'P3REFERRAL1',repeat('a',64),repeat('d',64)
  );
  if v_duplicate then raise exception 'Referral programme accepted a duplicate referred email identity'; end if;
+
+ insert into public.commerce_referral_codes(
+   id,workspace_id,store_id,code,owner_type,owner_customer_id,status,created_by
+ ) values(
+   'fa273000-0000-4000-8000-000000000802','fa273000-0000-4000-8000-000000000101',
+   'fa273000-0000-4000-8000-000000000201','P3REFERRAL2','customer',
+   'fa273000-0000-4000-8000-000000000012','active','fa273000-0000-4000-8000-000000000001'
+ );
+ if public.attach_commerce_referral_attribution(
+   repeat('c',32),'P3REFERRAL2',repeat('e',64),repeat('f',64)
+ ) then raise exception 'Referral programme accepted a circular referral between the same two customers'; end if;
 end;
 $fn$;
 
