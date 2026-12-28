@@ -73,16 +73,21 @@ export async function createMarketingShareLinkAction(formData: FormData) {
     finalProductId=product.id;
   }
 
-  let affiliateSnapshot: {id:string;commission_bps:number;attribution_window_days:number}|null=null;
+  let affiliateSnapshot: {id:string;commission_bps:number;attribution_window_days:number;return_window_days:number}|null=null;
   if (affiliateId) {
     const {data:program}=await admin.from('commerce_growth_program_settings')
       .select('affiliate_program_enabled').eq('workspace_id',workspace.id).maybeSingle();
     if (program?.affiliate_program_enabled !== true) redirect('/marketing?error=affiliate_program_disabled');
     const {data:affiliate}=await admin.from('commerce_affiliates')
-      .select('id,commission_bps,attribution_window_days,status')
+      .select('id,commission_bps,attribution_window_days,return_window_days,status')
       .eq('id',affiliateId).eq('workspace_id',workspace.id).maybeSingle();
     if (!affiliate || affiliate.status!=='active') redirect('/marketing?error=affiliate_unavailable');
-    affiliateSnapshot={id:affiliate.id,commission_bps:affiliate.commission_bps,attribution_window_days:affiliate.attribution_window_days};
+    affiliateSnapshot={
+      id:affiliate.id,
+      commission_bps:affiliate.commission_bps,
+      attribution_window_days:affiliate.attribution_window_days,
+      return_window_days:affiliate.return_window_days
+    };
   }
 
   const token=randomBytes(24).toString('hex');
@@ -92,7 +97,8 @@ export async function createMarketingShareLinkAction(formData: FormData) {
     ...(affiliateSnapshot ? {
       affiliate_id:affiliateSnapshot.id,
       affiliate_commission_bps:affiliateSnapshot.commission_bps,
-      affiliate_attribution_window_days:affiliateSnapshot.attribution_window_days
+      affiliate_attribution_window_days:affiliateSnapshot.attribution_window_days,
+      affiliate_return_window_days:affiliateSnapshot.return_window_days
     } : {}),
     created_by:user.id
   }).select('id').single();
