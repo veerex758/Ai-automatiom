@@ -226,3 +226,14 @@ test('Phase 4 public feed validates its store path and does not expose private A
   const adminFeedApi = await request.get('/api/growth/campaign-assist');
   expect([405, 404]).toContain(adminFeedApi.status());
 });
+
+
+test('Commerce Discover location filters use explicit merchant dispatch and delivery settings', async ({ page }) => {
+  await page.goto('/discover?city=Kano&region=KANO');
+  await expect(page.getByLabel('Merchant dispatch city')).toHaveValue('Kano');
+  await expect(page.getByLabel('Delivery state')).toHaveValue('KANO');
+
+  await page.getByRole('button', { name: 'Search', exact: true }).click();
+  await expect(page).toHaveURL(/city=Kano/);
+  await expect(page).toHaveURL(/region=KANO/);
+});
