@@ -78,6 +78,7 @@ export default function MerchantNav({ role, showOperations = false }: Props) {
       label: 'SELL',
       items: [
         ...(canOperatePos(role) ? [{ href: '/pos', label: 'Point of sale', icon: '▣' }] : []),
+        ...(showReports || showStoreBuilder ? [{ href: '/marketing', label: 'Marketing & growth', icon: '↗' }] : []),
         { href: '/social', label: 'Social commerce', icon: '◉' },
         { href: '/stores', label: 'Stores & channels', icon: '⌂' },
         ...(showStoreBuilder ? [{ href: '/store-builder', label: 'Store Builder', icon: '✦' }, { href: '/domains', label: 'Custom domains', icon: '◎' }] : []),

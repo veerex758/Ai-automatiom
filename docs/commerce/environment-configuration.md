@@ -100,3 +100,44 @@ npm run dev
 ```
 
 Use real local development credentials only in an untracked `.env.local`. Start with a disposable local Supabase stack for automated tests. Do not copy production credentials into local files or GitHub logs.
+
+
+## Customer shopping and merchant growth environment
+
+| Name | Environment | Required for | Notes |
+|---|---|---|---|
+| GROQ_API_KEY | Preview; Production only after approval | AI campaign copy assistant | Server-only secret. The endpoint returns 503 when absent. Never expose it to browser code. |
+| GROQ_MODEL | Preview; Production only after approval | AI campaign copy assistant | Explicit Groq model identifier selected for the project. No model is assumed by the application. |
+| TERMII_API_KEY | Preview | Transactional SMS worker | Server-only. Use only in the intended environment. |
+| TERMII_BASE_URL | Preview | Transactional SMS worker | Must be HTTPS; application appends /api/sms/send. |
+| TERMII_SENDER_ID | Preview | Transactional SMS worker | Requires the approved sender ID. Currently absent/pending registration. |
+| CRON_SECRET | Preview | Transactional SMS worker | The worker checks this exact bearer secret before claiming jobs. |
+| COMMERCE_OPERATIONS_CRON_URL | GitHub Actions repository variable | Scheduled notification dispatcher | HTTPS URL of the existing commerce-operations cron endpoint; the dispatcher derives the notifications endpoint from it. |
+
+The transactional SMS checkbox is optional and unchecked by default. Do not use marketing consent as a substitute for transactional notification consent. The worker does not claim queued notifications until the Termii key, HTTPS base URL and approved sender ID are all present.
+
+Do not mark the AI campaign assistant operational until GROQ_API_KEY and GROQ_MODEL are set in the intended Vercel environment and a draft-generation smoke test succeeds. Do not mark SMS operational until the sender ID is approved and a consented test SMS is accepted by Termii.
+
+No new credentials were written to Vercel or Production by this implementation branch.
+
+
+## Phase 3 growth automation
+
+| Name | Environment | Purpose | Notes |
+|---|---|---|---|
+| COMMERCE_GROWTH_IDENTITY_HMAC_SECRET | Preview; Production only after approval | Keyed identity/session/recovery hashes | Optional only if the existing server-only Supabase secret is used as fallback; prefer a distinct random secret. Do not rotate without an identity migration plan. |
+| RESEND_API_KEY | Preview | Abandoned-cart email reminders | Server-only; worker will not claim email jobs when absent. |
+| RESEND_FROM_EMAIL | Preview | Verified sender for recovery email | Must be an approved sender/domain in Resend. |
+| TERMII_API_KEY | Preview | Abandoned-cart SMS reminders | Server-only. |
+| TERMII_BASE_URL | Preview | Termii API root | HTTPS only. |
+| TERMII_SENDER_ID | Preview | SMS sender | Must be approved; current sender registration is pending. |
+| CRON_SECRET | Preview and GitHub Actions secret | Recovery, notification and ledger workers | Each worker checks exact Bearer secret before claiming or reconciling. |
+| COMMERCE_OPERATIONS_CRON_URL | GitHub Actions repository variable | Scheduled worker dispatcher | Existing HTTPS operations cron URL; dispatcher derives the individual worker route. |
+
+Abandoned-cart recovery is disabled for each workspace by default. Customers must explicitly opt into email and/or SMS on the saved-cart form. Transactional order notifications have a different unchecked-by-default control. Do not use transactional SMS consent as marketing permission.
+
+## Phase 4 product feed
+
+No additional feed secret is required. The workspace owner must enable the optional feed in Marketing & customer growth. The current feed is limited to Nigeria (NG) and NGN and exports available, active product variants with an image. Merchants must configure and validate their own Merchant Center account, business profile, shipping and tax settings and product policy status. Feed availability does not imply ad placement or item approval.
+
+The current price exporter uses 2-decimal minor units. Do not enable additional currencies until their minor-unit and tax display rules are implemented and covered by regression tests.

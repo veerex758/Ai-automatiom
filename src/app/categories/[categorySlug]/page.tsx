@@ -1,0 +1,101 @@
+import type { Metadata } from 'next';
+import Image from 'next/image';
+import Link from 'next/link';
+import { notFound } from 'next/navigation';
+import { createSupabaseServerClient } from '@/lib/supabase/server';
+import { formatMinorAmount } from '@/lib/money';
+import { NIGERIAN_STATES } from '@/lib/nigeria-states';
+
+export const dynamic='force-dynamic';
+
+type Props={params:Promise<{categorySlug:string}>;searchParams:Promise<{referral_code?:string;city?:string;region?:string}>};
+type Category={category_slug:string;category_name:string;product_count:number};
+type Product={
+  product_id:string;product_slug:string;product_title:string;product_description:string|null;
+  product_category:string|null;product_image_url:string|null;price_minor:number;currency:string;
+  store_name:string;store_slug:string;workspace_name:string;workspace_slug:string;updated_at:string;
+};
+
+async function getCategoryAndProducts(categorySlug:string,city='',region=''){
+  const supabase=await createSupabaseServerClient();
+  const [categoryResult,productResult]=await Promise.all([
+    supabase.rpc('get_commerce_discovery_categories',{p_limit:100}),
+    supabase.rpc('get_commerce_discovery_by_location',{p_query:null,p_category:categorySlug,p_sort:'relevance',p_limit:48,p_offset:0,p_city:city||null,p_region:region||null})
+  ]);
+  const categories=(!categoryResult.error&&Array.isArray(categoryResult.data)?categoryResult.data:[]) as Category[];
+  const category=categories.find((item)=>item.category_slug===categorySlug);
+  const products=(!productResult.error&&Array.isArray(productResult.data)?productResult.data:[]) as Product[];
+  return {category,products,error:Boolean(categoryResult.error||productResult.error)};
+}
+
+export async function generateMetadata({params}:Props):Promise<Metadata>{
+  const {categorySlug}=await params;
+  const {category}=await getCategoryAndProducts(categorySlug);
+  if(!category)return {robots:{index:false,follow:false}};
+  return {
+    title:`${category.category_name} | Commerce Discover`,
+    description:`Explore ${category.product_count} available ${category.category_name.toLowerCase()} products from participating independent stores.`,
+    alternates:{canonical:`/categories/${encodeURIComponent(categorySlug)}`}
+  };
+}
+
+export default async function CategoryPage({params,searchParams}:Props){
+  const {categorySlug}=await params;
+  const query=await searchParams;
+  const referralCode=/^[A-Z0-9]{6,16}$/.test((query.referral_code??'').toUpperCase())?(query.referral_code??'').toUpperCase():'';
+  const city=(query.city??'').trim().slice(0,80);
+  const requestedRegion=(query.region??'').trim().toUpperCase();
+  const region=NIGERIAN_STATES.find(([code])=>code===requestedRegion)?.[0]??'';
+  const discoverHref=(()=>{
+    const search=new URLSearchParams();
+    if(city)search.set('city',city);
+    if(region)search.set('region',region);
+    if(referralCode)search.set('referral_code',referralCode);
+    const suffix=search.toString();
+    return '/discover'+(suffix?'?'+suffix:'');
+  })();
+  if(!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(categorySlug))notFound();
+  const {category,products,error}=await getCategoryAndProducts(categorySlug,city,region);
+  if(!category)notFound();
+  return <main className="discover-page">
+    <header className="discover-header">
+      <Link className="auth-brand" href="/">Commerce<span>.</span></Link>
+      <p className="eyebrow">SHOP BY CATEGORY</p>
+      <h1>{category.category_name}</h1>
+      <p className="muted">{city || region ? `Showing up to ${products.length} matching products` : `${category.product_count} available products`} from independent participating stores.</p>
+      <form action={'/categories/'+encodeURIComponent(categorySlug)} className="discover-search">
+        <div className="form-row discover-location-filters">
+          <label htmlFor="category-discover-city">Merchant dispatch city
+            <input id="category-discover-city" name="city" type="text" maxLength={80} defaultValue={city} placeholder="e.g. Kano" />
+          </label>
+          <label htmlFor="category-discover-region">Delivery state
+            <select id="category-discover-region" name="region" defaultValue={region}>
+              <option value="">All delivery states</option>
+              {NIGERIAN_STATES.map(([code,label])=><option value={code} key={code}>{label}</option>)}
+            </select>
+          </label>
+        </div>
+        {referralCode?<input type="hidden" name="referral_code" value={referralCode}/>:null}
+        <button className="primary-button" type="submit">Apply location</button>
+      </form>
+      <Link className="text-link" href={discoverHref}>← Back to Discover</Link>
+    </header>
+    <section className="discover-results">
+      {error?<p className="notice-error">This category is temporarily unavailable. Please try again.</p>:null}
+      {products.length?<div className="discover-grid">{products.map((item)=>{
+        const href=`/p/${encodeURIComponent(item.workspace_slug)}/${encodeURIComponent(item.store_slug)}/${encodeURIComponent(item.product_slug)}${referralCode?'?referral_code='+encodeURIComponent(referralCode):''}`;
+        return <article className="discover-product-card" key={item.product_id+':'+item.store_slug}>
+          <Link href={href} className="discover-product-image">
+            {item.product_image_url?<Image src={item.product_image_url} alt={item.product_title} width={640} height={480} sizes="(max-width: 600px) 50vw, 25vw"/>:<span aria-hidden="true">{item.product_title.slice(0,1).toUpperCase()}</span>}
+          </Link>
+          <div className="discover-product-copy">
+            <h2><Link href={href}>{item.product_title}</Link></h2>
+            <p>{item.product_description||'See product details and available options.'}</p>
+            <strong>{formatMinorAmount(Number(item.price_minor),item.currency)}</strong>
+            <Link className="discover-store-link" href={`/s/${encodeURIComponent(item.workspace_slug)}/${encodeURIComponent(item.store_slug)}${referralCode?'?referral_code='+encodeURIComponent(referralCode):''}`}>{item.store_name} · {item.workspace_name}</Link>
+          </div>
+        </article>;
+      })}</div>:<div className="discover-empty"><h2>No available products in this category</h2><p>Try another category or return to all products.</p><Link className="secondary-button" href={discoverHref}>Browse all products</Link></div>}
+    </section>
+  </main>;
+}
