@@ -3,7 +3,7 @@ import { useState } from 'react';
 import Link from 'next/link';
 import ShareActions from './share-actions';
 
-type Variant = { id: string; title: string; price_minor: number; currency: string; in_stock: boolean };
+type Variant = { id: string; title: string; price_minor: number; currency: string; in_stock: boolean; available_quantity?: number };
 type Props = {
   workspaceSlug: string; storeSlug: string; storeName: string;
   productSlug: string; productTitle: string; productDescription: string | null;
@@ -97,7 +97,7 @@ export default function ProductDetailActions(props: Props) {
           <select value={variantId} onChange={(event) => setVariantId(event.target.value)}>
             {props.variants.map((variant) => (
               <option key={variant.id} value={variant.id} disabled={!variant.in_stock}>
-                {variant.title} · {variant.in_stock ? 'In stock' : 'Out of stock'}
+                {variant.title} · {variant.in_stock ? `In stock${Number.isInteger(variant.available_quantity) ? ` · ${variant.available_quantity} available` : ''}` : 'Out of stock'}
               </option>
             ))}
           </select>
