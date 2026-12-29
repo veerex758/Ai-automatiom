@@ -509,10 +509,8 @@ as $fn$
       and (s.discovery_show_unavailable or exists (
         select 1
         from public.commerce_product_variants v
-        join public.commerce_inventory_levels il
-          on il.workspace_id=v.workspace_id and il.variant_id=v.id
         where v.workspace_id=p.workspace_id and v.product_id=p.id
-          and il.quantity_on_hand-il.quantity_reserved>0
+          and commerce_private.get_public_variant_available_quantity(v.workspace_id,v.id)>0
       ))
   ),
   aggregate_counts as (
