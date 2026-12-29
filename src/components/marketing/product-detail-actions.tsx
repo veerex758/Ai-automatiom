@@ -47,6 +47,22 @@ export default function ProductDetailActions(props: Props) {
         return;
       }
       if (switchingStores && confirmStoreSwitch) {
+        if (pointer?.workspace_slug && pointer?.store_slug) {
+          try {
+            const oldSessionId = window.sessionStorage.getItem(`commerce-growth-cart-id:${pointer.workspace_slug}:${pointer.store_slug}`);
+            const oldRecoveryToken = window.sessionStorage.getItem(`commerce-growth-cart-token:${pointer.workspace_slug}:${pointer.store_slug}`);
+            if (oldSessionId && oldRecoveryToken) {
+              await fetch('/api/growth/cart-sessions/cancel', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                cache: 'no-store',
+                body: JSON.stringify({ cart_session_id: oldSessionId, recovery_token: oldRecoveryToken })
+              });
+            }
+          } catch {
+            // The local cart is still cleared; a failed network cancellation cannot mix merchants.
+          }
+        }
         for (let index = window.localStorage.length - 1; index >= 0; index--) {
           const savedKey = window.localStorage.key(index);
           if (savedKey?.startsWith('commerce-cart:') || savedKey?.startsWith('commerce-cart-prices:')) window.localStorage.removeItem(savedKey);
