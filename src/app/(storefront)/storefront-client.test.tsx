@@ -304,6 +304,25 @@ describe('customer storefront cart', () => {
     expect(screen.getByText('Your cart · 2')).toBeTruthy();
   });
 
+  it('clamps restored quantities to current available inventory and requires review', async () => {
+    const limitedStockCatalog = {
+      ...catalog,
+      products: [{
+        ...catalog.products[0],
+        variants: [{ ...catalog.products[0].variants[0], available_quantity: 2 }]
+      }]
+    };
+    window.localStorage.setItem('commerce-cart:northstar:main', JSON.stringify({ 'variant-1': 4 }));
+    window.localStorage.setItem('commerce-cart-prices:northstar:main', JSON.stringify({ 'variant-1': 250000 }));
+
+    render(<StorefrontClient catalog={limitedStockCatalog} />);
+
+    expect(await screen.findByText(/some cart items changed price or availability/i)).toBeTruthy();
+    expect(JSON.parse(window.localStorage.getItem('commerce-cart:northstar:main') || '{}')).toEqual({ 'variant-1': 2 });
+    expect(screen.getByText('Your cart · 2')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'I’ve reviewed the updated cart' })).toBeTruthy();
+  });
+
   it('removes unavailable saved-cart lines and requires the customer to review the update', async () => {
     window.localStorage.setItem('commerce-cart:northstar:main', JSON.stringify({ 'variant-1': 2 }));
     window.localStorage.setItem('commerce-cart-prices:northstar:main', JSON.stringify({ 'variant-1': 250000 }));
