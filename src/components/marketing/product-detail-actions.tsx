@@ -25,19 +25,8 @@ export default function ProductDetailActions(props: Props) {
       const pointer = JSON.parse(window.localStorage.getItem(activeCartStorageKey) ?? 'null') as {
         workspace_slug?: string; store_slug?: string; store_name?: string
       } | null;
-      const activeCartKey = pointer?.workspace_slug && pointer?.store_slug
-        ? `commerce-cart:${pointer.workspace_slug}:${pointer.store_slug}` : '';
-      let activeCartHasItems = false;
-      if (activeCartKey) {
-        try {
-          const stored: unknown = JSON.parse(window.localStorage.getItem(activeCartKey) ?? 'null');
-          activeCartHasItems = Boolean(stored && typeof stored === 'object' && !Array.isArray(stored)
-            && Object.values(stored as Record<string, unknown>).some((quantity) => Number.isInteger(quantity) && Number(quantity) > 0));
-        } catch { activeCartHasItems = false; }
-      }
       const switchingStores = Boolean(pointer?.workspace_slug && pointer?.store_slug
-        && (pointer.workspace_slug !== props.workspaceSlug || pointer.store_slug !== props.storeSlug)
-        && activeCartHasItems);
+        && (pointer.workspace_slug !== props.workspaceSlug || pointer.store_slug !== props.storeSlug));
       if (switchingStores && !confirmStoreSwitch && pointer?.workspace_slug && pointer?.store_slug) {
         setActiveCartStore({ workspace_slug: pointer.workspace_slug, store_slug: pointer.store_slug,
           ...(pointer.store_name ? { store_name: pointer.store_name } : {}) });
