@@ -5,6 +5,113 @@ begin;
 alter table public.commerce_stores
   add column if not exists discovery_show_unavailable boolean not null default false;
 
+-- Return live stock quantities for every public storefront variant. The browser
+-- never derives stock from a cached quantity or a second catalogue table.
+create or replace function commerce_private.get_public_storefront(
+  p_workspace_slug text,
+  p_store_slug text
+)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $
+declare
+  v_workspace_id uuid;
+  v_workspace_name text;
+  v_currency char(3);
+  v_store_id uuid;
+  v_store_name text;
+  v_show_unavailable boolean;
+  v_result jsonb;
+begin
+  if p_workspace_slug is null or p_store_slug is null
+    or char_length(p_workspace_slug) > 80
+    or char_length(p_store_slug) > 80 then
+    return null;
+  end if;
+
+  select w.id,w.name,w.default_currency,s.id,s.name,s.discovery_show_unavailable
+  into v_workspace_id,v_workspace_name,v_currency,v_store_id,v_store_name,v_show_unavailable
+  from public.commerce_workspaces w
+  join public.commerce_stores s on s.workspace_id=w.id
+  join public.commerce_sales_channels sc on sc.workspace_id=w.id
+    and sc.kind='online_store' and sc.status='active'
+  where w.slug=lower(p_workspace_slug)
+    and s.slug=lower(p_store_slug)
+    and s.status='active'
+  limit 1;
+
+  if not found then return null; end if;
+
+  select jsonb_build_object(
+    'workspace',jsonb_build_object(
+      'slug',lower(p_workspace_slug),'name',v_workspace_name,'currency',v_currency
+    ),
+    'store',jsonb_build_object(
+      'id',v_store_id,'name',v_store_name,'slug',lower(p_store_slug)
+    ),
+    'products',coalesce((
+      select jsonb_agg(
+        jsonb_build_object(
+          'id',p.id,
+          'title',p.title,
+          'description',p.description,
+          'variants',coalesce((
+            select jsonb_agg(
+              jsonb_build_object(
+                'id',pv.id,
+                'title',pv.title,
+                'price_minor',pv.price_minor,
+                'currency',pv.currency,
+                'available_quantity',stock.available_quantity,
+                'in_stock',stock.available_quantity>0
+              )
+              order by pv.created_at,pv.id
+            )
+            from public.commerce_product_variants pv
+            cross join lateral (
+              select coalesce(sum(greatest(0,il.quantity_on_hand-il.quantity_reserved)),0)::integer as available_quantity
+              from public.commerce_inventory_levels il
+              where il.workspace_id=pv.workspace_id and il.variant_id=pv.id
+            ) stock
+            where pv.workspace_id=p.workspace_id
+              and pv.product_id=p.id
+              and pv.currency=v_currency
+          ),'[]'::jsonb)
+        )
+        order by p.created_at desc,p.id
+      )
+      from public.commerce_products p
+      where p.workspace_id=v_workspace_id
+        and p.status='active'
+        and exists (
+          select 1 from public.commerce_product_variants pv
+          where pv.workspace_id=p.workspace_id
+            and pv.product_id=p.id
+            and pv.currency=v_currency
+        )
+        and (
+          v_show_unavailable
+          or exists (
+            select 1
+            from public.commerce_product_variants pv
+            join public.commerce_inventory_levels il
+              on il.workspace_id=pv.workspace_id and il.variant_id=pv.id
+            where pv.workspace_id=p.workspace_id
+              and pv.product_id=p.id
+              and pv.currency=v_currency
+              and il.quantity_on_hand>il.quantity_reserved
+          )
+        )
+    ),'[]'::jsonb)
+  ) into v_result;
+
+  return v_result;
+end;
+$;
+
 create or replace function commerce_private.search_commerce_discovery_filtered_by_location(
   p_query text,
   p_category text,
