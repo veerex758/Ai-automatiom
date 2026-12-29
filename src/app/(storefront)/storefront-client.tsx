@@ -149,6 +149,7 @@ export default function StorefrontClient({ catalog }: Props) {
   }, [catalog.products]);
 
   const activeCartStorageKey = 'commerce-active-cart-v1';
+  const activeCartMigrationStorageKey = 'commerce-cart-single-store-migration-v1';
   const currentCartStore = { workspace_slug: catalog.workspace.slug, store_slug: catalog.store.slug, store_name: catalog.store.name };
   const cartStorageKey = `commerce-cart:${catalog.workspace.slug}:${catalog.store.slug}`;
   const cartPriceStorageKey = `commerce-cart-prices:${catalog.workspace.slug}:${catalog.store.slug}`;
@@ -179,7 +180,7 @@ export default function StorefrontClient({ catalog }: Props) {
 
       // Migrate older per-store carts into a single active-cart pointer. This
       // preserves an existing cart rather than silently discarding it.
-      if (!active) {
+      if (!active && window.localStorage.getItem(activeCartMigrationStorageKey) !== 'true') {
         const legacyKeys: string[] = [];
         for (let index = 0; index < window.localStorage.length; index++) {
           const key = window.localStorage.key(index);
@@ -197,6 +198,7 @@ export default function StorefrontClient({ catalog }: Props) {
             window.localStorage.setItem(activeCartStorageKey, JSON.stringify(active));
           }
         }
+        window.localStorage.setItem(activeCartMigrationStorageKey, 'true');
       }
 
       if (active && (active.workspace_slug !== currentCartStore.workspace_slug || active.store_slug !== currentCartStore.store_slug)
@@ -253,6 +255,47 @@ export default function StorefrontClient({ catalog }: Props) {
       setCartLoaded(true);
     }
   }, [activeCartStorageKey, cartPriceStorageKey, cartStorageKey, currentCartStore.workspace_slug, currentCartStore.store_slug, currentCartStore.store_name, variants]);
+
+  useEffect(() => {
+    if (!cartLoaded) return;
+    const onStorage = (event: StorageEvent) => {
+      if (event.key !== activeCartStorageKey && event.key !== cartStorageKey) return;
+      try {
+        const raw = window.localStorage.getItem(activeCartStorageKey);
+        const value = raw ? JSON.parse(raw) as unknown : null;
+        const active = value && typeof value === 'object' && !Array.isArray(value)
+          ? value as { workspace_slug?: unknown; store_slug?: unknown; store_name?: unknown } : null;
+        if (active && typeof active.workspace_slug === 'string' && typeof active.store_slug === 'string') {
+          const activeKey = `commerce-cart:${active.workspace_slug}:${active.store_slug}`;
+          const stored = JSON.parse(window.localStorage.getItem(activeKey) ?? 'null') as unknown;
+          const hasItems = Boolean(stored && typeof stored === 'object' && !Array.isArray(stored)
+            && Object.values(stored as Record<string, unknown>).some((quantity) => Number.isInteger(quantity) && Number(quantity) > 0));
+          if ((active.workspace_slug !== currentCartStore.workspace_slug || active.store_slug !== currentCartStore.store_slug) && hasItems) {
+            setActiveCartStore({ workspace_slug: active.workspace_slug, store_slug: active.store_slug,
+              ...(typeof active.store_name === 'string' ? { store_name: active.store_name } : {}) });
+            setCartSwitchRequired(true);
+            setCart({});
+            return;
+          }
+          if (active.workspace_slug === currentCartStore.workspace_slug && active.store_slug === currentCartStore.store_slug) {
+            const ownRaw = window.localStorage.getItem(cartStorageKey);
+            const ownCart = ownRaw ? JSON.parse(ownRaw) as Record<string, number> : {};
+            setCart(ownCart && typeof ownCart === 'object' && !Array.isArray(ownCart) ? ownCart : {});
+            setActiveCartStore(currentCartStore);
+            setCartSwitchRequired(false);
+            return;
+          }
+        }
+        setCart({});
+        setActiveCartStore(null);
+        setCartSwitchRequired(false);
+      } catch {
+        setError('Your cart changed in another tab. Reload this page before continuing.');
+      }
+    };
+    window.addEventListener('storage', onStorage);
+    return () => window.removeEventListener('storage', onStorage);
+  }, [activeCartStorageKey, cartLoaded, cartStorageKey, currentCartStore.workspace_slug, currentCartStore.store_slug, currentCartStore.store_name]);
 
   useEffect(() => {
     if (!cartLoaded || cartSwitchRequired) return;
@@ -548,8 +591,40 @@ export default function StorefrontClient({ catalog }: Props) {
     setError('Your previous store cart was cleared. You can now shop this store.');
   }
 
+  function ensureActiveCartStore(): boolean {
+    if (cartSwitchRequired) return false;
+    try {
+      const raw = window.localStorage.getItem(activeCartStorageKey);
+      const value = raw ? JSON.parse(raw) as unknown : null;
+      if (value && typeof value === 'object' && !Array.isArray(value)) {
+        const pointer = value as { workspace_slug?: unknown; store_slug?: unknown; store_name?: unknown };
+        if (typeof pointer.workspace_slug === 'string' && typeof pointer.store_slug === 'string'
+          && (pointer.workspace_slug !== currentCartStore.workspace_slug || pointer.store_slug !== currentCartStore.store_slug)) {
+          const savedCart = JSON.parse(window.localStorage.getItem(`commerce-cart:${pointer.workspace_slug}:${pointer.store_slug}`) ?? 'null') as unknown;
+          const hasItems = Boolean(savedCart && typeof savedCart === 'object' && !Array.isArray(savedCart)
+            && Object.values(savedCart as Record<string, unknown>).some((quantity) => Number.isInteger(quantity) && Number(quantity) > 0));
+          if (hasItems) {
+            setActiveCartStore({ workspace_slug: pointer.workspace_slug, store_slug: pointer.store_slug,
+              ...(typeof pointer.store_name === 'string' ? { store_name: pointer.store_name } : {}) });
+            setCartSwitchRequired(true);
+            setCart({});
+            setError('A different store cart became active in another tab. Return to it or clear it before continuing.');
+            return false;
+          }
+        }
+      }
+      // Write synchronously before updating React state so a second tab cannot
+      // claim the active-cart slot during the state-update/effect gap.
+      window.localStorage.setItem(activeCartStorageKey, JSON.stringify(currentCartStore));
+      return true;
+    } catch {
+      setError('Your browser cannot safely save the active store cart. Enable site storage and try again.');
+      return false;
+    }
+  }
+
   function changeQuantity(variantId: string, amount: number) {
-    if (!cartLoaded || cartSwitchRequired) return;
+    if (!cartLoaded || cartSwitchRequired || !ensureActiveCartStore()) return;
     setCart((current) => {
       const next = { ...current };
       const quantity = (next[variantId] ?? 0) + amount;
