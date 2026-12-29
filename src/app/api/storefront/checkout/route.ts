@@ -6,7 +6,7 @@ import { isCommercePaymentWorkerEnabled } from '@/lib/payments/config';
 import { createCommerceProviderReference } from '@/lib/payments/references';
 import { createCartFingerprint, createDeliveryDestinationFingerprint } from '@/lib/logistics/fingerprints';
 import { normalizeDeliveryLocation } from '@/lib/logistics/location';
-import { NIGERIAN_STATES } from '@/lib/nigeria-states';
+import { isNigerianStateCode, isSafeAddressText, isValidNigerianPhone, isValidNigerianPostalCode, normalizeNigerianState } from '@/lib/logistics/address-validation';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -121,14 +121,13 @@ export async function POST(request: Request) {
   const rawAddress = body.delivery_address;
   const countryIsNigeria = typeof rawAddress.country_code === 'string'
     && rawAddress.country_code.trim().toUpperCase() === 'NG';
-  const customerPhoneDigits = customerPhone.replace(/\D/g, '');
   const deliveryAddress = {
     recipient_name: customerName,
     phone: customerPhone,
     address_line1: typeof rawAddress.address_line1 === 'string' ? rawAddress.address_line1.trim() : '',
     address_line2: typeof rawAddress.address_line2 === 'string' ? rawAddress.address_line2.trim() : null,
     city: typeof rawAddress.city === 'string' ? rawAddress.city.trim() : '',
-    region: typeof rawAddress.region === 'string' ? rawAddress.region.trim().toUpperCase().replace(/\s+/g, ' ') : '',
+    region: normalizeNigerianState(rawAddress.region),
     postal_code: typeof rawAddress.postal_code === 'string' ? rawAddress.postal_code.trim() : null,
     // The raw field is validated below; the fingerprint helper accepts NG only.
     country_code: 'NG' as const
@@ -138,19 +137,16 @@ export async function POST(request: Request) {
     || customerName.length < 2 || customerName.length > 120
     || customerEmail.length < 5 || customerEmail.length > 254
     || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(customerEmail)
-    || !/^[+()\d\s-]{7,24}$/.test(customerPhone) || customerPhoneDigits.length < 10 || customerPhoneDigits.length > 15
+    || !isValidNigerianPhone(customerPhone)
     || typeof idempotencyKey !== 'string' || !/^[a-zA-Z0-9_-]{8,128}$/.test(idempotencyKey)
     || !validUuid(shippingQuoteId)
     || typeof selectedCourierId !== 'string' || selectedCourierId.length < 1 || selectedCourierId.length > 100
     || typeof selectedServiceCode !== 'string' || selectedServiceCode.length < 1 || selectedServiceCode.length > 100
-    || deliveryAddress.address_line1.length < 5 || deliveryAddress.address_line1.length > 180
-    || (deliveryAddress.address_line2 !== null && deliveryAddress.address_line2.length > 120)
-    || deliveryAddress.city.length < 2 || deliveryAddress.city.length > 80
-    || !NIGERIAN_STATES.some(([code]) => code === deliveryAddress.region)
-    || /[\u0000-\u001f\u007f]/.test(deliveryAddress.address_line1)
-    || (deliveryAddress.address_line2 !== null && /[\u0000-\u001f\u007f]/.test(deliveryAddress.address_line2))
-    || /[\u0000-\u001f\u007f]/.test(deliveryAddress.city)
-    || (deliveryAddress.postal_code !== null && (deliveryAddress.postal_code.length > 16 || (deliveryAddress.postal_code !== '' && !/^[A-Za-z0-9 -]+$/.test(deliveryAddress.postal_code))))
+    || !isSafeAddressText(deliveryAddress.address_line1, 5, 180)
+    || (deliveryAddress.address_line2 !== null && !isSafeAddressText(deliveryAddress.address_line2, 0, 120))
+    || !isSafeAddressText(deliveryAddress.city, 2, 80)
+    || !isNigerianStateCode(deliveryAddress.region)
+    || !isValidNigerianPostalCode(deliveryAddress.postal_code)
     || !countryIsNigeria
     || (couponCode !== null && !/^[A-Z0-9_-]{3,32}$/.test(couponCode))
     || (body.coupon_code !== undefined && body.coupon_code !== null && body.coupon_code !== '' && couponCode === null)
