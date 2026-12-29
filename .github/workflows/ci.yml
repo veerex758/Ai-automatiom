@@ -5,7 +5,7 @@ concurrency:
 on:
   workflow_dispatch:
   push:
-    branches: [main, feat/commerce-foundation]
+    branches: [main, feat/commerce-foundation, integration/commerce-growth-release-stack]
   pull_request:
 permissions:
   contents: read
