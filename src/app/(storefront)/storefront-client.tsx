@@ -582,7 +582,7 @@ export default function StorefrontClient({ catalog }: Props) {
           workspace_slug: catalog.workspace.slug,
           store_slug: catalog.store.slug,
           code,
-          items: cartLines.map((line) => ({ variant_id: line.variant.id, quantity: line.quantity, expected_price_minor: Number(line.variant.price_minor) }))
+          items: cartLines.map((line) => ({ variant_id: line.variant.id, quantity: line.quantity }))
         })
       });
       const result = await response.json().catch(() => ({})) as {
