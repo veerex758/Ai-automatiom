@@ -5,7 +5,7 @@ import { notFound } from 'next/navigation';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
 import { createCommercePaymentService } from '@/lib/payments/service';
 import { createCommerceAdminClient } from '@/lib/supabase/admin';
-import { DEFAULT_STOREFRONT_THEME, getStorefrontTheme } from '@/lib/storefront-theme';
+import { getStorefrontTheme } from '@/lib/storefront-theme';
 import { formatMinorAmount } from '@/lib/money';
 import MarketingEventTracker from '@/components/marketing/event-tracker';
 import MarketingConsent from '@/components/marketing/consent';
