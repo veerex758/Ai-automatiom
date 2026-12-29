@@ -102,6 +102,7 @@ export default function StorefrontClient({ catalog }: Props) {
   const [activeCartStore, setActiveCartStore] = useState<{ workspace_slug: string; store_slug: string; store_name?: string } | null>(null);
   const [cartReviewNotice, setCartReviewNotice] = useState('');
   const [cartPriceReviewRequired, setCartPriceReviewRequired] = useState(false);
+  const [cartCatalogRefreshRequired, setCartCatalogRefreshRequired] = useState(false);
   const quoteRequestVersion = useRef(0);
   const [searchTerm, setSearchTerm] = useState('');
   const [activeCategory, setActiveCategory] = useState('');
@@ -533,6 +534,7 @@ export default function StorefrontClient({ catalog }: Props) {
     setCart({});
     setCartReviewNotice('');
     setCartPriceReviewRequired(false);
+    setCartCatalogRefreshRequired(false);
     setActiveCartStore(currentCartStore);
     setCartSwitchRequired(false);
     setGrowthCartSessionId('');
@@ -707,6 +709,11 @@ export default function StorefrontClient({ catalog }: Props) {
       if (requestVersion !== quoteRequestVersion.current) return;
       if (!response.ok || !result.quote_id || !Number.isFinite(expiresAt) || expiresAt <= Date.now()
         || !Array.isArray(result.courier_options) || !result.courier_options.length) {
+        if (response.status === 409 && /price|availability/i.test(result.error ?? '')) {
+          setCartCatalogRefreshRequired(true);
+          setCartPriceReviewRequired(true);
+          setCartReviewNotice('A product price or availability changed while you were shopping. Refresh the catalogue to review the latest items and prices.');
+        }
         setError(result.error ?? 'Live delivery rates could not be loaded. Request a fresh quote and try again.');
         return;
       }
@@ -726,6 +733,10 @@ export default function StorefrontClient({ catalog }: Props) {
   async function submitCheckout(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!cartLines.length || submitting) return;
+    if (cartCatalogRefreshRequired) {
+      setError('Refresh the catalogue to load the latest prices and availability before continuing.');
+      return;
+    }
     if (cartPriceReviewRequired) {
       setError('Review and acknowledge the updated cart prices and availability before continuing.');
       return;
@@ -805,6 +816,11 @@ export default function StorefrontClient({ catalog }: Props) {
         return;
       }
 
+      if (response.status === 409 && /price|availability/i.test(result.error ?? '')) {
+        setCartCatalogRefreshRequired(true);
+        setCartPriceReviewRequired(true);
+        setCartReviewNotice('A product price or availability changed while you were checking out. Refresh the catalogue to review the latest items and prices.');
+      }
       setError(result.error ?? 'Checkout could not be started. Please try again.');
       if (response.status !== 202 && response.status !== 409) {
         setIdempotencyKey('');
@@ -903,7 +919,8 @@ export default function StorefrontClient({ catalog }: Props) {
 
           {cartReviewNotice ? <div className="notice-info" role="status" aria-live="polite">
             <p>{cartReviewNotice}</p>
-            {cartPriceReviewRequired ? <button type="button" className="secondary-button" onClick={() => { setCartPriceReviewRequired(false); setCartReviewNotice(''); setIdempotencyKey(''); }}>I’ve reviewed the updated cart</button> : null}
+            {cartCatalogRefreshRequired ? <button type="button" className="secondary-button" onClick={() => window.location.reload()}>Refresh catalogue and prices</button>
+              : cartPriceReviewRequired ? <button type="button" className="secondary-button" onClick={() => { setCartPriceReviewRequired(false); setCartReviewNotice(''); setIdempotencyKey(''); }}>I’ve reviewed the updated cart</button> : null}
           </div> : null}
           {cartLines.length ? (
             <div className="storefront-cart-lines">
@@ -1032,7 +1049,7 @@ export default function StorefrontClient({ catalog }: Props) {
               </select>
             </label>
             {error ? <p className="notice-error" role="alert">{error}</p> : null}
-            <button className="primary-button full-width" type="submit" disabled={!cartLines.length || cartPriceReviewRequired || !quoteIsFresh || !selectedShippingOption || submitting || quotingDelivery}>
+            <button className="primary-button full-width" type="submit" disabled={!cartLines.length || cartPriceReviewRequired || cartCatalogRefreshRequired || !quoteIsFresh || !selectedShippingOption || submitting || quotingDelivery}>
               {submitting ? 'Preparing secure checkout…' : shippingQuoteId && selectedShippingOption ? 'Pay ' + formatMinorAmount(orderTotalMinor, 'NGN') : 'Select a live courier quote first'}
             </button>
             <p className="storefront-privacy">Your payment is handled by the selected payment provider. This store never receives your card details.</p>
