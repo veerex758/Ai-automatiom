@@ -38,8 +38,9 @@ export default function ProductDetailActions(props: Props) {
       const switchingStores = Boolean(pointer?.workspace_slug && pointer?.store_slug
         && (pointer.workspace_slug !== props.workspaceSlug || pointer.store_slug !== props.storeSlug)
         && activeCartHasItems);
-      if (switchingStores && !confirmStoreSwitch) {
-        setActiveCartStore(pointer);
+      if (switchingStores && !confirmStoreSwitch && pointer?.workspace_slug && pointer?.store_slug) {
+        setActiveCartStore({ workspace_slug: pointer.workspace_slug, store_slug: pointer.store_slug,
+          ...(pointer.store_name ? { store_name: pointer.store_name } : {}) });
         setMessage('You already have an active cart from another store. Return to it or clear it before adding this product.');
         return;
       }
