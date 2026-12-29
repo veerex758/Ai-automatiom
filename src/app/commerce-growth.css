@@ -46,6 +46,14 @@
 .public-product-info>p a{color:var(--forest);font-weight:700}
 .public-product-price{font:800 27px Manrope}
 .public-product-price small{font:500 11px 'DM Sans',sans-serif;color:var(--muted)}
+.public-product-stock{font-size:12px;color:var(--forest);font-weight:700}
+.public-product-policies{display:grid;gap:10px;padding:15px;border:1px solid var(--line);border-radius:12px;background:#fff}
+.public-product-policies h2{font:750 16px Manrope;margin:0}
+.public-product-policies nav{display:flex;flex-wrap:wrap;gap:8px}
+.public-product-policies nav a,.public-product-policies nav span{display:inline-flex;align-items:center;padding:7px 10px;border:1px solid var(--line);border-radius:8px;font-size:12px}
+.public-product-policies nav a{color:var(--forest);font-weight:700}
+.public-product-policies .fine-print{font-size:11px;color:var(--muted);line-height:1.5;margin:0}
+
 .product-detail-actions{display:grid;gap:10px;margin:10px 0}
 .product-detail-variant{display:grid;gap:8px}
 .marketing-share-actions{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:10px}
