@@ -228,7 +228,7 @@ export default function StorefrontClient({ catalog }: Props) {
               if (variant && Number.isInteger(quantity) && Number(quantity) > 0) {
                 restored[variantId] = Math.min(Number(quantity), 100);
                 currentPrices[variantId] = Number(variant.price_minor);
-                if (Number.isSafeInteger(oldPrices[variantId]) && Number(oldPrices[variantId]) !== Number(variant.price_minor)) changed = true;
+                if (!Number.isSafeInteger(oldPrices[variantId]) || Number(oldPrices[variantId]) !== Number(variant.price_minor)) changed = true;
               } else if (Number.isInteger(quantity) && Number(quantity) > 0) {
                 changed = true;
               }
@@ -258,7 +258,8 @@ export default function StorefrontClient({ catalog }: Props) {
   useEffect(() => {
     if (!cartLoaded) return;
     const onStorage = (event: StorageEvent) => {
-      if (event.key !== activeCartStorageKey && event.key !== cartStorageKey && !event.key?.startsWith('commerce-cart:')) return;
+      if (event.key !== activeCartStorageKey && event.key !== cartStorageKey
+        && !event.key?.startsWith('commerce-cart:') && !event.key?.startsWith('commerce-cart-prices:')) return;
       try {
         const raw = window.localStorage.getItem(activeCartStorageKey);
         const value = raw ? JSON.parse(raw) as unknown : null;
@@ -275,7 +276,27 @@ export default function StorefrontClient({ catalog }: Props) {
           if (active.workspace_slug === currentCartStore.workspace_slug && active.store_slug === currentCartStore.store_slug) {
             const ownRaw = window.localStorage.getItem(cartStorageKey);
             const ownCart = ownRaw ? JSON.parse(ownRaw) as Record<string, number> : {};
-            setCart(ownCart && typeof ownCart === 'object' && !Array.isArray(ownCart) ? ownCart : {});
+            const oldPricesRaw = window.localStorage.getItem(cartPriceStorageKey);
+            const oldPricesValue: unknown = oldPricesRaw ? JSON.parse(oldPricesRaw) : null;
+            const oldPrices = oldPricesValue && typeof oldPricesValue === 'object' && !Array.isArray(oldPricesValue)
+              ? oldPricesValue as Record<string, unknown> : {};
+            const availableById = new Map(variants.filter(({ variant }) => variant.in_stock).map(({ variant }) => [variant.id, variant]));
+            const safeCart: Record<string, number> = {};
+            const currentPrices: Record<string, number> = {};
+            let changed = false;
+            for (const [variantId, quantity] of Object.entries(ownCart && typeof ownCart === 'object' && !Array.isArray(ownCart) ? ownCart : {})) {
+              const variant = availableById.get(variantId);
+              if (variant && Number.isInteger(quantity) && Number(quantity) > 0) {
+                safeCart[variantId] = Math.min(Number(quantity), 100);
+                currentPrices[variantId] = Number(variant.price_minor);
+                if (!Number.isSafeInteger(oldPrices[variantId]) || Number(oldPrices[variantId]) !== Number(variant.price_minor)) changed = true;
+              } else if (Number.isInteger(quantity) && Number(quantity) > 0) changed = true;
+            }
+            window.localStorage.setItem(cartPriceStorageKey, JSON.stringify(currentPrices));
+            setCart(safeCart);
+            setCartPriceReviewRequired(changed);
+            setCartCatalogRefreshRequired(false);
+            setCartReviewNotice(changed ? 'Your cart changed in another tab or the catalogue was updated. Review the latest prices and availability before checkout.' : '');
             setActiveCartStore(currentCartStore);
             setCartSwitchRequired(false);
             return;
@@ -290,7 +311,7 @@ export default function StorefrontClient({ catalog }: Props) {
     };
     window.addEventListener('storage', onStorage);
     return () => window.removeEventListener('storage', onStorage);
-  }, [activeCartStorageKey, cartLoaded, cartStorageKey, currentCartStore.workspace_slug, currentCartStore.store_slug, currentCartStore.store_name]);
+  }, [activeCartStorageKey, cartLoaded, cartPriceStorageKey, cartStorageKey, currentCartStore.workspace_slug, currentCartStore.store_slug, currentCartStore.store_name, variants]);
 
   useEffect(() => {
     if (!cartLoaded || cartSwitchRequired) return;
@@ -535,7 +556,20 @@ export default function StorefrontClient({ catalog }: Props) {
     }
   }
 
-  function clearPreviousCartAndSwitch() {
+  async function withActiveCartLock<T>(operation: () => T | Promise<T>): Promise<T> {
+    type CartLockManager = {
+      request<R>(name: string, options: { mode: 'exclusive' }, callback: () => R | Promise<R>): Promise<R>;
+    };
+    const lockManager = typeof navigator !== 'undefined'
+      ? (navigator as Navigator & { locks?: CartLockManager }).locks
+      : undefined;
+    return lockManager?.request
+      ? lockManager.request(activeCartStorageKey, { mode: 'exclusive' }, operation)
+      : operation();
+  }
+
+  async function clearPreviousCartAndSwitch() {
+    await withActiveCartLock(() => {
     const previous = activeCartStore;
     if (previous) {
       const oldIdKey = `commerce-growth-cart-id:${previous.workspace_slug}:${previous.store_slug}`;
@@ -584,6 +618,7 @@ export default function StorefrontClient({ catalog }: Props) {
     setIdempotencyKey('');
     invalidateShippingQuote();
     setError('Your previous store cart was cleared. You can now shop this store.');
+    });
   }
 
   function ensureActiveCartStore(): boolean {
@@ -613,26 +648,40 @@ export default function StorefrontClient({ catalog }: Props) {
     }
   }
 
-  function changeQuantity(variantId: string, amount: number) {
-    if (!cartLoaded || cartSwitchRequired || !ensureActiveCartStore()) return;
-    setCart((current) => {
-      const next = { ...current };
-      const quantity = (next[variantId] ?? 0) + amount;
-      if (quantity <= 0) delete next[variantId];
-      else {
-        const selected = variants.find(({ variant }) => variant.id === variantId)?.variant;
-        if (amount > 0 && !selected?.in_stock) return current;
-        next[variantId] = Math.min(quantity, 100);
+  async function changeQuantity(variantId: string, amount: number) {
+    if (!cartLoaded || cartSwitchRequired) return;
+    await withActiveCartLock(() => {
+      if (!ensureActiveCartStore()) return;
+      const selected = variants.find(({ variant }) => variant.id === variantId)?.variant;
+      const requestedQuantity = (cart[variantId] ?? 0) + amount;
+      const maximum = Number.isSafeInteger(selected?.available_quantity)
+        ? Math.min(100, Math.max(0, Number(selected?.available_quantity))) : 100;
+      if (amount > 0 && (!selected?.in_stock || requestedQuantity > maximum)) {
+        setError(selected?.in_stock
+          ? `Only ${maximum} unit${maximum === 1 ? '' : 's'} of this option are currently available.`
+          : 'This option is currently unavailable.');
+        return;
       }
-      return next;
+      setCart((current) => {
+        const next = { ...current };
+        const quantity = (next[variantId] ?? 0) + amount;
+        if (quantity <= 0) delete next[variantId];
+        else {
+          if (amount > 0 && !selected?.in_stock) return current;
+          const available = Number.isSafeInteger(selected?.available_quantity)
+            ? Math.min(100, Math.max(0, Number(selected?.available_quantity))) : 100;
+          next[variantId] = Math.min(quantity, available, 100);
+        }
+        return next;
+      });
+      invalidateShippingQuote();
+      setError('');
+      if (growthCartSessionId) cancelSavedCartRecovery();
+      if (amount > 0) recordGrowthEvent('add_to_cart', catalog.workspace.slug, catalog.store.slug);
+      setCouponApplied(false);
+      setCouponDiscountMinor(0);
+      if (couponCode) setCouponMessage('Cart changed. Apply the coupon again to recheck eligibility.');
     });
-    invalidateShippingQuote();
-    setError('');
-    if (growthCartSessionId) cancelSavedCartRecovery();
-    if (amount > 0) recordGrowthEvent('add_to_cart', catalog.workspace.slug, catalog.store.slug);
-    setCouponApplied(false);
-    setCouponDiscountMinor(0);
-    if (couponCode) setCouponMessage('Cart changed. Apply the coupon again to recheck eligibility.');
   }
 
   async function applyCoupon() {
@@ -1089,7 +1138,7 @@ export default function StorefrontClient({ catalog }: Props) {
               <p className="storefront-field-hint">Optional, one-time location sharing helps the courier match your typed address. Your browser asks permission only when you tap. Coordinates are sent to Shipbubble for this quote, not saved as a movement history. GPS is not proof of identity.</p>
               {locationMessage ? <p className="storefront-field-hint" role="status" aria-live="polite">{locationMessage}</p> : null}
             </div>
-            <button type="button" className="secondary-button full-width" onClick={fetchDeliveryQuotes} disabled={!cartLines.length || quotingDelivery || submitting || !deliveryRegion}>
+            <button type="button" className="secondary-button full-width" onClick={fetchDeliveryQuotes} disabled={!cartLines.length || cartPriceReviewRequired || cartCatalogRefreshRequired || quotingDelivery || submitting || !deliveryRegion}>
               {quotingDelivery ? 'Checking courier prices…' : shippingOptions.length ? 'Refresh live delivery rates' : 'Get live delivery rates'}
             </button>
             <p className="storefront-field-hint">Rates are calculated for this cart, dispatch location and delivery address. They expire after 10 minutes.</p>
