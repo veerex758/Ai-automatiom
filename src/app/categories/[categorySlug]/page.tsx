@@ -8,28 +8,31 @@ import { NIGERIAN_STATES } from '@/lib/nigeria-states';
 
 export const dynamic='force-dynamic';
 
-type Props={params:Promise<{categorySlug:string}>;searchParams:Promise<{referral_code?:string;city?:string;region?:string;min_price?:string;max_price?:string;availability?:string}>};
+type Props={params:Promise<{categorySlug:string}>;searchParams:Promise<{referral_code?:string;city?:string;region?:string;min_price?:string;max_price?:string;availability?:string;merchant?:string}>};
 type Category={category_key:string;parent_key:string|null;category_slug:string;category_name:string;depth:number;product_count:number};
+type DiscoveryStore={store_id:string;store_name:string;store_slug:string;workspace_name:string;workspace_slug:string;product_count:number;categories:string|null};
 type Product={
   product_id:string;product_slug:string;product_title:string;product_description:string|null;
   product_category:string|null;product_image_url:string|null;price_minor:number;currency:string;
   store_name:string;store_slug:string;workspace_name:string;workspace_slug:string;updated_at:string;available:boolean;
 };
 
-async function getCategoryAndProducts(categorySlug:string,city='',region='',minPrice:number|null=null,maxPrice:number|null=null,includeUnavailable=false){
+async function getCategoryAndProducts(categorySlug:string,city='',region='',minPrice:number|null=null,maxPrice:number|null=null,includeUnavailable=false,merchant=''){
   const supabase=await createSupabaseServerClient();
-  const [categoryResult,productResult]=await Promise.all([
+  const [categoryResult,productResult,storeResult]=await Promise.all([
     supabase.rpc('get_commerce_discovery_category_tree',{p_limit:200}),
     supabase.rpc('get_commerce_discovery_filtered_by_location',{
       p_query:null,p_category:categorySlug,p_sort:'relevance',p_limit:48,p_offset:0,p_city:city||null,p_region:region||null,
-      p_min_price_minor:minPrice,p_max_price_minor:maxPrice,p_include_unavailable:includeUnavailable
-    })
+      p_store_key:merchant||null,p_min_price_minor:minPrice,p_max_price_minor:maxPrice,p_include_unavailable:includeUnavailable
+    }),
+    supabase.rpc('get_commerce_discovery_stores_by_location',{p_query:null,p_city:city||null,p_region:region||null,p_limit:48})
   ]);
   const categories=(!categoryResult.error&&Array.isArray(categoryResult.data)?categoryResult.data:[]) as Category[];
   const category=categories.find((item)=>item.category_slug===categorySlug);
   const products=(!productResult.error&&Array.isArray(productResult.data)?productResult.data:[]) as Product[];
   const subcategories=category ? categories.filter((item)=>item.parent_key===category.category_key) : [];
-  return {category,subcategories,products,error:Boolean(categoryResult.error||productResult.error)};
+  const stores=(!storeResult.error&&Array.isArray(storeResult.data)?storeResult.data:[]) as DiscoveryStore[];
+  return {category,subcategories,products,stores,error:Boolean(categoryResult.error||productResult.error||storeResult.error)};
 }
 
 export async function generateMetadata({params}:Props):Promise<Metadata>{
@@ -58,6 +61,7 @@ export default async function CategoryPage({params,searchParams}:Props){
     if(minPriceText)search.set('min_price',minPriceText);
     if(maxPriceText)search.set('max_price',maxPriceText);
     if(includeUnavailable)search.set('availability','all');
+     if(merchant)search.set('merchant',merchant);
     const suffix=search.toString();
     return '/discover'+(suffix?'?'+suffix:'');
   })();
@@ -68,7 +72,8 @@ export default async function CategoryPage({params,searchParams}:Props){
   const minPriceText=minPrice===null?'':(minPrice/100).toFixed(2);
   const maxPriceText=maxPrice===null?'':(maxPrice/100).toFixed(2);
   const includeUnavailable=query.availability==='all';
-  const {category,subcategories,products,error}=await getCategoryAndProducts(categorySlug,city,region,minPrice,maxPrice,includeUnavailable);
+  const merchant=/^[a-z0-9-]{1,80}\\/[a-z0-9-]{1,80}$/.test((query.merchant??'').trim())?(query.merchant??'').trim():'';
+  const {category,subcategories,products,stores,error}=await getCategoryAndProducts(categorySlug,city,region,minPrice,maxPrice,includeUnavailable,merchant);
   if(!category)notFound();
   return <main className="discover-page">
     <header className="discover-header">
@@ -89,6 +94,12 @@ export default async function CategoryPage({params,searchParams}:Props){
           </label>
         </div>
         {referralCode?<input type="hidden" name="referral_code" value={referralCode}/>:null}
+        <label htmlFor="category-merchant">Store
+          <select id="category-merchant" name="merchant" defaultValue={merchant}>
+            <option value="">All participating stores</option>
+            {Array.from(new Map(stores.map((store)=>[store.workspace_slug+'/'+store.store_slug,store])).values()).map((store)=><option key={store.store_id} value={store.workspace_slug+'/'+store.store_slug}>{store.store_name} · {store.workspace_name}</option>)}
+          </select>
+        </label>
         <div className="form-row discover-product-filters">
           <label htmlFor="category-min-price">Minimum price (₦)<input id="category-min-price" name="min_price" type="number" min="0" max="999999999" step="0.01" defaultValue={minPriceText}/></label>
           <label htmlFor="category-max-price">Maximum price (₦)<input id="category-max-price" name="max_price" type="number" min="0" max="999999999" step="0.01" defaultValue={maxPriceText}/></label>
