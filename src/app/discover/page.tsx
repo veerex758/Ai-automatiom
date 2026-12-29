@@ -15,11 +15,11 @@ export const metadata: Metadata = {
 type DiscoveryItem = {
   product_id: string; product_slug: string; product_title: string; product_description: string | null;
   product_category: string | null; product_image_url: string | null; price_minor: number; currency: string;
-  store_name: string; store_slug: string; workspace_name: string; workspace_slug: string; updated_at: string;
+  store_name: string; store_slug: string; workspace_name: string; workspace_slug: string; updated_at: string; available: boolean;
 };
 type DiscoveryStore = { store_id:string; store_name:string; store_slug:string; workspace_name:string; workspace_slug:string; product_count:number; categories:string|null };
 type DiscoveryCategory = { category_key:string; parent_key:string|null; category_slug:string; category_name:string; depth:number; product_count:number };
-type Props = { searchParams: Promise<{ q?: string; category?: string; sort?: string; referral_code?: string; city?: string; region?: string; min_price?: string; max_price?: string; availability?: string }> };
+type Props = { searchParams: Promise<{ q?: string; category?: string; sort?: string; referral_code?: string; city?: string; region?: string; min_price?: string; max_price?: string; availability?: string; merchant?: string }> };
 
 export default async function DiscoverPage({ searchParams }: Props) {
   const params = await searchParams;
@@ -35,6 +35,7 @@ export default async function DiscoverPage({ searchParams }: Props) {
   const maxPriceText = maxPrice === null ? '' : (maxPrice / 100).toFixed(2);
   const sort = ['relevance','popular','newest','price_asc','price_desc'].includes(params.sort ?? '') ? params.sort! : 'relevance';
   const availability = params.availability === 'all' ? 'all' : 'available';
+  const merchant = /^[a-z0-9-]{1,80}\/[a-z0-9-]{1,80}$/.test((params.merchant ?? '').trim()) ? (params.merchant ?? '').trim() : '';
   const referralCode = /^[A-Z0-9]{6,16}$/.test((params.referral_code??'').toUpperCase()) ? (params.referral_code??'').toUpperCase() : '';
   const allDiscoverHref = (() => {
     const search = new URLSearchParams();
@@ -44,6 +45,7 @@ export default async function DiscoverPage({ searchParams }: Props) {
     if (minPriceText) search.set('min_price', minPriceText);
     if (maxPriceText) search.set('max_price', maxPriceText);
     if (availability === 'all') search.set('availability', 'all');
+    if (merchant) search.set('merchant', merchant);
     const suffix = search.toString();
     return '/discover' + (suffix ? '?' + suffix : '');
   })();
@@ -62,7 +64,7 @@ export default async function DiscoverPage({ searchParams }: Props) {
   const [productResult,storeResult,categoryResult] = await Promise.all([
     supabase.rpc('get_commerce_discovery_filtered_by_location', {
       p_query:query||null,p_category:category||null,p_sort:sort,p_limit:48,p_offset:0,
-      p_city:city||null,p_region:region||null,p_min_price_minor:minPrice,p_max_price_minor:maxPrice,
+      p_city:city||null,p_region:region||null,p_store_key:merchant||null,p_min_price_minor:minPrice,p_max_price_minor:maxPrice,
       p_include_unavailable:availability==='all'
     }),
     supabase.rpc('get_commerce_discovery_stores_by_location', { p_query:query||null,p_city:city||null,p_region:region||null,p_limit:24 }),
@@ -85,6 +87,14 @@ export default async function DiscoverPage({ searchParams }: Props) {
             <input id="discover-q" name="q" type="search" maxLength={80} defaultValue={query} placeholder="Search products, categories or stores" />
             {category ? <input type="hidden" name="category" value={category} /> : null}
             {referralCode ? <input type="hidden" name="referral_code" value={referralCode} /> : null}
+            <label htmlFor="discover-merchant">Store
+              <select id="discover-merchant" name="merchant" defaultValue={merchant}>
+                <option value="">All participating stores</option>
+                {Array.from(new Map(stores.map((store) => [`${store.workspace_slug}/${store.store_slug}`, store])).values()).map((store) => (
+                  <option key={store.store_id} value={`${store.workspace_slug}/${store.store_slug}`}>{store.store_name} · {store.workspace_name}</option>
+                ))}
+              </select>
+            </label>
             <div className="form-row discover-product-filters">
               <label htmlFor="discover-min-price">Minimum price (₦)<input id="discover-min-price" name="min_price" type="number" min="0" max="999999999" step="0.01" defaultValue={minPriceText} /></label>
               <label htmlFor="discover-max-price">Maximum price (₦)<input id="discover-max-price" name="max_price" type="number" min="0" max="999999999" step="0.01" defaultValue={maxPriceText} /></label>
@@ -125,6 +135,7 @@ export default async function DiscoverPage({ searchParams }: Props) {
             {minPriceText ? <input type="hidden" name="min_price" value={minPriceText} /> : null}
             {maxPriceText ? <input type="hidden" name="max_price" value={maxPriceText} /> : null}
             {availability === 'all' ? <input type="hidden" name="availability" value="all" /> : null}
+            {merchant ? <input type="hidden" name="merchant" value={merchant} /> : null}
             <label htmlFor="discover-sort">Sort</label>
             <select id="discover-sort" name="sort" defaultValue={sort}>
               <option value="relevance">Relevance</option><option value="popular">Popular</option><option value="newest">Newest</option>
@@ -135,11 +146,20 @@ export default async function DiscoverPage({ searchParams }: Props) {
         </div>
         {productResult.error || storeResult.error ? <p className="notice-error">Discovery is temporarily unavailable. Please try again.</p> : null}
         {categories.length ? <section className="discover-store-section"><div className="discover-results-heading"><div><p className="eyebrow">SHOP BY CATEGORY</p><h2>Browse categories</h2></div></div><nav className="discover-categories" aria-label="Browse product categories">{categories.map((item)=><Link className="category-chip" key={item.category_slug} href={categoryHref(item.category_slug)}>{item.category_name} <span>({item.product_count})</span></Link>)}</nav></section>:null}
-        {stores.length ? <section className="discover-store-section"><div className="discover-results-heading"><div><p className="eyebrow">INDEPENDENT BUSINESSES</p><h2>Stores to explore</h2></div></div><div className="discover-store-grid">{stores.map((store)=><Link className="discover-store-card" key={store.store_id} href={'/s/'+encodeURIComponent(store.workspace_slug)+'/'+encodeURIComponent(store.store_slug)+(referralCode?'?referral_code='+encodeURIComponent(referralCode):'')}><strong>{store.store_name}</strong><small>{store.workspace_name}</small><span>{store.product_count} available products</span>{store.categories?<small>{store.categories}</small>:null}</Link>)}</div></section>:null}
+        {stores.length ? <section className="discover-store-section"><div className="discover-results-heading"><div><p className="eyebrow">INDEPENDENT BUSINESSES</p><h2>Stores to explore</h2></div></div><div className="discover-store-grid">{stores.map((store)=><Link className="discover-store-card" key={store.store_id} href={'/s/'+encodeURIComponent(store.workspace_slug)+'/'+encodeURIComponent(store.store_slug)+(referralCode?'?referral_code='+encodeURIComponent(referralCode):'')}><strong>{store.store_name}</strong><small>{store.workspace_name}</small><span>{store.product_count} eligible products</span>{store.categories?<small>{store.categories}</small>:null}</Link>)}</div></section>:null}
         {items.length ? (
           <div className="discover-grid">
             {items.map((item) => {
-              const productUrl = `/p/${encodeURIComponent(item.workspace_slug)}/${encodeURIComponent(item.store_slug)}/${encodeURIComponent(item.product_slug)}${referralCode?'?referral_code='+encodeURIComponent(referralCode):''}`;
+              const productParams = new URLSearchParams();
+              if (referralCode) productParams.set('referral_code', referralCode);
+              if (city) productParams.set('city', city);
+              if (region) productParams.set('region', region);
+              if (minPriceText) productParams.set('min_price', minPriceText);
+              if (maxPriceText) productParams.set('max_price', maxPriceText);
+              if (availability === 'all') productParams.set('availability', 'all');
+              if (merchant) productParams.set('merchant', merchant);
+              const productSuffix = productParams.toString();
+              const productUrl = '/p/' + encodeURIComponent(item.workspace_slug) + '/' + encodeURIComponent(item.store_slug) + '/' + encodeURIComponent(item.product_slug) + (productSuffix ? '?' + productSuffix : '');
               return (
                 <article className="discover-product-card" key={`${item.product_id}:${item.store_slug}`}>
                   <Link href={productUrl} className="discover-product-image">
