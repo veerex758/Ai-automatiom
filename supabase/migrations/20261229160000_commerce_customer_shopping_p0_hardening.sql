@@ -13,6 +13,7 @@ create or replace function commerce_private.search_commerce_discovery_filtered_b
   p_offset integer,
   p_city text,
   p_region text,
+  p_store_key text,
   p_min_price_minor bigint,
   p_max_price_minor bigint,
   p_include_unavailable boolean
@@ -124,6 +125,10 @@ as $fn$
         )
       )
       and (
+        nullif(btrim(coalesce(p_store_key,'')),'') is null
+        or (w.slug || '/' || s.slug)=left(btrim(p_store_key),160)
+      )
+      and (
         nullif(btrim(coalesce(p_region,'')),'') is null
         or exists (
           select 1
@@ -201,8 +206,8 @@ as $fn$
   limit greatest(1,least(coalesce(p_limit,24),48))
   offset greatest(0,least(coalesce(p_offset,0),5000));
 $fn$;
-revoke all on function commerce_private.search_commerce_discovery_filtered_by_location(text,text,text,integer,integer,text,text,bigint,bigint,boolean) from public,anon,authenticated;
-grant execute on function commerce_private.search_commerce_discovery_filtered_by_location(text,text,text,integer,integer,text,text,bigint,bigint,boolean) to anon,authenticated,service_role;
+revoke all on function commerce_private.search_commerce_discovery_filtered_by_location(text,text,text,integer,integer,text,text,text,bigint,bigint,boolean) from public,anon,authenticated;
+grant execute on function commerce_private.search_commerce_discovery_filtered_by_location(text,text,text,integer,integer,text,text,text,bigint,bigint,boolean) to anon,authenticated,service_role;
 
 create or replace function public.get_commerce_discovery_filtered_by_location(
   p_query text default null,
@@ -212,6 +217,7 @@ create or replace function public.get_commerce_discovery_filtered_by_location(
   p_offset integer default 0,
   p_city text default null,
   p_region text default null,
+  p_store_key text default null,
   p_min_price_minor bigint default null,
   p_max_price_minor bigint default null,
   p_include_unavailable boolean default false
@@ -235,12 +241,12 @@ returns table (
 language sql stable security definer set search_path=''
 as $fn$
   select * from commerce_private.search_commerce_discovery_filtered_by_location(
-    p_query,p_category,p_sort,p_limit,p_offset,p_city,p_region,
+    p_query,p_category,p_sort,p_limit,p_offset,p_city,p_region,p_store_key,
     p_min_price_minor,p_max_price_minor,p_include_unavailable
   );
 $fn$;
-revoke all on function public.get_commerce_discovery_filtered_by_location(text,text,text,integer,integer,text,text,bigint,bigint,boolean) from public,anon,authenticated;
-grant execute on function public.get_commerce_discovery_filtered_by_location(text,text,text,integer,integer,text,text,bigint,bigint,boolean) to anon,authenticated,service_role;
+revoke all on function public.get_commerce_discovery_filtered_by_location(text,text,text,integer,integer,text,text,text,bigint,bigint,boolean) from public,anon,authenticated;
+grant execute on function public.get_commerce_discovery_filtered_by_location(text,text,text,integer,integer,text,text,text,bigint,bigint,boolean) to anon,authenticated,service_role;
 
 create or replace function commerce_private.get_commerce_discovery_category_tree(p_limit integer default 120)
 returns table (
