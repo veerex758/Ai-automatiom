@@ -226,9 +226,13 @@ export default function StorefrontClient({ catalog }: Props) {
             for (const [variantId, quantity] of Object.entries(parsed)) {
               const variant = availableById.get(variantId);
               if (variant && Number.isInteger(quantity) && Number(quantity) > 0) {
-                restored[variantId] = Math.min(Number(quantity), 100);
+                const maxAvailable = Number.isSafeInteger(variant.available_quantity)
+                  ? Math.min(100, Math.max(0, Number(variant.available_quantity))) : 100;
+                restored[variantId] = Math.min(Number(quantity), maxAvailable);
                 currentPrices[variantId] = Number(variant.price_minor);
-                if (!Number.isSafeInteger(oldPrices[variantId]) || Number(oldPrices[variantId]) !== Number(variant.price_minor)) changed = true;
+                if (Number(quantity) > maxAvailable
+                  || !Number.isSafeInteger(oldPrices[variantId])
+                  || Number(oldPrices[variantId]) !== Number(variant.price_minor)) changed = true;
               } else if (Number.isInteger(quantity) && Number(quantity) > 0) {
                 changed = true;
               }
@@ -287,9 +291,13 @@ export default function StorefrontClient({ catalog }: Props) {
             for (const [variantId, quantity] of Object.entries(ownCart && typeof ownCart === 'object' && !Array.isArray(ownCart) ? ownCart : {})) {
               const variant = availableById.get(variantId);
               if (variant && Number.isInteger(quantity) && Number(quantity) > 0) {
-                safeCart[variantId] = Math.min(Number(quantity), 100);
+                const maxAvailable = Number.isSafeInteger(variant.available_quantity)
+                  ? Math.min(100, Math.max(0, Number(variant.available_quantity))) : 100;
+                safeCart[variantId] = Math.min(Number(quantity), maxAvailable);
                 currentPrices[variantId] = Number(variant.price_minor);
-                if (!Number.isSafeInteger(oldPrices[variantId]) || Number(oldPrices[variantId]) !== Number(variant.price_minor)) changed = true;
+                if (Number(quantity) > maxAvailable
+                  || !Number.isSafeInteger(oldPrices[variantId])
+                  || Number(oldPrices[variantId]) !== Number(variant.price_minor)) changed = true;
               } else if (Number.isInteger(quantity) && Number(quantity) > 0) changed = true;
             }
             window.localStorage.setItem(cartPriceStorageKey, JSON.stringify(currentPrices));
@@ -303,6 +311,9 @@ export default function StorefrontClient({ catalog }: Props) {
           }
         }
         setCart({});
+        setCartReviewNotice('');
+        setCartPriceReviewRequired(false);
+        setCartCatalogRefreshRequired(false);
         setActiveCartStore(null);
         setCartSwitchRequired(false);
       } catch {
