@@ -13,18 +13,55 @@ type Props = {
 export default function ProductDetailActions(props: Props) {
   const [variantId, setVariantId] = useState(props.variants.find((item) => item.in_stock)?.id ?? '');
   const [message, setMessage] = useState('');
+  const [activeCartStore, setActiveCartStore] = useState<{ workspace_slug: string; store_slug: string; store_name?: string } | null>(null);
   const selected = props.variants.find((item) => item.id === variantId);
   const storePath = `/s/${encodeURIComponent(props.workspaceSlug)}/${encodeURIComponent(props.storeSlug)}`;
+  const activeCartStorageKey = 'commerce-active-cart-v1';
 
-  function addToCart() {
+  function addToCart(confirmStoreSwitch = false) {
     if (!selected?.in_stock) return;
     try {
       const key = `commerce-cart:${props.workspaceSlug}:${props.storeSlug}`;
+      const pointer = JSON.parse(window.localStorage.getItem(activeCartStorageKey) ?? 'null') as {
+        workspace_slug?: string; store_slug?: string; store_name?: string
+      } | null;
+      const activeCartKey = pointer?.workspace_slug && pointer?.store_slug
+        ? `commerce-cart:${pointer.workspace_slug}:${pointer.store_slug}` : '';
+      let activeCartHasItems = false;
+      if (activeCartKey) {
+        try {
+          const stored: unknown = JSON.parse(window.localStorage.getItem(activeCartKey) ?? 'null');
+          activeCartHasItems = Boolean(stored && typeof stored === 'object' && !Array.isArray(stored)
+            && Object.values(stored as Record<string, unknown>).some((quantity) => Number.isInteger(quantity) && Number(quantity) > 0));
+        } catch { activeCartHasItems = false; }
+      }
+      const switchingStores = Boolean(pointer?.workspace_slug && pointer?.store_slug
+        && (pointer.workspace_slug !== props.workspaceSlug || pointer.store_slug !== props.storeSlug)
+        && activeCartHasItems);
+      if (switchingStores && !confirmStoreSwitch) {
+        setActiveCartStore(pointer);
+        setMessage('You already have an active cart from another store. Return to it or clear it before adding this product.');
+        return;
+      }
+      if (switchingStores && confirmStoreSwitch) {
+        for (let index = window.localStorage.length - 1; index >= 0; index--) {
+          const savedKey = window.localStorage.key(index);
+          if (savedKey?.startsWith('commerce-cart:')) window.localStorage.removeItem(savedKey);
+        }
+        for (let index = window.sessionStorage.length - 1; index >= 0; index--) {
+          const savedKey = window.sessionStorage.key(index);
+          if (savedKey?.startsWith('commerce-growth-cart-')) window.sessionStorage.removeItem(savedKey);
+        }
+      }
       const raw = window.localStorage.getItem(key);
       const current = raw ? JSON.parse(raw) as Record<string, number> : {};
       const quantity = Number(current[selected.id] ?? 0);
       current[selected.id] = Math.min(100, (Number.isInteger(quantity) && quantity > 0 ? quantity : 0) + 1);
       window.localStorage.setItem(key, JSON.stringify(current));
+      window.localStorage.setItem(activeCartStorageKey, JSON.stringify({
+        workspace_slug: props.workspaceSlug, store_slug: props.storeSlug, store_name: props.storeName
+      }));
+      setActiveCartStore(null);
       if (window.localStorage.getItem('commerce-analytics-consent') === 'granted') {
         const visitorKey = 'commerce-marketing-session';
         const visitorId = window.sessionStorage.getItem(visitorKey) || crypto.randomUUID();
@@ -67,6 +104,13 @@ export default function ProductDetailActions(props: Props) {
       ) : <p className="notice-info">This item is currently unavailable.</p>}
       <button type="button" className="primary-button full-width" disabled={!selected?.in_stock} onClick={addToCart}>Add to cart</button>
       {message ? <p role="status">{message}</p> : null}
+      {activeCartStore ? (
+        <div className="notice-info" role="group" aria-label="Switch active shopping cart">
+          <p>Your existing cart belongs to {activeCartStore.store_name || `${activeCartStore.workspace_slug}/${activeCartStore.store_slug}`}.</p>
+          <Link className="secondary-button full-width" href={`/s/${encodeURIComponent(activeCartStore.workspace_slug)}/${encodeURIComponent(activeCartStore.store_slug)}#checkout`}>Return to existing cart</Link>
+          <button type="button" className="primary-button full-width" onClick={() => addToCart(true)}>Clear previous cart and add this product</button>
+        </div>
+      ) : null}
       <Link className="secondary-button full-width" href={storePath+(props.referralCode?'?referral_code='+encodeURIComponent(props.referralCode):'')}>Visit {props.storeName}</Link>
       <ShareActions url={props.publicUrl} title={props.productTitle} description={props.productDescription ?? undefined} />
     </div>
