@@ -104,6 +104,23 @@ jobs:
           npx playwright install --with-deps chromium
       - name: Run public and merchant-lifecycle browser acceptance tests
         run: npm run test:e2e
+      - name: Run fail-closed browser checks without provider or Commerce credentials
+        shell: bash
+        run: |
+          set -euo pipefail
+          env \
+            -u NEXT_PUBLIC_COMMERCE_SUPABASE_URL \
+            -u NEXT_PUBLIC_COMMERCE_SUPABASE_PUBLISHABLE_KEY \
+            -u COMMERCE_SUPABASE_SECRET_KEY \
+            -u PAYSTACK_SECRET_KEY \
+            -u PAYSTACK_WEBHOOK_SECRETS \
+            -u FLUTTERWAVE_SECRET_KEY \
+            -u FLUTTERWAVE_WEBHOOK_SECRET_HASH \
+            -u COMMERCE_PAYMENT_ENVIRONMENT \
+            -u COMMERCE_PAYMENT_WORKER_ENABLED \
+            npx playwright test tests/e2e/public.spec.ts \
+              --grep "public store shows a safe setup state|guest checkout fails closed before order creation|guest payment retry fails closed" \
+              --project=chromium --project=mobile-chromium
       - name: Upload Playwright failure diagnostics
         if: always()
         uses: actions/upload-artifact@v7
