@@ -63,27 +63,28 @@ declare
   v_parent_key text;
   v_public jsonb;
   v_slug text;
+  v_result jsonb;
 begin
   select public_slug into v_slug from public.commerce_products
   where id='fa291000-0000-4000-8000-000000000601';
 
   select count(*) into v_count
   from public.get_commerce_discovery_filtered_by_location(
-    'Runing trainer','footwear','relevance',24,0,null,null,null,null,false
+    'Runing trainer','footwear','relevance',24,0,null,null,null,null,null,false
   )
   where product_id='fa291000-0000-4000-8000-000000000601';
   if v_count<>0 then raise exception 'Out-of-stock products were exposed while the merchant unavailable policy was disabled'; end if;
 
   select count(*) into v_count
   from public.get_commerce_discovery_filtered_by_location(
-    null,'accessories','relevance',24,0,null,null,400000,500000,false
+    null,'accessories','relevance',24,0,null,null,null,400000,500000,false
   )
   where product_id='fa291000-0000-4000-8000-000000000602';
   if v_count<>1 then raise exception 'Legacy catalogue categories or price filters were not preserved'; end if;
 
   select count(*) into v_count
   from public.get_commerce_discovery_filtered_by_location(
-    null,'accessories','relevance',24,0,null,null,500001,null,false
+    null,'accessories','relevance',24,0,null,null,null,500001,null,false
   )
   where product_id='fa291000-0000-4000-8000-000000000602';
   if v_count<>0 then raise exception 'Minimum price filter admitted a product below the requested range'; end if;
@@ -109,29 +110,75 @@ begin
 
   select available into v_available
   from public.get_commerce_discovery_filtered_by_location(
-    'Runing trainer','footwear','relevance',24,0,null,null,450000,550000,true
+    'Runing trainer','footwear','relevance',24,0,null,null,null,450000,550000,true
   )
   where product_id='fa291000-0000-4000-8000-000000000601';
   if v_available is distinct from false then raise exception 'Opted-in unavailable product was not labelled unavailable'; end if;
 
   select count(*) into v_count
   from public.get_commerce_discovery_filtered_by_location(
-    null,'footwear','relevance',24,0,null,null,null,null,false
+    null,'footwear','relevance',24,0,null,null,null,null,null,false
   )
   where product_id='fa291000-0000-4000-8000-000000000601';
   if v_count<>0 then raise exception 'Unavailable listing bypassed the explicit Include unavailable filter'; end if;
 
   select count(*) into v_count
   from public.get_commerce_discovery_filtered_by_location(
-    null,'footwear','relevance',24,0,null,null,null,null,true
+    null,'footwear','relevance',24,0,null,null,null,null,null,true
   )
   where product_id='fa291000-0000-4000-8000-000000000601';
   if v_count<>1 then raise exception 'Opted-in unavailable product was not returned by the availability filter'; end if;
 
   select count(*) into v_count
+  from public.get_commerce_discovery_filtered_by_location(
+    null,'accessories','relevance',24,0,null,null,'p0-shopping-test/main',null,null,false
+  )
+  where product_id='fa291000-0000-4000-8000-000000000602';
+  if v_count<>1 then raise exception 'Merchant filter did not return the selected participating store'; end if;
+
+  select count(*) into v_count
+  from public.get_commerce_discovery_filtered_by_location(
+    null,'accessories','relevance',24,0,null,null,'other-store/main',null,null,false
+  );
+  if v_count<>0 then raise exception 'Merchant filter leaked products from a different store'; end if;
+
+    select count(*) into v_count
   from public.get_commerce_discovery_stores_by_location(null,null,null,24)
   where store_id='fa291000-0000-4000-8000-000000000201';
   if v_count<>1 then raise exception 'Store discovery count excluded its merchant-approved unavailable listings'; end if;
+
+  v_result := public.create_guest_commerce_order_with_shipping_quote(
+    'p0-shopping-test',
+    'main',
+    'P0 Test Customer',
+    'p0-customer@example.invalid',
+    '+2348012345678',
+    jsonb_build_array(jsonb_build_object(
+      'variant_id','fa291000-0000-4000-8000-000000000702',
+      'quantity',1,
+      'expected_price_minor',450001
+    )),
+    'p0-price-mismatch-0001',
+    repeat('a',64),
+    'paystack',
+    'commerce_' || repeat('a',32),
+    gen_random_uuid(),
+    repeat('b',64),
+    repeat('c',64),
+    'test-courier',
+    'test-service'
+  );
+  if v_result->>'error' is distinct from 'price_changed' then
+    raise exception 'Atomic order boundary did not reject a stale expected catalogue price: %', v_result;
+  end if;
+  if exists (select 1 from public.commerce_orders where workspace_id='fa291000-0000-4000-8000-000000000101') then
+    raise exception 'Stale-price checkout created an order';
+  end if;
+  if (select quantity_reserved from public.commerce_inventory_levels
+      where variant_id='fa291000-0000-4000-8000-000000000702'
+        and workspace_id='fa291000-0000-4000-8000-000000000101') <> 0 then
+    raise exception 'Stale-price checkout reserved inventory';
+  end if;
 
   v_public:=public.get_commerce_public_product('p0-shopping-test','main',v_slug);
   if v_public is null or coalesce((v_public->'product'->'variants'->0->>'in_stock')::boolean,true) is not false then
@@ -143,7 +190,7 @@ $fn$;
 reset role;
 do $fn$
 begin
-  if not has_function_privilege('anon','public.get_commerce_discovery_filtered_by_location(text,text,text,integer,integer,text,text,bigint,bigint,boolean)','execute')
+  if not has_function_privilege('anon','public.get_commerce_discovery_filtered_by_location(text,text,text,integer,integer,text,text,text,bigint,bigint,boolean)','execute')
     or not has_function_privilege('authenticated','public.get_commerce_discovery_category_tree(integer)','execute') then
     raise exception 'Public discovery projections are not callable by the intended browser roles';
   end if;
