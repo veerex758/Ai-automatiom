@@ -8,7 +8,7 @@ This report compares the live Commerce database with the dedicated migration-reh
 - Rehearsal: `jrfypotibqlloknhycsi`
 - `main` reference: `1b81a1d50f7acb2611c7ec3757d8cb96a57bd452`
 - `main` migration files in that snapshot: 80
-- Current security branch adds three narrowly scoped migrations.
+- Current security branch adds four narrowly scoped migrations and applies one additional existing `main` migration to rehearsal.
 - No Production SQL/DDL, migration history, live credentials, worker activation or deployment was changed.
 
 ## High-level structural comparison
@@ -16,14 +16,14 @@ This report compares the live Commerce database with the dedicated migration-reh
 | Measurement | Production | Rehearsal after remediation |
 |---|---:|---:|
 | Public base tables | 29 | 65 |
-| Public relation columns (tables/views) | 330 | 738 |
+| Public relation columns (tables/views) | 330 | 734 |
 | Public indexes | 124 | 226 |
 | Public RLS policies | 48 | 88 |
 | Public triggers | 9 | 22 |
-| Functions in public + commerce_private | 117 | 204 |
+| Functions in public + commerce_private | 117 | 205 |
 | Public base tables without RLS | 0 | 0 |
 
-All 29 Production public base tables exist in rehearsal. The column comparison found no Production-only public relation column; rehearsal has 408 additional columns, including the 36 extra tables and the owner/admin-only storefront settings view. The index comparison found no Production-only index definition; rehearsal has 102 additional indexes. Rehearsal also has 13 additional public triggers and 88 additional function/signature entries. These additions are not automatically safe to promote: they cover newer finance, purchasing, inventory, business management, social commerce, AI approvals and operational workflows.
+All 29 Production public base tables exist in rehearsal. The column comparison found no Production-only public relation column; rehearsal has 404 additional columns, including the 36 extra tables. Storefront editor settings are now returned through a workspace/role-checked RPC rather than a security-definer view. The index comparison found no Production-only index definition; rehearsal has 102 additional indexes. Rehearsal also has 13 additional public triggers and 88 additional function/signature entries. These additions are not automatically safe to promote: they cover newer finance, purchasing, inventory, business management, social commerce, AI approvals and operational workflows.
 
 Generated constraint names differ between separate Postgres databases. Raw constraint-name counts are not a semantic equivalence test. A complete release sign-off must compare each foreign-key, unique, primary-key and check-constraint definition by table and column semantics, not only generated names.
 
@@ -56,20 +56,23 @@ The `provider_environment` column defaults to `unknown`; the Production payment-
 The following changes have been applied to rehearsal and added to the security branch:
 
 1. **Customer privacy:** Removed membership-wide customer `ALL` policies. Customer access now follows `crm.read` / `crm.manage`.
-2. **Sales channel settings:** Applied `commerce_restrict_sales_channel_settings_read` and `commerce_sales_channel_metadata_update_policy`. Browser users receive only safe metadata columns; the private settings JSON is exposed through a narrow owner/admin storefront-editor view. Updates are limited to `display_name` and `status`.
+2. **Sales channel settings:** Applied `commerce_restrict_sales_channel_settings_read` and `commerce_sales_channel_metadata_update_policy`. Browser users receive only safe metadata columns; private settings are returned only by `get_commerce_storefront_editor_settings(uuid)`, which checks the caller's workspace owner/admin role. The flagged security-definer view was dropped. Updates are limited to `display_name` and `status`.
 3. **Audit logs:** Added `commerce_audit_log_access_hardening`. Only workspace owners/admins can read audit history.
 4. **Orders and financial data:** Added `commerce_order_and_payment_read_permissions`. Orders and order items require orders or finance permissions; payment attempts require explicit finance permissions.
 5. **Trigger functions:** Revoked direct API-role execution from `SECURITY DEFINER` trigger functions in `commerce_private`. Trigger bindings remain installed.
-6. **RLS:** All 65 rehearsal public base tables remain RLS-enabled.
+6. **Worker RPCs:** Restricted 16 payment/shipment queue, claim, secret-read, reconciliation, delivery and webhook-management RPCs to `service_role` only. Guest checkout and rate-limit RPCs remain anonymous as required.
+7. **RLS:** All 65 rehearsal public base tables remain RLS-enabled.
 
 Rollback-based rehearsal tests passed:
 - Ordinary staff cannot read/create/update customer records; CRM-enabled support retains same-workspace access and cannot cross tenants.
-- Staff cannot read or update private sales-channel settings; owners/admins can read the scoped view, and no user can read another workspace's view.
+- Staff cannot read or update private sales-channel settings; owners/admins can call the guarded settings RPC for their workspace, and cross-workspace access is denied.
 - Staff cannot read audit logs; owners/admins can read only their own workspace's audit entries.
 - Ordinary staff cannot read orders, order items or payment attempts.
 - Customer support can read its workspace's orders/items, but not payment attempts.
 - Finance managers can read their workspace's orders/items/payment attempts; a business manager can read orders but not payment attempts without finance permissions.
 - Zero client/service-role-executable SECURITY DEFINER trigger functions remain. A service-role insert also verified that database trigger functions continue to run through their installed trigger bindings.
+- All 16 worker-only RPCs reject `anon` and `authenticated` execution while retaining `service_role` execution. Guest checkout and rate-limit RPCs remain accessible to `anon`.
+- Supabase Security Advisor no longer reports a security-definer view or worker RPCs accessible to anon. It still reports five anonymous `SECURITY DEFINER` guest/rate-limit RPCs, 43 authenticated `SECURITY DEFINER` application RPCs, and leaked-password protection disabled. The authenticated functions still require permission-path review; do not treat all Advisor warnings as exploitable without inspecting their internal guards.
 - Zero public base tables have RLS disabled.
 
 All these test fixtures roll back.
@@ -111,7 +114,6 @@ commerce_cash_pos_ledger_timing
 commerce_social_commerce
 commerce_business_management_completion
 commerce_period_financial_statements
-commerce_storefront_editor_settings_rpc
 commerce_order_accounting_trigger_recovery
 commerce_social_whatsapp_bridge
 commerce_social_whatsapp_order_conversion
@@ -125,12 +127,12 @@ commerce_delivery_address_policy_hardening
 
 ### Rehearsal
 
-Rehearsal now has 58 migration-history rows:
-- 54 names corresponding to current `main` migration files;
-- three security-branch migrations;
+Rehearsal now has 60 migration-history rows:
+- 55 names corresponding to current `main` migration files (including `commerce_storefront_editor_settings_rpc`);
+- four security-branch migrations;
 - one rehearsal-only constraint-validation migration.
 
-Twenty-six current `main` migration names remain absent:
+Twenty-five current `main` migration names remain absent:
 
 ```text
 commerce_developer_api
