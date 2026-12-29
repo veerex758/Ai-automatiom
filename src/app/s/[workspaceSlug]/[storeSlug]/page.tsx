@@ -18,6 +18,7 @@ type StorefrontVariant = {
   price_minor: number;
   currency: string;
   in_stock: boolean;
+  available_quantity?: number;
   option_values?: Record<string, string>;
 };
 
