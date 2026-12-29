@@ -672,6 +672,12 @@ begin
   -- An idempotent retry must return the original order even if the product's
   -- catalogue price has changed since that order was first created.
   if v_workspace_id is not null and p_idempotency_key is not null then
+    -- Serialize the price check with the exact same checkout idempotency lock
+    -- used by the canonical order-creation routine. This prevents two retries
+    -- from both passing the pre-check before either one persists an order.
+    perform pg_catalog.pg_advisory_xact_lock(
+      pg_catalog.hashtextextended(v_workspace_id::text || ':guest:' || p_idempotency_key, 0)
+    );
     select exists (
       select 1
       from public.commerce_orders o
