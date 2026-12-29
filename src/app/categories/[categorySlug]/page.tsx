@@ -80,7 +80,7 @@ export default async function CategoryPage({params,searchParams}:Props){
       <Link className="auth-brand" href="/">Commerce<span>.</span></Link>
       <p className="eyebrow">SHOP BY CATEGORY</p>
       <h1>{category.category_name}</h1>
-      <p className="muted">{city || region ? `Showing up to ${products.length} matching products` : `${category.product_count} available products`} from independent participating stores.</p>
+      <p className="muted">{city || region ? `Showing up to ${products.length} matching products` : `${category.product_count} eligible listings`} from independent participating stores.</p>
       <form action={'/categories/'+encodeURIComponent(categorySlug)} className="discover-search">
         <div className="form-row discover-location-filters">
           <label htmlFor="category-discover-city">Merchant dispatch city
@@ -121,7 +121,18 @@ export default async function CategoryPage({params,searchParams}:Props){
       </section> : null}
       {error?<p className="notice-error">This category is temporarily unavailable. Please try again.</p>:null}
       {products.length?<div className="discover-grid">{products.map((item)=>{
-        const href=`/p/${encodeURIComponent(item.workspace_slug)}/${encodeURIComponent(item.store_slug)}/${encodeURIComponent(item.product_slug)}${referralCode?'?referral_code='+encodeURIComponent(referralCode):''}`;
+        const productParams=new URLSearchParams();
+        if(referralCode)productParams.set('referral_code',referralCode);
+        if(city)productParams.set('city',city);
+        if(region)productParams.set('region',region);
+        if(minPriceText)productParams.set('min_price',minPriceText);
+        if(maxPriceText)productParams.set('max_price',maxPriceText);
+        if(includeUnavailable)productParams.set('availability','all');
+        if(merchant)productParams.set('merchant',merchant);
+        const productQuery=productParams.toString();
+        const href=`/p/${encodeURIComponent(item.workspace_slug)}/${encodeURIComponent(item.store_slug)}/${encodeURIComponent(item.product_slug)}${productQuery?'?'+productQuery:''}`;
+        const storeQuery=productParams.toString();
+        const storeHref=`/s/${encodeURIComponent(item.workspace_slug)}/${encodeURIComponent(item.store_slug)}${storeQuery?'?'+storeQuery:''}`;
         return <article className="discover-product-card" key={item.product_id+':'+item.store_slug}>
           <Link href={href} className="discover-product-image">
             {item.product_image_url?<Image src={item.product_image_url} alt={item.product_title} width={640} height={480} sizes="(max-width: 600px) 50vw, 25vw"/>:<span aria-hidden="true">{item.product_title.slice(0,1).toUpperCase()}</span>}
@@ -131,7 +142,7 @@ export default async function CategoryPage({params,searchParams}:Props){
             <p>{item.product_description||'See product details and available options.'}</p>
             <strong>{formatMinorAmount(Number(item.price_minor),item.currency)}</strong>
             {!item.available ? <span className="discover-unavailable-label">Currently unavailable</span> : null}
-            <Link className="discover-store-link" href={`/s/${encodeURIComponent(item.workspace_slug)}/${encodeURIComponent(item.store_slug)}${referralCode?'?referral_code='+encodeURIComponent(referralCode):''}`}>{item.store_name} · {item.workspace_name}</Link>
+            <Link className="discover-store-link" href={storeHref}>{item.store_name} · {item.workspace_name}</Link>
           </div>
         </article>;
       })}</div>:<div className="discover-empty"><h2>No available products in this category</h2><p>Try another category or return to all products.</p><Link className="secondary-button" href={discoverHref}>Browse all products</Link></div>}
