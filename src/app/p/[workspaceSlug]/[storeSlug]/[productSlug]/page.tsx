@@ -116,7 +116,7 @@ export default async function PublicProductPage({ params,searchParams }: Props) 
           {available.length ? (
             <ProductDetailActions workspaceSlug={workspaceSlug} storeSlug={storeSlug} storeName={data.store.name}
               productSlug={productSlug} productTitle={data.product.title} productDescription={data.product.description}
-              variants={available} publicUrl={publicUrl} referralCode={referralCode} />
+              variants={data.product.variants} publicUrl={publicUrl} referralCode={referralCode} />
           ) : null}
           {data.product.tags.length ? <div className="public-product-tags">{data.product.tags.map((tag) => <span key={tag}>{tag}</span>)}</div> : null}
           <section className="public-product-policies" aria-labelledby="public-product-policies-title">
