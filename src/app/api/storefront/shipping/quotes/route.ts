@@ -114,7 +114,7 @@ export async function POST(request: Request) {
   const name = typeof body.customer.name === 'string' ? body.customer.name.trim() : '';
   const email = typeof body.customer.email === 'string' ? body.customer.email.trim().toLowerCase() : '';
   const phone = typeof body.customer.phone === 'string' ? body.customer.phone.trim() : '';
-  const phoneDigits = phone.replace(/\\D/g, '');
+  const phoneDigits = phone.replace(/\D/g, '');
   const raw = body.delivery_address;
   const countryCode = typeof raw.country_code === 'string' ? raw.country_code.trim().toUpperCase() : '';
   const address: Address = {
@@ -131,7 +131,7 @@ export async function POST(request: Request) {
   if (countryCode !== 'NG'
     || name.length < 2 || name.length > 120 || email.length < 5 || email.length > 254
     || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)
-    || !/^[+()\\d\\s-]{7,24}$/.test(phone) || phoneDigits.length < 10 || phoneDigits.length > 15
+    || !/^[+()\d\s-]{7,24}$/.test(phone) || phoneDigits.length < 10 || phoneDigits.length > 15
     || address.address_line1.length < 5 || address.address_line1.length > 180
     || /[\u0000-\u001f\u007f]/.test(address.address_line1)
     || (address.address_line2 !== null && (address.address_line2.length > 120 || /[\u0000-\u001f\u007f]/.test(address.address_line2)))
