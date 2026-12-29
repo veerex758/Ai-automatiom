@@ -53,7 +53,7 @@ export default function StorefrontProductGrid({
               {product.variants.map((variant) => (
                 <div className="storefront-variant" key={variant.id}>
                   <div><strong>{variant.title}</strong><b>{variant.price}</b></div>
-                  {!previewOnly ? <p className="storefront-variant-availability" role="status">
+                  {!previewOnly ? <p className="storefront-variant-availability">
                     {variant.inStock
                       ? `In stock · ${Number.isSafeInteger(variant.availableQuantity) ? variant.availableQuantity : 'Available'}`
                       : 'Currently unavailable'}
