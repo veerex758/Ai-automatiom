@@ -45,7 +45,7 @@ begin
     on dp.workspace_id=d.supplier_workspace_id
   where d.reseller_workspace_id=p_workspace_id
     and d.reseller_variant_id=p_variant_id
-  order by d.created_at desc
+  order by d.imported_at desc,d.id
   limit 1;
 
   if not found then
