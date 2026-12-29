@@ -262,4 +262,63 @@ describe('customer storefront cart', () => {
     expect(screen.getByRole('button', { name: 'Out of stock' }).hasAttribute('disabled')).toBe(true);
     expect(screen.getByText('Your cart · 0')).toBeTruthy();
   });
+
+  it('requires an explicit clear before switching to a different store cart', async () => {
+    const { unmount } = render(<StorefrontClient catalog={catalog} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Add +' }));
+    await waitFor(() => {
+      expect(JSON.parse(window.localStorage.getItem('commerce-cart:northstar:main') || '{}')).toEqual({ 'variant-1': 1 });
+    });
+    unmount();
+
+    const otherStore = { ...catalog, store: { ...catalog.store, name: 'Northstar Outlet', slug: 'outlet' } };
+    render(<StorefrontClient catalog={otherStore} />);
+    const switchDialog = await screen.findByRole('alertdialog', { name: /one store per cart/i });
+    expect(switchDialog.textContent).toContain('Northstar Store');
+    expect(screen.getByRole('button', { name: 'Clear previous cart and switch stores' })).toBeTruthy();
+    expect(window.localStorage.getItem('commerce-cart:northstar:main')).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Clear previous cart and switch stores' }));
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+    await waitFor(() => expect(window.localStorage.getItem('commerce-cart:northstar:main')).toBeNull());
+    expect(JSON.parse(window.localStorage.getItem('commerce-active-cart-v1') || '{}')).toMatchObject({
+      workspace_slug: 'northstar', store_slug: 'outlet'
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Add +' }));
+    await waitFor(() => {
+      expect(JSON.parse(window.localStorage.getItem('commerce-cart:northstar:outlet') || '{}')).toEqual({ 'variant-1': 1 });
+    });
+  });
+
+  it('requires acknowledgement when a saved cart restores with a changed catalogue price', async () => {
+    window.localStorage.setItem('commerce-cart:northstar:main', JSON.stringify({ 'variant-1': 2 }));
+    window.localStorage.setItem('commerce-cart-prices:northstar:main', JSON.stringify({ 'variant-1': 200000 }));
+    render(<StorefrontClient catalog={catalog} />);
+
+    expect(await screen.findByText(/some cart items changed price or availability/i)).toBeTruthy();
+    const acknowledge = screen.getByRole('button', { name: 'I’ve reviewed the updated cart' });
+    expect(acknowledge).toBeTruthy();
+    fireEvent.click(acknowledge);
+    await waitFor(() => expect(screen.queryByText(/some cart items changed price or availability/i)).toBeNull());
+    expect(screen.getByText('Your cart · 2')).toBeTruthy();
+  });
+
+  it('removes unavailable saved-cart lines and requires the customer to review the update', async () => {
+    window.localStorage.setItem('commerce-cart:northstar:main', JSON.stringify({ 'variant-1': 2 }));
+    window.localStorage.setItem('commerce-cart-prices:northstar:main', JSON.stringify({ 'variant-1': 250000 }));
+    const unavailableCatalog = {
+      ...catalog,
+      products: [{
+        ...catalog.products[0],
+        variants: [{ ...catalog.products[0].variants[0], in_stock: false }]
+      }]
+    };
+    render(<StorefrontClient catalog={unavailableCatalog} />);
+
+    expect(await screen.findByText(/some cart items changed price or availability/i)).toBeTruthy();
+    expect(screen.getByText('Your cart · 0')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'I’ve reviewed the updated cart' })).toBeTruthy();
+  });
+
 });
