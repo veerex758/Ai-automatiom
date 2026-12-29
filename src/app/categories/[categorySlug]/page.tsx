@@ -53,6 +53,14 @@ export default async function CategoryPage({params,searchParams}:Props){
   const city=(query.city??'').trim().slice(0,80);
   const requestedRegion=(query.region??'').trim().toUpperCase();
   const region=NIGERIAN_STATES.find(([code])=>code===requestedRegion)?.[0]??'';
+  if(!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(categorySlug))notFound();
+  const parsePrice=(value?:string)=>value&&/^\d{1,9}(?:\.\d{1,2})?$/.test(value.trim())&&Number.isFinite(Number(value))?Math.round(Number(value)*100):null;
+  const minPrice=parsePrice(query.min_price);
+  const maxPrice=parsePrice(query.max_price);
+  const minPriceText=minPrice===null?'':(minPrice/100).toFixed(2);
+  const maxPriceText=maxPrice===null?'':(maxPrice/100).toFixed(2);
+  const includeUnavailable=query.availability==='all';
+  const merchant=/^[a-z0-9-]{1,80}\/[a-z0-9-]{1,80}$/.test((query.merchant??'').trim())?(query.merchant??'').trim():'';
   const discoverHref=(()=>{
     const search=new URLSearchParams();
     if(city)search.set('city',city);
@@ -65,14 +73,6 @@ export default async function CategoryPage({params,searchParams}:Props){
     const suffix=search.toString();
     return '/discover'+(suffix?'?'+suffix:'');
   })();
-  if(!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(categorySlug))notFound();
-  const parsePrice=(value?:string)=>value&&/^\d{1,9}(?:\.\d{1,2})?$/.test(value.trim())&&Number.isFinite(Number(value))?Math.round(Number(value)*100):null;
-  const minPrice=parsePrice(query.min_price);
-  const maxPrice=parsePrice(query.max_price);
-  const minPriceText=minPrice===null?'':(minPrice/100).toFixed(2);
-  const maxPriceText=maxPrice===null?'':(maxPrice/100).toFixed(2);
-  const includeUnavailable=query.availability==='all';
-  const merchant=/^[a-z0-9-]{1,80}\\/[a-z0-9-]{1,80}$/.test((query.merchant??'').trim())?(query.merchant??'').trim():'';
   const {category,subcategories,products,stores,error}=await getCategoryAndProducts(categorySlug,city,region,minPrice,maxPrice,includeUnavailable,merchant);
   if(!category)notFound();
   return <main className="discover-page">
