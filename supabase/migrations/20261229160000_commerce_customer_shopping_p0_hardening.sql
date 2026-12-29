@@ -631,6 +631,33 @@ grant execute on function commerce_private.get_commerce_public_product(text,text
 -- Keep the delivery quote and order price bound to the exact catalogue prices
 -- shown to the customer. Variant/product row locks remain held while the
 -- existing atomic order routine reserves stock and snapshots order lines.
+-- Server-only stock projection used before creating a courier quote.
+-- The order transaction still locks inventory and remains the final authority.
+create or replace function public.get_commerce_checkout_variant_availability(
+  p_workspace_id uuid,
+  p_variant_ids uuid[]
+)
+returns table(variant_id uuid,available_quantity integer)
+language sql
+stable
+security definer
+set search_path = ''
+as $availability$
+  select v.id,
+    commerce_private.get_public_variant_available_quantity(v.workspace_id,v.id)
+  from public.commerce_product_variants v
+  join public.commerce_products p
+    on p.id=v.product_id and p.workspace_id=v.workspace_id
+  where v.workspace_id=p_workspace_id
+    and v.id=any(coalesce(p_variant_ids,'{}'::uuid[]))
+    and p.status='active';
+$availability$;
+
+revoke all on function public.get_commerce_checkout_variant_availability(uuid,uuid[])
+  from public,anon,authenticated;
+grant execute on function public.get_commerce_checkout_variant_availability(uuid,uuid[])
+  to service_role;
+
 create or replace function public.create_guest_commerce_order_with_shipping_quote(
   p_workspace_slug text,
   p_store_slug text,
