@@ -114,6 +114,7 @@ export default function StorefrontClient({ catalog }: Props) {
   const [capturingLocation, setCapturingLocation] = useState(false);
   const [locationMessage, setLocationMessage] = useState('');
   const [shippingQuoteId, setShippingQuoteId] = useState('');
+  const [shippingQuoteExpiresAt, setShippingQuoteExpiresAt] = useState<number | null>(null);
   const [shippingOptions, setShippingOptions] = useState<ShippingCourierOption[]>([]);
   const [selectedCourierKey, setSelectedCourierKey] = useState('');
   const [quotingDelivery, setQuotingDelivery] = useState(false);
@@ -262,6 +263,21 @@ export default function StorefrontClient({ catalog }: Props) {
   },[catalog.workspace.slug,catalog.store.slug]);
 
   useEffect(() => {
+    if (!shippingQuoteExpiresAt) return;
+    const remaining = shippingQuoteExpiresAt - Date.now();
+    if (remaining <= 0) {
+      invalidateShippingQuote();
+      setError('Your delivery quote has expired. Request fresh courier rates before checkout.');
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      invalidateShippingQuote();
+      setError('Your delivery quote has expired. Request fresh courier rates before checkout.');
+    }, remaining);
+    return () => window.clearTimeout(timer);
+  }, [shippingQuoteExpiresAt]);
+
+  useEffect(() => {
     if (!cartLoaded || cartSwitchRequired) return;
     let active = true;
     const cleanRecoveryParameter = () => {
@@ -364,14 +380,16 @@ export default function StorefrontClient({ catalog }: Props) {
     (total, line) => total + Number(line.variant.price_minor) * line.quantity,
     0
   );
-  const selectedShippingOption = shippingOptions.find((option) =>
+  const quoteIsFresh = Boolean(shippingQuoteId && shippingQuoteExpiresAt && Date.now() < shippingQuoteExpiresAt);
+  const selectedShippingOption = quoteIsFresh ? shippingOptions.find((option) =>
     selectedCourierKey === option.courier_id + ':' + option.service_code
-  );
+  ) : undefined;
   const deliveryFeeMinor = selectedShippingOption?.customer_price_minor ?? 0;
   const orderTotalMinor = Math.max(0, totalMinor - (couponApplied ? couponDiscountMinor : 0)) + deliveryFeeMinor;
 
   function invalidateShippingQuote() {
     setShippingQuoteId('');
+    setShippingQuoteExpiresAt(null);
     setShippingOptions([]);
     setSelectedCourierKey('');
     setIdempotencyKey('');
@@ -645,12 +663,15 @@ export default function StorefrontClient({ catalog }: Props) {
         courier_options?: ShippingCourierOption[];
         error?: string;
       };
-      if (!response.ok || !result.quote_id || !Array.isArray(result.courier_options) || !result.courier_options.length) {
-        setError(result.error ?? 'Live delivery rates could not be loaded.');
+      const expiresAt = typeof result.expires_at === 'string' ? Date.parse(result.expires_at) : Number.NaN;
+      if (!response.ok || !result.quote_id || !Number.isFinite(expiresAt) || expiresAt <= Date.now()
+        || !Array.isArray(result.courier_options) || !result.courier_options.length) {
+        setError(result.error ?? 'Live delivery rates could not be loaded. Request a fresh quote and try again.');
         return;
       }
 
       setShippingQuoteId(result.quote_id);
+      setShippingQuoteExpiresAt(expiresAt);
       setShippingOptions(result.courier_options);
       const first = result.courier_options[0];
       setSelectedCourierKey(first.courier_id + ':' + first.service_code);
@@ -664,8 +685,9 @@ export default function StorefrontClient({ catalog }: Props) {
   async function submitCheckout(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!cartLines.length || submitting) return;
-    if (!shippingQuoteId || !selectedShippingOption) {
-      setError('Request live delivery rates and select a courier before continuing.');
+    if (!shippingQuoteId || !shippingQuoteExpiresAt || Date.now() >= shippingQuoteExpiresAt || !selectedShippingOption) {
+      invalidateShippingQuote();
+      setError('Your delivery quote is missing or expired. Request fresh courier rates before continuing.');
       return;
     }
 
@@ -852,6 +874,7 @@ export default function StorefrontClient({ catalog }: Props) {
               {couponApplied ? <div className="storefront-total storefront-discount"><span>Coupon discount</span><strong>−{formatMinorAmount(couponDiscountMinor, catalog.workspace.currency)}</strong></div> : null}
               <div className="storefront-total"><span>Delivery</span><strong>{selectedShippingOption ? formatMinorAmount(deliveryFeeMinor, 'NGN') : 'Get a live quote below'}</strong></div>
               {selectedShippingOption?.delivery_eta ? <p className="storefront-field-hint">Estimated delivery: {selectedShippingOption.delivery_eta}</p> : null}
+              {selectedShippingOption && shippingQuoteExpiresAt ? <p className="storefront-field-hint" role="status">Courier quote valid until {new Date(shippingQuoteExpiresAt).toLocaleTimeString('en-NG', { hour: '2-digit', minute: '2-digit' })}.</p> : null}
               <div className="storefront-total storefront-grand-total"><span>Total</span><strong>{formatMinorAmount(orderTotalMinor, catalog.workspace.currency)}</strong></div>
             </div>
           ) : (
