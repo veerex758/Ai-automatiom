@@ -2,60 +2,81 @@
 
 ## Scope and safety boundary
 
-This is a read-only structural comparison of the live Commerce database and the dedicated migration-rehearsal database, plus a record of the one hardening migration applied to rehearsal during this remediation.
+This report compares the live Commerce database with the dedicated migration-rehearsal database and records the security changes applied only to rehearsal.
 
 - Production: `ooflgfianrnbgtrnispu`
 - Rehearsal: `jrfypotibqlloknhycsi`
-- Repository snapshot: `main` at `1b81a1d50f7acb2611c7ec3757d8cb96a57bd452`
-- Migration files in that repository snapshot: 80
-- No production database migration, schema change, secret change, or deployment was performed.
+- `main` reference: `1b81a1d50f7acb2611c7ec3757d8cb96a57bd452`
+- `main` migration files in that snapshot: 80
+- Current security branch adds three narrowly scoped migrations.
+- No Production SQL/DDL, migration history, live credentials, worker activation or deployment was changed.
 
 ## High-level structural comparison
 
-| Measurement | Production | Rehearsal |
+| Measurement | Production | Rehearsal after remediation |
 |---|---:|---:|
-| Public tables | 29 | 65 |
-| Public columns | 330 | 734 |
+| Public base tables | 29 | 65 |
+| Public relation columns (tables/views) | 330 | 738 |
 | Public indexes | 124 | 226 |
 | Public RLS policies | 48 | 88 |
 | Public triggers | 9 | 22 |
 | Functions in public + commerce_private | 117 | 204 |
-| Public tables without RLS | 0 | 0 |
+| Public base tables without RLS | 0 | 0 |
 
-All 29 Production public tables also exist in rehearsal. The comparison found no Production-only public column or Production-only public index definition. Rehearsal contains 36 additional public tables, 404 additional public columns, 102 additional public indexes, 41 additional policies, 13 additional public triggers and 88 additional callable/function-signature entries compared with Production. Those additions are not automatically safe to promote: they cover newer business-management, finance, purchasing, social commerce, AI approvals, inventory and operations functionality.
+All 29 Production public base tables exist in rehearsal. The column comparison found no Production-only public relation column; rehearsal has 408 additional columns, including the 36 extra tables and the owner/admin-only storefront settings view. The index comparison found no Production-only index definition; rehearsal has 102 additional indexes. Rehearsal also has 13 additional public triggers and 88 additional function/signature entries. These additions are not automatically safe to promote: they cover newer finance, purchasing, inventory, business management, social commerce, AI approvals and operational workflows.
 
-Generated constraint names differ substantially between separate Postgres databases. Raw constraint-name counts are therefore not a semantic equivalence test. A complete constraint sign-off must compare each foreign-key, unique, primary-key and check-constraint definition by table and column semantics, not by generated name.
+Generated constraint names differ between separate Postgres databases. Raw constraint-name counts are not a semantic equivalence test. A complete release sign-off must compare each foreign-key, unique, primary-key and check-constraint definition by table and column semantics, not only generated names.
 
-## Confirmed authorization drift
+## Confirmed high-risk Production authorization findings
 
-Production still has the permissive `members manage customers` policy on `public.commerce_customers`:
+These are live Production observations. Their corresponding controls have been applied and tested in rehearsal, but Production remains unchanged.
 
-- Command: `ALL`
-- Role: `authenticated`
-- USING / WITH CHECK: workspace membership only
+| Production object | Current Production access | Risk |
+|---|---|---|
+| `commerce_customers` | `members manage customers` is an `ALL` policy based only on workspace membership | Ordinary members without CRM permissions can read/manage customer PII. |
+| `commerce_sales_channels.settings` | Authenticated users have SELECT on the `settings` JSONB column; `members read sales channels` covers all workspace members | Private integration/storefront configuration could be read by non-admin staff. No settings values were inspected. |
+| `commerce_audit_logs` | `members read audit logs` based only on membership | Security, finance and integration activity is visible to ordinary workspace members. |
+| `commerce_orders` / `commerce_order_items` | Membership-wide SELECT policies | Customer/order information is readable by roles that lack `orders.read`. |
+| `commerce_payment_attempts` | Membership-wide SELECT policy | Provider references, amounts, statuses and reconciliation metadata are readable by roles without finance permissions. |
 
-That policy is broader than the CRM permission policies and is OR-combined with them by PostgreSQL. This allows ordinary workspace members without CRM permission to read or manage customer profiles.
+Production grants authenticated users broad column SELECT on `commerce_sales_channels`, including `settings`. The production row policy limits the rows to a workspace, but does not limit which member within that workspace can read the JSON settings.
 
-Rehearsal now has only the specific CRM customer policies:
-- `CRM roles read customer profiles`
-- `CRM managers create customer profiles`
-- `CRM managers update customer profiles`
+### Payment retry environment mismatch
 
-The broad membership-wide customer policy was removed from rehearsal by migration `commerce_tenant_customer_and_trigger_privileges_hardening`. A regression test with two workspaces, ordinary staff and a CRM-enabled support role passed on rehearsal. Production remains unchanged and still requires this migration after release approval.
-
-## Confirmed payment-retry drift
-
-Production has `commerce_payment_attempts.provider_environment`, but the Production RPC is the older four-argument overload:
+Production has `commerce_payment_attempts.provider_environment`, but the live RPC is the older four-argument overload:
 
 `public.create_guest_commerce_payment_retry(text,text,text,text)`
 
-Its wrapper does not accept a provider environment. The repository migration `20261223010000_commerce_payment_retry_environment.sql` replaces that API with a five-argument, environment-bound operation and rejects environment mismatches. That migration name is not recorded in Production. Rehearsal has the newer five-argument operation.
+Its wrapper does not accept a provider environment. The repository migration `20261223010000_commerce_payment_retry_environment.sql` adds the environment parameter and mismatch rejection. This migration is not recorded in Production.
 
-This is a high-priority financial-integrity blocker. Do not work around it by marking the migration as applied: verify the full internal function body, RPC grants, retry references and environment column constraints in the rehearsal release stack, then apply through an approved, tested migration sequence. The Production payment-attempt table currently returned no rows in the inspection query; this means no existing attempts were observed, not that the defect is harmless for future retries.
+The `provider_environment` column defaults to `unknown`; the Production payment-attempt table returned no rows at the time of the audit. That means no existing attempts were observed, not that the future retry path is safe. The payment-retry migration must be reconciled and tested before enabling retries in Production.
+
+## Rehearsal security remediation and verification
+
+The following changes have been applied to rehearsal and added to the security branch:
+
+1. **Customer privacy:** Removed membership-wide customer `ALL` policies. Customer access now follows `crm.read` / `crm.manage`.
+2. **Sales channel settings:** Applied `commerce_restrict_sales_channel_settings_read` and `commerce_sales_channel_metadata_update_policy`. Browser users receive only safe metadata columns; the private settings JSON is exposed through a narrow owner/admin storefront-editor view. Updates are limited to `display_name` and `status`.
+3. **Audit logs:** Added `commerce_audit_log_access_hardening`. Only workspace owners/admins can read audit history.
+4. **Orders and financial data:** Added `commerce_order_and_payment_read_permissions`. Orders and order items require orders or finance permissions; payment attempts require explicit finance permissions.
+5. **Trigger functions:** Revoked direct API-role execution from `SECURITY DEFINER` trigger functions in `commerce_private`. Trigger bindings remain installed.
+6. **RLS:** All 65 rehearsal public base tables remain RLS-enabled.
+
+Rollback-based rehearsal tests passed:
+- Ordinary staff cannot read/create/update customer records; CRM-enabled support retains same-workspace access and cannot cross tenants.
+- Staff cannot read or update private sales-channel settings; owners/admins can read the scoped view, and no user can read another workspace's view.
+- Staff cannot read audit logs; owners/admins can read only their own workspace's audit entries.
+- Ordinary staff cannot read orders, order items or payment attempts.
+- Customer support can read its workspace's orders/items, but not payment attempts.
+- Finance managers can read their workspace's orders/items/payment attempts; a business manager can read orders but not payment attempts without finance permissions.
+- Zero client/service-role-executable SECURITY DEFINER trigger functions remain. A service-role insert also verified that database trigger functions continue to run through their installed trigger bindings.
+- Zero public base tables have RLS disabled.
+
+All these test fixtures roll back.
 
 ## Migration-history reconciliation
 
-The repository contains 80 current migration files.
+The repository `main` snapshot contains 80 migration files.
 
 ### Production
 
@@ -104,7 +125,12 @@ commerce_delivery_address_policy_hardening
 
 ### Rehearsal
 
-Rehearsal had 54 migration-history rows at the time of comparison. Fifty-two corresponded to current repository migration names; 28 current repository migration names were absent:
+Rehearsal now has 58 migration-history rows:
+- 54 names corresponding to current `main` migration files;
+- three security-branch migrations;
+- one rehearsal-only constraint-validation migration.
+
+Twenty-six current `main` migration names remain absent:
 
 ```text
 commerce_developer_api
@@ -119,8 +145,6 @@ commerce_consolidate_order_address_select_policies
 commerce_whatsapp_cloud_api
 commerce_domain_ssl_publication_events
 commerce_storefront_versioning_security
-commerce_restrict_sales_channel_settings_read
-commerce_sales_channel_metadata_update_policy
 commerce_payment_retry_environment
 commerce_staff_permissions_and_purchasing_access
 commerce_crm_manual_segment_membership
@@ -137,42 +161,35 @@ commerce_operations_notification_acknowledgement
 commerce_delivery_address_policy_hardening
 ```
 
-Rehearsal also contains a local-only migration named `rehearsal_validate_restored_constraints` and the new hardening migration. Several migration names have equivalent names but different recorded timestamp versions from the repository filenames. Compare by migration name and actual schema effect; do not blindly insert history rows, delete migration rows, reset the database, or replay all files.
+Some migration names have matching names but different recorded timestamp versions. Compare by migration name and actual schema effect; do not blindly insert history rows, delete migration rows, reset the database, or replay every file.
 
 ## Worker and integration readiness
 
-The following were directly observed:
+The following blockers were observed:
 
 - Production and rehearsal Edge Function inventories were empty.
 - Rehearsal Vault contained no secrets.
-- Rehearsal had no `cron` schema/jobs, and `pg_cron` / `pg_net` were available but not installed.
+- Rehearsal had no `cron` schema/jobs; `pg_cron` and `pg_net` were available but not installed.
 - GitHub scheduled worker/monitor jobs failed before processing because required repository variables/secrets were empty: `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `COMMERCE_OPERATIONS_CRON_URL` and `CRON_SECRET`.
-- Vercel has Preview-only Secret entries for provider credentials, but their values are write-only and were not exportable through this inspection. They were not copied into Supabase Vault.
+- Vercel Preview provider credentials are stored as write-only Secrets and could not be exported into rehearsal Vault through the connected tools.
 
-Therefore worker deployment and end-to-end payment verification remain blocked pending authorized provisioning of credentials and scheduler configuration. Keep `COMMERCE_PAYMENT_WORKER_ENABLED=false` until the complete sandbox path is proven.
+Worker deployment and end-to-end sandbox payment verification remain blocked pending authorized provisioning of credentials and scheduler configuration. Keep `COMMERCE_PAYMENT_WORKER_ENABLED=false` until the complete sandbox path is proven.
 
-## Hardening performed in rehearsal
+## Secret and authentication status
 
-Migration `commerce_tenant_customer_and_trigger_privileges_hardening`:
-1. Drops the broad `members manage customers` and obsolete `non-cashier members manage customers` policies.
-2. Revokes direct API-role execution from `SECURITY DEFINER` trigger functions in `commerce_private`; the triggers remain installed and invoke the functions as database triggers.
-
-Verification on rehearsal:
-- Staff customer SELECT/INSERT/UPDATE denied.
-- CRM-enabled support can read/update its own workspace customer.
-- The same support user cannot access another workspace's customer.
-- No broad `ALL` customer policy remains.
-- No SECURITY DEFINER trigger function is executable by anon/authenticated/service_role.
-- No public table has RLS disabled.
+- `COMMERCE_HANDOFF_OTP_SECRET` was rotated and is now a Vercel Preview Secret.
+- `TERMII_API_KEY` was changed to Vercel Secret visibility, but provider-side rotation still requires the Termii dashboard.
+- Supabase Security Advisor reported leaked-password protection disabled in Production. It was not enabled because the available connected Supabase actions do not provide Auth security-setting updates.
+- MFA enforcement/factor coverage and session lifetime/revocation settings still need an Auth dashboard review.
 
 ## Required next steps before Production approval
 
-1. Reconcile and semantically compare every missing migration and schema object in rehearsal; verify FK/unique/check constraints, index definitions, RLS policy expressions, function bodies/grants and triggers.
-2. Specifically resolve the environment-bound payment retry migration; test sandbox-to-sandbox and production-to-production matching, reject cross-environment retries, verify signed webhook + provider API reconciliation, and prove idempotency.
-3. Provision the dedicated worker Vault secrets and deploy the Edge Function only after sandbox provider credentials are available.
-4. Configure the GitHub Actions URL, project reference and protected worker credentials in repository/environment settings; run the worker, monitor and inventory recovery workflows successfully.
-5. Enable leaked-password protection, review MFA factors/enforcement and session controls in Supabase Auth settings.
-6. Run authorized API/BOLA/IDOR, role-escalation, payment-tampering, SSRF, webhook replay and authentication penetration tests against an isolated sandbox deployment.
+1. Reconcile and semantically compare every missing migration and schema object in rehearsal; verify FK/unique/check definitions, index definitions, RLS policy expressions, function bodies/grants and trigger bindings.
+2. Resolve the environment-bound payment retry migration; prove same-environment acceptance and cross-environment rejection, signed webhook verification, provider transaction reconciliation, amount/currency binding and idempotency.
+3. Provision the dedicated worker Vault secrets, install the scheduler extensions and deploy the Edge Function only after sandbox provider credentials are available.
+4. Configure GitHub Actions variables and protected worker secrets; run worker, health-monitor and inventory-recovery workflows successfully.
+5. Enable leaked-password protection; review MFA, session lifetimes, session revocation and email-confirmation policy in Supabase Auth.
+6. Run authorized BOLA/IDOR, privilege-escalation, payment-tampering, SSRF, webhook replay and authentication penetration tests against an isolated sandbox deployment.
 7. Obtain explicit release approval before any Production migration, credential rotation, worker activation or deployment.
 
-A green CI result, successful rehearsal migration, or RLS-enabled table count alone is not a Production security sign-off.
+A green CI result, successful rehearsal migration or RLS-enabled table count alone is not a Production security sign-off.
