@@ -273,7 +273,7 @@ describe('customer storefront cart', () => {
 
     const otherStore = { ...catalog, store: { ...catalog.store, name: 'Northstar Outlet', slug: 'outlet' } };
     render(<StorefrontClient catalog={otherStore} />);
-    const switchDialog = await screen.findByRole('alertdialog', { name: /one store per cart/i });
+    const switchDialog = await screen.findByRole('alertdialog', { name: /you already have a cart from another store/i });
     expect(switchDialog.textContent).toContain('Northstar Store');
     expect(screen.getByRole('button', { name: 'Clear previous cart and switch stores' })).toBeTruthy();
     expect(window.localStorage.getItem('commerce-cart:northstar:main')).toBeTruthy();
