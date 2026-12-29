@@ -146,9 +146,9 @@ export async function POST(request: Request) {
     || (deliveryAddress.address_line2 !== null && deliveryAddress.address_line2.length > 120)
     || deliveryAddress.city.length < 2 || deliveryAddress.city.length > 80
     || !NIGERIAN_STATES.some(([code]) => code === deliveryAddress.region)
-    || /[\\u0000-\\u001f\\u007f]/.test(deliveryAddress.address_line1)
-    || (deliveryAddress.address_line2 !== null && /[\\u0000-\\u001f\\u007f]/.test(deliveryAddress.address_line2))
-    || /[\\u0000-\\u001f\\u007f]/.test(deliveryAddress.city)
+    || /[\u0000-\u001f\u007f]/.test(deliveryAddress.address_line1)
+    || (deliveryAddress.address_line2 !== null && /[\u0000-\u001f\u007f]/.test(deliveryAddress.address_line2))
+    || /[\u0000-\u001f\u007f]/.test(deliveryAddress.city)
     || (deliveryAddress.postal_code !== null && deliveryAddress.postal_code.length > 16)
     || !countryIsNigeria
     || (couponCode !== null && !/^[A-Z0-9_-]{3,32}$/.test(couponCode))
