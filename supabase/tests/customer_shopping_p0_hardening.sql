@@ -1,0 +1,157 @@
+-- P0 customer shopping hardening: catalogue hierarchy, filters, unavailable policy and public projections.
+-- Disposable CI database only.
+begin;
+
+insert into auth.users(id,aud,role,email,encrypted_password,email_confirmed_at,raw_app_meta_data,raw_user_meta_data,created_at,updated_at)
+values('fa291000-0000-4000-8000-000000000001','authenticated','authenticated','p0-shop-owner@example.invalid','',now(),
+  '{"provider":"email","providers":["email"]}','{}',now(),now())
+on conflict(id) do nothing;
+
+insert into public.commerce_workspaces(id,name,slug,created_by,default_currency)
+values('fa291000-0000-4000-8000-000000000101','P0 Shopping Test','p0-shopping-test','fa291000-0000-4000-8000-000000000001','NGN')
+on conflict(id) do nothing;
+
+insert into public.commerce_workspace_members(workspace_id,user_id,role)
+values('fa291000-0000-4000-8000-000000000101','fa291000-0000-4000-8000-000000000001','owner')
+on conflict(workspace_id,user_id) do update set role=excluded.role;
+
+insert into public.commerce_stores(id,workspace_id,name,slug,status,discovery_enabled)
+values('fa291000-0000-4000-8000-000000000201','fa291000-0000-4000-8000-000000000101','P0 Shopping Store','main','active',true)
+on conflict(id) do nothing;
+
+insert into public.commerce_sales_channels(id,workspace_id,kind,display_name,status)
+values('fa291000-0000-4000-8000-000000000301','fa291000-0000-4000-8000-000000000101','online_store','Online Store','active')
+on conflict(id) do nothing;
+
+insert into public.commerce_inventory_locations(id,workspace_id,name)
+values('fa291000-0000-4000-8000-000000000401','fa291000-0000-4000-8000-000000000101','Main')
+on conflict(id) do nothing;
+
+insert into public.commerce_product_categories(id,workspace_id,parent_id,name,slug,is_active)
+values
+  ('fa291000-0000-4000-8000-000000000501','fa291000-0000-4000-8000-000000000101',null,'Footwear','footwear',true),
+  ('fa291000-0000-4000-8000-000000000502','fa291000-0000-4000-8000-000000000101','fa291000-0000-4000-8000-000000000501','Running Shoes','running-shoes',true)
+on conflict(id) do nothing;
+
+insert into public.commerce_products(id,workspace_id,title,description,status,category,category_id,tags)
+values
+  ('fa291000-0000-4000-8000-000000000601','fa291000-0000-4000-8000-000000000101',
+   'Running Trainer','Lightweight everyday running shoe','active','Running Shoes','fa291000-0000-4000-8000-000000000502',array['running','trainer']),
+  ('fa291000-0000-4000-8000-000000000602','fa291000-0000-4000-8000-000000000101',
+   'Travel Bottle','Reusable stainless steel bottle','active','Accessories',null,array['travel','bottle'])
+on conflict(id) do nothing;
+
+insert into public.commerce_product_variants(id,workspace_id,product_id,sku,title,price_minor,currency)
+values
+  ('fa291000-0000-4000-8000-000000000701','fa291000-0000-4000-8000-000000000101',
+   'fa291000-0000-4000-8000-000000000601','P0-RUN-01','Default',500000,'NGN'),
+  ('fa291000-0000-4000-8000-000000000702','fa291000-0000-4000-8000-000000000101',
+   'fa291000-0000-4000-8000-000000000602','P0-BOTTLE-01','Default',450000,'NGN')
+on conflict(id) do nothing;
+
+insert into public.commerce_inventory_levels(workspace_id,variant_id,location_id,quantity_on_hand,quantity_reserved)
+values
+  ('fa291000-0000-4000-8000-000000000101','fa291000-0000-4000-8000-000000000701','fa291000-0000-4000-8000-000000000401',0,0),
+  ('fa291000-0000-4000-8000-000000000101','fa291000-0000-4000-8000-000000000702','fa291000-0000-4000-8000-000000000401',6,0)
+on conflict(workspace_id,variant_id,location_id) do update set quantity_on_hand=excluded.quantity_on_hand,quantity_reserved=excluded.quantity_reserved;
+
+do $fn$
+declare
+  v_count integer;
+  v_available boolean;
+  v_tree_key text;
+  v_parent_key text;
+  v_public jsonb;
+  v_slug text;
+begin
+  select public_slug into v_slug from public.commerce_products
+  where id='fa291000-0000-4000-8000-000000000601';
+
+  select count(*) into v_count
+  from public.get_commerce_discovery_filtered_by_location(
+    'Runing trainer','footwear','relevance',24,0,null,null,null,null,false
+  )
+  where product_id='fa291000-0000-4000-8000-000000000601';
+  if v_count<>0 then raise exception 'Out-of-stock products were exposed while the merchant unavailable policy was disabled'; end if;
+
+  select count(*) into v_count
+  from public.get_commerce_discovery_filtered_by_location(
+    null,'accessories','relevance',24,0,null,null,400000,500000,false
+  )
+  where product_id='fa291000-0000-4000-8000-000000000602';
+  if v_count<>1 then raise exception 'Legacy catalogue categories or price filters were not preserved'; end if;
+
+  select count(*) into v_count
+  from public.get_commerce_discovery_filtered_by_location(
+    null,'accessories','relevance',24,0,null,null,500001,null,false
+  )
+  where product_id='fa291000-0000-4000-8000-000000000602';
+  if v_count<>0 then raise exception 'Minimum price filter admitted a product below the requested range'; end if;
+
+  select category_key into v_tree_key
+  from public.get_commerce_discovery_category_tree(200)
+  where category_slug='footwear' and category_name='Footwear' and depth=0;
+  if v_tree_key is null then raise exception 'Hierarchical root category was not returned'; end if;
+
+  select parent_key into v_parent_key
+  from public.get_commerce_discovery_category_tree(200)
+  where category_slug='running-shoes' and category_name='Running Shoes';
+  if v_parent_key is distinct from v_tree_key then raise exception 'Child category was not connected to its parent'; end if;
+
+  select product_count into v_count
+  from public.get_commerce_discovery_category_tree(200)
+  where category_slug='footwear' and category_name='Footwear' and depth=0;
+  if v_count<>1 then raise exception 'Parent category count did not include its descendant products'; end if;
+
+  update public.commerce_stores
+  set discovery_show_unavailable=true
+  where id='fa291000-0000-4000-8000-000000000201';
+
+  select available into v_available
+  from public.get_commerce_discovery_filtered_by_location(
+    'Runing trainer','footwear','relevance',24,0,null,null,450000,550000,true
+  )
+  where product_id='fa291000-0000-4000-8000-000000000601';
+  if v_available is distinct from false then raise exception 'Opted-in unavailable product was not labelled unavailable'; end if;
+
+  select count(*) into v_count
+  from public.get_commerce_discovery_filtered_by_location(
+    null,'footwear','relevance',24,0,null,null,null,null,false
+  )
+  where product_id='fa291000-0000-4000-8000-000000000601';
+  if v_count<>0 then raise exception 'Unavailable listing bypassed the explicit Include unavailable filter'; end if;
+
+  select count(*) into v_count
+  from public.get_commerce_discovery_filtered_by_location(
+    null,'footwear','relevance',24,0,null,null,null,null,true
+  )
+  where product_id='fa291000-0000-4000-8000-000000000601';
+  if v_count<>1 then raise exception 'Opted-in unavailable product was not returned by the availability filter'; end if;
+
+  select count(*) into v_count
+  from public.get_commerce_discovery_stores_by_location(null,null,null,24)
+  where store_id='fa291000-0000-4000-8000-000000000201';
+  if v_count<>1 then raise exception 'Store discovery count excluded its merchant-approved unavailable listings'; end if;
+
+  v_public:=public.get_commerce_public_product('p0-shopping-test','main',v_slug);
+  if v_public is null or coalesce((v_public->'product'->'variants'->0->>'in_stock')::boolean,true) is not false then
+    raise exception 'Public product detail did not expose the approved unavailable status';
+  end if;
+end;
+$fn$;
+
+reset role;
+do $fn$
+begin
+  if not has_function_privilege('anon','public.get_commerce_discovery_filtered_by_location(text,text,text,integer,integer,text,text,bigint,bigint,boolean)','execute')
+    or not has_function_privilege('authenticated','public.get_commerce_discovery_category_tree(integer)','execute') then
+    raise exception 'Public discovery projections are not callable by the intended browser roles';
+  end if;
+  if has_table_privilege('anon','public.commerce_product_categories','select')
+    or has_table_privilege('authenticated','public.commerce_product_categories','select') then
+    raise exception 'Public category browsing must remain projection-based';
+  end if;
+end;
+$fn$;
+
+rollback;
