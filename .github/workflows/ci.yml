@@ -1,3 +1,4 @@
+# Integration release stack CI
 name: CI
 concurrency:
   group: commerce-ci-${{ github.workflow }}-${{ github.ref }}
