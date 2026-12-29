@@ -328,6 +328,65 @@ as $fn$
 $fn$;
 revoke all on function public.get_commerce_discovery_category_tree(integer) from public,anon,authenticated;
 grant execute on function public.get_commerce_discovery_category_tree(integer) to anon,authenticated,service_role;
+create or replace function commerce_private.get_commerce_public_product(p_workspace_slug text,p_store_slug text,p_public_slug text)
+returns jsonb
+language sql
+stable
+security definer
+set search_path = ''
+as $fn$
+  select jsonb_build_object(
+    'product',jsonb_build_object(
+      'id',p.id,'slug',p.public_slug,'title',p.title,'description',p.description,
+      'category',coalesce(c.name,p.category),'tags',p.tags,
+      'image_url',case when p.media_object_path is not null
+        then '/api/storefront/media/' || w.slug || '/' || s.slug || '/' || p.id::text else null end,
+      'variants',coalesce((
+        select jsonb_agg(jsonb_build_object(
+          'id',v.id,'title',v.title,'price_minor',v.price_minor,'currency',v.currency,
+          'in_stock',coalesce(stock.available_units,0)>0,'available_quantity',coalesce(stock.available_units,0)
+        ) order by v.created_at,v.id)
+        from public.commerce_product_variants v
+        left join lateral (
+          select sum(greatest(0,il.quantity_on_hand-il.quantity_reserved))::bigint as available_units
+          from public.commerce_inventory_levels il
+          where il.workspace_id=v.workspace_id and il.variant_id=v.id
+        ) stock on true
+        where v.product_id=p.id and v.workspace_id=p.workspace_id
+      ),'[]'::jsonb)
+    ),
+    'store',jsonb_build_object('name',s.name,'slug',s.slug,'discovery_enabled',s.discovery_enabled,'discovery_show_unavailable',s.discovery_show_unavailable),
+    'workspace',jsonb_build_object('name',w.name,'slug',w.slug,'currency',w.default_currency),
+    'reviews',coalesce((
+      select jsonb_agg(jsonb_build_object(
+        'rating',r.rating,'title',r.title,'body',r.body,'created_at',r.created_at
+      ) order by r.created_at desc)
+      from public.commerce_product_reviews r
+      where r.product_id=p.id and r.workspace_id=p.workspace_id and r.moderation_status='approved'
+    ),'[]'::jsonb)
+  )
+  from public.commerce_products p
+  join public.commerce_workspaces w on w.id=p.workspace_id
+  join public.commerce_stores s on s.workspace_id=w.id and s.status='active'
+    and s.slug=lower(p_store_slug) and w.slug=lower(p_workspace_slug)
+  join public.commerce_sales_channels ch on ch.workspace_id=w.id and ch.kind='online_store' and ch.status='active'
+  left join public.commerce_product_categories c on c.id=p.category_id and c.workspace_id=p.workspace_id and c.is_active
+  where p.public_slug=p_public_slug and p.status='active'
+    and (
+      s.discovery_show_unavailable
+      or exists (
+        select 1 from public.commerce_product_variants v
+        join public.commerce_inventory_levels il on il.variant_id=v.id and il.workspace_id=v.workspace_id
+        where v.product_id=p.id and v.workspace_id=p.workspace_id
+          and greatest(0,il.quantity_on_hand-il.quantity_reserved)>0
+      )
+    )
+  limit 1;
+$fn$;
+revoke all on function commerce_private.get_commerce_public_product(text,text,text) from public, anon, authenticated;
+grant execute on function commerce_private.get_commerce_public_product(text,text,text) to anon, authenticated, service_role;
+
+
 -- Keep the delivery quote and order price bound to the exact catalogue prices
 -- shown to the customer. Variant/product row locks remain held while the
 -- existing atomic order routine reserves stock and snapshots order lines.
