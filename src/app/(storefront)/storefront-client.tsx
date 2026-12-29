@@ -418,28 +418,57 @@ export default function StorefrontClient({ catalog }: Props) {
         setCartRecoveryMessage(result.error ?? 'This saved cart can no longer be restored.');
         return;
       }
-      const available = new Set(variants.filter(({variant}) => variant.in_stock).map(({variant}) => variant.id));
-      const restored: Record<string,number> = {};
-      for (const item of result.items) {
-        if (available.has(item.variant_id) && Number.isInteger(item.quantity) && item.quantity>0) {
-          restored[item.variant_id]=Math.min(item.quantity,100);
+      await withActiveCartLock(() => {
+        if (!ensureActiveCartStore()) {
+          setCartRecoveryMessage('Another store already has your active cart. Return to it or clear it before restoring this saved cart.');
+          return;
         }
-      }
-      if (!Object.keys(restored).length) {
-        setCartRecoveryMessage('The products in this saved cart are no longer available.');
-        return;
-      }
-      setCart(restored);
-      setGrowthCartSessionId(result.cart_session_id);
-      setGrowthCartRecoveryToken(result.recovery_token);
-      setGrowthCartSourceSessionId('');
-      try {
-        window.sessionStorage.setItem(growthCartSessionStorageKey,result.cart_session_id);
-        window.sessionStorage.setItem(growthCartRecoveryTokenStorageKey,result.recovery_token);
-        window.sessionStorage.removeItem(growthCartSourceSessionStorageKey);
-      } catch {}
-      setCartRecoveryMessage('Your saved cart has been restored. Check current prices and delivery options before checkout.');
-      cleanRecoveryParameter();
+        const availableById = new Map(variants.filter(({variant}) => variant.in_stock).map(({variant}) => [variant.id, variant]));
+        const restored: Record<string,number> = {};
+        const currentPrices: Record<string,number> = {};
+        let stockChanged = false;
+        for (const item of result.items) {
+          const variant = availableById.get(item.variant_id);
+          if (!variant || !Number.isInteger(item.quantity) || item.quantity<=0) {
+            stockChanged = true;
+            continue;
+          }
+          const maximum = Number.isSafeInteger(variant.available_quantity)
+            ? Math.min(100,Math.max(0,Number(variant.available_quantity))) : 100;
+          const quantity = Math.min(item.quantity,maximum);
+          if (quantity < item.quantity) stockChanged = true;
+          if (quantity > 0) {
+            restored[item.variant_id]=quantity;
+            currentPrices[item.variant_id]=Number(variant.price_minor);
+          }
+        }
+        if (!Object.keys(restored).length) {
+          setCartRecoveryMessage('The products in this saved cart are no longer available.');
+          return;
+        }
+        try {
+          window.localStorage.setItem(cartStorageKey,JSON.stringify(restored));
+          window.localStorage.setItem(cartPriceStorageKey,JSON.stringify(currentPrices));
+          window.localStorage.setItem(activeCartStorageKey,JSON.stringify(currentCartStore));
+          window.sessionStorage.setItem(growthCartSessionStorageKey,result.cart_session_id);
+          window.sessionStorage.setItem(growthCartRecoveryTokenStorageKey,result.recovery_token);
+          window.sessionStorage.removeItem(growthCartSourceSessionStorageKey);
+        } catch {
+          setCartRecoveryMessage('Your browser could not safely restore this cart. Enable site storage and try again.');
+          return;
+        }
+        setCart(restored);
+        setCartPriceReviewRequired(true);
+        setCartReviewNotice(stockChanged
+          ? 'Some items in your saved cart are no longer available in the previous quantity. Review the updated stock and current prices.'
+          : 'Your saved cart has been restored. Review the current catalogue prices before checkout.');
+        setCartCatalogRefreshRequired(false);
+        setGrowthCartSessionId(result.cart_session_id);
+        setGrowthCartRecoveryToken(result.recovery_token);
+        setGrowthCartSourceSessionId('');
+        setCartRecoveryMessage('Your saved cart has been restored. Review current prices and delivery options before checkout.');
+        cleanRecoveryParameter();
+      });
     }).catch(() => {
       if (active) setCartRecoveryMessage('Cart recovery is temporarily unavailable. Please retry the link.');
     });
