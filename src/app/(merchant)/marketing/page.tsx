@@ -11,12 +11,12 @@ import { updateCommerceGrowthProgramSettingsAction, createCommerceAffiliateActio
 import { createMarketingCampaignDraftAction, approveMarketingCampaignAction, archiveMarketingCampaignAction } from '@/app/actions/marketing-campaigns';
 import {
   createMarketingCouponAction, createMarketingShareLinkAction, revokeMarketingShareLinkAction,
-  setMarketingReviewModerationAction, setStoreDiscoveryOptInAction
+  setMarketingReviewModerationAction, setStoreDiscoveryOptInAction, setStoreUnavailableVisibilityAction
 } from '@/app/actions/marketing';
 
 export const dynamic = 'force-dynamic';
 
-type StoreRow = { id:string; name:string; slug:string; status:string; discovery_enabled:boolean };
+type StoreRow = { id:string; name:string; slug:string; status:string; discovery_enabled:boolean; discovery_show_unavailable:boolean };
 type ProductRow = { id:string; title:string; status:string };
 type LinkRow = { id:string; store_id:string; token:string; target_type:string; campaign_name:string; source:string; medium:string; affiliate_id:string|null; is_active:boolean; created_at:string };
 type CouponRow = { id:string; store_id:string|null; code:string; discount_type:string; value:number; usage_limit:number|null; expires_at:string|null; is_active:boolean };
@@ -37,7 +37,7 @@ export default async function MarketingPage(){
   const admin=createCommerceAdminClient();
   const since=new Date(Date.now()-30*24*60*60*1000).toISOString();
   const [storeQ,productQ,linkQ,couponQ,summaryQ,reviewQ,campaignQ,growthSettingsQ,affiliateQ,commissionQ,referralCodeQ,referralRewardQ,savedCartsQ,recoveredCartsQ,recoverySentQ]=await Promise.all([
-    supabase.from('commerce_stores').select('id,name,slug,status,discovery_enabled').eq('workspace_id',workspace.id).order('created_at'),
+    supabase.from('commerce_stores').select('id,name,slug,status,discovery_enabled,discovery_show_unavailable').eq('workspace_id',workspace.id).order('created_at'),
     admin.from('commerce_products').select('id,title,status').eq('workspace_id',workspace.id).order('title').limit(500),
     admin.from('commerce_store_share_links').select('id,store_id,token,target_type,campaign_name,source,medium,affiliate_id,is_active,created_at').eq('workspace_id',workspace.id).order('created_at',{ascending:false}).limit(100),
     admin.from('commerce_coupons').select('id,store_id,code,discount_type,value,usage_limit,expires_at,is_active').eq('workspace_id',workspace.id).order('created_at',{ascending:false}).limit(100),
@@ -213,7 +213,15 @@ export default async function MarketingPage(){
           <input type="hidden" name="enabled" value={store.discovery_enabled?'false':'true'}/>
           <button className="secondary-button" type="submit">{store.discovery_enabled?'Remove from Discover':'List in Discover'}</button>
         </form>:null}
-        <Link className="text-link" href={`/s/${workspace.slug}/${store.slug}`} target="_blank">Open store</Link>
+        {store.discovery_enabled ? <div className="marketing-unavailable-visibility">
+           <div><strong>Out-of-stock visibility</strong><small>When enabled, unavailable products may appear in Discover with a clear unavailable label. Customers still cannot buy them.</small></div>
+           {canManageMarketplace ? <form action={setStoreUnavailableVisibilityAction}>
+             <input type="hidden" name="store_id" value={store.id}/>
+             <input type="hidden" name="enabled" value={store.discovery_show_unavailable?'false':'true'}/>
+             <button className="secondary-button" type="submit">{store.discovery_show_unavailable?'Hide unavailable products':'Show unavailable products'}</button>
+           </form> : <span>{store.discovery_show_unavailable?'Shown as unavailable':'Hidden when out of stock'}</span>}
+         </div> : null}
+         <Link className="text-link" href={`/s/${workspace.slug}/${store.slug}`} target="_blank">Open store</Link>
       </article>)}
       {!canManageMarketplace?<p className="fine-print">Only workspace owners and admins can change discovery participation.</p>:null}
     </section>
