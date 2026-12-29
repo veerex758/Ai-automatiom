@@ -651,78 +651,12 @@ revoke all on function public.create_guest_commerce_order_with_shipping_quote(
   text,text,text,text,text,jsonb,text,text,text,text,uuid,text,text,text,text
 ) from public, anon, authenticated;
 grant execute on function public.create_guest_commerce_order_with_shipping_quote(
-  text,text,text,text,text,jsonb,text,text,text,text,uuid,create or replace function commerce_private.search_commerce_discovery_stores_by_location(
-  p_query text,
-  p_city text,
-  p_region text,
-  p_limit integer
-)
-returns table (
-  store_id uuid,
-  store_name text,
-  store_slug text,
-  workspace_name text,
-  workspace_slug text,
-  product_count bigint,
-  categories text
-)
-language sql
-stable
-security definer
-set search_path = ''
-as $fn$
-  select s.id,s.name,s.slug,w.name,w.slug,count(distinct p.id)::bigint,
-    string_agg(distinct nullif(coalesce(c.name,p.category),''),' · ')
-  from public.commerce_stores s
-  join public.commerce_workspaces w on w.id=s.workspace_id
-  join public.commerce_sales_channels ch on ch.workspace_id=w.id and ch.kind='online_store' and ch.status='active'
-  join public.commerce_products p on p.workspace_id=w.id and p.status='active'
-  join public.commerce_product_variants v on v.product_id=p.id and v.workspace_id=p.workspace_id
-  left join public.commerce_inventory_levels il on il.variant_id=v.id and il.workspace_id=v.workspace_id
-  left join public.commerce_product_categories c on c.id=p.category_id and c.workspace_id=p.workspace_id and c.is_active
-  where s.status='active' and s.discovery_enabled
-    and (greatest(0,coalesce(il.quantity_on_hand,0)-coalesce(il.quantity_reserved,0))>0 or s.discovery_show_unavailable)
-    and (
-      nullif(btrim(coalesce(p_city,'')),'') is null
-      or exists (
-        select 1 from public.commerce_shipping_origins origin
-        where origin.workspace_id=s.workspace_id
-          and origin.is_active
-          and lower(btrim(origin.city))=lower(left(btrim(p_city),80))
-          and (
-            origin.store_id=s.id
-            or (
-              origin.store_id is null
-              and not exists (
-                select 1 from public.commerce_shipping_origins store_origin
-                where store_origin.workspace_id=s.workspace_id
-                  and store_origin.store_id=s.id
-                  and store_origin.is_active
-              )
-            )
-          )
-      )
-    )
-    and (
-      nullif(btrim(coalesce(p_region,'')),'') is null
-      or exists (
-        select 1 from public.commerce_store_delivery_rates rate
-        where rate.workspace_id=s.workspace_id
-          and rate.store_id=s.id
-          and rate.is_active
-          and upper(btrim(rate.state))=upper(left(btrim(p_region),80))
-      )
-    )
-    and (nullif(btrim(coalesce(p_query,'')),'') is null
-      or s.name ilike '%' || left(btrim(p_query),80) || '%'
-      or p.title ilike '%' || left(btrim(p_query),80) || '%'
-      or coalesce(c.name,p.category,'') ilike '%' || left(btrim(p_query),80) || '%')
-  group by s.id,s.name,s.slug,w.name,w.slug
-  order by s.name,s.id
-  limit greatest(1,least(coalesce(p_limit,24),48));
-$fn$;
-
-text,text,text,text
+  text,text,text,text,text,jsonb,text,text,text,text,uuid,text,text,text,text
 ) to service_role;
+
+revoke all on function commerce_private.search_commerce_discovery_stores_by_location(text,text,text,integer)
+  from public,anon,authenticated;
+grant execute on function commerce_private.search_commerce_discovery_stores_by_location(text,text,text,integer)
+  to anon,authenticated,service_role;
 
 commit;
