@@ -148,8 +148,8 @@ begin
     raise exception 'Public discovery projections are not callable by the intended browser roles';
   end if;
   if has_table_privilege('anon','public.commerce_product_categories','select')
-    or has_table_privilege('authenticated','public.commerce_product_categories','select') then
-    raise exception 'Public category browsing must remain projection-based';
+    or not (select relrowsecurity from pg_class where oid='public.commerce_product_categories'::regclass) then
+    raise exception 'Public category browsing must remain projection-based and the merchant taxonomy table must retain RLS';
   end if;
 end;
 $fn$;
