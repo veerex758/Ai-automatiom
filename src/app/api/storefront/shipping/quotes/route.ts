@@ -25,7 +25,7 @@ type QuoteRequest = {
   items?: unknown;
 };
 
-type CartLine = { variant_id: string; quantity: number };
+type CartLine = { variant_id: string; quantity: number; expected_price_minor: number };
 type Address = {
   recipient_name: string;
   phone: string;
@@ -153,11 +153,12 @@ export async function POST(request: Request) {
   for (const value of body.items) {
     if (!isRecord(value) || !isUuid(value.variant_id)
       || !Number.isInteger(value.quantity) || Number(value.quantity) < 1 || Number(value.quantity) > 100
+      || !Number.isSafeInteger(value.expected_price_minor) || Number(value.expected_price_minor) < 0
       || seen.has(value.variant_id.toLowerCase())) {
       return NextResponse.json({ error: 'One or more cart items are invalid.' }, { status: 400 });
     }
     seen.add(value.variant_id.toLowerCase());
-    items.push({ variant_id: value.variant_id.toLowerCase(), quantity: Number(value.quantity) });
+    items.push({ variant_id: value.variant_id.toLowerCase(), quantity: Number(value.quantity), expected_price_minor: Number(value.expected_price_minor) });
   }
 
   try {
@@ -205,6 +206,10 @@ export async function POST(request: Request) {
     }
     if (resellerVariants.some((variant) => variant.currency !== 'NGN')) {
       return NextResponse.json({ error: 'Live courier checkout currently supports NGN products only.' }, { status: 422 });
+    }
+    const resellerVariantById = new Map(resellerVariants.map((variant) => [variant.id, variant]));
+    if (items.some((item) => Number(resellerVariantById.get(item.variant_id)?.price_minor) !== item.expected_price_minor)) {
+      return NextResponse.json({ error: 'A product price changed. Review the current cart prices and request a fresh delivery quote.' }, { status: 409 });
     }
 
     const { data: imports, error: importError } = await supabase
