@@ -15,6 +15,7 @@ type StorefrontVariant = {
   price_minor: number;
   currency: string;
   in_stock: boolean;
+  available_quantity?: number;
   option_values?: Record<string, string>;
 };
 
@@ -99,6 +100,7 @@ export default function StorefrontClient({ catalog }: Props) {
   const [cartLoaded, setCartLoaded] = useState(false);
   const [cartSwitchRequired, setCartSwitchRequired] = useState(false);
   const [activeCartStore, setActiveCartStore] = useState<{ workspace_slug: string; store_slug: string; store_name?: string } | null>(null);
+  const [cartReviewNotice, setCartReviewNotice] = useState('');
   const [searchTerm, setSearchTerm] = useState('');
   const [activeCategory, setActiveCategory] = useState('');
   const [activeCollection, setActiveCollection] = useState('');
@@ -146,6 +148,7 @@ export default function StorefrontClient({ catalog }: Props) {
   const activeCartStorageKey = 'commerce-active-cart-v1';
   const currentCartStore = { workspace_slug: catalog.workspace.slug, store_slug: catalog.store.slug, store_name: catalog.store.name };
   const cartStorageKey = `commerce-cart:${catalog.workspace.slug}:${catalog.store.slug}`;
+  const cartPriceStorageKey = `commerce-cart-prices:${catalog.workspace.slug}:${catalog.store.slug}`;
   const growthCartSessionStorageKey = `commerce-growth-cart-id:${catalog.workspace.slug}:${catalog.store.slug}`;
   const growthCartRecoveryTokenStorageKey = `commerce-growth-cart-token:${catalog.workspace.slug}:${catalog.store.slug}`;
   const growthCartSourceSessionStorageKey = `commerce-growth-cart-source:${catalog.workspace.slug}:${catalog.store.slug}`;
@@ -205,14 +208,31 @@ export default function StorefrontClient({ catalog }: Props) {
         if (raw) {
           const parsed: unknown = JSON.parse(raw);
           if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
-            const available = new Set(variants.filter(({ variant }) => variant.in_stock).map(({ variant }) => variant.id));
+            const availableById = new Map(variants.filter(({ variant }) => variant.in_stock)
+              .map(({ variant }) => [variant.id, variant]));
+            const oldPrices: Record<string, unknown> = (() => {
+              try {
+                const saved = JSON.parse(window.localStorage.getItem(cartPriceStorageKey) ?? 'null');
+                return saved && typeof saved === 'object' && !Array.isArray(saved) ? saved as Record<string, unknown> : {};
+              } catch { return {}; }
+            })();
             const restored: Record<string, number> = {};
+            const currentPrices: Record<string, number> = {};
+            let changed = false;
             for (const [variantId, quantity] of Object.entries(parsed)) {
-              if (available.has(variantId) && Number.isInteger(quantity) && Number(quantity) > 0) {
+              const variant = availableById.get(variantId);
+              if (variant && Number.isInteger(quantity) && Number(quantity) > 0) {
                 restored[variantId] = Math.min(Number(quantity), 100);
+                currentPrices[variantId] = Number(variant.price_minor);
+                if (Number.isSafeInteger(oldPrices[variantId]) && Number(oldPrices[variantId]) !== Number(variant.price_minor)) changed = true;
+              } else if (Number.isInteger(quantity) && Number(quantity) > 0) {
+                changed = true;
               }
             }
             setCart(restored);
+            if (changed) setCartReviewNotice('Some cart items changed price or availability. We updated your cart to the current catalogue; review the new totals before checkout.');
+            if (Object.keys(currentPrices).length) window.localStorage.setItem(cartPriceStorageKey, JSON.stringify(currentPrices));
+            else window.localStorage.removeItem(cartPriceStorageKey);
           }
         }
         if (Object.keys(JSON.parse(raw ?? 'null') ?? {}).length) {
@@ -226,17 +246,22 @@ export default function StorefrontClient({ catalog }: Props) {
     } finally {
       setCartLoaded(true);
     }
-  }, [activeCartStorageKey, cartStorageKey, currentCartStore.workspace_slug, currentCartStore.store_slug, currentCartStore.store_name, variants]);
+  }, [activeCartStorageKey, cartPriceStorageKey, cartStorageKey, currentCartStore.workspace_slug, currentCartStore.store_slug, currentCartStore.store_name, variants]);
 
   useEffect(() => {
     if (!cartLoaded || cartSwitchRequired) return;
     try {
       if (Object.keys(cart).length) {
         window.localStorage.setItem(cartStorageKey, JSON.stringify(cart));
+        const currentPrices = Object.fromEntries(variants
+          .filter(({ variant }) => Object.prototype.hasOwnProperty.call(cart, variant.id))
+          .map(({ variant }) => [variant.id, Number(variant.price_minor)]));
+        window.localStorage.setItem(cartPriceStorageKey, JSON.stringify(currentPrices));
         window.localStorage.setItem(activeCartStorageKey, JSON.stringify(currentCartStore));
         setActiveCartStore(currentCartStore);
       } else {
         window.localStorage.removeItem(cartStorageKey);
+        window.localStorage.removeItem(cartPriceStorageKey);
         const saved = JSON.parse(window.localStorage.getItem(activeCartStorageKey) ?? 'null') as { workspace_slug?: string; store_slug?: string } | null;
         if (saved?.workspace_slug === currentCartStore.workspace_slug && saved?.store_slug === currentCartStore.store_slug) {
           window.localStorage.removeItem(activeCartStorageKey);
@@ -246,7 +271,7 @@ export default function StorefrontClient({ catalog }: Props) {
     } catch {
       // A blocked or full browser storage quota must not block shopping or checkout.
     }
-  }, [activeCartStorageKey, cart, cartLoaded, cartStorageKey, cartSwitchRequired, currentCartStore.workspace_slug, currentCartStore.store_slug, currentCartStore.store_name]);
+  }, [activeCartStorageKey, cart, cartLoaded, cartPriceStorageKey, cartStorageKey, cartSwitchRequired, currentCartStore.workspace_slug, currentCartStore.store_slug, currentCartStore.store_name, variants]);
   useEffect(() => {
     try {
       const key=`commerce-referral-code:${catalog.workspace.slug}:${catalog.store.slug}`;
@@ -470,8 +495,12 @@ export default function StorefrontClient({ catalog }: Props) {
     if (previous) {
       const oldIdKey = `commerce-growth-cart-id:${previous.workspace_slug}:${previous.store_slug}`;
       const oldTokenKey = `commerce-growth-cart-token:${previous.workspace_slug}:${previous.store_slug}`;
-      const oldId = window.sessionStorage.getItem(oldIdKey);
-      const oldToken = window.sessionStorage.getItem(oldTokenKey);
+      let oldId = '';
+      let oldToken = '';
+      try {
+        oldId = window.sessionStorage.getItem(oldIdKey) ?? '';
+        oldToken = window.sessionStorage.getItem(oldTokenKey) ?? '';
+      } catch { /* Browser storage may be disabled. */ }
       if (oldId && oldToken) {
         void fetch('/api/growth/cart-sessions/cancel', {
           method: 'POST', headers: { 'Content-Type': 'application/json' }, cache: 'no-store',
@@ -480,6 +509,8 @@ export default function StorefrontClient({ catalog }: Props) {
       }
     }
     try {
+      window.localStorage.removeItem(cartStorageKey);
+      window.localStorage.removeItem(cartPriceStorageKey);
       for (let index = window.localStorage.length - 1; index >= 0; index--) {
         const key = window.localStorage.key(index);
         if (key?.startsWith('commerce-cart:')) window.localStorage.removeItem(key);
@@ -494,6 +525,7 @@ export default function StorefrontClient({ catalog }: Props) {
       return;
     }
     setCart({});
+    setCartReviewNotice('');
     setActiveCartStore(currentCartStore);
     setCartSwitchRequired(false);
     setGrowthCartSessionId('');
@@ -508,7 +540,7 @@ export default function StorefrontClient({ catalog }: Props) {
   }
 
   function changeQuantity(variantId: string, amount: number) {
-    if (cartSwitchRequired) return;
+    if (!cartLoaded || cartSwitchRequired) return;
     setCart((current) => {
       const next = { ...current };
       const quantity = (next[variantId] ?? 0) + amount;
