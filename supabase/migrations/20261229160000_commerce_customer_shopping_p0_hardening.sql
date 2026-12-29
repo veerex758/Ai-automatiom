@@ -121,24 +121,23 @@ begin
           'id',p.id,
           'title',p.title,
           'description',p.description,
+          'category_id',p.category_id,
+          'category',p.category,
+          'tags',p.tags,
           'variants',coalesce((
             select jsonb_agg(
               jsonb_build_object(
                 'id',pv.id,
                 'title',pv.title,
+                'option_values',pv.option_values,
                 'price_minor',pv.price_minor,
                 'currency',pv.currency,
-                'available_quantity',stock.available_quantity,
-                'in_stock',stock.available_quantity>0
+                'available_quantity',commerce_private.get_public_variant_available_quantity(pv.workspace_id,pv.id),
+                'in_stock',commerce_private.get_public_variant_available_quantity(pv.workspace_id,pv.id)>0
               )
               order by pv.created_at,pv.id
             )
             from public.commerce_product_variants pv
-            cross join lateral (
-              select coalesce(sum(greatest(0,il.quantity_on_hand-il.quantity_reserved)),0)::integer as available_quantity
-              from public.commerce_inventory_levels il
-              where il.workspace_id=pv.workspace_id and il.variant_id=pv.id
-            ) stock
             where pv.workspace_id=p.workspace_id
               and pv.product_id=p.id
               and pv.currency=v_currency
@@ -158,15 +157,61 @@ begin
         and (
           v_show_unavailable
           or exists (
-            select 1
-            from public.commerce_product_variants pv
-            join public.commerce_inventory_levels il
-              on il.workspace_id=pv.workspace_id and il.variant_id=pv.id
+            select 1 from public.commerce_product_variants pv
             where pv.workspace_id=p.workspace_id
               and pv.product_id=p.id
               and pv.currency=v_currency
-              and il.quantity_on_hand>il.quantity_reserved
+              and commerce_private.get_public_variant_available_quantity(pv.workspace_id,pv.id)>0
           )
+        )
+    ),'[]'::jsonb),
+    'collections',coalesce((
+      select jsonb_agg(jsonb_build_object(
+        'id',collection.id,
+        'name',collection.name,
+        'slug',collection.slug,
+        'description',collection.description,
+        'product_ids',coalesce((
+          select jsonb_agg(membership.product_id order by membership.sort_order,product.title)
+          from public.commerce_product_collection_products membership
+          join public.commerce_products product
+            on product.id=membership.product_id and product.workspace_id=membership.workspace_id
+          where membership.workspace_id=v_workspace_id
+            and membership.collection_id=collection.id
+            and product.status='active'
+            and (
+              v_show_unavailable
+              or exists (
+                select 1 from public.commerce_product_variants pv
+                where pv.workspace_id=product.workspace_id
+                  and pv.product_id=product.id
+                  and pv.currency=v_currency
+                  and commerce_private.get_public_variant_available_quantity(pv.workspace_id,pv.id)>0
+              )
+            )
+        ),'[]'::jsonb)
+      ) order by collection.sort_order,collection.name)
+      from public.commerce_product_collections collection
+      where collection.workspace_id=v_workspace_id
+        and collection.is_published
+        and exists (
+          select 1
+          from public.commerce_product_collection_products membership
+          join public.commerce_products product
+            on product.id=membership.product_id and product.workspace_id=membership.workspace_id
+          where membership.workspace_id=v_workspace_id
+            and membership.collection_id=collection.id
+            and product.status='active'
+            and (
+              v_show_unavailable
+              or exists (
+                select 1 from public.commerce_product_variants pv
+                where pv.workspace_id=product.workspace_id
+                  and pv.product_id=product.id
+                  and pv.currency=v_currency
+                  and commerce_private.get_public_variant_available_quantity(pv.workspace_id,pv.id)>0
+              )
+            )
         )
     ),'[]'::jsonb)
   ) into v_result;
