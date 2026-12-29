@@ -7,6 +7,69 @@ alter table public.commerce_stores
 
 -- Return live stock quantities for every public storefront variant. The browser
 -- never derives stock from a cached quantity or a second catalogue table.
+-- One authoritative public stock projection for ordinary and dropshipped
+-- variants. A dropship listing is buyable only while its supplier listing,
+-- supplier profile and mapped supplier stock are all active/available.
+create or replace function commerce_private.get_public_variant_available_quantity(
+  p_workspace_id uuid,
+  p_variant_id uuid
+)
+returns integer
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $public_stock$
+declare
+  v_reseller_quantity integer := 0;
+  v_supplier_quantity integer := 0;
+  v_supplier_workspace_id uuid;
+  v_supplier_variant_id uuid;
+  v_supplier_location_id uuid;
+  v_listing_active boolean;
+  v_profile_enabled boolean;
+begin
+  select coalesce(sum(greatest(0,il.quantity_on_hand-il.quantity_reserved)),0)::integer
+  into v_reseller_quantity
+  from public.commerce_inventory_levels il
+  where il.workspace_id=p_workspace_id and il.variant_id=p_variant_id;
+
+  select d.supplier_workspace_id,d.supplier_variant_id,d.supplier_location_id,
+    (l.status='active'),coalesce(dp.enabled,false)
+  into v_supplier_workspace_id,v_supplier_variant_id,v_supplier_location_id,
+    v_listing_active,v_profile_enabled
+  from public.commerce_dropship_imports d
+  left join public.commerce_dropship_listings l
+    on l.id=d.listing_id and l.supplier_workspace_id=d.supplier_workspace_id
+  left join public.commerce_dropship_profiles dp
+    on dp.workspace_id=d.supplier_workspace_id
+  where d.reseller_workspace_id=p_workspace_id
+    and d.reseller_variant_id=p_variant_id
+  order by d.created_at desc
+  limit 1;
+
+  if not found then
+    return v_reseller_quantity;
+  end if;
+
+  if not coalesce(v_listing_active,false) or not coalesce(v_profile_enabled,false) then
+    return 0;
+  end if;
+
+  select coalesce(sum(greatest(0,il.quantity_on_hand-il.quantity_reserved)),0)::integer
+  into v_supplier_quantity
+  from public.commerce_inventory_levels il
+  where il.workspace_id=v_supplier_workspace_id
+    and il.variant_id=v_supplier_variant_id
+    and il.location_id=v_supplier_location_id;
+
+  return least(v_reseller_quantity,v_supplier_quantity);
+end;
+$public_stock$;
+
+revoke all on function commerce_private.get_public_variant_available_quantity(uuid,uuid)
+  from public,anon,authenticated;
+
 create or replace function commerce_private.get_public_storefront(
   p_workspace_slug text,
   p_store_slug text
