@@ -849,7 +849,7 @@ export default function StorefrontClient({ catalog }: Props) {
       if (requestVersion !== quoteRequestVersion.current) return;
       if (!response.ok || !result.quote_id || !Number.isFinite(expiresAt) || expiresAt <= Date.now()
         || !Array.isArray(result.courier_options) || !result.courier_options.length) {
-        if (response.status === 409 && /price|availability/i.test(result.error ?? '')) {
+        if (response.status === 409 && /price|availab/i.test(result.error ?? '')) {
           setCartCatalogRefreshRequired(true);
           setCartPriceReviewRequired(true);
           setCartReviewNotice('A product price or availability changed while you were shopping. Refresh the catalogue to review the latest items and prices.');
@@ -956,7 +956,7 @@ export default function StorefrontClient({ catalog }: Props) {
         return;
       }
 
-      if (response.status === 409 && /price|availability/i.test(result.error ?? '')) {
+      if (response.status === 409 && /price|availab/i.test(result.error ?? '')) {
         setCartCatalogRefreshRequired(true);
         setCartPriceReviewRequired(true);
         setCartReviewNotice('A product price or availability changed while you were checking out. Refresh the catalogue to review the latest items and prices.');
