@@ -68,6 +68,16 @@ export default function ProductDetailActions(props: Props) {
       }
       current[selected.id] = Math.min(maximum, currentQuantity + 1);
       window.localStorage.setItem(key, JSON.stringify(current));
+      const priceKey = `commerce-cart-prices:${props.workspaceSlug}:${props.storeSlug}`;
+      let prices: Record<string, unknown> = {};
+      try {
+        const savedPrices: unknown = JSON.parse(window.localStorage.getItem(priceKey) ?? 'null');
+        if (savedPrices && typeof savedPrices === 'object' && !Array.isArray(savedPrices)) {
+          prices = savedPrices as Record<string, unknown>;
+        }
+      } catch { prices = {}; }
+      prices[selected.id] = Number(selected.price_minor);
+      window.localStorage.setItem(priceKey, JSON.stringify(prices));
       window.localStorage.setItem(activeCartStorageKey, JSON.stringify({
         workspace_slug: props.workspaceSlug, store_slug: props.storeSlug, store_name: props.storeName
       }));
