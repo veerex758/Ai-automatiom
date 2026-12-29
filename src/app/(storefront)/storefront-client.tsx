@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { formatMinorAmount } from '@/lib/money';
 import { NIGERIAN_STATES } from '@/lib/nigeria-states';
 import { DEFAULT_STOREFRONT_THEME, type StorefrontTheme, type StorefrontSection } from '@/lib/storefront-theme';
@@ -101,6 +101,8 @@ export default function StorefrontClient({ catalog }: Props) {
   const [cartSwitchRequired, setCartSwitchRequired] = useState(false);
   const [activeCartStore, setActiveCartStore] = useState<{ workspace_slug: string; store_slug: string; store_name?: string } | null>(null);
   const [cartReviewNotice, setCartReviewNotice] = useState('');
+  const [cartPriceReviewRequired, setCartPriceReviewRequired] = useState(false);
+  const quoteRequestVersion = useRef(0);
   const [searchTerm, setSearchTerm] = useState('');
   const [activeCategory, setActiveCategory] = useState('');
   const [activeCollection, setActiveCollection] = useState('');
@@ -413,6 +415,7 @@ export default function StorefrontClient({ catalog }: Props) {
   const orderTotalMinor = Math.max(0, totalMinor - (couponApplied ? couponDiscountMinor : 0)) + deliveryFeeMinor;
 
   function invalidateShippingQuote() {
+    quoteRequestVersion.current += 1;
     setShippingQuoteId('');
     setShippingQuoteExpiresAt(null);
     setShippingOptions([]);
@@ -513,7 +516,7 @@ export default function StorefrontClient({ catalog }: Props) {
       window.localStorage.removeItem(cartPriceStorageKey);
       for (let index = window.localStorage.length - 1; index >= 0; index--) {
         const key = window.localStorage.key(index);
-        if (key?.startsWith('commerce-cart:')) window.localStorage.removeItem(key);
+        if (key?.startsWith('commerce-cart:') || key?.startsWith('commerce-cart-prices:')) window.localStorage.removeItem(key);
       }
       for (let index = window.sessionStorage.length - 1; index >= 0; index--) {
         const key = window.sessionStorage.key(index);
@@ -526,6 +529,7 @@ export default function StorefrontClient({ catalog }: Props) {
     }
     setCart({});
     setCartReviewNotice('');
+    setCartPriceReviewRequired(false);
     setActiveCartStore(currentCartStore);
     setCartSwitchRequired(false);
     setGrowthCartSessionId('');
@@ -575,7 +579,7 @@ export default function StorefrontClient({ catalog }: Props) {
           workspace_slug: catalog.workspace.slug,
           store_slug: catalog.store.slug,
           code,
-          items: cartLines.map((line) => ({ variant_id: line.variant.id, quantity: line.quantity }))
+          items: cartLines.map((line) => ({ variant_id: line.variant.id, quantity: line.quantity, expected_price_minor: Number(line.variant.price_minor) }))
         })
       });
       const result = await response.json().catch(() => ({})) as {
@@ -667,6 +671,7 @@ export default function StorefrontClient({ catalog }: Props) {
     setQuotingDelivery(true);
     setError('');
     invalidateShippingQuote();
+    const requestVersion = quoteRequestVersion.current;
     try {
       const response = await fetch('/api/storefront/shipping/quotes', {
         method: 'POST',
@@ -696,6 +701,7 @@ export default function StorefrontClient({ catalog }: Props) {
         error?: string;
       };
       const expiresAt = typeof result.expires_at === 'string' ? Date.parse(result.expires_at) : Number.NaN;
+      if (requestVersion !== quoteRequestVersion.current) return;
       if (!response.ok || !result.quote_id || !Number.isFinite(expiresAt) || expiresAt <= Date.now()
         || !Array.isArray(result.courier_options) || !result.courier_options.length) {
         setError(result.error ?? 'Live delivery rates could not be loaded. Request a fresh quote and try again.');
@@ -717,6 +723,10 @@ export default function StorefrontClient({ catalog }: Props) {
   async function submitCheckout(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!cartLines.length || submitting) return;
+    if (cartPriceReviewRequired) {
+      setError('Review and acknowledge the updated cart prices and availability before continuing.');
+      return;
+    }
     if (!shippingQuoteId || !shippingQuoteExpiresAt || Date.now() >= shippingQuoteExpiresAt || !selectedShippingOption) {
       invalidateShippingQuote();
       setError('Your delivery quote is missing or expired. Request fresh courier rates before continuing.');
@@ -753,8 +763,9 @@ export default function StorefrontClient({ catalog }: Props) {
           ...(deliveryLocation ? { delivery_location: deliveryLocation } : {}),
           items: cartLines.map((line) => ({
             variant_id: line.variant.id,
-            quantity: line.quantity
-          })),
+            quantity: line.quantity,
+            expected_price_minor: Number(line.variant.price_minor)
+          })), 
           provider,
           shipping_quote_id: shippingQuoteId,
           selected_courier_id: selectedShippingOption.courier_id,
@@ -887,6 +898,10 @@ export default function StorefrontClient({ catalog }: Props) {
             <span>{cartLines.length} lines</span>
           </div>
 
+          {cartReviewNotice ? <div className="notice-info" role="status" aria-live="polite">
+            <p>{cartReviewNotice}</p>
+            {cartPriceReviewRequired ? <button type="button" className="secondary-button" onClick={() => { setCartPriceReviewRequired(false); setCartReviewNotice(''); setIdempotencyKey(''); }}>I’ve reviewed the updated cart</button> : null}
+          </div> : null}
           {cartLines.length ? (
             <div className="storefront-cart-lines">
               {cartLines.map((line) => (
@@ -1014,7 +1029,7 @@ export default function StorefrontClient({ catalog }: Props) {
               </select>
             </label>
             {error ? <p className="notice-error" role="alert">{error}</p> : null}
-            <button className="primary-button full-width" type="submit" disabled={!cartLines.length || !shippingQuoteId || !selectedShippingOption || submitting || quotingDelivery}>
+            <button className="primary-button full-width" type="submit" disabled={!cartLines.length || cartPriceReviewRequired || !quoteIsFresh || !selectedShippingOption || submitting || quotingDelivery}>
               {submitting ? 'Preparing secure checkout…' : shippingQuoteId && selectedShippingOption ? 'Pay ' + formatMinorAmount(orderTotalMinor, 'NGN') : 'Select a live courier quote first'}
             </button>
             <p className="storefront-privacy">Your payment is handled by the selected payment provider. This store never receives your card details.</p>
