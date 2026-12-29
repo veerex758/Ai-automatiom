@@ -127,7 +127,7 @@ export async function POST(request: Request) {
     address_line1: typeof rawAddress.address_line1 === 'string' ? rawAddress.address_line1.trim() : '',
     address_line2: typeof rawAddress.address_line2 === 'string' ? rawAddress.address_line2.trim() : null,
     city: typeof rawAddress.city === 'string' ? rawAddress.city.trim() : '',
-    region: typeof rawAddress.region === 'string' ? rawAddress.region.trim().toUpperCase().replace(/\\s+/g, ' ') : '',
+    region: typeof rawAddress.region === 'string' ? rawAddress.region.trim().toUpperCase().replace(/\s+/g, ' ') : '',
     postal_code: typeof rawAddress.postal_code === 'string' ? rawAddress.postal_code.trim() : null,
     // The raw field is validated below; the fingerprint helper accepts NG only.
     country_code: 'NG' as const
