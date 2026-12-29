@@ -121,6 +121,7 @@ export async function POST(request: Request) {
   const rawAddress = body.delivery_address;
   const countryIsNigeria = typeof rawAddress.country_code === 'string'
     && rawAddress.country_code.trim().toUpperCase() === 'NG';
+  const customerPhoneDigits = customerPhone.replace(/\\D/g, '');
   const deliveryAddress = {
     recipient_name: customerName,
     phone: customerPhone,
@@ -137,7 +138,7 @@ export async function POST(request: Request) {
     || customerName.length < 2 || customerName.length > 120
     || customerEmail.length < 5 || customerEmail.length > 254
     || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(customerEmail)
-    || customerPhone.length < 7 || customerPhone.length > 40
+    || !/^[+()\\d\\s-]{7,24}$/.test(customerPhone) || customerPhoneDigits.length < 10 || customerPhoneDigits.length > 15
     || typeof idempotencyKey !== 'string' || !/^[a-zA-Z0-9_-]{8,128}$/.test(idempotencyKey)
     || !validUuid(shippingQuoteId)
     || typeof selectedCourierId !== 'string' || selectedCourierId.length < 1 || selectedCourierId.length > 100
@@ -149,7 +150,7 @@ export async function POST(request: Request) {
     || /[\u0000-\u001f\u007f]/.test(deliveryAddress.address_line1)
     || (deliveryAddress.address_line2 !== null && /[\u0000-\u001f\u007f]/.test(deliveryAddress.address_line2))
     || /[\u0000-\u001f\u007f]/.test(deliveryAddress.city)
-    || (deliveryAddress.postal_code !== null && deliveryAddress.postal_code.length > 16)
+    || (deliveryAddress.postal_code !== null && (deliveryAddress.postal_code.length > 16 || (deliveryAddress.postal_code !== '' && !/^[A-Za-z0-9 -]+$/.test(deliveryAddress.postal_code))))
     || !countryIsNigeria
     || (couponCode !== null && !/^[A-Z0-9_-]{3,32}$/.test(couponCode))
     || (body.coupon_code !== undefined && body.coupon_code !== null && body.coupon_code !== '' && couponCode === null)
