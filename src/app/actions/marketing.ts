@@ -40,6 +40,35 @@ export async function setStoreDiscoveryOptInAction(formData: FormData) {
   redirect('/marketing?discovery=saved');
 }
 
+export async function setStoreUnavailableVisibilityAction(formData: FormData) {
+  const { workspace, user, role } = await getMerchantContext();
+  if (!['owner','admin'].includes(role)) redirect('/marketing?error=permission');
+  const storeId = String(formData.get('store_id') ?? '');
+  const enabled = String(formData.get('enabled') ?? '') === 'true';
+  if (!validUuid(storeId)) redirect('/marketing?error=invalid_store');
+
+  const admin = createCommerceAdminClient();
+  const { data: store, error } = await admin.from('commerce_stores')
+    .update({ discovery_show_unavailable: enabled })
+    .eq('id', storeId)
+    .eq('workspace_id', workspace.id)
+    .select('id,discovery_enabled')
+    .maybeSingle();
+  if (error || !store) redirect('/marketing?error=discovery_visibility_save');
+  if (enabled && !store.discovery_enabled) {
+    await admin.from('commerce_stores')
+      .update({ discovery_show_unavailable: false })
+      .eq('id', storeId).eq('workspace_id', workspace.id);
+    redirect('/marketing?error=enable_discovery_first');
+  }
+
+  await audit(admin, workspace.id, user.id,
+    'marketplace.discovery_unavailable_visibility_changed', 'store', storeId, { enabled });
+  revalidatePath('/marketing');
+  revalidatePath('/discover');
+  redirect('/marketing?discovery=saved');
+}
+
 export async function createMarketingShareLinkAction(formData: FormData) {
   const { workspace,user,role } = await getMerchantContext();
   if (!canManageMarketing(role)) redirect('/marketing?error=permission');
