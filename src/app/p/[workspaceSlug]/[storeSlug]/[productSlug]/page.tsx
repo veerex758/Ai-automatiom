@@ -113,9 +113,11 @@ export default async function PublicProductPage({ params,searchParams }: Props) 
               <p className="public-product-stock" role="status">{available.length} option{available.length === 1 ? '' : 's'} available · {available.reduce((sum, variant) => sum + Math.max(0, Number(variant.available_quantity) || 0), 0)} unit{available.reduce((sum, variant) => sum + Math.max(0, Number(variant.available_quantity) || 0), 0) === 1 ? '' : 's'} currently in stock</p>
             </>
           ) : <p className="notice-info" role="status">Currently unavailable. This product cannot be added to a cart.</p>}
-          <ProductDetailActions workspaceSlug={workspaceSlug} storeSlug={storeSlug} storeName={data.store.name}
-            productSlug={productSlug} productTitle={data.product.title} productDescription={data.product.description}
-            variants={data.product.variants} publicUrl={publicUrl} referralCode={referralCode} />
+          {available.length ? (
+            <ProductDetailActions workspaceSlug={workspaceSlug} storeSlug={storeSlug} storeName={data.store.name}
+              productSlug={productSlug} productTitle={data.product.title} productDescription={data.product.description}
+              variants={available} publicUrl={publicUrl} referralCode={referralCode} />
+          ) : null}
           {data.product.tags.length ? <div className="public-product-tags">{data.product.tags.map((tag) => <span key={tag}>{tag}</span>)}</div> : null}
           <section className="public-product-policies" aria-labelledby="public-product-policies-title">
             <h2 id="public-product-policies-title">Store policies and help</h2>
@@ -134,7 +136,7 @@ export default async function PublicProductPage({ params,searchParams }: Props) 
         <h2 id="public-product-reviews-title">Customer reviews</h2>
         {data.reviews.length ? data.reviews.map((review,index) => (
           <article className="public-review-card" key={review.created_at + ':' + index}>
-            <strong aria-label={`${review.rating} out of 5 stars`}>{'★'.repeat(review.rating)}{'☆'.repeat(5-review.rating)}</strong>
+            <strong role="img" aria-label={`${review.rating} out of 5 stars`}>{'★'.repeat(review.rating)}{'☆'.repeat(5-review.rating)}</strong>
             {review.title ? <h3>{review.title}</h3> : null}<p>{review.body}</p>
             <small>Verified purchase · {new Date(review.created_at).toLocaleDateString()}</small>
           </article>
