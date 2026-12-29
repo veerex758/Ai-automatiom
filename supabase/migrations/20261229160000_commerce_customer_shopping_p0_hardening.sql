@@ -311,8 +311,7 @@ as $fn$
     join public.commerce_product_variants v on v.product_id=p.id and v.workspace_id=p.workspace_id
     left join public.commerce_product_categories c on c.id=p.category_id and c.workspace_id=p.workspace_id and c.is_active
     left join lateral (
-      select sum(greatest(0,il.quantity_on_hand-il.quantity_reserved))::bigint as available_units
-      from public.commerce_inventory_levels il where il.workspace_id=v.workspace_id and il.variant_id=v.id
+      select commerce_private.get_public_variant_available_quantity(v.workspace_id,v.id)::bigint as available_units
     ) stock on true
     cross join query_input qi
     where p.status='active'
@@ -540,9 +539,8 @@ as $fn$
       and (s.discovery_show_unavailable or exists (
         select 1
         from public.commerce_product_variants v
-        join public.commerce_inventory_levels il on il.workspace_id=v.workspace_id and il.variant_id=v.id
         where v.workspace_id=p.workspace_id and v.product_id=p.id
-          and il.quantity_on_hand-il.quantity_reserved>0
+          and commerce_private.get_public_variant_available_quantity(v.workspace_id,v.id)>0
       ))
     group by lower(btrim(p.category))
   ),
@@ -596,9 +594,7 @@ as $fn$
         ) order by v.created_at,v.id)
         from public.commerce_product_variants v
         left join lateral (
-          select sum(greatest(0,il.quantity_on_hand-il.quantity_reserved))::bigint as available_units
-          from public.commerce_inventory_levels il
-          where il.workspace_id=v.workspace_id and il.variant_id=v.id
+          select commerce_private.get_public_variant_available_quantity(v.workspace_id,v.id)::bigint as available_units
         ) stock on true
         where v.product_id=p.id and v.workspace_id=p.workspace_id
       ),'[]'::jsonb)
@@ -624,9 +620,8 @@ as $fn$
       s.discovery_show_unavailable
       or exists (
         select 1 from public.commerce_product_variants v
-        join public.commerce_inventory_levels il on il.variant_id=v.id and il.workspace_id=v.workspace_id
         where v.product_id=p.id and v.workspace_id=p.workspace_id
-          and greatest(0,il.quantity_on_hand-il.quantity_reserved)>0
+          and commerce_private.get_public_variant_available_quantity(v.workspace_id,v.id)>0
       )
     )
   limit 1;
