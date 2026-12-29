@@ -258,9 +258,16 @@ export async function POST(request: Request) {
         { status: 409 }
       );
     }
+    if (order.error === 'price_changed') {
+      await releaseCouponReservation();
+      return NextResponse.json(
+        { error: 'A product price or availability changed. Refresh the catalogue and review your cart before continuing.' },
+        { status: 409 }
+      );
+    }
     if (order.error === 'shipping_quote_unavailable' || order.error === 'shipping_quote_already_used'
       || order.error === 'shipping_quote_expired_or_changed' || order.error === 'shipping_courier_invalid'
-      || order.error === 'shipping_quote_mismatch' || order.error === 'price_changed') {
+      || order.error === 'shipping_quote_mismatch') {
       await releaseCouponReservation();
       return NextResponse.json(
         { error: 'Your delivery quote expired or changed. Request fresh courier rates and try again.' },
