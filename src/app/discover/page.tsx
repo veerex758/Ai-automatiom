@@ -57,6 +57,7 @@ export default async function DiscoverPage({ searchParams }: Props) {
     if (minPriceText) search.set('min_price', minPriceText);
     if (maxPriceText) search.set('max_price', maxPriceText);
     if (availability === 'all') search.set('availability', 'all');
+    if (merchant) search.set('merchant', merchant);
     const suffix = search.toString();
     return '/categories/' + encodeURIComponent(slug) + (suffix ? '?' + suffix : '');
   };
@@ -145,7 +146,7 @@ export default async function DiscoverPage({ searchParams }: Props) {
           </form>
         </div>
         {productResult.error || storeResult.error ? <p className="notice-error">Discovery is temporarily unavailable. Please try again.</p> : null}
-        {categories.length ? <section className="discover-store-section"><div className="discover-results-heading"><div><p className="eyebrow">SHOP BY CATEGORY</p><h2>Browse categories</h2></div></div><nav className="discover-categories" aria-label="Browse product categories">{categories.map((item)=><Link className="category-chip" key={item.category_slug} href={categoryHref(item.category_slug)}>{item.category_name} <span>({item.product_count})</span></Link>)}</nav></section>:null}
+        {categories.length ? <section className="discover-store-section"><div className="discover-results-heading"><div><p className="eyebrow">SHOP BY CATEGORY</p><h2>Browse categories</h2></div></div><nav className="discover-categories" aria-label="Browse product categories">{categories.map((item)=><Link className="category-chip" key={item.category_key + ':' + item.category_name} href={categoryHref(item.category_slug)}>{item.category_name} <span>({item.product_count})</span></Link>)}</nav></section>:null}
         {stores.length ? <section className="discover-store-section"><div className="discover-results-heading"><div><p className="eyebrow">INDEPENDENT BUSINESSES</p><h2>Stores to explore</h2></div></div><div className="discover-store-grid">{stores.map((store)=><Link className="discover-store-card" key={store.store_id} href={'/s/'+encodeURIComponent(store.workspace_slug)+'/'+encodeURIComponent(store.store_slug)+(referralCode?'?referral_code='+encodeURIComponent(referralCode):'')}><strong>{store.store_name}</strong><small>{store.workspace_name}</small><span>{store.product_count} eligible products</span>{store.categories?<small>{store.categories}</small>:null}</Link>)}</div></section>:null}
         {items.length ? (
           <div className="discover-grid">
