@@ -232,7 +232,10 @@ export default function StorefrontClient({ catalog }: Props) {
               }
             }
             setCart(restored);
-            if (changed) setCartReviewNotice('Some cart items changed price or availability. We updated your cart to the current catalogue; review the new totals before checkout.');
+            if (changed) {
+              setCartReviewNotice('Some cart items changed price or availability. We updated your cart to the current catalogue; review the new totals before checkout.');
+              setCartPriceReviewRequired(true);
+            }
             if (Object.keys(currentPrices).length) window.localStorage.setItem(cartPriceStorageKey, JSON.stringify(currentPrices));
             else window.localStorage.removeItem(cartPriceStorageKey);
           }
