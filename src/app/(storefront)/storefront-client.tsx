@@ -693,7 +693,7 @@ export default function StorefrontClient({ catalog }: Props) {
             country_code: 'NG'
           },
           ...(deliveryLocation ? { delivery_location: deliveryLocation } : {}),
-          items: cartLines.map((line) => ({ variant_id: line.variant.id, quantity: line.quantity }))
+          items: cartLines.map((line) => ({ variant_id: line.variant.id, quantity: line.quantity, expected_price_minor: Number(line.variant.price_minor) }))
         })
       });
 
