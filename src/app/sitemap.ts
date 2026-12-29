@@ -8,7 +8,7 @@ type WorkspaceRow = { id:string; slug:string };
 type ChannelRow = { workspace_id:string; settings:unknown };
 type DomainRow = { store_id:string; domain:string };
 type DiscoveryRow = { product_slug:string; store_slug:string; workspace_slug:string };
-type CategoryRow = { category_slug:string };
+type CategoryRow = { category_slug:string; category_key:string; category_name:string; depth:number; product_count:number };
 
 export const dynamic='force-dynamic';
 
@@ -59,13 +59,14 @@ export default async function sitemap():Promise<MetadataRoute.Sitemap>{
     // Public product pages are indexed only when the merchant opted into Discover
     // and the database public-catalogue function says the product is currently eligible.
     if(eligibleStoreKeys.size){
-      const {data:categoryData}=await admin.rpc('get_commerce_discovery_categories',{p_limit:100});
+      const {data:categoryData}=await admin.rpc('get_commerce_discovery_category_tree',{p_limit:200});
       for(const category of (Array.isArray(categoryData)?categoryData:[]) as CategoryRow[]){
         entries.push({url:new URL('/categories/'+encodeURIComponent(category.category_slug),siteUrl).toString(),changeFrequency:'daily',priority:0.7});
       }
       for(let offset=0;offset<5000;offset+=48){
-        const {data,error}=await admin.rpc('get_commerce_discovery',{
-          p_query:null,p_category:null,p_sort:'newest',p_limit:48,p_offset:offset
+        const {data,error}=await admin.rpc('get_commerce_discovery_filtered_by_location',{
+          p_query:null,p_category:null,p_sort:'newest',p_limit:48,p_offset:offset,
+          p_city:null,p_region:null,p_store_key:null,p_min_price_minor:null,p_max_price_minor:null,p_include_unavailable:false
         });
         if(error||!Array.isArray(data)||data.length===0) break;
         for(const row of data as DiscoveryRow[]){
