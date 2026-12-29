@@ -67,6 +67,31 @@ type Props = {
   catalog: StorefrontCatalog;
 };
 
+function recordGrowthEvent(eventType: 'add_to_cart' | 'checkout_started' | 'coupon_applied', workspaceSlug: string, storeSlug: string) {
+  try {
+    if (window.localStorage.getItem('commerce-analytics-consent') !== 'granted') return;
+    const visitorKey = 'commerce-marketing-session';
+    const visitorId = window.sessionStorage.getItem(visitorKey) || crypto.randomUUID();
+    window.sessionStorage.setItem(visitorKey, visitorId);
+    const shareToken = window.sessionStorage.getItem(`commerce-ref:${workspaceSlug}:${storeSlug}`);
+    void fetch('/api/growth/events', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      cache: 'no-store',
+      keepalive: true,
+      body: JSON.stringify({
+        workspace_slug: workspaceSlug,
+        store_slug: storeSlug,
+        event_type: eventType,
+        visitor_id: visitorId,
+        ...(shareToken && /^[a-f0-9]{48}$/.test(shareToken) ? { share_token: shareToken } : {})
+      })
+    }).catch(() => undefined);
+  } catch {
+    // Growth analytics must never block the cart or checkout.
+  }
+}
+
 export default function StorefrontClient({ catalog }: Props) {
   const theme = catalog.theme ?? DEFAULT_STOREFRONT_THEME;
   const storefrontAssetUrl = (assetId: string) => '/api/storefront/brand-media/' + encodeURIComponent(catalog.workspace.slug) + '/' + encodeURIComponent(catalog.store.slug) + '/' + encodeURIComponent(assetId);
@@ -94,6 +119,20 @@ export default function StorefrontClient({ catalog }: Props) {
   const [idempotencyKey, setIdempotencyKey] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
+  const [transactionalSmsOptIn, setTransactionalSmsOptIn] = useState(false);
+  const [marketingEmailOptIn, setMarketingEmailOptIn] = useState(false);
+  const [marketingSmsOptIn, setMarketingSmsOptIn] = useState(false);
+  const [savingCart, setSavingCart] = useState(false);
+  const [cartRecoveryMessage, setCartRecoveryMessage] = useState('');
+  const [growthCartSessionId, setGrowthCartSessionId] = useState('');
+  const [growthCartRecoveryToken, setGrowthCartRecoveryToken] = useState('');
+  const [growthCartSourceSessionId, setGrowthCartSourceSessionId] = useState('');
+  const [referralCode,setReferralCode]=useState('');
+  const [couponCode, setCouponCode] = useState('');
+  const [couponDiscountMinor, setCouponDiscountMinor] = useState(0);
+  const [couponApplied, setCouponApplied] = useState(false);
+  const [couponMessage, setCouponMessage] = useState('');
+  const [validatingCoupon, setValidatingCoupon] = useState(false);
 
   const variants = useMemo(() => {
     return catalog.products.flatMap((product) =>
@@ -102,6 +141,9 @@ export default function StorefrontClient({ catalog }: Props) {
   }, [catalog.products]);
 
   const cartStorageKey = `commerce-cart:${catalog.workspace.slug}:${catalog.store.slug}`;
+  const growthCartSessionStorageKey = `commerce-growth-cart-id:${catalog.workspace.slug}:${catalog.store.slug}`;
+  const growthCartRecoveryTokenStorageKey = `commerce-growth-cart-token:${catalog.workspace.slug}:${catalog.store.slug}`;
+  const growthCartSourceSessionStorageKey = `commerce-growth-cart-source:${catalog.workspace.slug}:${catalog.store.slug}`;
 
   useEffect(() => {
     try {
@@ -135,6 +177,88 @@ export default function StorefrontClient({ catalog }: Props) {
       // A blocked or full browser storage quota must not block shopping or checkout.
     }
   }, [cart, cartLoaded, cartStorageKey]);
+  useEffect(() => {
+    try {
+      const key=`commerce-referral-code:${catalog.workspace.slug}:${catalog.store.slug}`;
+      const queryCode=new URLSearchParams(window.location.search).get('referral_code');
+      const stored=window.sessionStorage.getItem(key);
+      const candidate=(queryCode??stored??'').trim().toUpperCase();
+      if (/^[A-Z0-9]{6,16}$/.test(candidate)) {
+        setReferralCode(candidate);
+        window.sessionStorage.setItem(key,candidate);
+      }
+    } catch {
+      // Referral codes are still available as a manually entered checkout field.
+    }
+  },[catalog.workspace.slug,catalog.store.slug]);
+
+  useEffect(() => {
+    if (!cartLoaded) return;
+    let active = true;
+    const cleanRecoveryParameter = () => {
+      const url = new URL(window.location.href);
+      url.searchParams.delete('commerce_recover');
+      window.history.replaceState({}, '', url.pathname + url.search + url.hash);
+    };
+    try {
+      const existingCartId = window.sessionStorage.getItem(growthCartSessionStorageKey);
+      const existingToken = window.sessionStorage.getItem(growthCartRecoveryTokenStorageKey);
+      const existingSourceId = window.sessionStorage.getItem(growthCartSourceSessionStorageKey);
+      if (existingCartId && /^[0-9a-f-]{36}$/i.test(existingCartId)) setGrowthCartSessionId(existingCartId);
+      if (existingToken && /^[a-f0-9]{64}$/.test(existingToken)) setGrowthCartRecoveryToken(existingToken);
+      if (existingSourceId && /^[0-9a-f-]{36}$/i.test(existingSourceId)) setGrowthCartSourceSessionId(existingSourceId);
+    } catch {
+      // Recovery still works in memory if browser storage is unavailable.
+    }
+    const params = new URLSearchParams(window.location.search);
+    const token = params.get('commerce_recover');
+    if (!token) return () => { active = false; };
+    if (!/^[a-f0-9]{64}$/.test(token)) {
+      cleanRecoveryParameter();
+      setCartRecoveryMessage('This saved-cart link is invalid.');
+      return () => { active = false; };
+    }
+    void fetch('/api/growth/cart-sessions/restore?token=' + encodeURIComponent(token), {
+      method: 'GET', cache: 'no-store'
+    }).then(async (response) => {
+      const result = await response.json().catch(() => ({})) as {
+        items?: Array<{variant_id:string;quantity:number}>;
+        cart_session_id?:string;
+        recovery_token?:string;
+        error?:string;
+      };
+      if (!active) return;
+      if (!response.ok || !Array.isArray(result.items) || typeof result.cart_session_id !== 'string' || typeof result.recovery_token !== 'string') {
+        setCartRecoveryMessage(result.error ?? 'This saved cart can no longer be restored.');
+        return;
+      }
+      const available = new Set(variants.filter(({variant}) => variant.in_stock).map(({variant}) => variant.id));
+      const restored: Record<string,number> = {};
+      for (const item of result.items) {
+        if (available.has(item.variant_id) && Number.isInteger(item.quantity) && item.quantity>0) {
+          restored[item.variant_id]=Math.min(item.quantity,100);
+        }
+      }
+      if (!Object.keys(restored).length) {
+        setCartRecoveryMessage('The products in this saved cart are no longer available.');
+        return;
+      }
+      setCart(restored);
+      setGrowthCartSessionId(result.cart_session_id);
+      setGrowthCartRecoveryToken(result.recovery_token);
+      setGrowthCartSourceSessionId('');
+      try {
+        window.sessionStorage.setItem(growthCartSessionStorageKey,result.cart_session_id);
+        window.sessionStorage.setItem(growthCartRecoveryTokenStorageKey,result.recovery_token);
+        window.sessionStorage.removeItem(growthCartSourceSessionStorageKey);
+      } catch {}
+      setCartRecoveryMessage('Your saved cart has been restored. Check current prices and delivery options before checkout.');
+      cleanRecoveryParameter();
+    }).catch(() => {
+      if (active) setCartRecoveryMessage('Cart recovery is temporarily unavailable. Please retry the link.');
+    });
+    return () => { active = false; };
+  }, [cartLoaded, growthCartSessionStorageKey, growthCartRecoveryTokenStorageKey, growthCartSourceSessionStorageKey, variants]);
 
   const categories = useMemo(() => Array.from(new Set(
     catalog.products.map((product) => product.category?.trim()).filter((value): value is string => Boolean(value))
@@ -175,13 +299,83 @@ export default function StorefrontClient({ catalog }: Props) {
     selectedCourierKey === option.courier_id + ':' + option.service_code
   );
   const deliveryFeeMinor = selectedShippingOption?.customer_price_minor ?? 0;
-  const orderTotalMinor = totalMinor + deliveryFeeMinor;
+  const orderTotalMinor = Math.max(0, totalMinor - (couponApplied ? couponDiscountMinor : 0)) + deliveryFeeMinor;
 
   function invalidateShippingQuote() {
     setShippingQuoteId('');
     setShippingOptions([]);
     setSelectedCourierKey('');
     setIdempotencyKey('');
+  }
+
+  function cancelSavedCartRecovery() {
+    const cartId=growthCartSessionId;
+    const recoveryToken=growthCartRecoveryToken;
+    try {
+      window.sessionStorage.removeItem(growthCartSessionStorageKey);
+      window.sessionStorage.removeItem(growthCartRecoveryTokenStorageKey);
+      window.sessionStorage.removeItem(growthCartSourceSessionStorageKey);
+    } catch {}
+    setGrowthCartSessionId('');
+    setGrowthCartRecoveryToken('');
+    setGrowthCartSourceSessionId('');
+    if (cartId && recoveryToken) {
+      void fetch('/api/growth/cart-sessions/cancel',{
+        method:'POST',headers:{'Content-Type':'application/json'},cache:'no-store',
+        body:JSON.stringify({cart_session_id:cartId,recovery_token:recoveryToken})
+      }).catch(()=>undefined);
+    }
+  }
+
+  async function saveCartForRecovery() {
+    if (savingCart || !cartLines.length) return;
+    if (customerName.trim().length<2) {
+      setCartRecoveryMessage('Enter your name before saving this cart.');
+      return;
+    }
+    if ((!marketingEmailOptIn&&!marketingSmsOptIn)
+      || (marketingEmailOptIn&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(customerEmail.trim()))
+      || (marketingSmsOptIn&&(customerPhone.trim().length<7||customerPhone.trim().length>40))) {
+      setCartRecoveryMessage('Choose an email or SMS reminder and provide the matching contact detail.');
+      return;
+    }
+    setSavingCart(true);
+    setCartRecoveryMessage('');
+    try {
+      let sessionId=growthCartSourceSessionId;
+      if (!sessionId) {
+        sessionId=crypto.randomUUID();
+        setGrowthCartSourceSessionId(sessionId);
+        try { window.sessionStorage.setItem(growthCartSourceSessionStorageKey,sessionId); } catch {}
+      }
+      const response=await fetch('/api/growth/cart-sessions',{
+        method:'POST',headers:{'Content-Type':'application/json'},cache:'no-store',
+        body:JSON.stringify({
+          workspace_slug:catalog.workspace.slug,store_slug:catalog.store.slug,session_id:sessionId,
+          customer:{name:customerName,email:customerEmail,phone:customerPhone},
+          email_opt_in:marketingEmailOptIn,sms_opt_in:marketingSmsOptIn,
+          items:cartLines.map(line=>({variant_id:line.variant.id,quantity:line.quantity}))
+        })
+      });
+      const result=await response.json().catch(()=>({})) as {
+        ok?:boolean;cart_session_id?:string;recovery_token?:string;message?:string;error?:string;recovery_enabled?:boolean;
+      };
+      if (!response.ok || result.ok!==true || typeof result.cart_session_id!=='string' || typeof result.recovery_token!=='string') {
+        setCartRecoveryMessage(result.error??'Your cart could not be saved. Please retry.');
+        return;
+      }
+      setGrowthCartSessionId(result.cart_session_id);
+      setGrowthCartRecoveryToken(result.recovery_token);
+      try {
+        window.sessionStorage.setItem(growthCartSessionStorageKey,result.cart_session_id);
+        window.sessionStorage.setItem(growthCartRecoveryTokenStorageKey,result.recovery_token);
+      } catch {}
+      setCartRecoveryMessage(result.message??'Your cart has been saved.');
+    } catch {
+      setCartRecoveryMessage('Cart saving is temporarily unavailable. Please retry.');
+    } finally {
+      setSavingCart(false);
+    }
   }
 
   function changeQuantity(variantId: string, amount: number) {
@@ -198,6 +392,53 @@ export default function StorefrontClient({ catalog }: Props) {
     });
     invalidateShippingQuote();
     setError('');
+    if (growthCartSessionId) cancelSavedCartRecovery();
+    if (amount > 0) recordGrowthEvent('add_to_cart', catalog.workspace.slug, catalog.store.slug);
+    setCouponApplied(false);
+    setCouponDiscountMinor(0);
+    if (couponCode) setCouponMessage('Cart changed. Apply the coupon again to recheck eligibility.');
+  }
+
+  async function applyCoupon() {
+    const code = couponCode.trim().toUpperCase();
+    if (!code || validatingCoupon || !cartLines.length) return;
+    setValidatingCoupon(true);
+    setCouponMessage('');
+    try {
+      const response = await fetch('/api/storefront/coupons/preview', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        cache: 'no-store',
+        body: JSON.stringify({
+          workspace_slug: catalog.workspace.slug,
+          store_slug: catalog.store.slug,
+          code,
+          items: cartLines.map((line) => ({ variant_id: line.variant.id, quantity: line.quantity }))
+        })
+      });
+      const result = await response.json().catch(() => ({})) as {
+        valid?: boolean; discount_minor?: number; error?: string;
+      };
+      if (!response.ok || result.valid !== true || !Number.isSafeInteger(Number(result.discount_minor))) {
+        setCouponApplied(false);
+        setCouponDiscountMinor(0);
+        setCouponMessage(result.error ?? 'This coupon is not valid for the current cart.');
+        setIdempotencyKey('');
+        return;
+      }
+      setCouponCode(code);
+      setCouponDiscountMinor(Math.max(0, Number(result.discount_minor)));
+      setCouponApplied(true);
+      setCouponMessage('Coupon checked. The final discount is revalidated and reserved securely at checkout.');
+      setIdempotencyKey('');
+      recordGrowthEvent('coupon_applied', catalog.workspace.slug, catalog.store.slug);
+    } catch {
+      setCouponApplied(false);
+      setCouponDiscountMinor(0);
+      setCouponMessage('Coupon validation is temporarily unavailable. Please retry.');
+    } finally {
+      setValidatingCoupon(false);
+    }
   }
 
   function changeDeliveryAddress(setter: (value: string) => void, value: string) {
@@ -320,6 +561,7 @@ export default function StorefrontClient({ catalog }: Props) {
     setIdempotencyKey(key);
     setSubmitting(true);
     setError('');
+    recordGrowthEvent('checkout_started', catalog.workspace.slug, catalog.store.slug);
 
     try {
       const response = await fetch('/api/storefront/checkout', {
@@ -351,7 +593,19 @@ export default function StorefrontClient({ catalog }: Props) {
           shipping_quote_id: shippingQuoteId,
           selected_courier_id: selectedShippingOption.courier_id,
           selected_service_code: selectedShippingOption.service_code,
-          idempotency_key: key
+          idempotency_key: key,
+          transactional_sms_opt_in: transactionalSmsOptIn,
+          ...(growthCartSessionId ? { growth_cart_session_id: growthCartSessionId } : {}),
+          ...(referralCode.trim() ? { referral_code: referralCode.trim().toUpperCase() } : {}),
+          ...(window.localStorage.getItem('commerce-analytics-consent')==='granted'
+            && window.sessionStorage.getItem('commerce-marketing-session')
+            && /^[0-9a-f-]{36}$/i.test(window.sessionStorage.getItem('commerce-marketing-session')!)
+            ? { growth_visitor_id: window.sessionStorage.getItem('commerce-marketing-session') }
+            : {}),
+          ...(couponApplied && couponCode ? { coupon_code: couponCode } : {}),
+          ...(window.sessionStorage.getItem(`commerce-ref:${catalog.workspace.slug}:${catalog.store.slug}`)
+            ? { attribution_token: window.sessionStorage.getItem(`commerce-ref:${catalog.workspace.slug}:${catalog.store.slug}`) }
+            : {})
         })
       });
 
@@ -472,6 +726,7 @@ export default function StorefrontClient({ catalog }: Props) {
                 </div>
               ))}
               <div className="storefront-total"><span>Subtotal</span><strong data-testid="storefront-subtotal">{formatMinorAmount(totalMinor, catalog.workspace.currency)}</strong></div>
+              {couponApplied ? <div className="storefront-total storefront-discount"><span>Coupon discount</span><strong>−{formatMinorAmount(couponDiscountMinor, catalog.workspace.currency)}</strong></div> : null}
               <div className="storefront-total"><span>Delivery</span><strong>{selectedShippingOption ? formatMinorAmount(deliveryFeeMinor, 'NGN') : 'Get a live quote below'}</strong></div>
               {selectedShippingOption?.delivery_eta ? <p className="storefront-field-hint">Estimated delivery: {selectedShippingOption.delivery_eta}</p> : null}
               <div className="storefront-total storefront-grand-total"><span>Total</span><strong>{formatMinorAmount(orderTotalMinor, catalog.workspace.currency)}</strong></div>
@@ -481,11 +736,60 @@ export default function StorefrontClient({ catalog }: Props) {
           )}
 
           <form className="storefront-form" onSubmit={submitCheckout}>
+            <section className="storefront-coupon" aria-label="Discount code">
+              <h3>Discount code</h3>
+              <div className="storefront-coupon-row">
+                <label htmlFor="storefront-coupon-code">Coupon code</label>
+                <input id="storefront-coupon-code" value={couponCode}
+                  onChange={(event) => {
+                    setCouponCode(event.target.value.toUpperCase().slice(0,32));
+                    setCouponApplied(false);
+                    setCouponDiscountMinor(0);
+                    setCouponMessage('');
+                    setIdempotencyKey('');
+                  }}
+                  maxLength={32} autoComplete="off" placeholder="Enter coupon code" />
+                <button type="button" className="secondary-button" onClick={applyCoupon}
+                  disabled={!couponCode.trim() || !cartLines.length || validatingCoupon || submitting}>
+                  {validatingCoupon ? 'Checking…' : couponApplied ? 'Recheck code' : 'Apply code'}
+                </button>
+              </div>
+              {couponMessage ? <p className="storefront-field-hint" role="status" aria-live="polite">{couponMessage}</p> : null}
+            </section>
+            <section className="storefront-coupon" aria-label="Referral code">
+              <h3>Referral code (optional)</h3>
+              <label htmlFor="storefront-referral-code">Code from a friend or creator</label>
+              <input id="storefront-referral-code" value={referralCode}
+                onChange={(event)=>setReferralCode(event.target.value.toUpperCase().replace(/[^A-Z0-9]/g,'').slice(0,16))}
+                maxLength={16} autoComplete="off" placeholder="Enter referral code"/>
+              <p className="storefront-field-hint">Referral rewards are subject to the store&apos;s programme terms and order delivery/return checks.</p>
+            </section>
+            <label className="storefront-sms-consent">
+              <input
+                type="checkbox"
+                checked={transactionalSmsOptIn}
+                onChange={(event) => setTransactionalSmsOptIn(event.target.checked)}
+                disabled={submitting}
+              />
+              <span>
+                Send me order and delivery updates by SMS. This is optional and is not marketing.
+              </span>
+            </label>
             <h3>Delivery contact</h3>
-            <label>Your name<input value={customerName} onChange={(event) => { setCustomerName(event.target.value); invalidateShippingQuote(); }} required minLength={2} maxLength={120} autoComplete="name" placeholder="Full name" /></label>
-            <label>Email address<input value={customerEmail} onChange={(event) => { setCustomerEmail(event.target.value); invalidateShippingQuote(); }} required type="email" maxLength={254} autoComplete="email" placeholder="you@example.com" /></label>
-            <label>Phone number<input value={customerPhone} onChange={(event) => { setCustomerPhone(event.target.value); invalidateShippingQuote(); }} required minLength={7} maxLength={40} type="tel" autoComplete="tel" placeholder="0801 234 5678 or +234 801 234 5678" /></label>
+            <label>Your name<input value={customerName} onChange={(event) => { setCustomerName(event.target.value); invalidateShippingQuote(); if (growthCartSessionId) cancelSavedCartRecovery(); }} required minLength={2} maxLength={120} autoComplete="name" placeholder="Full name" /></label>
+            <label>Email address<input value={customerEmail} onChange={(event) => { setCustomerEmail(event.target.value); invalidateShippingQuote(); if (growthCartSessionId) cancelSavedCartRecovery(); }} required type="email" maxLength={254} autoComplete="email" placeholder="you@example.com" /></label>
+            <label>Phone number<input value={customerPhone} onChange={(event) => { setCustomerPhone(event.target.value); invalidateShippingQuote(); if (growthCartSessionId) cancelSavedCartRecovery(); }} required minLength={7} maxLength={40} type="tel" autoComplete="tel" placeholder="0801 234 5678 or +234 801 234 5678" /></label>
             <p className="storefront-field-hint">Use a Nigerian number your delivery courier can reach.</p>
+            <section className="storefront-recovery-consent" aria-label="Save cart and reminder preferences">
+              <h3>Save this cart for later</h3>
+              <p className="storefront-field-hint">Optional. Choose how the store may remind you about this saved cart. This is separate from order updates.</p>
+              <label><input type="checkbox" checked={marketingEmailOptIn} onChange={(event)=>{ if(growthCartSessionId)cancelSavedCartRecovery(); setMarketingEmailOptIn(event.target.checked); }} disabled={savingCart||submitting}/> Email reminder</label>
+              <label><input type="checkbox" checked={marketingSmsOptIn} onChange={(event)=>{ if(growthCartSessionId)cancelSavedCartRecovery(); setMarketingSmsOptIn(event.target.checked); }} disabled={savingCart||submitting}/> SMS reminder</label>
+              <button type="button" className="secondary-button full-width" onClick={saveCartForRecovery} disabled={savingCart||submitting||!cartLines.length}>
+                {savingCart?'Saving cart…':'Save cart and request reminder'}
+              </button>
+              {cartRecoveryMessage?<p className="storefront-field-hint" role="status" aria-live="polite">{cartRecoveryMessage}</p>:null}
+            </section>
             <h3>Delivery address</h3>
             <label>Street address<input value={addressLine1} onChange={(event) => changeDeliveryAddress(setAddressLine1, event.target.value)} required minLength={5} maxLength={180} autoComplete="address-line1" placeholder="House number and street" /></label>
             <label>Apartment, suite or landmark (optional)<input value={addressLine2} onChange={(event) => changeDeliveryAddress(setAddressLine2, event.target.value)} maxLength={120} autoComplete="address-line2" placeholder="Nearby landmark or unit" /></label>

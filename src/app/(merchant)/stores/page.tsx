@@ -96,7 +96,7 @@ export default async function StoresPage({ searchParams }: Props) {
 
   return (
     <>
-      <div className="page-heading"><div><p className="eyebrow">SELLING CHANNELS</p><h1>Stores & channels</h1><p className="muted">Organise online storefronts, social orders, WhatsApp and in-person sales.</p></div></div>
+      <div className="page-heading"><div><p className="eyebrow">SELLING CHANNELS</p><h1>Stores & channels</h1><p className="muted">Organise online storefronts, social orders, WhatsApp and in-person sales.</p></div><Link className="secondary-button" href="/marketing">Marketing & customer growth</Link></div>
       {params.created ? <p className="notice-success">Store created. Choose <strong>Customise store</strong> on its row to continue setup.</p> : null}
       {params.updated === '1' ? <p className="notice-success">Store details updated. Your catalogue and saved designs are unchanged.</p> : null}
       {params.error === 'identity_invalid' ? <p className="notice-error">Enter a valid store name and URL slug. Use letters, numbers and hyphens.</p> : null}
