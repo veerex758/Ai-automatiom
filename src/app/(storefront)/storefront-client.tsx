@@ -995,7 +995,8 @@ export default function StorefrontClient({ catalog }: Props) {
               title: variant.title,
               price: formatMinorAmount(variant.price_minor, variant.currency),
               optionValues: variant.option_values ?? {},
-              inStock: variant.in_stock
+              inStock: variant.in_stock,
+              availableQuantity: variant.available_quantity
             }))
           }))}
           onAddToCart={(variantId) => changeQuantity(variantId, 1)}
