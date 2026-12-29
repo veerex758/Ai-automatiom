@@ -664,27 +664,42 @@ export default function StorefrontClient({ catalog }: Props) {
     await withActiveCartLock(() => {
       if (!ensureActiveCartStore()) return;
       const selected = variants.find(({ variant }) => variant.id === variantId)?.variant;
-      const requestedQuantity = (cart[variantId] ?? 0) + amount;
-      const maximum = Number.isSafeInteger(selected?.available_quantity)
-        ? Math.min(100, Math.max(0, Number(selected?.available_quantity))) : 100;
-      if (amount > 0 && (!selected?.in_stock || requestedQuantity > maximum)) {
-        setError(selected?.in_stock
+      if (!selected) return;
+      let stored: unknown = null;
+      try { stored = JSON.parse(window.localStorage.getItem(cartStorageKey) ?? 'null'); } catch { stored = null; }
+      const current = stored && typeof stored === 'object' && !Array.isArray(stored)
+        ? { ...(stored as Record<string, number>) } : { ...cart };
+      const existingQuantity = Number(current[variantId] ?? 0);
+      const safeExistingQuantity = Number.isInteger(existingQuantity) && existingQuantity > 0 ? existingQuantity : 0;
+      const requestedQuantity = safeExistingQuantity + amount;
+      const maximum = Number.isSafeInteger(selected.available_quantity)
+        ? Math.min(100, Math.max(0, Number(selected.available_quantity))) : 100;
+      if (amount > 0 && (!selected.in_stock || requestedQuantity > maximum)) {
+        setError(selected.in_stock
           ? `Only ${maximum} unit${maximum === 1 ? '' : 's'} of this option are currently available.`
           : 'This option is currently unavailable.');
         return;
       }
-      setCart((current) => {
-        const next = { ...current };
-        const quantity = (next[variantId] ?? 0) + amount;
-        if (quantity <= 0) delete next[variantId];
-        else {
-          if (amount > 0 && !selected?.in_stock) return current;
-          const available = Number.isSafeInteger(selected?.available_quantity)
-            ? Math.min(100, Math.max(0, Number(selected?.available_quantity))) : 100;
-          next[variantId] = Math.min(quantity, available, 100);
+      if (requestedQuantity <= 0) delete current[variantId];
+      else current[variantId] = Math.min(requestedQuantity, maximum, 100);
+
+      const currentPrices: Record<string, number> = {};
+      for (const line of variants) {
+        if (Object.prototype.hasOwnProperty.call(current, line.variant.id)) {
+          currentPrices[line.variant.id] = Number(line.variant.price_minor);
         }
-        return next;
-      });
+      }
+      try {
+        if (Object.keys(current).length) window.localStorage.setItem(cartStorageKey, JSON.stringify(current));
+        else window.localStorage.removeItem(cartStorageKey);
+        if (Object.keys(currentPrices).length) window.localStorage.setItem(cartPriceStorageKey, JSON.stringify(currentPrices));
+        else window.localStorage.removeItem(cartPriceStorageKey);
+        window.localStorage.setItem(activeCartStorageKey, JSON.stringify(currentCartStore));
+      } catch {
+        setError('Your browser could not safely save this cart. Enable site storage and try again.');
+        return;
+      }
+      setCart(current);
       invalidateShippingQuote();
       setError('');
       if (growthCartSessionId) cancelSavedCartRecovery();
