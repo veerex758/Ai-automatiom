@@ -16,7 +16,7 @@ language plpgsql
 stable
 security definer
 set search_path = ''
-as $
+as $storefront$
 declare
   v_workspace_id uuid;
   v_workspace_name text;
@@ -110,7 +110,7 @@ begin
 
   return v_result;
 end;
-$;
+$storefront$;
 
 create or replace function commerce_private.search_commerce_discovery_filtered_by_location(
   p_query text,
