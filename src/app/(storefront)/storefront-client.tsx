@@ -201,8 +201,7 @@ export default function StorefrontClient({ catalog }: Props) {
         window.localStorage.setItem(activeCartMigrationStorageKey, 'true');
       }
 
-      if (active && (active.workspace_slug !== currentCartStore.workspace_slug || active.store_slug !== currentCartStore.store_slug)
-        && hasItems(`commerce-cart:${active.workspace_slug}:${active.store_slug}`)) {
+      if (active && (active.workspace_slug !== currentCartStore.workspace_slug || active.store_slug !== currentCartStore.store_slug)) {
         setActiveCartStore(active);
         setCartSwitchRequired(true);
         setCart({});
@@ -259,18 +258,14 @@ export default function StorefrontClient({ catalog }: Props) {
   useEffect(() => {
     if (!cartLoaded) return;
     const onStorage = (event: StorageEvent) => {
-      if (event.key !== activeCartStorageKey && event.key !== cartStorageKey) return;
+      if (event.key !== activeCartStorageKey && event.key !== cartStorageKey && !event.key?.startsWith('commerce-cart:')) return;
       try {
         const raw = window.localStorage.getItem(activeCartStorageKey);
         const value = raw ? JSON.parse(raw) as unknown : null;
         const active = value && typeof value === 'object' && !Array.isArray(value)
           ? value as { workspace_slug?: unknown; store_slug?: unknown; store_name?: unknown } : null;
         if (active && typeof active.workspace_slug === 'string' && typeof active.store_slug === 'string') {
-          const activeKey = `commerce-cart:${active.workspace_slug}:${active.store_slug}`;
-          const stored = JSON.parse(window.localStorage.getItem(activeKey) ?? 'null') as unknown;
-          const hasItems = Boolean(stored && typeof stored === 'object' && !Array.isArray(stored)
-            && Object.values(stored as Record<string, unknown>).some((quantity) => Number.isInteger(quantity) && Number(quantity) > 0));
-          if ((active.workspace_slug !== currentCartStore.workspace_slug || active.store_slug !== currentCartStore.store_slug) && hasItems) {
+          if ((active.workspace_slug !== currentCartStore.workspace_slug || active.store_slug !== currentCartStore.store_slug)) {
             setActiveCartStore({ workspace_slug: active.workspace_slug, store_slug: active.store_slug,
               ...(typeof active.store_name === 'string' ? { store_name: active.store_name } : {}) });
             setCartSwitchRequired(true);
@@ -600,17 +595,12 @@ export default function StorefrontClient({ catalog }: Props) {
         const pointer = value as { workspace_slug?: unknown; store_slug?: unknown; store_name?: unknown };
         if (typeof pointer.workspace_slug === 'string' && typeof pointer.store_slug === 'string'
           && (pointer.workspace_slug !== currentCartStore.workspace_slug || pointer.store_slug !== currentCartStore.store_slug)) {
-          const savedCart = JSON.parse(window.localStorage.getItem(`commerce-cart:${pointer.workspace_slug}:${pointer.store_slug}`) ?? 'null') as unknown;
-          const hasItems = Boolean(savedCart && typeof savedCart === 'object' && !Array.isArray(savedCart)
-            && Object.values(savedCart as Record<string, unknown>).some((quantity) => Number.isInteger(quantity) && Number(quantity) > 0));
-          if (hasItems) {
-            setActiveCartStore({ workspace_slug: pointer.workspace_slug, store_slug: pointer.store_slug,
-              ...(typeof pointer.store_name === 'string' ? { store_name: pointer.store_name } : {}) });
-            setCartSwitchRequired(true);
-            setCart({});
-            setError('A different store cart became active in another tab. Return to it or clear it before continuing.');
-            return false;
-          }
+          setActiveCartStore({ workspace_slug: pointer.workspace_slug, store_slug: pointer.store_slug,
+            ...(typeof pointer.store_name === 'string' ? { store_name: pointer.store_name } : {}) });
+          setCartSwitchRequired(true);
+          setCart({});
+          setError('A different store cart became active in another tab. Return to it or clear it before continuing.');
+          return false;
         }
       }
       // Write synchronously before updating React state so a second tab cannot
