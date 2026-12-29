@@ -55,7 +55,7 @@ begin
  exception when insufficient_privilege then null;
  end;
 
- select count(*) into v_count from public.commerce_storefront_editor_settings
+ select count(*) into v_count from public.get_commerce_storefront_editor_settings('d9970000-0000-4000-8000-000000000101')
  where id='d9970000-0000-4000-8000-000000000201';
  if v_count <> 0 then raise exception 'Staff can read owner/admin storefront editor settings'; end if;
 
@@ -76,11 +76,11 @@ select set_config('request.jwt.claims','{"sub":"d9970000-0000-4000-8000-00000000
 do $$
 declare v_count integer; v_rows integer;
 begin
- select count(*) into v_count from public.commerce_storefront_editor_settings
+ select count(*) into v_count from public.get_commerce_storefront_editor_settings('d9970000-0000-4000-8000-000000000101')
  where id='d9970000-0000-4000-8000-000000000201';
  if v_count <> 1 then raise exception 'Owner cannot read storefront editor settings view'; end if;
 
- select count(*) into v_count from public.commerce_storefront_editor_settings
+ select count(*) into v_count from public.get_commerce_storefront_editor_settings('d9970000-0000-4000-8000-000000000102')
  where id='d9970000-0000-4000-8000-000000000202';
  if v_count <> 0 then raise exception 'Owner can read another workspace storefront settings'; end if;
 
