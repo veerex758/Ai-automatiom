@@ -4,6 +4,7 @@ import { createCommercePaymentService } from '@/lib/payments/service';
 import { createShipbubbleClient, mapShipbubbleRateAmounts } from '@/lib/logistics/shipbubble';
 import { createCartFingerprint, createDeliveryDestinationFingerprint } from '@/lib/logistics/fingerprints';
 import { normalizeDeliveryLocation } from '@/lib/logistics/location';
+import { NIGERIAN_STATES } from '@/lib/nigeria-states';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -114,26 +115,30 @@ export async function POST(request: Request) {
   const email = typeof body.customer.email === 'string' ? body.customer.email.trim().toLowerCase() : '';
   const phone = typeof body.customer.phone === 'string' ? body.customer.phone.trim() : '';
   const raw = body.delivery_address;
+  const countryCode = typeof raw.country_code === 'string' ? raw.country_code.trim().toUpperCase() : '';
   const address: Address = {
     recipient_name: name,
     phone,
     address_line1: typeof raw.address_line1 === 'string' ? raw.address_line1.trim() : '',
     address_line2: typeof raw.address_line2 === 'string' ? raw.address_line2.trim() : null,
     city: typeof raw.city === 'string' ? raw.city.trim() : '',
-    region: typeof raw.region === 'string' ? raw.region.trim().toUpperCase() : '',
+    region: typeof raw.region === 'string' ? raw.region.trim().toUpperCase().replace(/\\s+/g, ' ') : '',
     postal_code: typeof raw.postal_code === 'string' ? raw.postal_code.trim() : null,
-    country_code: raw.country_code === 'NG' ? 'NG' : 'NG'
+    country_code: 'NG'
   };
 
-  if (name.length < 2 || name.length > 120 || email.length < 5 || email.length > 254
-    || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)
+  if (countryCode !== 'NG'
+    || name.length < 2 || name.length > 120 || email.length < 5 || email.length > 254
+    || !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)
     || phone.length < 7 || phone.length > 40
     || address.address_line1.length < 5 || address.address_line1.length > 180
-    || (address.address_line2 !== null && address.address_line2.length > 120)
+    || /[\\u0000-\\u001f\\u007f]/.test(address.address_line1)
+    || (address.address_line2 !== null && (address.address_line2.length > 120 || /[\\u0000-\\u001f\\u007f]/.test(address.address_line2)))
     || address.city.length < 2 || address.city.length > 80
-    || address.region.length < 2 || address.region.length > 80
+    || /[\\u0000-\\u001f\\u007f]/.test(address.city)
+    || !NIGERIAN_STATES.some(([code]) => code === address.region)
     || (address.postal_code !== null && address.postal_code.length > 16)) {
-    return NextResponse.json({ error: 'Check the delivery contact and Nigerian address.' }, { status: 400 });
+    return NextResponse.json({ error: 'Enter a valid Nigerian delivery address, including a recognised state or FCT.' }, { status: 400 });
   }
 
   let deliveryLocation: ReturnType<typeof normalizeDeliveryLocation> = null;
