@@ -53,7 +53,7 @@ insert into public.commerce_inventory_levels(workspace_id,variant_id,location_id
 values
   ('fa291000-0000-4000-8000-000000000101','fa291000-0000-4000-8000-000000000701','fa291000-0000-4000-8000-000000000401',0,0),
   ('fa291000-0000-4000-8000-000000000101','fa291000-0000-4000-8000-000000000702','fa291000-0000-4000-8000-000000000401',6,0)
-on conflict(workspace_id,variant_id,location_id) do update set quantity_on_hand=excluded.quantity_on_hand,quantity_reserved=excluded.quantity_reserved;
+on conflict(variant_id,location_id) do update set quantity_on_hand=excluded.quantity_on_hand,quantity_reserved=excluded.quantity_reserved;
 
 do $fn$
 declare
