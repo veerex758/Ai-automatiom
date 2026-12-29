@@ -303,10 +303,37 @@ as $fn$
     left join visible_products vp
       on vp.workspace_id=n.workspace_id and vp.category_id=paths.descendant_id
     group by n.category_key,n.parent_key,n.slug,n.name,n.depth
+  ),
+  legacy_category_counts as (
+    select
+      trim(both '-' from regexp_replace(lower(min(btrim(p.category))),'[^a-z0-9]+','-','g'))||'::'||lower(min(btrim(p.category))) as category_key,
+      null::text as parent_key,
+      trim(both '-' from regexp_replace(lower(min(btrim(p.category))),'[^a-z0-9]+','-','g')) as slug,
+      min(btrim(p.category)) as name,
+      0::integer as depth,
+      count(distinct p.id)::integer as product_count
+    from public.commerce_products p
+    join public.commerce_stores s on s.workspace_id=p.workspace_id and s.status='active' and s.discovery_enabled
+    join public.commerce_sales_channels ch on ch.workspace_id=p.workspace_id and ch.kind='online_store' and ch.status='active'
+    where p.status='active' and p.category_id is null and nullif(btrim(p.category),'') is not null
+      and (s.discovery_show_unavailable or exists (
+        select 1
+        from public.commerce_product_variants v
+        join public.commerce_inventory_levels il on il.workspace_id=v.workspace_id and il.variant_id=v.id
+        where v.workspace_id=p.workspace_id and v.product_id=p.id
+          and il.quantity_on_hand-il.quantity_reserved>0
+      ))
+    group by lower(btrim(p.category))
+  ),
+  all_category_counts as (
+    select category_key,parent_key,slug,name,depth,product_count from aggregate_counts
+    union all
+    select category_key,parent_key,slug,name,depth,product_count from legacy_category_counts
   )
-  select category_key,parent_key,slug,name,depth,product_count
-  from aggregate_counts
-  where product_count>0
+  select category_key,parent_key,slug,name,depth,sum(product_count)::integer as product_count
+  from all_category_counts
+  group by category_key,parent_key,slug,name,depth
+  having sum(product_count)>0
   order by depth,coalesce(parent_key,''),name,category_key
   limit greatest(1,least(coalesce(p_limit,120),200));
 $fn$;
