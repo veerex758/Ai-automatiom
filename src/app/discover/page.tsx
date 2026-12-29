@@ -28,7 +28,7 @@ export default async function DiscoverPage({ searchParams }: Props) {
   const city = (params.city ?? '').trim().slice(0,80);
   const requestedRegion = (params.region ?? '').trim().toUpperCase();
   const region = NIGERIAN_STATES.find(([code]) => code === requestedRegion)?.[0] ?? '';
-  const parsePrice = (value?: string) => value && /^\\d{1,9}(?:\\.\\d{1,2})?$/.test(value.trim()) && Number.isFinite(Number(value)) ? Math.round(Number(value) * 100) : null;
+  const parsePrice = (value?: string) => value && /^\d{1,9}(?:\.\d{1,2})?$/.test(value.trim()) && Number.isFinite(Number(value)) ? Math.round(Number(value) * 100) : null;
   const minPrice = parsePrice(params.min_price);
   const maxPrice = parsePrice(params.max_price);
   const minPriceText = minPrice === null ? '' : (minPrice / 100).toFixed(2);
