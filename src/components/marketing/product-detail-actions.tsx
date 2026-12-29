@@ -18,8 +18,21 @@ export default function ProductDetailActions(props: Props) {
   const storePath = `/s/${encodeURIComponent(props.workspaceSlug)}/${encodeURIComponent(props.storeSlug)}`;
   const activeCartStorageKey = 'commerce-active-cart-v1';
 
-  function addToCart(confirmStoreSwitch = false) {
+  async function withActiveCartLock<T>(operation: () => T | Promise<T>): Promise<T> {
+    type CartLockManager = {
+      request<R>(name: string, options: { mode: 'exclusive' }, callback: () => R | Promise<R>): Promise<R>;
+    };
+    const lockManager = typeof navigator !== 'undefined'
+      ? (navigator as Navigator & { locks?: CartLockManager }).locks
+      : undefined;
+    return lockManager?.request
+      ? lockManager.request(activeCartStorageKey, { mode: 'exclusive' }, operation)
+      : operation();
+  }
+
+  async function addToCart(confirmStoreSwitch = false) {
     if (!selected?.in_stock) return;
+    await withActiveCartLock(() => {
     try {
       const key = `commerce-cart:${props.workspaceSlug}:${props.storeSlug}`;
       const pointer = JSON.parse(window.localStorage.getItem(activeCartStorageKey) ?? 'null') as {
@@ -46,7 +59,14 @@ export default function ProductDetailActions(props: Props) {
       const raw = window.localStorage.getItem(key);
       const current = raw ? JSON.parse(raw) as Record<string, number> : {};
       const quantity = Number(current[selected.id] ?? 0);
-      current[selected.id] = Math.min(100, (Number.isInteger(quantity) && quantity > 0 ? quantity : 0) + 1);
+      const currentQuantity = Number.isInteger(quantity) && quantity > 0 ? quantity : 0;
+      const maximum = Number.isSafeInteger(selected.available_quantity)
+        ? Math.min(100, Math.max(0, Number(selected.available_quantity))) : 100;
+      if (currentQuantity + 1 > maximum) {
+        setMessage(`Only ${maximum} unit${maximum === 1 ? '' : 's'} of this option are currently available.`);
+        return;
+      }
+      current[selected.id] = Math.min(maximum, currentQuantity + 1);
       window.localStorage.setItem(key, JSON.stringify(current));
       window.localStorage.setItem(activeCartStorageKey, JSON.stringify({
         workspace_slug: props.workspaceSlug, store_slug: props.storeSlug, store_name: props.storeName
@@ -77,6 +97,7 @@ export default function ProductDetailActions(props: Props) {
     } catch {
       setMessage('Your browser could not save this cart. Open the store and add the item there.');
     }
+    });
   }
 
   return (
