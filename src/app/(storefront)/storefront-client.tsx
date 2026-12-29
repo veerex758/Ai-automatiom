@@ -97,6 +97,8 @@ export default function StorefrontClient({ catalog }: Props) {
   const storefrontAssetUrl = (assetId: string) => '/api/storefront/brand-media/' + encodeURIComponent(catalog.workspace.slug) + '/' + encodeURIComponent(catalog.store.slug) + '/' + encodeURIComponent(assetId);
   const [cart, setCart] = useState<Record<string, number>>({});
   const [cartLoaded, setCartLoaded] = useState(false);
+  const [cartSwitchRequired, setCartSwitchRequired] = useState(false);
+  const [activeCartStore, setActiveCartStore] = useState<{ workspace_slug: string; store_slug: string; store_name?: string } | null>(null);
   const [searchTerm, setSearchTerm] = useState('');
   const [activeCategory, setActiveCategory] = useState('');
   const [activeCollection, setActiveCollection] = useState('');
@@ -140,6 +142,8 @@ export default function StorefrontClient({ catalog }: Props) {
     );
   }, [catalog.products]);
 
+  const activeCartStorageKey = 'commerce-active-cart-v1';
+  const currentCartStore = { workspace_slug: catalog.workspace.slug, store_slug: catalog.store.slug, store_name: catalog.store.name };
   const cartStorageKey = `commerce-cart:${catalog.workspace.slug}:${catalog.store.slug}`;
   const growthCartSessionStorageKey = `commerce-growth-cart-id:${catalog.workspace.slug}:${catalog.store.slug}`;
   const growthCartRecoveryTokenStorageKey = `commerce-growth-cart-token:${catalog.workspace.slug}:${catalog.store.slug}`;
@@ -147,36 +151,101 @@ export default function StorefrontClient({ catalog }: Props) {
 
   useEffect(() => {
     try {
-      const raw = window.localStorage.getItem(cartStorageKey);
-      if (raw) {
-        const parsed: unknown = JSON.parse(raw);
-        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
-          const available = new Set(variants.filter(({ variant }) => variant.in_stock).map(({ variant }) => variant.id));
-          const restored: Record<string, number> = {};
-          for (const [variantId, quantity] of Object.entries(parsed)) {
-            if (available.has(variantId) && Number.isInteger(quantity) && Number(quantity) > 0) {
-              restored[variantId] = Math.min(Number(quantity), 100);
-            }
+      const hasItems = (key: string) => {
+        try {
+          const value: unknown = JSON.parse(window.localStorage.getItem(key) ?? 'null');
+          return Boolean(value && typeof value === 'object' && !Array.isArray(value)
+            && Object.values(value as Record<string, unknown>).some((quantity) => Number.isInteger(quantity) && Number(quantity) > 0));
+        } catch { return false; }
+      };
+      let active: { workspace_slug: string; store_slug: string; store_name?: string } | null = null;
+      try {
+        const saved = JSON.parse(window.localStorage.getItem(activeCartStorageKey) ?? 'null') as unknown;
+        if (saved && typeof saved === 'object' && !Array.isArray(saved)) {
+          const value = saved as Record<string, unknown>;
+          if (typeof value.workspace_slug === 'string' && typeof value.store_slug === 'string') {
+            active = { workspace_slug: value.workspace_slug, store_slug: value.store_slug,
+              ...(typeof value.store_name === 'string' ? { store_name: value.store_name } : {}) };
           }
-          setCart(restored);
+        }
+      } catch { active = null; }
+
+      // Migrate older per-store carts into a single active-cart pointer. This
+      // preserves an existing cart rather than silently discarding it.
+      if (!active) {
+        const legacyKeys: string[] = [];
+        for (let index = 0; index < window.localStorage.length; index++) {
+          const key = window.localStorage.key(index);
+          if (key?.startsWith('commerce-cart:') && hasItems(key)) legacyKeys.push(key);
+        }
+        legacyKeys.sort();
+        const currentHasItems = hasItems(cartStorageKey);
+        const chosen = currentHasItems ? cartStorageKey : legacyKeys[0];
+        if (chosen) {
+          const parts = chosen.slice('commerce-cart:'.length).split(':');
+          if (parts.length === 2 && parts.every(Boolean)) {
+            active = { workspace_slug: parts[0], store_slug: parts[1],
+              ...(parts[0] === currentCartStore.workspace_slug && parts[1] === currentCartStore.store_slug
+                ? { store_name: currentCartStore.store_name } : {}) };
+            window.localStorage.setItem(activeCartStorageKey, JSON.stringify(active));
+          }
+        }
+      }
+
+      if (active && (active.workspace_slug !== currentCartStore.workspace_slug || active.store_slug !== currentCartStore.store_slug)
+        && hasItems(`commerce-cart:${active.workspace_slug}:${active.store_slug}`)) {
+        setActiveCartStore(active);
+        setCartSwitchRequired(true);
+        setCart({});
+      } else {
+        setActiveCartStore(currentCartStore);
+        setCartSwitchRequired(false);
+        const raw = window.localStorage.getItem(cartStorageKey);
+        if (raw) {
+          const parsed: unknown = JSON.parse(raw);
+          if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+            const available = new Set(variants.filter(({ variant }) => variant.in_stock).map(({ variant }) => variant.id));
+            const restored: Record<string, number> = {};
+            for (const [variantId, quantity] of Object.entries(parsed)) {
+              if (available.has(variantId) && Number.isInteger(quantity) && Number(quantity) > 0) {
+                restored[variantId] = Math.min(Number(quantity), 100);
+              }
+            }
+            setCart(restored);
+          }
+        }
+        if (Object.keys(JSON.parse(raw ?? 'null') ?? {}).length) {
+          window.localStorage.setItem(activeCartStorageKey, JSON.stringify(currentCartStore));
+        } else if (active && active.workspace_slug === currentCartStore.workspace_slug && active.store_slug === currentCartStore.store_slug) {
+          window.localStorage.setItem(activeCartStorageKey, JSON.stringify(currentCartStore));
         }
       }
     } catch {
-      // Storage may be unavailable or contain invalid JSON; the cart remains usable in memory.
+      // Storage may be unavailable or contain invalid JSON; the in-memory cart remains usable.
     } finally {
       setCartLoaded(true);
     }
-  }, [cartStorageKey, variants]);
+  }, [activeCartStorageKey, cartStorageKey, currentCartStore.workspace_slug, currentCartStore.store_slug, currentCartStore.store_name, variants]);
 
   useEffect(() => {
-    if (!cartLoaded) return;
+    if (!cartLoaded || cartSwitchRequired) return;
     try {
-      if (Object.keys(cart).length) window.localStorage.setItem(cartStorageKey, JSON.stringify(cart));
-      else window.localStorage.removeItem(cartStorageKey);
+      if (Object.keys(cart).length) {
+        window.localStorage.setItem(cartStorageKey, JSON.stringify(cart));
+        window.localStorage.setItem(activeCartStorageKey, JSON.stringify(currentCartStore));
+        setActiveCartStore(currentCartStore);
+      } else {
+        window.localStorage.removeItem(cartStorageKey);
+        const saved = JSON.parse(window.localStorage.getItem(activeCartStorageKey) ?? 'null') as { workspace_slug?: string; store_slug?: string } | null;
+        if (saved?.workspace_slug === currentCartStore.workspace_slug && saved?.store_slug === currentCartStore.store_slug) {
+          window.localStorage.removeItem(activeCartStorageKey);
+          setActiveCartStore(null);
+        }
+      }
     } catch {
       // A blocked or full browser storage quota must not block shopping or checkout.
     }
-  }, [cart, cartLoaded, cartStorageKey]);
+  }, [activeCartStorageKey, cart, cartLoaded, cartStorageKey, cartSwitchRequired, currentCartStore.workspace_slug, currentCartStore.store_slug, currentCartStore.store_name]);
   useEffect(() => {
     try {
       const key=`commerce-referral-code:${catalog.workspace.slug}:${catalog.store.slug}`;
@@ -193,7 +262,7 @@ export default function StorefrontClient({ catalog }: Props) {
   },[catalog.workspace.slug,catalog.store.slug]);
 
   useEffect(() => {
-    if (!cartLoaded) return;
+    if (!cartLoaded || cartSwitchRequired) return;
     let active = true;
     const cleanRecoveryParameter = () => {
       const url = new URL(window.location.href);
@@ -258,7 +327,7 @@ export default function StorefrontClient({ catalog }: Props) {
       if (active) setCartRecoveryMessage('Cart recovery is temporarily unavailable. Please retry the link.');
     });
     return () => { active = false; };
-  }, [cartLoaded, growthCartSessionStorageKey, growthCartRecoveryTokenStorageKey, growthCartSourceSessionStorageKey, variants]);
+  }, [cartLoaded, cartSwitchRequired, growthCartSessionStorageKey, growthCartRecoveryTokenStorageKey, growthCartSourceSessionStorageKey, variants]);
 
   const categories = useMemo(() => Array.from(new Set(
     catalog.products.map((product) => product.category?.trim()).filter((value): value is string => Boolean(value))
@@ -378,7 +447,50 @@ export default function StorefrontClient({ catalog }: Props) {
     }
   }
 
+  function clearPreviousCartAndSwitch() {
+    const previous = activeCartStore;
+    if (previous) {
+      const oldIdKey = `commerce-growth-cart-id:${previous.workspace_slug}:${previous.store_slug}`;
+      const oldTokenKey = `commerce-growth-cart-token:${previous.workspace_slug}:${previous.store_slug}`;
+      const oldId = window.sessionStorage.getItem(oldIdKey);
+      const oldToken = window.sessionStorage.getItem(oldTokenKey);
+      if (oldId && oldToken) {
+        void fetch('/api/growth/cart-sessions/cancel', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' }, cache: 'no-store',
+          body: JSON.stringify({ cart_session_id: oldId, recovery_token: oldToken })
+        }).catch(() => undefined);
+      }
+    }
+    try {
+      for (let index = window.localStorage.length - 1; index >= 0; index--) {
+        const key = window.localStorage.key(index);
+        if (key?.startsWith('commerce-cart:')) window.localStorage.removeItem(key);
+      }
+      for (let index = window.sessionStorage.length - 1; index >= 0; index--) {
+        const key = window.sessionStorage.key(index);
+        if (key?.startsWith('commerce-growth-cart-')) window.sessionStorage.removeItem(key);
+      }
+      window.localStorage.setItem(activeCartStorageKey, JSON.stringify(currentCartStore));
+    } catch {
+      setError('Your browser could not switch carts safely. Please enable site storage and try again.');
+      return;
+    }
+    setCart({});
+    setActiveCartStore(currentCartStore);
+    setCartSwitchRequired(false);
+    setGrowthCartSessionId('');
+    setGrowthCartRecoveryToken('');
+    setGrowthCartSourceSessionId('');
+    setCouponApplied(false);
+    setCouponDiscountMinor(0);
+    setCouponMessage('');
+    setIdempotencyKey('');
+    invalidateShippingQuote();
+    setError('Your previous store cart was cleared. You can now shop this store.');
+  }
+
   function changeQuantity(variantId: string, amount: number) {
+    if (cartSwitchRequired) return;
     setCart((current) => {
       const next = { ...current };
       const quantity = (next[variantId] ?? 0) + amount;
@@ -697,6 +809,17 @@ export default function StorefrontClient({ catalog }: Props) {
   return (
     <>
     <StorefrontVitals />
+    {cartSwitchRequired && activeCartStore ? (
+      <section className="surface-card notice-info" role="alertdialog" aria-labelledby="storefront-cart-switch-title" aria-describedby="storefront-cart-switch-description">
+        <p className="eyebrow">ONE STORE PER CART</p>
+        <h2 id="storefront-cart-switch-title">You already have a cart from another store.</h2>
+        <p id="storefront-cart-switch-description">Your current cart belongs to {activeCartStore.store_name || `${activeCartStore.workspace_slug}/${activeCartStore.store_slug}`}. A checkout cannot combine products from different merchants. Return to that cart or clear it before shopping this store.</p>
+        <div className="form-row">
+          <a className="secondary-button" href={`/s/${encodeURIComponent(activeCartStore.workspace_slug)}/${encodeURIComponent(activeCartStore.store_slug)}`}>Return to your existing cart</a>
+          <button type="button" className="primary-button" onClick={clearPreviousCartAndSwitch}>Clear previous cart and switch stores</button>
+        </div>
+      </section>
+    ) : null}
     <StorefrontRenderer
       workspace={catalog.workspace}
       store={catalog.store}
