@@ -62,7 +62,7 @@ export default async function CategoryPage({params,searchParams}:Props){
     return '/discover'+(suffix?'?'+suffix:'');
   })();
   if(!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(categorySlug))notFound();
-  const parsePrice=(value?:string)=>value&&/^\\d{1,9}(?:\\.\\d{1,2})?$/.test(value.trim())&&Number.isFinite(Number(value))?Math.round(Number(value)*100):null;
+  const parsePrice=(value?:string)=>value&&/^\d{1,9}(?:\.\d{1,2})?$/.test(value.trim())&&Number.isFinite(Number(value))?Math.round(Number(value)*100):null;
   const minPrice=parsePrice(query.min_price);
   const maxPrice=parsePrice(query.max_price);
   const minPriceText=minPrice===null?'':(minPrice/100).toFixed(2);
