@@ -105,4 +105,31 @@ begin
 end;
 $$;
 
+
+-- SECURITY DEFINER trigger functions must continue to execute through their
+-- installed trigger binding even though API roles no longer have direct
+-- EXECUTE grants on those trigger-only functions.
+set local role service_role;
+insert into public.commerce_workspaces(id,name,slug,created_by,default_currency)
+values ('d9950000-0000-4000-8000-000000000103','Trigger Privilege Workspace','trigger-privilege-workspace',
+        'd9950000-0000-4000-8000-000000000001','NGN');
+
+do $
+begin
+ if not exists (
+   select 1 from public.commerce_chart_of_accounts
+   where workspace_id='d9950000-0000-4000-8000-000000000103' and code='1000'
+ ) then raise exception 'Chart-of-accounts seed trigger failed after direct EXECUTE revoke'; end if;
+ if not exists (
+   select 1 from public.commerce_automation_schedules
+   where workspace_id='d9950000-0000-4000-8000-000000000103'
+ ) then raise exception 'Automation schedule seed trigger failed after direct EXECUTE revoke'; end if;
+ if not exists (
+   select 1 from public.commerce_integrations
+   where workspace_id='d9950000-0000-4000-8000-000000000103' and provider='paystack'
+ ) then raise exception 'Integration seed trigger failed after direct EXECUTE revoke'; end if;
+end;
+$;
+reset role;
+
 rollback;
