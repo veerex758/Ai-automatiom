@@ -47,7 +47,7 @@ export default function ProductDetailActions(props: Props) {
       if (switchingStores && confirmStoreSwitch) {
         for (let index = window.localStorage.length - 1; index >= 0; index--) {
           const savedKey = window.localStorage.key(index);
-          if (savedKey?.startsWith('commerce-cart:')) window.localStorage.removeItem(savedKey);
+          if (savedKey?.startsWith('commerce-cart:') || savedKey?.startsWith('commerce-cart-prices:')) window.localStorage.removeItem(savedKey);
         }
         for (let index = window.sessionStorage.length - 1; index >= 0; index--) {
           const savedKey = window.sessionStorage.key(index);
