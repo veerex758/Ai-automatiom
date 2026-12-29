@@ -6,6 +6,7 @@ import { isCommercePaymentWorkerEnabled } from '@/lib/payments/config';
 import { createCommerceProviderReference } from '@/lib/payments/references';
 import { createCartFingerprint, createDeliveryDestinationFingerprint } from '@/lib/logistics/fingerprints';
 import { normalizeDeliveryLocation } from '@/lib/logistics/location';
+import { NIGERIAN_STATES } from '@/lib/nigeria-states';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -126,7 +127,7 @@ export async function POST(request: Request) {
     address_line1: typeof rawAddress.address_line1 === 'string' ? rawAddress.address_line1.trim() : '',
     address_line2: typeof rawAddress.address_line2 === 'string' ? rawAddress.address_line2.trim() : null,
     city: typeof rawAddress.city === 'string' ? rawAddress.city.trim() : '',
-    region: typeof rawAddress.region === 'string' ? rawAddress.region.trim() : '',
+    region: typeof rawAddress.region === 'string' ? rawAddress.region.trim().toUpperCase().replace(/\\s+/g, ' ') : '',
     postal_code: typeof rawAddress.postal_code === 'string' ? rawAddress.postal_code.trim() : null,
     // The raw field is validated below; the fingerprint helper accepts NG only.
     country_code: 'NG' as const
@@ -144,7 +145,10 @@ export async function POST(request: Request) {
     || deliveryAddress.address_line1.length < 5 || deliveryAddress.address_line1.length > 180
     || (deliveryAddress.address_line2 !== null && deliveryAddress.address_line2.length > 120)
     || deliveryAddress.city.length < 2 || deliveryAddress.city.length > 80
-    || deliveryAddress.region.length < 2 || deliveryAddress.region.length > 80
+    || !NIGERIAN_STATES.some(([code]) => code === deliveryAddress.region)
+    || /[\\u0000-\\u001f\\u007f]/.test(deliveryAddress.address_line1)
+    || (deliveryAddress.address_line2 !== null && /[\\u0000-\\u001f\\u007f]/.test(deliveryAddress.address_line2))
+    || /[\\u0000-\\u001f\\u007f]/.test(deliveryAddress.city)
     || (deliveryAddress.postal_code !== null && deliveryAddress.postal_code.length > 16)
     || !countryIsNigeria
     || (couponCode !== null && !/^[A-Z0-9_-]{3,32}$/.test(couponCode))
@@ -158,13 +162,14 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: 'Check your contact details, delivery address and cart items.' }, { status: 400 });
   }
 
-  const validatedItems: Array<{ variant_id: string; quantity: number }> = [];
+  const validatedItems: Array<{ variant_id: string; quantity: number; expected_price_minor: number }> = [];
   for (const item of items) {
     if (!isRecord(item) || !validUuid(item.variant_id)
-      || !Number.isInteger(item.quantity) || Number(item.quantity) < 1 || Number(item.quantity) > 100) {
+      || !Number.isInteger(item.quantity) || Number(item.quantity) < 1 || Number(item.quantity) > 100
+      || !Number.isSafeInteger(item.expected_price_minor) || Number(item.expected_price_minor) < 0) {
       return NextResponse.json({ error: 'One or more cart items are invalid.' }, { status: 400 });
     }
-    validatedItems.push({ variant_id: item.variant_id, quantity: Number(item.quantity) });
+    validatedItems.push({ variant_id: item.variant_id, quantity: Number(item.quantity), expected_price_minor: Number(item.expected_price_minor) });
   }
 
   const forwardedIp = request.headers.get('x-real-ip')
@@ -225,6 +230,9 @@ export async function POST(request: Request) {
       if (error.code === '23514') {
         return NextResponse.json({ error: 'Some items are no longer available. Update your cart and try again.' }, { status: 409 });
       }
+      if (error.code === 'P0001' && (error.message ?? '').includes('price_changed')) {
+        return NextResponse.json({ error: 'A product price changed. Review your cart and request a fresh delivery quote.' }, { status: 409 });
+      }
       if (error.code === 'P0002') {
         return NextResponse.json({ error: 'This storefront is not accepting orders right now.' }, { status: 404 });
       }
@@ -252,7 +260,7 @@ export async function POST(request: Request) {
     }
     if (order.error === 'shipping_quote_unavailable' || order.error === 'shipping_quote_already_used'
       || order.error === 'shipping_quote_expired_or_changed' || order.error === 'shipping_courier_invalid'
-      || order.error === 'shipping_quote_mismatch') {
+      || order.error === 'shipping_quote_mismatch' || order.error === 'price_changed') {
       await releaseCouponReservation();
       return NextResponse.json(
         { error: 'Your delivery quote expired or changed. Request fresh courier rates and try again.' },
