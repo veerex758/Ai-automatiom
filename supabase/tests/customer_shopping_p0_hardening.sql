@@ -184,6 +184,25 @@ begin
   if v_public is null or coalesce((v_public->'product'->'variants'->0->>'in_stock')::boolean,true) is not false then
     raise exception 'Public product detail did not expose the approved unavailable status';
   end if;
+
+  select commerce_private.get_public_variant_available_quantity(
+    'fa291000-0000-4000-8000-000000000101',
+    'fa291000-0000-4000-8000-000000000702'
+  ) into v_count;
+  if v_count<>6 then raise exception 'Shared public stock projection returned an incorrect in-stock quantity'; end if;
+
+  v_result:=public.get_commerce_storefront('p0-shopping-test','main');
+  if v_result is null then raise exception 'Public storefront projection was not returned'; end if;
+  select (variant.value->>'available_quantity')::integer into v_count
+  from jsonb_array_elements(v_result->'products') product(value)
+  cross join jsonb_array_elements(product.value->'variants') variant(value)
+  where variant.value->>'id'='fa291000-0000-4000-8000-000000000702';
+  if v_count<>6 then raise exception 'Public storefront omitted live available quantity'; end if;
+  if not (select product.value ? 'category_id' and product.value ? 'tags'
+    from jsonb_array_elements(v_result->'products') product(value)
+    where product.value->>'id'='fa291000-0000-4000-8000-000000000602') then
+    raise exception 'Public storefront lost the category/tag product metadata';
+  end if;
 end;
 $fn$;
 
