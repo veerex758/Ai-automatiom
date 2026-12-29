@@ -6,7 +6,7 @@ concurrency:
 on:
   workflow_dispatch:
   push:
-    branches: [main, fix/restrict-order-address-read-roles, feat/commerce-foundation]
+    branches: [main, fix/restrict-order-address-read-roles, feat/commerce-foundation, integration/commerce-growth-release-stack]
   pull_request:
 
 permissions:
