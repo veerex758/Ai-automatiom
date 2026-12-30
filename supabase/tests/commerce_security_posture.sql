@@ -65,6 +65,17 @@ begin
 
   if not exists (
     select 1 from pg_policies
+    where schemaname='public'
+      and tablename='commerce_workspace_members'
+      and policyname='staff managers can read workspace member directory'
+      and cmd='SELECT'
+      and qual ilike '%staff.read%'
+  ) then
+    raise exception 'Security gate: staff directory must be guarded by the explicit staff.read permission';
+  end if;
+
+  if not exists (
+    select 1 from pg_policies
     where schemaname='public' and tablename='commerce_customers'
       and policyname='CRM roles read customer profiles' and cmd='SELECT'
   ) or not exists (
