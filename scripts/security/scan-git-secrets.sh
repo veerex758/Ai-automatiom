@@ -24,7 +24,7 @@ elif [[ "${GITHUB_EVENT_NAME:-}" == "push" ]]; then
 fi
 
 echo "Scanning Git history with Gitleaks (redacted output; secrets are never printed)."
-docker run --rm \
+docker run --rm --user "$(id -u):$(id -g)" --env HOME=/tmp \
   --volume "$GITHUB_WORKSPACE:/repo:ro" \
   --workdir /repo \
   "$image" git \
