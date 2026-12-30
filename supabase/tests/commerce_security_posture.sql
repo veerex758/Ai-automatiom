@@ -69,6 +69,22 @@ begin
     raise exception 'Security gate: explicit CRM, audit, order and finance read policies are required';
   end if;
 
+  -- New Auth users must receive a permanent public account ID through the
+  -- installed Auth trigger; the trigger function itself is never an API RPC.
+  v_function := to_regprocedure('commerce_private.create_account_id_for_auth_user()');
+  if v_function is null
+    or not exists (
+      select 1 from pg_trigger t
+      where t.tgrelid='auth.users'::regclass
+        and t.tgname='commerce_create_account_id_after_signup'
+        and not t.tgisinternal
+    )
+    or has_function_privilege('anon',v_function,'EXECUTE')
+    or has_function_privilege('authenticated',v_function,'EXECUTE')
+    or has_function_privilege('service_role',v_function,'EXECUTE') then
+    raise exception 'Security gate: public account ID signup trigger must exist without direct API/service execution';
+  end if;
+
   -- Trigger functions are executed by trigger bindings, not directly by API roles.
   if exists (
     select 1
