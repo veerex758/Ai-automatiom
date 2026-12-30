@@ -317,7 +317,7 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
             && rect.width > 0
             && rect.height > 0;
         };
-        const main = document.querySelector('#merchant-main');
+        const main = document.querySelector<HTMLElement>('#merchant-main');
         const content = main?.getBoundingClientRect();
         const sidebar = document.querySelector('.sidebar');
         const heading = main?.querySelector('h1');
