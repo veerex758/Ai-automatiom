@@ -53,8 +53,10 @@ begin
    or not has_function_privilege('authenticated','public.get_guest_commerce_order_status(text)'::regprocedure,'EXECUTE') then
    raise exception 'Opaque-token guest order status lookup must remain available';
  end if;
- if not has_function_privilege('anon','public.consume_commerce_shipping_quote_rate_limit(text)'::regprocedure,'EXECUTE') then
-   raise exception 'Anonymous shipping-quote rate limiting RPC was unintentionally disabled';
+ if has_function_privilege('anon','public.consume_commerce_shipping_quote_rate_limit(text)'::regprocedure,'EXECUTE')
+   or has_function_privilege('authenticated','public.consume_commerce_shipping_quote_rate_limit(text)'::regprocedure,'EXECUTE')
+   or not has_function_privilege('service_role','public.consume_commerce_shipping_quote_rate_limit(text)'::regprocedure,'EXECUTE') then
+   raise exception 'Shipping-quote rate limiting RPC must remain service-role-only';
  end if;
 end;
 $$;
