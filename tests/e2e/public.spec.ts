@@ -132,3 +132,82 @@ test('developer API and operational agent reject unauthenticated requests', asyn
   const approvals = await request.get('/api/merchant/agent-approvals');
   expect(approvals.status()).toBe(commerceAuthConfigured ? 401 : 503);
 });
+
+
+test('public marketing, sign-in and sign-up surfaces meet the Commerce visual standard', async ({ page, isMobile }, testInfo) => {
+  const routes = ['/', '/login', '/signup'];
+  const audit: Array<Record<string, unknown>> = [];
+  const errors: string[] = [];
+  page.on('pageerror', (error) => errors.push(error.message.slice(0, 300)));
+  page.on('console', (message) => {
+    if (message.type() === 'error') errors.push(message.text().slice(0, 300));
+  });
+
+  for (const route of routes) {
+    const response = await page.goto(route, { waitUntil: 'domcontentloaded' });
+    expect(response?.status(), route + ' should load successfully').toBeLessThan(400);
+    await expect(page.locator('h1')).toHaveCount(1);
+    await expect(page.locator('h1')).toBeVisible();
+
+    const result = await page.evaluate(() => {
+      const heading = document.querySelector<HTMLElement>('h1');
+      const controls = Array.from(document.querySelectorAll(
+        'a[href], button, input:not([type="hidden"]), select, textarea'
+      )).filter((element) => {
+        const rect = element.getBoundingClientRect();
+        const style = getComputedStyle(element);
+        return rect.width > 0 && rect.height > 0
+          && style.display !== 'none' && style.visibility !== 'hidden';
+      }).filter((element) => {
+        const ariaLabel = element.getAttribute('aria-label');
+        const labelledBy = element.getAttribute('aria-labelledby');
+        const title = element.getAttribute('title');
+        const text = (element.textContent ?? '').replace(/\s+/g, ' ').trim();
+        const value = element instanceof HTMLInputElement ? element.value : '';
+        const labels = 'labels' in element ? (element as HTMLInputElement).labels?.length ?? 0 : 0;
+        return !ariaLabel?.trim() && !labelledBy?.trim() && !title?.trim()
+          && !text && !value.trim() && !labels;
+      }).map((element) => element.tagName.toLowerCase() + ':' + element.outerHTML.slice(0, 100));
+      const text = (document.body.innerText ?? '').replace(/\s+/g, ' ').trim();
+      const unresolved = text.match(/\b(?:undefined|null|NaN|TODO|lorem ipsum|click here)\b/gi) ?? [];
+      const duplicateIds = Array.from(document.querySelectorAll('[id]'))
+        .map((element) => element.id)
+        .filter((id, index, ids) => ids.indexOf(id) !== index);
+      const box = heading?.getBoundingClientRect();
+      return {
+        heading: heading?.textContent?.replace(/\s+/g, ' ').trim() ?? '',
+        font: heading ? getComputedStyle(heading).fontFamily : '',
+        fontSize: heading ? parseFloat(getComputedStyle(heading).fontSize) : 0,
+        scrollWidth: document.documentElement.scrollWidth,
+        viewportWidth: document.documentElement.clientWidth,
+        headingLeft: box?.left ?? -1,
+        headingRight: box?.right ?? -1,
+        unnamedControls: controls,
+        unresolved,
+        duplicateIds
+      };
+    });
+
+    expect(result.heading, route + ' should have meaningful copy').not.toBe('');
+    expect(result.font.toLowerCase(), route + ' should use Inter for headings').toContain('inter');
+    expect(result.fontSize, route + ' heading size should be comfortably readable').toBeGreaterThanOrEqual(24);
+    expect(result.scrollWidth, route + ' should not overflow horizontally').toBeLessThanOrEqual(result.viewportWidth + 1);
+    expect(result.headingLeft, route + ' heading should remain inside the viewport').toBeGreaterThanOrEqual(0);
+    expect(result.headingRight, route + ' heading should remain inside the viewport').toBeLessThanOrEqual(result.viewportWidth + 1);
+    expect(result.unnamedControls, route + ' controls and links need accessible names').toEqual([]);
+    expect(result.unresolved, route + ' should not show placeholder or unresolved copy').toEqual([]);
+    expect(result.duplicateIds, route + ' should not repeat element ids').toEqual([]);
+
+    audit.push({ route, ...result });
+    await testInfo.attach('public-' + route.replace(/^\//, '') + (isMobile ? '-mobile' : '-desktop') + '.png', {
+      body: await page.screenshot({ fullPage: true, animations: 'disabled' }),
+      contentType: 'image/png'
+    });
+  }
+
+  expect(errors, 'public and authentication pages should not throw browser runtime errors').toEqual([]);
+  await testInfo.attach('commerce-public-ui-audit.json', {
+    body: JSON.stringify({ viewport: page.viewportSize(), isMobile, routes: audit }, null, 2),
+    contentType: 'application/json'
+  });
+});
