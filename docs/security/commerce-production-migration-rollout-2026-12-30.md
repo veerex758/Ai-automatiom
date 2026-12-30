@@ -69,9 +69,16 @@ The rehearsal ledger still lacks three original migration filenames because thei
 2. `20261223112000_commerce_staff_permissions_and_purchasing_access.sql`
 3. `20261226110000_commerce_multiple_business_workspaces.sql`
 
-Do **not** replay those three original files over the current role model. Their required behavior is represented by `20261230160000_commerce_role_compatibility_workflows.sql`, which preserves the expanded operational/custom-role system while restoring scoped cashier POS, multi-business membership/invitations and purchasing payment-account selection. The compatibility behavior is covered by cashier, invitation and a new multi-business/purchasing regression.
+Do **not** replay those three original files over the current role model. Their required behavior is represented by a reviewed compatibility stack:
 
-The other original missing rehearsal migrations were applied in dependency order and recorded normally. Rehearsal has 101 migration rows after these changes. The three superseded entries were not forged into migration history.
+- `20261230160000_commerce_role_compatibility_workflows.sql` preserves the expanded operational/custom-role model while restoring scoped cashier POS, multi-business creation/invitations and purchasing payment-account selection.
+- `20261230162000_commerce_cashier_admin_surface_privacy.sql` and `20261230163000_commerce_customer_rpc_permission_guard.sql` constrain cashier administration and the CRM customer-upsert path.
+- `20261230169000_commerce_staff_directory_permission_policy.sql` restores workspace-directory reads only to users with the explicit `staff.read` permission; the regression verifies cross-workspace denial and no implicit directory access for purchasing managers.
+- The handoff, account-ID trigger/ACL, legacy policy and rate-limit migrations preserve the security boundaries exercised by the focused suite.
+
+These compatibility paths are covered by cashier, invitation, purchasing, account-ID, staff-directory and multi-business regression tests. The three original history entries were not forged or marked as applied.
+
+The other original missing rehearsal migrations were applied in dependency order and recorded normally. The current rehearsal ledger has 108 migration rows.
 
 ## Production candidate migration set
 
