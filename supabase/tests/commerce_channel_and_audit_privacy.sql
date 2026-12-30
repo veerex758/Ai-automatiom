@@ -8,10 +8,10 @@ values
 on conflict(id) do nothing;
 
 set local role service_role;
-insert into public.commerce_workspaces(id,name,slug,created_by,default_currency)
+insert into public.commerce_workspaces(id,name,slug,created_by,default_currency,public_id)
 values
- ('d9970000-0000-4000-8000-000000000101','Channel Workspace A','channel-workspace-a','d9970000-0000-4000-8000-000000000001','NGN'),
- ('d9970000-0000-4000-8000-000000000102','Channel Workspace B','channel-workspace-b','d9970000-0000-4000-8000-000000000003','NGN');
+ ('d9970000-0000-4000-8000-000000000101','Channel Workspace A','channel-workspace-a','d9970000-0000-4000-8000-000000000001','NGN','BIZ-0000000000000201'),
+ ('d9970000-0000-4000-8000-000000000102','Channel Workspace B','channel-workspace-b','d9970000-0000-4000-8000-000000000003','NGN','BIZ-0000000000000202');
 
 insert into public.commerce_workspace_members(workspace_id,user_id,role)
 values
