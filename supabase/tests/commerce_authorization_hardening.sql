@@ -110,9 +110,9 @@ $$;
 -- installed trigger binding even though API roles no longer have direct
 -- EXECUTE grants on those trigger-only functions.
 set local role service_role;
-insert into public.commerce_workspaces(id,name,slug,created_by,default_currency)
+insert into public.commerce_workspaces(id,name,slug,created_by,default_currency,public_id)
 values ('d9950000-0000-4000-8000-000000000103','Trigger Privilege Workspace','trigger-privilege-workspace',
-        'd9950000-0000-4000-8000-000000000001','NGN');
+        'd9950000-0000-4000-8000-000000000001','NGN','BIZ-0000000000000103');
 
 do $trigger_test$
 begin
