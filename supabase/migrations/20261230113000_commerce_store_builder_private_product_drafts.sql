@@ -160,6 +160,7 @@ grant execute on function commerce_private.create_store_builder_product_draft_in
 create or replace function public.create_commerce_store_builder_product_draft(
   p_workspace_id uuid,
   p_store_id uuid,
+  p_product_id uuid,
   p_title text,
   p_description text,
   p_category text,
@@ -182,8 +183,8 @@ as $$
 $$;
 
 revoke all on function public.create_commerce_store_builder_product_draft(
-  uuid,uuid,text,text,text,text[],text,bigint,bigint,integer,uuid,text
+  uuid,uuid,uuid,text,text,text,text[],text,bigint,bigint,integer,uuid,text
 ) from public, anon;
 grant execute on function public.create_commerce_store_builder_product_draft(
-  uuid,uuid,text,text,text,text[],text,bigint,bigint,integer,uuid,text
+  uuid,uuid,uuid,text,text,text,text[],text,bigint,bigint,integer,uuid,text
 ) to authenticated;
