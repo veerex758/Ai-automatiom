@@ -116,18 +116,31 @@ begin
     end if;
   end loop;
 
-  -- Guest checkout is exposed through the validated server API. Direct order
-  -- creation RPCs are service-role only; public browser roles must not bypass
+  -- Guest checkout is exposed through the validated server API. Every public
+  -- guest-order creation overload is server-only; browser roles must not bypass
   -- the API's price, inventory, idempotency, shipping and payment checks.
-  v_function := to_regprocedure(
-    'public.create_guest_commerce_order(text,text,text,text,text,jsonb,text,text,text,text)'
-  );
-  if v_function is null
-    or has_function_privilege('anon',v_function,'EXECUTE')
-    or has_function_privilege('authenticated',v_function,'EXECUTE')
-    or not has_function_privilege('service_role',v_function,'EXECUTE') then
-    raise exception 'Security gate: guest order creation must be service-role only';
+  if not exists (
+    select 1 from pg_proc p
+    join pg_namespace n on n.oid=p.pronamespace
+    where n.nspname='public'
+      and p.proname in ('create_guest_commerce_order','create_guest_commerce_order_with_shipping_quote_v2')
+  ) then
+    raise exception 'Security gate: guest order creation RPCs are missing';
   end if;
+
+  for v_function in
+    select p.oid::regprocedure
+    from pg_proc p
+    join pg_namespace n on n.oid=p.pronamespace
+    where n.nspname='public'
+      and p.proname in ('create_guest_commerce_order','create_guest_commerce_order_with_shipping_quote_v2')
+  loop
+    if has_function_privilege('anon',v_function,'EXECUTE')
+      or has_function_privilege('authenticated',v_function,'EXECUTE')
+      or not has_function_privilege('service_role',v_function,'EXECUTE') then
+      raise exception 'Security gate: guest order creation RPC % must be service-role only',v_function;
+    end if;
+  end loop;
 
   -- Guests still retrieve their own order through the opaque public token.
   v_function := to_regprocedure('public.get_guest_commerce_order_status(text)');
