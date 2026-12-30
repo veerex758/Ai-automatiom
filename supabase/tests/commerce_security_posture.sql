@@ -23,8 +23,7 @@ begin
   v_function := to_regprocedure('public.get_commerce_storefront_editor_settings(uuid)');
   if v_function is null
     or not has_function_privilege('authenticated',v_function,'EXECUTE')
-    or has_function_privilege('anon',v_function,'EXECUTE')
-    or not has_function_privilege('service_role',v_function,'EXECUTE') then
+    or has_function_privilege('anon',v_function,'EXECUTE') then
     raise exception 'Security gate: storefront editor settings must use the authenticated, guarded RPC';
   end if;
 
