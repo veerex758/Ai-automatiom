@@ -11,7 +11,7 @@ export type CommerceSupabaseAdminEnvironment = {
  * Commerce-specific server secret.
  */
 export function getCommerceSupabaseAdminSecret(
-  env: CommerceSupabaseAdminEnvironment = process.env
+  env: Record<string, string | undefined> = process.env
 ): string | null {
   const value = env.VERCEL_ENV === 'preview'
     ? env.SUPABASE_SERVICE_ROLE_KEY
