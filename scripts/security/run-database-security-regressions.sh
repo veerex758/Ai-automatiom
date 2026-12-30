@@ -23,6 +23,7 @@ security_tests=(
   "supabase/tests/commerce_ai_assist_rate_limit.sql"
   "supabase/tests/commerce_cashier_role.sql"
   "supabase/tests/commerce_multi_business_compatibility.sql"
+  "supabase/tests/whatsapp_order_capture.sql"
   "supabase/tests/shipbubble_shipments.sql"
 )
 
