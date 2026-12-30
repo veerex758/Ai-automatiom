@@ -25,11 +25,31 @@ jobs:
           test "$REF" = "refs/heads/main" || { echo "Production releases must run from main."; exit 1; }
           test "$APPROVAL_PHRASE" = "AUTHORIZE_COMMERCE_PRODUCTION" || { echo "Approval phrase did not match."; exit 1; }
 
+  security-verification:
+    needs: [authorize]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - name: Install locked dependencies without lifecycle scripts
+        run: npm ci --ignore-scripts --no-audit
+      - name: Block high and critical dependency vulnerabilities
+        run: npm audit --audit-level=high
+      - name: Scan complete repository history for leaked secrets
+        run: bash scripts/security/scan-git-secrets.sh
+
   database-verification:
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
       - uses: denoland/setup-deno@v2
         with:
           deno-version: v2.x
@@ -44,8 +64,10 @@ jobs:
         run: supabase db reset --local --no-seed
       - name: Run security advisors and database lint
         run: |
-          supabase db advisors --type security --level info
+          supabase db advisors --type security --level info --fail-on error
           supabase db lint --fail-on error
+      - name: Run focused Commerce database security regressions
+        run: bash scripts/security/run-database-security-regressions.sh
       - name: Run every rollback-based SQL test
         shell: bash
         run: |
@@ -103,7 +125,7 @@ jobs:
         run: supabase stop --no-backup
 
   deploy:
-    needs: [authorize, database-verification, browser-verification]
+    needs: [authorize, security-verification, database-verification, browser-verification]
     runs-on: ubuntu-24.04
     environment: production
     timeout-minutes: 30
@@ -158,7 +180,8 @@ jobs:
             'PAYSTACK_SECRET_KEY',
             'PAYSTACK_WEBHOOK_SECRETS',
             'FLUTTERWAVE_SECRET_KEY',
-            'FLUTTERWAVE_WEBHOOK_SECRET_HASH'
+            'FLUTTERWAVE_WEBHOOK_SECRET_HASH',
+            'COMMERCE_PAYMENT_WORKER_ENABLED'
           ];
           const missing = required.filter((key) => !values[key]);
           if (!missing.length) {
@@ -200,6 +223,10 @@ jobs:
               console.error('Commerce Supabase URL/ref does not match the separately approved Production project.');
               process.exit(1);
             }
+          }
+          if (!missing.length && values.COMMERCE_PAYMENT_WORKER_ENABLED !== 'false') {
+            console.error('COMMERCE_PAYMENT_WORKER_ENABLED must remain false until the worker is deployed and the full sandbox payment lifecycle is verified.');
+            process.exit(1);
           }
           if (missing.length) {
             console.error('Missing required Vercel Production variables: ' + missing.join(', '));
