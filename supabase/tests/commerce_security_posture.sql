@@ -49,6 +49,20 @@ begin
     raise exception 'Security gate: membership-wide ALL policies remain on sensitive Commerce tables';
   end if;
 
+  -- Legacy cashier migrations create broad non-cashier policies which
+  -- PostgreSQL combines with permission policies using OR. They must not
+  -- survive on order items or payment attempts.
+  if exists (
+    select 1 from pg_policies
+    where schemaname='public'
+      and (
+        (tablename='commerce_order_items' and policyname='non-cashier members read order items')
+        or (tablename='commerce_payment_attempts' and policyname='non-cashier members read payment attempts')
+      )
+  ) then
+    raise exception 'Security gate: legacy membership-wide order-item/payment policies remain';
+  end if;
+
   if not exists (
     select 1 from pg_policies
     where schemaname='public' and tablename='commerce_customers'
