@@ -89,6 +89,15 @@ begin
   where product_id='fa291000-0000-4000-8000-000000000602';
   if v_count<>0 then raise exception 'Minimum price filter admitted a product below the requested range'; end if;
 
+  -- Category nodes are intentionally exposed only when they contain at
+  -- least one merchant-visible product. Temporarily make the Footwear test
+  -- variant available so the hierarchy assertion tests a visible category,
+  -- then restore zero stock before the unavailable-product checks.
+  update public.commerce_inventory_levels
+  set quantity_on_hand=2
+  where workspace_id='fa291000-0000-4000-8000-000000000101'
+    and variant_id='fa291000-0000-4000-8000-000000000701';
+
   select category_key into v_tree_key
   from public.get_commerce_discovery_category_tree(200)
   where category_slug='footwear' and category_name='Footwear' and depth=0;
@@ -103,6 +112,11 @@ begin
   from public.get_commerce_discovery_category_tree(200)
   where category_slug='footwear' and category_name='Footwear' and depth=0;
   if v_count<>1 then raise exception 'Parent category count did not include its descendant products'; end if;
+
+  update public.commerce_inventory_levels
+  set quantity_on_hand=0
+  where workspace_id='fa291000-0000-4000-8000-000000000101'
+    and variant_id='fa291000-0000-4000-8000-000000000701';
 
   update public.commerce_stores
   set discovery_show_unavailable=true
