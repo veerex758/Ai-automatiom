@@ -790,6 +790,10 @@ if (route === '/dashboard') {
     await page.getByRole('button', { name: 'Confirm and save private draft' }).click();
 
     await expect(page.getByText('Product draft saved')).toBeVisible();
+    await page.getByRole('button', { name: 'Apply design to editor' }).click();
+    const applyNotice = page.getByRole('status').filter({ hasText: 'AI storefront design applied' });
+    await expect(applyNotice).toContainText('Brand step');
+    await expect(applyNotice).toContainText('The live storefront remains unchanged until you publish it separately.');
 
     const pageSelector = page.getByLabel('Preview page');
     for (const pageCase of [
@@ -818,8 +822,6 @@ if (route === '/dashboard') {
     }
     await page.getByLabel('Preview page').selectOption('home');
     await page.getByRole('button', { name: 'Desktop', exact: true }).click();
-    await page.getByRole('button', { name: 'Apply design to editor' }).click();
-    await expect(page.locator('p.notice-success').filter({ hasText: 'Applied to the Store Builder editor' })).toContainText('private draft');
     await expect(page.locator('.storefront-product-grid').getByRole('heading', { name: draftTitle })).toBeVisible();
     await expect(page.locator('.storefront-product-grid img[alt="' + draftTitle + ' product image"]')).toBeVisible();
 
