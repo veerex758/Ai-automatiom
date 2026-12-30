@@ -60,7 +60,7 @@ begin
           where p.workspace_id::text=(storage.foldername(name))[1]
             and p.id::text=(storage.foldername(name))[2]
             and commerce_private.has_workspace_role(p.workspace_id,array['owner','admin','manager']::text[])
-            and name ~ ('^'||p.workspace_id::text||'/'||p.id::text||'/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\\.(jpg|png|webp)$')
+            and name ~ ('^'||p.workspace_id::text||'/'||p.id::text||'/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(jpg|png|webp)$')
         )
       )
     $policy$;
@@ -86,7 +86,7 @@ begin
           where p.workspace_id::text=(storage.foldername(name))[1]
             and p.id::text=(storage.foldername(name))[2]
             and commerce_private.has_workspace_role(p.workspace_id,array['owner','admin','manager']::text[])
-            and name ~ ('^'||p.workspace_id::text||'/'||p.id::text||'/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\\.(jpg|png|webp)$')
+            and name ~ ('^'||p.workspace_id::text||'/'||p.id::text||'/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(jpg|png|webp)$')
         )
       )
     $policy$;
