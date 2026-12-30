@@ -102,7 +102,6 @@ commerce_domain_ssl_publication_events
 commerce_storefront_versioning_security
 commerce_restrict_sales_channel_settings_read
 commerce_sales_channel_metadata_update_policy
-commerce_payment_retry_environment
 commerce_inventory_operations
 commerce_business_operations
 commerce_business_operations_hardening
@@ -127,12 +126,12 @@ commerce_delivery_address_policy_hardening
 
 ### Rehearsal
 
-Rehearsal now has 60 migration-history rows:
-- 55 names corresponding to current `main` migration files (including `commerce_storefront_editor_settings_rpc`);
-- four security-branch migrations;
+Rehearsal now has 62 migration-history rows:
+- 56 names corresponding to current `main` migration files;
+- five security-branch migrations;
 - one rehearsal-only constraint-validation migration.
 
-Twenty-five current `main` migration names remain absent:
+Twenty-four current `main` migration names remain absent:
 
 ```text
 commerce_developer_api
@@ -164,6 +163,14 @@ commerce_delivery_address_policy_hardening
 ```
 
 Some migration names have matching names but different recorded timestamp versions. Compare by migration name and actual schema effect; do not blindly insert history rows, delete migration rows, reset the database, or replay every file.
+
+## Automated security controls
+
+- Application CI runs Gitleaks against the PR/push commit range, `npm audit --audit-level=high`, the focused SQL security-regression runner, the complete SQL suite, database advisors, unit tests and browser acceptance.
+- Database CI runs the focused security suite plus all SQL regressions, with database security-advisor errors blocking CI.
+- The `Security Scanning` workflow runs Gitleaks and dependency auditing on changes and weekly; it passed on the current security branch commit during this remediation.
+- Dependabot is configured for weekly npm and GitHub Actions dependency updates.
+- The production-release workflow now has a separate security-verification dependency, requires the database security regressions, and refuses to deploy when `COMMERCE_PAYMENT_WORKER_ENABLED` is anything other than `false`. The payment worker remains fail-closed until sandbox lifecycle verification is complete.
 
 ## Worker and integration readiness
 
