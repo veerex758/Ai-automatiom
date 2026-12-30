@@ -127,6 +127,23 @@ begin
     raise exception 'Security gate: a private SECURITY DEFINER trigger function has direct API/service execution';
   end if;
 
+  -- Server-side rate-limit counters are called through the service-role
+  -- Commerce admin client, never directly by browser roles.
+  for v_name,v_signature in
+    select * from (values
+      ('consume_commerce_ai_request_rate_limit','text'),
+      ('consume_commerce_shipping_quote_rate_limit','text')
+    ) as rate_limit_functions(name,signature)
+  loop
+    v_function := to_regprocedure('public.' || v_name || '(' || v_signature || ')');
+    if v_function is null
+      or has_function_privilege('anon',v_function,'EXECUTE')
+      or has_function_privilege('authenticated',v_function,'EXECUTE')
+      or not has_function_privilege('service_role',v_function,'EXECUTE') then
+      raise exception 'Security gate: rate-limit RPC must be service-role-only for %(%)',v_name,v_signature;
+    end if;
+  end loop;
+
   -- Queue, payment reconciliation, secret retrieval and shipment worker RPCs
   -- are server-only. Do not widen these grants to fix a client-side call path.
   for v_name,v_signature in
