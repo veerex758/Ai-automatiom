@@ -158,7 +158,7 @@ export function buildStoreBuilderAssistantPlan(
     if (!isRecord(item)) return null;
     const slug = cleanString(item.slug, 1, 48);
     const title = cleanString(item.title, 1, 90);
-    const body = cleanString(item.body, 1, 3000);
+    const body = cleanString(item.body, 40, 3000);
     const template = optionalEnum(item.template, PAGE_TEMPLATES);
     const enabled = item.enabled === undefined ? true : item.enabled;
     const hasBlocks = Object.prototype.hasOwnProperty.call(item, 'blocks');
@@ -182,7 +182,7 @@ export function buildStoreBuilderAssistantPlan(
         content
       })) : existing?.blocks ?? []
     };
-    if (existingIndex >= 0) pages[existingIndex] = { ...pages[existingIndex], ...page };
+    if (slug === 'faq' && (!hasBlocks || !blocks || blocks.length < 3 || blocks.some((entry) => {\n      const questionEnd = entry.indexOf('?');\n      return questionEnd < 8 || entry.slice(questionEnd + 1).trim().length < 20;\n    }))) return null;\n    if (existingIndex >= 0) pages[existingIndex] = { ...pages[existingIndex], ...page };
     else if (pages.length < 20) pages.push(page);
     else return null;
     seenPages.add(slug);
@@ -216,7 +216,7 @@ export function buildStoreBuilderAssistantPlan(
   const catalogueSuggestions: CatalogueAiDraft[] = [];
   for (const item of value.catalogueSuggestions) {
     if (!isRecord(item)) return null;
-    const suggestion = validateCatalogueAiDraft(item);
+    const suggestion = validateCatalogueAiDraft(item, imageCount);
     if (!suggestion) return null;
     catalogueSuggestions.push(suggestion);
   }
