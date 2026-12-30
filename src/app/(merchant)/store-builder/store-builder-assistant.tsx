@@ -248,7 +248,7 @@ export default function StoreBuilderAssistant({
       <div className="store-builder-assistant-context">
         <strong>{storeName}</strong>
         <span>{workspaceName}</span>
-        <span>AI designs are validated against Commerce&apos;s schema. Product suggestions must match existing active catalogue records exactly; the assistant cannot invent listings.</span>
+        <span>Upload product photos and describe your business in one prompt. AI product drafts are grounded in visible evidence and remain uncreated until you review them.</span>
       </div>
 
       {historyLoading ? <p className="muted" role="status">Restoring your saved conversation…</p> : null}
@@ -268,6 +268,7 @@ export default function StoreBuilderAssistant({
           <input
             id="store-builder-assistant-images"
             type="file"
+            aria-label="Product photos"
             accept="image/jpeg,image/png,image/webp"
             multiple
             disabled={busy || uploadingImages || uploadedImages.length >= 3}

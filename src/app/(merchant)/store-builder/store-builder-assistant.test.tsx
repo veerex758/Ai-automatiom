@@ -186,7 +186,7 @@ describe('StoreBuilderAssistant', () => {
     await waitFor(() => expect((screen.getByRole('button', { name: 'Build my store' }) as HTMLButtonElement).disabled).toBe(false));
     fireEvent.click(screen.getByRole('button', { name: 'Build my store' }));
 
-    expect(await screen.findByText('Everyday cotton shirt')).toBeTruthy();
+    expect(await screen.findByText('Blue patterned shirt')).toBeTruthy();
     const handoff = screen.getByRole('link', { name: 'Review product details' });
     expect(handoff.getAttribute('href')).toContain('/products/new?');
     expect(handoff.getAttribute('href')).toContain('ai_product_draft=1');
