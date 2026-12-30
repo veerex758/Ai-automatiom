@@ -62,7 +62,7 @@ begin
 
   if p_media_object_path is not null and p_media_object_path !~ (
     '^' || p_workspace_id::text || '/' || p_product_id::text || '/' || '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}' || '/'
-    || '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}' || '\\.(jpg|png|webp)$'
+    || '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}' || '\.(jpg|png|webp)$'
   ) then
     raise exception 'Invalid private product media path'
       using errcode = '22023';
@@ -156,7 +156,7 @@ revoke all on function commerce_private.create_store_builder_product_draft_inter
 ) from public, anon, service_role;
 grant usage on schema commerce_private to authenticated;
 grant execute on function commerce_private.create_store_builder_product_draft_internal(
-  uuid,uuid,text,text,text,text[],text,bigint,bigint,integer,uuid,text
+  uuid,uuid,uuid,text,text,text,text,text[],text,bigint,bigint,integer,uuid,text
 ) to authenticated;
 
 create or replace function public.create_commerce_store_builder_product_draft(
