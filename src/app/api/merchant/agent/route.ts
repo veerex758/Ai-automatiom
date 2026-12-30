@@ -16,6 +16,15 @@ function isRecord(value: unknown): value is JsonRecord {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
+function isMissingSchemaObject(error: unknown) {
+  if (!error || typeof error !== 'object' || !('code' in error)) return false;
+  const code = String((error as { code?: unknown }).code ?? '');
+  return ['PGRST202', 'PGRST204', 'PGRST205', '42P01', '42703', '42883'].includes(code);
+}
+
+const AI_STORAGE_SETUP_MESSAGE = 'Commerce AI chat storage is not installed in this database yet. Apply the Commerce AI conversation-history migration after Database CI passes, then try sending your message again.';
+const AI_APPROVAL_SETUP_MESSAGE = 'Commerce AI approvals are not installed in this database yet. Apply the Commerce AI approvals and catalogue-operations migrations after Database CI passes.';
+
 function sameOrigin(request: Request) {
   const origin = request.headers.get('origin');
   if (!origin) return false;
@@ -39,7 +48,9 @@ export async function GET(request: Request) {
   const { data: conversations, error: conversationError } = await supabase.from('commerce_ai_conversations')
     .select('id,title,last_message_at,created_at').eq('workspace_id', membership.workspace_id).eq('user_id', user.id)
     .eq('assistant_type', 'operations').order('last_message_at', { ascending: false }).limit(20);
-  if (conversationError) return NextResponse.json({ error: 'Conversation history is not available yet.' }, { status: 503 });
+  if (conversationError) return NextResponse.json({
+    error: isMissingSchemaObject(conversationError) ? AI_STORAGE_SETUP_MESSAGE : 'Conversation history could not be loaded. Refresh and try again.'
+  }, { status: 503 });
   const requestedId = new URL(request.url).searchParams.get('conversation_id');
   const activeConversation = requestedId
     ? (conversations ?? []).find(item => item.id === requestedId)
@@ -143,7 +154,9 @@ export async function POST(request: Request) {
     const title = promptText.replace(/\s+/g, ' ').slice(0, 120) || 'New conversation';
     const { data, error } = await supabase.from('commerce_ai_conversations')
       .insert({ workspace_id: membership.workspace_id, user_id: user.id, assistant_type: 'operations', title }).select('id').single();
-    if (error || !data) return NextResponse.json({ error: 'A new conversation could not be created.' }, { status: 503 });
+    if (error || !data) return NextResponse.json({
+      error: isMissingSchemaObject(error) ? AI_STORAGE_SETUP_MESSAGE : 'A new conversation could not be created. No AI task was sent.'
+    }, { status: 503 });
     conversationId = data.id;
   }
 
@@ -151,13 +164,22 @@ export async function POST(request: Request) {
     .select('role,content,request_id,created_at').eq('workspace_id', membership.workspace_id)
     .eq('conversation_id', conversationId).eq('user_id', user.id)
     .order('created_at', { ascending: false }).limit(12);
-  if (priorMessagesError) return NextResponse.json({ error: 'Conversation context could not be loaded.', conversation_id: conversationId }, { status: 503 });
+  if (priorMessagesError) return NextResponse.json({
+    error: isMissingSchemaObject(priorMessagesError) ? AI_STORAGE_SETUP_MESSAGE : 'Conversation context could not be loaded.',
+    conversation_id: conversationId
+  }, { status: 503 });
   const history = (priorMessages ?? []).reverse().filter(item => !(item.role === 'user' && item.request_id === requestId));
 
   const { data: existingUserMessage, error: existingUserMessageError } = await supabase.from('commerce_ai_conversation_messages')
     .select('id,content').eq('conversation_id', conversationId).eq('user_id', user.id)
     .eq('role', 'user').eq('request_id', requestId).maybeSingle();
-  if (existingUserMessageError || (existingUserMessage && existingUserMessage.content !== promptText)) {
+  if (existingUserMessageError) {
+    return NextResponse.json({
+      error: isMissingSchemaObject(existingUserMessageError) ? AI_STORAGE_SETUP_MESSAGE : 'Your saved message could not be checked safely.',
+      conversation_id: conversationId
+    }, { status: 503 });
+  }
+  if (existingUserMessage && existingUserMessage.content !== promptText) {
     return NextResponse.json({ error: 'This request ID is already associated with a different message.', conversation_id: conversationId }, { status: 409 });
   }
   if (!existingUserMessage) {
@@ -165,7 +187,10 @@ export async function POST(request: Request) {
       workspace_id: membership.workspace_id, conversation_id: conversationId, user_id: user.id,
       role: 'user', content: promptText, request_id: requestId
     });
-    if (error) return NextResponse.json({ error: 'Your message could not be saved to conversation history.', conversation_id: conversationId }, { status: 503 });
+    if (error) return NextResponse.json({
+      error: isMissingSchemaObject(error) ? AI_STORAGE_SETUP_MESSAGE : 'Your message could not be saved to conversation history.',
+      conversation_id: conversationId
+    }, { status: 503 });
   }
 
   // Only bounded catalogue and inventory data is sent to the model. Customer PII,
@@ -181,8 +206,15 @@ export async function POST(request: Request) {
     supabase.from('commerce_stores').select('id,name,slug,status').eq('workspace_id', membership.workspace_id).order('created_at', { ascending: true }).limit(50),
     supabase.from('commerce_store_delivery_rates').select('store_id,state,delivery_fee_minor,estimated_days_min,estimated_days_max,is_active').eq('workspace_id', membership.workspace_id).limit(500)
   ]);
-  if (workspaceResult.error || productsResult.error || variantsResult.error || inventoryResult.error || locationsResult.error || reorderRulesResult.error || categoriesResult.error || storesResult.error || deliveryRatesResult.error) {
-    return NextResponse.json({ error: 'Workspace catalogue context could not be loaded safely.' }, { status: 503 });
+  const contextErrors = [workspaceResult.error, productsResult.error, variantsResult.error, inventoryResult.error,
+    locationsResult.error, reorderRulesResult.error, categoriesResult.error, storesResult.error, deliveryRatesResult.error];
+  if (contextErrors.some(Boolean) || !workspaceResult.data) {
+    const hasMissingSchema = contextErrors.some(isMissingSchemaObject);
+    return NextResponse.json({
+      error: hasMissingSchema
+        ? 'Commerce AI needs the current catalogue, inventory and delivery migrations in this database. Apply the migrations after Database CI passes, then retry. No business records were changed.'
+        : 'Workspace catalogue context could not be loaded safely. No business records were changed.'
+    }, { status: 503 });
   }
 
   const variantsByProduct = new Map<string, Array<{
@@ -266,7 +298,9 @@ export async function POST(request: Request) {
         p_idempotency_key: makeCommerceAgentIdempotencyKey(user.id, membership.workspace_id, requestId, action)
       });
       if (error || typeof data !== 'string') {
-        return NextResponse.json({ error: 'The agent plan could not be fully recorded for approval. Review the pending approvals before retrying.' }, { status: 503 });
+        return NextResponse.json({
+          error: isMissingSchemaObject(error) ? AI_APPROVAL_SETUP_MESSAGE : 'The agent plan could not be fully recorded for approval. Review pending approvals before retrying.'
+        }, { status: 503 });
       }
       proposals.push({ id: data, tool_key: action.tool_key, rationale: action.rationale, status: 'pending' });
     }
@@ -280,7 +314,12 @@ export async function POST(request: Request) {
       role: 'assistant', content: assistantMessage, request_id: requestId
     });
     if (assistantMessageError && assistantMessageError.code !== '23505') {
-      return NextResponse.json({ error: 'Proposals were saved, but the reply could not be added to conversation history. Review pending approvals before retrying.', conversation_id: conversationId }, { status: 503 });
+      return NextResponse.json({
+        error: isMissingSchemaObject(assistantMessageError)
+          ? AI_STORAGE_SETUP_MESSAGE
+          : 'Proposals were saved, but the reply could not be added to conversation history. Review pending approvals before retrying.',
+        conversation_id: conversationId
+      }, { status: 503 });
     }
     return NextResponse.json({ message: assistantMessage, proposals, request_id: requestId, conversation_id: conversationId, actions_executed: 0, credentials_redacted: sanitizedPrompt.redacted }, {
       headers: { 'Cache-Control': 'no-store' }

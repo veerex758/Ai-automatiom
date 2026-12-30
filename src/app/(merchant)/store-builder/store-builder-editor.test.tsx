@@ -40,6 +40,10 @@ const baseProps = {
   products: [{ title: 'Everyday Trainers', price: '₦25,000' }]
 };
 
+function openStep(label: string) {
+  fireEvent.click(screen.getByRole('button', { name: 'Go to step: ' + label }));
+}
+
 beforeEach(() => {
   vi.stubGlobal('fetch', vi.fn((input: RequestInfo | URL) => {
     if (String(input).includes('/api/merchant/store-builder/assistant?store_id=')) {
@@ -60,13 +64,31 @@ afterEach(() => {
 });
 
 describe('Store Builder editor', () => {
-  it('renders the editor, brand controls and desktop/mobile preview controls', () => {
+  it('renders a clear start step and opens brand controls from the guided navigation', () => {
     render(<StoreBuilderEditor {...baseProps} />);
+    expect(screen.getByRole('heading', { name: 'How would you like to build your store?' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /Build with Commerce AI/ })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /Choose a starter template/ })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /Choose a starter template/ }));
+    expect(screen.getByRole('heading', { name: 'Choose a storefront designed for your business' })).toBeTruthy();
+    openStep('Brand');
     expect(screen.getByRole('heading', { name: 'Store Builder' })).toBeTruthy();
     expect(screen.getByText('Brand identity and typography')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Desktop' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Mobile' })).toBeTruthy();
     expect(screen.getByText('Everyday Trainers')).toBeTruthy();
+  });
+
+  it('shows photographic storefront mockups and uses the selected template image in the live preview', () => {
+    const { container } = render(<StoreBuilderEditor {...baseProps} />);
+    fireEvent.click(screen.getByRole('button', { name: /Choose a starter template/ }));
+
+    expect(container.querySelectorAll('.starter-storefront-preview')).toHaveLength(8);
+    expect(container.querySelectorAll('.starter-storefront-preview-hero')).toHaveLength(8);
+
+    const useTemplateButtons = screen.getAllByRole('button', { name: 'Use this template' });
+    fireEvent.click(useTemplateButtons[1]);
+    expect(container.querySelector('.storefront-template-hero-image')).not.toBeNull();
   });
 
   it('switches among desktop, tablet and mobile live preview sizes', () => {
@@ -79,22 +101,25 @@ describe('Store Builder editor', () => {
 
   it('saves and duplicates reusable themes without dropping page content', () => {
     render(<StoreBuilderEditor {...baseProps} />);
+    openStep('Brand');
     fireEvent.change(screen.getByLabelText('Name current styling'), { target: { value: 'Campaign' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save current theme' }));
     expect(screen.getByRole('option', { name: 'Campaign' })).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Duplicate selected' }));
     expect(screen.getByRole('option', { name: 'Copy of Campaign' })).toBeTruthy();
-    expect(screen.getByText('Thoughtful finds. Easy ordering.')).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Thoughtful finds. Easy ordering.' })).toBeTruthy();
   });
 
   it('exposes section layout and spacing controls and page-specific style controls', () => {
     render(<StoreBuilderEditor {...baseProps} />);
+    openStep('Homepage');
     expect(screen.getByLabelText('Layout for Thoughtful finds. Easy ordering.')).toBeTruthy();
     expect(screen.getByLabelText('Spacing for Thoughtful finds. Easy ordering.')).toBeTruthy();
     const margin = screen.getByLabelText('Top margin for Thoughtful finds. Easy ordering.') as HTMLInputElement;
     fireEvent.change(margin, { target: { value: '24' } });
     expect(margin.value).toBe('24');
     expect(screen.getByLabelText('Bottom padding for Thoughtful finds. Easy ordering.')).toBeTruthy();
+    openStep('Pages & SEO');
     fireEvent.change(screen.getByLabelText('Background for About us'), { target: { value: 'warm' } });
     expect((screen.getByLabelText('Background for About us') as HTMLSelectElement).value).toBe('warm');
   });
@@ -110,6 +135,7 @@ describe('Store Builder editor', () => {
 
   it('creates a custom page, edits its template and content, and previews it when enabled', () => {
     render(<StoreBuilderEditor {...baseProps} />);
+    openStep('Pages & SEO');
     fireEvent.change(screen.getByLabelText('New page title'), { target: { value: 'Our story' } });
     fireEvent.change(screen.getByLabelText('Template'), { target: { value: 'story' } });
     fireEvent.click(screen.getByRole('button', { name: '＋ Add page' }));
@@ -132,6 +158,7 @@ describe('Store Builder editor', () => {
 
   it('supports undo and redo for brand edits', () => {
     render(<StoreBuilderEditor {...baseProps} />);
+    openStep('Brand');
     fireEvent.change(screen.getByLabelText('Heading font'), { target: { value: 'serif' } });
     expect((screen.getByLabelText('Heading font') as HTMLSelectElement).value).toBe('serif');
     fireEvent.click(screen.getByRole('button', { name: '↶ Undo' }));
@@ -148,6 +175,7 @@ describe('Store Builder editor', () => {
       return Promise.resolve(new Response(JSON.stringify({ asset_id: '12345678-1234-4234-8234-123456789abc' }), { status: 201 }));
     });
     const { container } = render(<StoreBuilderEditor {...baseProps} />);
+    openStep('Brand');
     const file = new File(['logo'], 'logo.png', { type: 'image/png' });
     const input = container.querySelector('input[type="file"]') as HTMLInputElement;
     fireEvent.change(input, { target: { files: [file] } });
@@ -168,6 +196,7 @@ describe('Store Builder editor', () => {
       return Promise.resolve(new Response(JSON.stringify({ asset_id: '12345678-1234-4234-8234-123456789abd' }), { status: 201 }));
     });
     const { container } = render(<StoreBuilderEditor {...baseProps} />);
+    openStep('Homepage');
     const fileInputs = container.querySelectorAll('input[type="file"]');
     expect(fileInputs.length).toBeGreaterThan(1);
     fireEvent.change(fileInputs[1], { target: { files: [new File(['hero'], 'hero.webp', { type: 'image/webp' })] } });
@@ -183,6 +212,7 @@ describe('Store Builder editor', () => {
       return Promise.resolve(new Response(JSON.stringify({ error: 'Unsupported image type.' }), { status: 415 }));
     });
     const { container } = render(<StoreBuilderEditor {...baseProps} />);
+    openStep('Brand');
     const input = container.querySelector('input[type="file"]') as HTMLInputElement;
     fireEvent.change(input, { target: { files: [new File(['bad'], 'logo.gif', { type: 'image/gif' })] } });
     expect((await screen.findByRole('alert')).textContent).toContain('Unsupported image type.');
@@ -191,6 +221,7 @@ describe('Store Builder editor', () => {
 
   it('does not expose publishing for an inactive store', () => {
     render(<StoreBuilderEditor {...baseProps} storeStatus="draft" hasDraft={true} />);
+    openStep('Review & publish');
     expect(screen.queryByRole('button', { name: 'Publish design' })).toBeNull();
     expect(screen.getByText(/Activate it under Stores & channels before publishing/)).toBeTruthy();
   });
@@ -203,9 +234,11 @@ describe('Store Builder editor', () => {
       theme: DEFAULT_STOREFRONT_THEME
     }];
     render(<StoreBuilderEditor {...baseProps} hasDraft={true} revisions={revisionList} />);
-    const publish = screen.getByRole('button', { name: 'Publish design' }) as HTMLButtonElement;
-    expect(publish.disabled).toBe(false);
+    openStep('Brand');
     fireEvent.change(screen.getByLabelText('Heading font'), { target: { value: 'serif' } });
+    openStep('Review & publish');
+    const publish = screen.getByRole('button', { name: 'Publish design' }) as HTMLButtonElement;
+    expect(publish.disabled).toBe(true);
     expect(publish.disabled).toBe(true);
     expect(screen.getByText(/Restoring creates a new draft/)).toBeTruthy();
     expect(screen.getByText('Before save')).toBeTruthy();
@@ -213,6 +246,7 @@ describe('Store Builder editor', () => {
   });
   it('automatically saves editor changes and reports the persisted draft state', async () => {
     render(<StoreBuilderEditor {...baseProps} />);
+    openStep('Brand');
     fireEvent.change(screen.getByLabelText('Heading font'), { target: { value: 'serif' } });
     await waitFor(() => {
       expect(autosaveStorefrontThemeDraftAction).toHaveBeenCalled();
@@ -238,6 +272,7 @@ describe('Store Builder editor', () => {
       hasDraft={true}
       revisions={revisionList}
     />);
+    openStep('Review & publish');
     const revision = document.querySelector('.store-builder-version-history article');
     expect(revision?.textContent).toContain('Northstar launch baseline');
     fireEvent.click(screen.getByRole('button', { name: 'Compare' }));
@@ -274,6 +309,7 @@ describe('Store Builder editor', () => {
       }
     ];
     render(<StoreBuilderEditor {...baseProps} publications={publications} />);
+    openStep('Review & publish');
     const articles = document.querySelectorAll('.store-builder-publication-history article');
     expect(articles).toHaveLength(2);
     expect(articles[0].textContent).toContain('Currently live');
@@ -284,6 +320,7 @@ describe('Store Builder editor', () => {
 
   it('edits storefront SEO, page indexing and redirects in the saved draft payload', () => {
     render(<StoreBuilderEditor {...baseProps} />);
+    openStep('Pages & SEO');
     fireEvent.change(screen.getByLabelText(/Store title/), { target: { value: 'Northstar official store' } });
     fireEvent.change(screen.getByLabelText(/Search description/), { target: { value: 'Everyday products from Northstar.' } });
     fireEvent.click(screen.getByLabelText('Allow search engines to index this storefront'));

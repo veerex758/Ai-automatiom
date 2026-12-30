@@ -1,7 +1,7 @@
 import { redirect } from 'next/navigation';
+import Link from 'next/link';
 import { createProductVariantAction, updateProductAction, updateProductVariantAction, uploadProductMediaAction, removeProductMediaAction } from '@/app/actions/merchant';
 import Image from 'next/image';
-import NewProductForm from './new-product-form';
 import { PRODUCT_MEDIA_BUCKET } from '@/lib/product-media';
 import { getMerchantContext } from '@/lib/merchant';
 import { canManageCatalogue } from '@/lib/merchant-permissions';
@@ -76,7 +76,7 @@ export default async function ProductsPage({ searchParams }: Props) {
 
   return (
     <>
-      <div className="page-heading"><div><p className="eyebrow">CATALOGUE</p><h1>Products</h1><p className="muted">Manage what you sell, how much it costs and how it is stocked.</p></div>{canEditCatalogue ? <a className="secondary-button" href="#new-product">＋ New product</a> : null}</div>
+      <div className="page-heading"><div><p className="eyebrow">CATALOGUE</p><h1>Products</h1><p className="muted">Manage what you sell, how much it costs and how it is stocked.</p></div>{canEditCatalogue ? <Link className="secondary-button" href="/products/new">＋ Add product</Link> : null}</div>
       {params.created ? <p className="notice-success">Product added successfully.</p> : null}
       {params.updated ? <p className="notice-success">Product changes saved.</p> : null}
       {params.variant === 'created' ? <p className="notice-success">Product variant added with its opening stock.</p> : null}
@@ -85,7 +85,7 @@ export default async function ProductsPage({ searchParams }: Props) {
       {params.cleanup ? <p className="notice-info">The new image is saved. An old image could not be deleted automatically and may need cleanup.</p> : null}
       {params.error === 'taxonomy_invalid' ? <p className="notice-error">Use a category up to 80 characters and up to 20 comma-separated tags, each up to 40 characters. Avoid symbols such as angle brackets.</p> : params.error === 'taxonomy_save' ? <p className="notice-error">The product was saved, but its category and tags could not be saved. Confirm the product-taxonomy migration has been applied before retrying.</p> : null}
       {params.error === 'media_invalid' ? <p className="notice-error">Choose a PNG, JPEG or WebP image up to 4 MB, with dimensions no larger than 4096 × 4096.</p> : params.error === 'media_upload' ? <p className="notice-error">The image could not be uploaded. Check the private media storage configuration.</p> : params.error === 'media_save' ? <p className="notice-error">The image uploaded but could not be attached to the product.</p> : params.error === 'variant_invalid' ? <p className="notice-error">Enter a valid variant name, price, opening stock and stock location.</p> : params.error === 'variant' ? <p className="notice-error">The variant could not be saved. Check SKU uniqueness, product and stock-location access.</p> : params.error === 'shipping_weight' ? <p className="notice-error">The product was saved, but its shipping weight could not be saved. Reopen the variant and try again.</p> : params.error === 'permission' ? <p className="notice-error">Your role does not permit catalogue changes.</p> : params.error ? <p className="notice-error">We could not save that product. Check the details and SKU uniqueness.</p> : null}
-      <div className="content-columns">
+      <div className="content-columns content-columns-single">
         <section className="surface-card">
           <div className="section-heading"><div><h2>Your catalogue</h2><p className="muted">{totalCount} products · Page {currentPage} of {totalPages}</p></div></div>
           <form method="get" action="/products" className="catalogue-filter-form">
@@ -187,14 +187,7 @@ export default async function ProductsPage({ searchParams }: Props) {
             {currentPage < totalPages ? <a className="secondary-button" href={pageHref(currentPage + 1)}>Next</a> : <span />}
           </nav> : null}
         </section>
-        {canEditCatalogue ? <section className="surface-card form-card" id="new-product">
-          <div className="section-heading"><div><h2>Add a product</h2><p className="muted">A product starts with one default variant.</p></div></div>
-          <NewProductForm
-            currency={workspace.default_currency}
-            locations={(locations.data ?? []).map((location: { id: string; name: string }) => ({ id: location.id, name: location.name }))}
-            categories={categoryOptions}
-          />
-        </section> : <p className="notice-info">Your role has read-only catalogue access. Owners, admins and managers can create or edit products.</p>}
+        {!canEditCatalogue ? <p className="notice-info">Your role has read-only catalogue access. Owners, admins and managers can create or edit products.</p> : null}
       </div>
     </>
   );

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   DEFAULT_STOREFRONT_THEME,
   STOREFRONT_STARTER_TEMPLATES,
+  STOREFRONT_STARTER_TEMPLATE_VISUALS,
   applyStorefrontStarterTemplate,
   createStorefrontSection,
   saveStorefrontThemeVariant,
@@ -374,17 +375,37 @@ describe('storefront theme settings', () => {
     expect(summarizeStorefrontThemeChanges(next, next)).toEqual([]);
   });
 
-  it('provides three complete merchant starter templates with safe policy defaults', () => {
-    expect(STOREFRONT_STARTER_TEMPLATES.map((item) => item.id)).toEqual([
-      'everyday-retail', 'fashion-lifestyle', 'food-grocery'
-    ]);
+  it('provides licensed category photography for every existing starter template', () => {
+    expect(Object.keys(STOREFRONT_STARTER_TEMPLATE_VISUALS)).toHaveLength(8);
     for (const template of STOREFRONT_STARTER_TEMPLATES) {
+      const visual = STOREFRONT_STARTER_TEMPLATE_VISUALS[template.id];
+      expect(visual.imageUrl).toMatch(/^https:\/\/images\.unsplash\.com\/photo-/);
+      expect(visual.imageAlt.length).toBeGreaterThan(12);
+      expect(visual.previewTitle.length).toBeGreaterThan(8);
+      expect(visual.photographer.length).toBeGreaterThan(2);
+      expect(visual.sourceUrl).toMatch(/^https:\/\/unsplash\.com\/photos\//);
+    }
+  });
+
+  it('provides eight specialist merchant starter templates with distinct, safe storefront structures', () => {
+    expect(STOREFRONT_STARTER_TEMPLATES.map((item) => item.id)).toEqual([
+      'everyday-retail', 'fashion-lifestyle', 'food-grocery', 'beauty-skincare',
+      'electronics-gadgets', 'home-living', 'jewellery-accessories', 'books-stationery'
+    ]);
+    expect(new Set(STOREFRONT_STARTER_TEMPLATES.map((item) => item.preset)).size).toBeGreaterThanOrEqual(5);
+    for (const template of STOREFRONT_STARTER_TEMPLATES) {
+      expect(template.description.length).toBeGreaterThan(35);
+      expect(template.setupNote.length).toBeGreaterThan(35);
       expect(template.pages.map((page) => page.slug)).toEqual(['about', 'contact', 'shipping', 'returns', 'faq']);
       expect(template.pages.every((page) => page.enabled === false)).toBe(true);
+      expect(template.sections.length).toBeGreaterThanOrEqual(6);
+      expect(template.sections.length).toBeLessThanOrEqual(12);
+      expect(new Set(template.sections.map((section) => section.id)).size).toBe(template.sections.length);
       expect(template.sections.some((section) => section.type === 'hero' && section.enabled)).toBe(true);
       expect(template.sections.some((section) => section.type === 'featured_products' && section.enabled)).toBe(true);
       expect(template.sections.some((section) => section.type === 'category_list' && section.enabled)).toBe(true);
       expect(template.sections.some((section) => section.type === 'benefits' && section.enabled)).toBe(true);
+      expect(template.sections.some((section) => section.type === 'footer' && section.enabled)).toBe(true);
       expect(JSON.stringify(template)).not.toMatch(/\b(?:₦|NGN\s*\d|\$\d|5-star|five-star|guaranteed delivery|free delivery|10,000 customers)\b/i);
     }
   });
@@ -402,11 +423,15 @@ describe('storefront theme settings', () => {
         brand: { ...DEFAULT_STOREFRONT_THEME.brand, headingFont: 'serif' as const }
       }]
     };
+    for (const template of STOREFRONT_STARTER_TEMPLATES) {
+      const applied = applyStorefrontStarterTemplate(theme, template.id);
+      expect(applied.starterTemplateId).toBe(template.id);
+      expect(applied.heroTitle).toBe(template.heroTitle);
+      expect(applied.pages.find((page) => page.slug === 'shipping')?.enabled).toBe(false);
+      expect(applied.pages.find((page) => page.slug === 'returns')?.enabled).toBe(false);
+      expect(parseStorefrontTheme(applied)?.starterTemplateId).toBe(template.id);
+    }
     const next = applyStorefrontStarterTemplate(theme, 'food-grocery');
-    expect(next.starterTemplateId).toBe('food-grocery');
-    expect(next.heroTitle).toBe('Stock up on what you need.');
-    expect(next.pages.find((page) => page.slug === 'shipping')?.enabled).toBe(false);
-    expect(next.pages.find((page) => page.slug === 'returns')?.enabled).toBe(false);
     expect(next.seo).toEqual(theme.seo);
     expect(next.redirects).toEqual(theme.redirects);
     expect(next.savedThemes).toEqual(theme.savedThemes);

@@ -98,8 +98,8 @@ export default async function PurchasingPage({ searchParams }: Props) {
       {params.error ? <p className="notice-error">The purchasing operation could not be completed. Check its status, quantity, amount and permissions.</p> : null}
 
       <div className="content-columns">
-        <section className="surface-card form-card">
-          <div className="section-heading"><div><h2>Create purchase order</h2><p className="muted">A draft is not a commitment until it is submitted and independently approved.</p></div></div>
+        <details className="surface-card workflow-disclosure">
+          <summary><span><strong>Create purchase order</strong><small>Start a draft for independent approval and goods receipt.</small></span><b>Open section ⌄</b></summary><div className="workflow-disclosure-body">
           {canCreate ? (
             <form action={createPurchaseOrderAction} className="stack-form">
               <label>Supplier<select name="supplier_id" required>
@@ -124,7 +124,7 @@ export default async function PurchasingPage({ searchParams }: Props) {
             </form>
           ) : <p className="notice-info">Your role can view purchasing activity but cannot create orders.</p>}
           {supplierResult.error || locationResult.error || variantResult.error ? <p className="notice-error">Supplier, warehouse or catalogue options could not be loaded.</p> : null}
-        </section>
+        </div></details>
 
         <section className="surface-card">
           <div className="section-heading"><div><h2>Purchase order pipeline</h2><p className="muted">{orders.length} recent purchasing commitments</p></div></div>
@@ -147,7 +147,7 @@ export default async function PurchasingPage({ searchParams }: Props) {
                       ))}
                       {canReceive && ['approved','partially_received','overdue'].includes(order.status)
                         && orderItems.some((item) => item.quantity_received < item.quantity_ordered) ? (
-                        <form action={receivePurchaseOrderAction} className="stack-form">
+                        <details className="workflow-inline-disclosure"><summary>Receive goods<span>Enter quantities for this delivery.</span></summary><form action={receivePurchaseOrderAction} className="stack-form">
                           <input type="hidden" name="purchase_order_id" value={order.id} />
                           <div className="section-heading"><div><h4>Receive goods</h4><p className="muted">Enter quantities for this delivery. Leave zero for items not included.</p></div></div>
                           {orderItems.filter((item) => item.quantity_received < item.quantity_ordered).map((item) => (
@@ -160,7 +160,7 @@ export default async function PurchasingPage({ searchParams }: Props) {
                           ))}
                           <label>Receipt note<input name="notes" maxLength={500} /></label>
                           <button className="table-action" type="submit">Record selected received quantities</button>
-                        </form>
+                        </form></details>
                       ) : null}
                     </div>
                     <div className="stack-form" style={{ minWidth: '132px' }}>
@@ -185,14 +185,14 @@ export default async function PurchasingPage({ searchParams }: Props) {
                         </>
                       ) : null}
                       {['partially_received','received'].includes(order.status) && canPay ? (
-                        <form action={createSupplierInvoiceAction} className="stack-form">
+                        <details className="workflow-inline-disclosure"><summary>Record supplier invoice<span>Attach an invoice to received goods.</span></summary><form action={createSupplierInvoiceAction} className="stack-form">
                           <input type="hidden" name="purchase_order_id" value={order.id} />
                           <label>Invoice number<input name="invoice_number" required /></label>
                           <label>Invoice amount (minor)<input name="amount_minor" type="number" min="1" max={order.total_minor} required /></label>
                           <label>Invoice date<input name="invoice_date" type="date" /></label>
                           <label>Due date<input name="due_date" type="date" /></label>
                           <button className="table-action" type="submit">Record invoice</button>
-                        </form>
+                        </form></details>
                       ) : null}
                     </div>
                   </article>
@@ -215,7 +215,7 @@ export default async function PurchasingPage({ searchParams }: Props) {
                   <small>{money(invoice.paid_minor,invoice.currency)} paid of {money(invoice.amount_minor,invoice.currency)} · due {invoice.due_date ?? 'not set'}</small>
                 </div>
                 {canPay && ['posted','partially_paid'].includes(invoice.status) && invoice.paid_minor < invoice.amount_minor && paymentAccounts.length ? (
-                  <form action={paySupplierInvoiceAction} className="stack-form">
+                  <details className="workflow-inline-disclosure"><summary>Record supplier payment<span>Apply a settlement to the approved invoice.</span></summary><form action={paySupplierInvoiceAction} className="stack-form">
                     <input type="hidden" name="invoice_id" value={invoice.id} />
                     <label>Payment amount (minor)<input name="amount_minor" type="number" min="1" max={invoice.amount_minor-invoice.paid_minor} required /></label>
                     <label>Settlement account<select name="cash_account_id" required>
@@ -226,7 +226,7 @@ export default async function PurchasingPage({ searchParams }: Props) {
                     </select></label>
                     <label>Transaction reference<input name="transaction_reference" required maxLength={180} /></label>
                     <button className="table-action" type="submit">Record payment</button>
-                  </form>
+                  </form></details>
                 ) : null}
               </article>
             ))}

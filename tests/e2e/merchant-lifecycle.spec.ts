@@ -83,6 +83,12 @@ async function signIn(page: Page, email: string, userPassword = password) {
   await expect(page).toHaveURL(/\/(?:dashboard|onboarding)(?:$|[?#])/, { timeout: 20_000 });
 }
 
+async function goToStoreBuilderStep(page: Page, step: 'Brand' | 'Homepage' | 'Pages & SEO' | 'Review & publish') {
+  const stepButton = page.getByRole('button', { name: 'Go to step: ' + step });
+  if (await stepButton.getAttribute('aria-current') !== 'step') await stepButton.click();
+  await expect(stepButton).toHaveAttribute('aria-current', 'step');
+}
+
 async function loadWorkspaceRecords() {
   if (!admin || !ownerUserId) throw new Error('Isolated Supabase admin client is not ready.');
 
@@ -230,15 +236,15 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
 
   test('merchant completes first-time onboarding and receives an owner workspace', async ({ page }) => {
     await page.goto('/onboarding');
-    await expect(page.getByRole('heading', { name: 'Set up your business workspace', exact: true })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Let\'s set up your business, Commerce.', exact: true })).toBeVisible();
 
     await page.getByLabel('Business name').fill(workspaceName);
     await page.getByLabel('Workspace address').fill(workspaceSlug);
     await page.getByLabel('Default currency').selectOption('NGN');
-    await page.getByRole('button', { name: 'Create workspace' }).click();
+    await page.getByRole('button', { name: 'Create my workspace' }).click();
 
-    await expect(page.getByRole('heading', { name: 'Good to see you.', exact: true })).toBeVisible();
-    await expect(page.getByText('No orders yet')).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Welcome back, Commerce.', exact: true })).toBeVisible();
+    await expect(page.getByText('Your first order will appear here')).toBeVisible();
     await loadWorkspaceRecords();
 
     const { data: membership, error } = await admin!
@@ -333,7 +339,7 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
     // authenticated RPC confirms the new owner membership.
     await expect(page).toHaveURL(/\/dashboard$/);
     await expect(page.locator('.topbar')).toHaveAttribute('data-workspace-count', '2');
-    await expect(page.getByLabel('Business')).toHaveValue(additionalWorkspaceId);
+    await expect(page.getByLabel('Switch business')).toHaveValue(additionalWorkspaceId);
     await expect(page.locator('.topbar-context')).toContainText(secondBusinessName);
     await expect(page.locator('.metric-card').filter({ hasText: 'Products' }).locator('strong')).toHaveText('1');
 
@@ -345,9 +351,9 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
     };
     expect(secondBusinessAgentData.conversations.some((item) => item.id === privateConversation!.id)).toBe(false);
 
-    await page.getByLabel('Business').selectOption(workspaceId);
+    await page.getByLabel('Switch business').selectOption(workspaceId);
     await page.getByRole('button', { name: 'Switch' }).click();
-    await expect(page.getByLabel('Business')).toHaveValue(workspaceId);
+    await expect(page.getByLabel('Switch business')).toHaveValue(workspaceId);
     await expect(page.locator('.topbar-context')).toContainText(workspaceName);
     await expect(page.locator('.metric-card').filter({ hasText: 'Products' }).locator('strong')).toHaveText('0');
 
@@ -393,7 +399,7 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
     await page.reload();
     await expect(page.locator('.topbar')).toHaveAttribute('data-workspace-count', '1');
     await expect(page.locator('.topbar-context')).toContainText(workspaceName);
-    await expect(page.getByLabel('Business')).toHaveCount(0);
+    await expect(page.getByLabel('Switch business')).toHaveCount(0);
 
     const { data: revokedMembershipRows, error: revokedMembershipReadError } = await authenticatedClient
       .from('commerce_workspace_members')
@@ -464,6 +470,7 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
     });
 
     await page.goto('/store-builder');
+    await page.getByRole('button', { name: /Build with Commerce AI/ }).click();
     await expect(page.getByRole('heading', { name: 'Build your store with AI' })).toBeVisible();
     await page.getByLabel('What should I build or change?').fill(
       'Build a modern retail storefront and prepare the homepage and standard information pages.'
@@ -472,7 +479,11 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
     await expect(page.getByText('I prepared a private storefront proposal for your review.')).toBeVisible();
     await expect(page.getByRole('heading', { name: 'A thoughtful collection for everyday life' })).toBeVisible();
     await page.getByRole('button', { name: 'Apply design to editor' }).click();
-    await expect(page.locator('p.notice-success').filter({ hasText: 'Applied to the Store Builder editor' })).toContainText('private draft');
+    const applyNotice = page.getByRole('status').filter({ hasText: 'AI storefront design applied' });
+    await expect(applyNotice).toContainText('Brand step');
+    await expect(applyNotice).toContainText('Review the editor save status to confirm the private draft autosaved.');
+    await expect(applyNotice).toContainText('The live storefront remains unchanged until you publish it separately.');
+    await expect(page.getByRole('button', { name: 'Go to step: Brand' })).toHaveAttribute('aria-current', 'step');
 
     const { count: afterPublications, error: afterError } = await testAdmin
       .from('commerce_storefront_publications')
@@ -615,14 +626,16 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
 
   test('merchant creates a product and variant, activates the item, and rejects a corrupt image', async ({ page }) => {
     await page.goto('/products');
-    await page.locator('#new-product input[name="title"]').fill(productTitle);
-    await page.locator('#new-product textarea[name="description"]').fill('Synthetic product used to verify the full Commerce journey.');
-    await page.locator('#new-product input[name="sku"]').fill(baseSku);
-    await page.locator('#new-product input[name="price"]').fill('125.00');
-    await page.locator('#new-product input[name="cost"]').fill('40.00');
-    await page.locator('#new-product input[name="initial_stock"]').fill('10');
-    await page.locator('#new-product select[name="location_id"]').selectOption({ label: 'Main location' });
-    await page.locator('#new-product').getByRole('button', { name: 'Save product' }).click();
+    await page.getByRole('link', { name: /Add product/ }).click();
+    await expect(page).toHaveURL(/\/products\/new$/);
+    await page.getByLabel('Product name').fill(productTitle);
+    await page.getByLabel('Description').fill('Synthetic product used to verify the full Commerce journey.');
+    await page.locator('input[name="sku"]').fill(baseSku);
+    await page.locator('input[name="price"]').fill('125.00');
+    await page.locator('input[name="cost"]').fill('40.00');
+    await page.locator('input[name="initial_stock"]').fill('10');
+    await page.locator('select[name="location_id"]').selectOption({ label: 'Main location' });
+    await page.getByRole('button', { name: 'Save product' }).click();
 
     await expect(page.getByText('Product added successfully.')).toBeVisible();
     let productRow = page.locator('.product-management-row').filter({ hasText: productTitle });
@@ -725,6 +738,9 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
 
     await page.goto('/team');
     await expect(page.getByRole('heading', { name: 'Team & permissions', exact: true })).toBeVisible();
+    const invitePanel = page.locator('details.workflow-disclosure').filter({ hasText: 'Invite a team member' });
+    await invitePanel.locator('summary').click();
+    await expect(page.getByLabel('Team member email')).toBeVisible();
     await page.getByLabel('Team member email').fill(invitedManagerEmail);
     await page.getByLabel('Workspace role').selectOption('manager');
     await page.getByRole('button', { name: 'Create invitation' }).click();
@@ -808,6 +824,14 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
     expect(baseVariantId).toBeTruthy();
     await page.goto('/inventory');
 
+    const stockRow = page.locator('.inventory-stock-table tbody tr.inventory-stock-row').first();
+    await expect(stockRow).toBeVisible();
+    for (const label of ['Product / SKU', 'Location', 'On hand', 'Reserved', 'Available']) {
+      await expect(stockRow.locator('td[data-label="' + label + '"]')).toBeVisible();
+    }
+    const isNarrowViewport = await page.evaluate(() => window.innerWidth <= 650);
+    if (isNarrowViewport) await expect(stockRow).toHaveCSS('display', 'grid');
+
     const { data: initialLevel, error: initialError } = await admin!
       .from('commerce_inventory_levels')
       .select('quantity_on_hand,quantity_reserved')
@@ -819,9 +843,10 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
     expect(initialLevel?.quantity_on_hand).toBe(10);
     expect(initialLevel?.quantity_reserved).toBe(0);
 
-    const adjustmentForm = page.locator('section.surface-card')
-      .filter({ has: page.getByRole('heading', { name: 'Adjust stock', exact: true }) })
-      .locator('form');
+    const adjustmentPanel = page.locator('details.inventory-tool-disclosure')
+      .filter({ hasText: 'Adjust stock' });
+    await adjustmentPanel.locator('summary').click();
+    const adjustmentForm = adjustmentPanel.locator('form');
     await adjustmentForm.getByLabel('Product variant').selectOption(baseVariantId!);
     await adjustmentForm.getByLabel('Location').selectOption(locationId!);
     await adjustmentForm.getByLabel('Quantity change').fill('-99');
@@ -832,6 +857,7 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
     await expect(page).toHaveURL(/\/inventory\?error=adjust$/, { timeout: 15_000 });
     await expect(page.getByText('The stock change could not be saved.')).toBeVisible({ timeout: 15_000 });
 
+    await adjustmentPanel.locator('summary').click();
     await adjustmentForm.getByLabel('Product variant').selectOption(baseVariantId!);
     await adjustmentForm.getByLabel('Location').selectOption(locationId!);
     await adjustmentForm.getByLabel('Quantity change').fill('2');
@@ -866,14 +892,15 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
     await expect(page).toHaveURL(/\/store-builder\?store=.*&created=1$/, { timeout: 15_000 });
     await expect(page.getByRole('heading', { name: 'Store Builder', exact: true })).toBeVisible();
     await expect(page.getByText('Store created. Your Store Builder is ready: customise the design and save it as a private draft.')).toBeVisible();
-    await expect(page.getByRole('heading', { name: 'Choose a complete store template' })).toBeVisible();
+    await page.getByRole('button', { name: /Choose a starter template/ }).click();
+    await expect(page.getByRole('heading', { name: 'Choose a storefront designed for your business' })).toBeVisible();
     const templateCards = page.locator('article.store-starter-template');
-    await expect(templateCards).toHaveCount(3);
+    await expect(templateCards).toHaveCount(8);
     const templateControls = await templateCards.locator('button').evaluateAll((buttons) => buttons.map((button) => ({
       accessibleName: button.textContent?.trim() || button.getAttribute('aria-label') || '',
       pressedState: button.getAttribute('aria-pressed')
     })));
-    expect(templateControls).toHaveLength(3);
+    expect(templateControls).toHaveLength(8);
     expect(templateControls.every((control) => control.accessibleName.length > 0 && control.pressedState === 'false')).toBe(true);
 
     const originalViewport = page.viewportSize() ?? { width: 1280, height: 800 };
@@ -886,12 +913,16 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
 
     const foodTemplate = page.locator('article.store-starter-template').filter({ hasText: 'Food & Grocery' });
     await foodTemplate.getByRole('button', { name: 'Use this template' }).click();
-    await expect(page.getByText('Stock up on what you need.', { exact: true }).first()).toBeVisible();
-    await expect(page.getByText('All changes saved privately', { exact: true })).toBeVisible({ timeout: 15_000 });
+    await expect(page.locator('.store-builder-preview-frame > main[data-storefront-renderer="true"]').getByRole('heading', { name: 'Stock up on what you need.' })).toBeVisible();
+    await page.getByRole('button', { name: 'Go to step: Review & publish' }).click();
+    const saveStatus = page.getByRole('status').filter({ hasText: 'All changes saved privately' });
+    await expect(saveStatus).toBeVisible({ timeout: 15_000 });
     await page.reload();
+    await page.getByRole('button', { name: /Choose a starter template/ }).click();
     const restoredFoodTemplate = page.locator('article.store-starter-template').filter({ hasText: 'Food & Grocery' });
     await expect(restoredFoodTemplate.getByRole('button', { name: 'Apply again' })).toHaveAttribute('aria-pressed', 'true');
-    await expect(page.getByText('All changes saved privately', { exact: true })).toBeVisible();
+    await page.getByRole('button', { name: 'Go to step: Review & publish' }).click();
+    await expect(page.getByRole('status').filter({ hasText: 'All changes saved privately' })).toBeVisible();
 
     await page.goto('/stores');
     const storeRow = page.locator('.store-row').filter({ hasText: storeName });
@@ -945,6 +976,7 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
     await page.setViewportSize({ width: 390, height: 844 });
     await expect(page.locator('.store-builder-preview-frame')).toBeVisible();
     await page.setViewportSize({ width: 1280, height: 800 });
+    await goToStoreBuilderStep(page, 'Brand');
 
     // Capture the canonical renderer at both supported viewport sizes for every preset.
     // Attach the actual PNGs to the E2E report and assert that each preset produces
@@ -1012,12 +1044,14 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
       await anonymousContext.close();
     }
 
+    await goToStoreBuilderStep(page, 'Homepage');
     const heroSection = page.locator('.store-builder-section').first();
     await heroSection.locator('input[type="file"]').setInputFiles({
       name: 'commerce-hero.png', mimeType: 'image/png', buffer: storefrontTestPng
     });
     await expect(heroSection.locator('.store-builder-section-image-preview')).toBeVisible({ timeout: 15_000 });
 
+    await goToStoreBuilderStep(page, 'Pages & SEO');
     await page.getByLabel('New page title').fill('Our story');
     await page.getByLabel('Page URL slug').fill('our-story');
     await page.getByRole('button', { name: '＋ Add page' }).click();
@@ -1076,6 +1110,7 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
       bodyFont: (node as HTMLElement).style.getPropertyValue('--storefront-body-font')
     }));
     const editorContentPageClass = await editorContentPage.getAttribute('class');
+    await goToStoreBuilderStep(page, 'Review & publish');
     await expect(page.locator('.store-builder-save-status'))
       .toContainText('All changes saved privately', { timeout: 20_000 });
     await expect(page.locator('.store-builder-page-editor').last().getByLabel('Visible')).toBeChecked();
@@ -1086,14 +1121,19 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
     const namedBaseline = page.locator('.store-builder-version-history article').filter({ hasText: 'Northstar launch baseline' });
     await expect(namedBaseline).toBeVisible();
 
+    await goToStoreBuilderStep(page, 'Brand');
     await page.getByLabel('Store background').selectOption('warm');
+    await goToStoreBuilderStep(page, 'Review & publish');
     await expect(page.getByRole('button', { name: 'Publish design' })).toBeDisabled();
     await expect(page.locator('.store-builder-save-status'))
       .toContainText('All changes saved privately', { timeout: 20_000 });
     await page.reload();
+    await goToStoreBuilderStep(page, 'Brand');
     await expect(page.getByLabel('Store background')).toHaveValue('warm');
+    await goToStoreBuilderStep(page, 'Pages & SEO');
     await expect(page.locator('.store-builder-page-editor').last().getByLabel('Visible')).toBeChecked();
     await expectStoryPageInDraft();
+    await goToStoreBuilderStep(page, 'Review & publish');
     await expect(page.locator('.store-builder-version-history')).toContainText('Northstar launch baseline');
     const savedBaseline = page.locator('.store-builder-version-history article').filter({ hasText: 'Northstar launch baseline' });
     await savedBaseline.getByRole('button', { name: 'Compare' }).click();
@@ -1162,14 +1202,17 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
     const restoreResponse = await restoreRequest.response();
     expect(restoreResponse?.status()).toBeLessThan(400);
     await expect(page).toHaveURL(/\/store-builder\?.*restored=1/);
+    await goToStoreBuilderStep(page, 'Pages & SEO');
     await expect(page.locator('.store-builder-page-editor').last().getByLabel('Visible')).toBeChecked();
     await expect(page.getByLabel(/Store title/)).toHaveValue('Northstar official store');
     await expect(page.locator('.store-builder-page-editor').last().getByLabel('SEO title')).toHaveValue('Our story | Northstar');
     await expect(page.locator('.store-builder-page-editor').last().getByLabel('Allow search engines to index this page')).not.toBeChecked();
 
+    await goToStoreBuilderStep(page, 'Review & publish');
     await page.getByLabel('Publication name').fill('Northstar launch baseline');
     await page.getByRole('button', { name: 'Publish design' }).click();
     await expect(page).toHaveURL(/\/store-builder\?.*published=1/);
+    await goToStoreBuilderStep(page, 'Review & publish');
     await expect(page.locator('.store-builder-publication-history')).toContainText('Northstar launch baseline');
     expect(await readCommerceState(), 'theme edits and publication must not mutate catalogue, inventory, customers, orders, or payments').toEqual(commerceStateBeforeThemeChanges);
     await page.addInitScript(() => {
@@ -1247,18 +1290,22 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
 
     // Publish a second version, then roll the live storefront back to the first.
     await page.goto('/store-builder');
+    await goToStoreBuilderStep(page, 'Pages & SEO');
     await page.getByLabel(/Store title/).fill('Northstar temporary release');
+    await goToStoreBuilderStep(page, 'Review & publish');
     await expect(page.locator('.store-builder-save-status'))
       .toContainText('All changes saved privately', { timeout: 20_000 });
     await page.getByLabel('Publication name').fill('Temporary storefront release');
     await page.getByRole('button', { name: 'Publish design' }).click();
     await expect(page).toHaveURL(/\/store-builder\?.*published=1/);
+    await goToStoreBuilderStep(page, 'Review & publish');
     const olderRelease = page.locator('.store-builder-publication-history article')
       .filter({ hasText: 'Northstar launch baseline' });
     await expect(olderRelease).toBeVisible();
     await expect(olderRelease.getByRole('button', { name: 'Rollback live to this version' })).toBeEnabled();
     await olderRelease.getByRole('button', { name: 'Rollback live to this version' }).click();
     await expect(page).toHaveURL(/\/store-builder\?.*rolled_back=1/);
+    await goToStoreBuilderStep(page, 'Review & publish');
     await expect(page.locator('.store-builder-publication-history')).toContainText('Rollback');
     await page.goto('/s/' + workspaceSlug + '/main');
     await expect(page).toHaveTitle('Northstar official store');
@@ -1271,6 +1318,7 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
 
     await page.goto('/store-builder');
     await expect(page.getByRole('heading', { name: 'Store Builder', exact: true })).toBeVisible();
+    await goToStoreBuilderStep(page, 'Pages & SEO');
     const primaryEditorTitle = page.getByLabel('Store title');
     const originalTitle = await primaryEditorTitle.inputValue();
     const primaryRevisionToken = await page.locator('form.store-builder-form input[name="expected_state_json"]').inputValue();
@@ -1281,15 +1329,18 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
       await signIn(secondPage, ownerEmail);
       await secondPage.goto('/store-builder');
       await expect(secondPage.getByRole('heading', { name: 'Store Builder', exact: true })).toBeVisible();
+      await goToStoreBuilderStep(secondPage, 'Pages & SEO');
       const staleEditorTitle = secondPage.getByLabel('Store title');
       const staleRevisionToken = await secondPage.locator('form.store-builder-form input[name="expected_state_json"]').inputValue();
       expect(staleRevisionToken).toBe(primaryRevisionToken);
 
       await primaryEditorTitle.fill('Concurrent edit accepted from primary session');
+      await goToStoreBuilderStep(page, 'Review & publish');
       await expect(page.locator('.store-builder-save-status'))
         .toContainText('All changes saved privately', { timeout: 20_000 });
 
       await staleEditorTitle.fill('Stale concurrent edit must not persist');
+      await goToStoreBuilderStep(secondPage, 'Review & publish');
       await expect(secondPage.locator('.store-builder-save-status'))
         .toContainText('Editing conflict', { timeout: 20_000 });
       await expect(secondPage.locator('.store-builder-save-status'))
@@ -1320,7 +1371,9 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
 
       // Restore the editor's previous value so this isolated regression does
       // not leave synthetic draft content for the following browser scenario.
+      await goToStoreBuilderStep(page, 'Pages & SEO');
       await primaryEditorTitle.fill(originalTitle);
+      await goToStoreBuilderStep(page, 'Review & publish');
       await expect(page.locator('.store-builder-save-status'))
         .toContainText('All changes saved privately', { timeout: 20_000 });
     } finally {
@@ -1418,6 +1471,7 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
     await expect(page).toHaveURL(/store-builder.*created=1$/);
 
     await page.goto('/stores');
+    await page.locator('.store-settings-disclosure').filter({ hasText: 'Pickup addresses & package settings' }).locator('summary').click();
     const originCard = page.locator('.store-delivery-settings').nth(0)
       .locator('.store-delivery-card').filter({ hasText: storeName + ' pickup address' });
     const originForm = originCard.locator('form');
@@ -1438,11 +1492,13 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
     await expect(page.getByText('Dispatch address and package defaults saved. Courier address validation happens when the first live quote is requested.')).toBeVisible({ timeout: 15_000 });
 
     await page.goto('/stores');
+    await page.locator('.store-settings-disclosure').filter({ hasText: 'Pickup addresses & package settings' }).locator('summary').click();
     const savedOriginForm = page.locator('.store-delivery-settings').nth(0)
       .locator('.store-delivery-card').filter({ hasText: storeName + ' pickup address' }).locator('form');
     await expect(savedOriginForm.getByLabel('Pickup contact name')).toHaveValue('Fulfilment Test Dispatcher');
     await expect(savedOriginForm.getByLabel('State')).toHaveValue('FCT');
 
+    await page.locator('.store-settings-disclosure').filter({ hasText: 'Nigerian delivery zones' }).locator('summary').click();
     const deliveryCard = page.locator('.store-delivery-settings').nth(1)
       .locator('.store-delivery-card').filter({ hasText: storeName });
     const deliveryForm = deliveryCard.locator('form');
@@ -1455,6 +1511,7 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
     await expect(page.getByText('Delivery zone saved. Customer checkout will now calculate this fee automatically.')).toBeVisible();
 
     await page.goto('/stores');
+    await page.locator('.store-settings-disclosure').filter({ hasText: 'Nigerian delivery zones' }).locator('summary').click();
     const savedDeliveryCard = page.locator('.store-delivery-settings').nth(1)
       .locator('.store-delivery-card').filter({ hasText: storeName });
     await expect(savedDeliveryCard).toContainText('2,500.00');
@@ -1556,6 +1613,7 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
       if (!next) throw new Error('The POS order cannot enter the fulfilled state from ' + status + '.');
       await page.goto('/orders');
       const row = page.locator('tbody tr').filter({ hasText: posOrderNumber! });
+      await row.locator('details.order-row-disclosure > summary').click();
       await row.getByRole('button', { name: 'Mark ' + next, exact: true }).click();
       await expect(page.getByText('Order status updated.')).toBeVisible();
     }
@@ -1652,6 +1710,13 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
     await expect(page.getByText(posOrderNumber!)).toBeVisible();
     await expect(page.getByText(whatsappOrderNumber!)).toBeVisible();
 
+    const posRow = page.locator('.orders-table tbody tr.order-table-row').filter({ hasText: posOrderNumber! });
+    for (const label of ['Order', 'Channel', 'Order status', 'Payment', 'Total', 'Next action', 'Courier / tracking']) {
+      await expect(posRow.locator('td[data-label="' + label + '"]')).toBeVisible();
+    }
+    const isNarrowViewport = await page.evaluate(() => window.innerWidth <= 650);
+    if (isNarrowViewport) await expect(posRow).toHaveCSS('display', 'grid');
+
     const { data: orders, error } = await admin!
       .from('commerce_orders')
       .select('order_number,payment_status')
@@ -1684,8 +1749,8 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
       await secondPage.getByLabel('Business name').fill('Other Synthetic Merchant');
       await secondPage.getByLabel('Workspace address').fill(otherSlug);
       await secondPage.getByLabel('Default currency').selectOption('NGN');
-      await secondPage.getByRole('button', { name: 'Create workspace' }).click();
-      await expect(secondPage.getByRole('heading', { name: 'Good to see you.', exact: true })).toBeVisible();
+      await secondPage.getByRole('button', { name: 'Create my workspace' }).click();
+      await expect(secondPage.getByRole('heading', { name: 'Welcome back, Commerce.', exact: true })).toBeVisible();
       const { data: secondWorkspace, error: secondWorkspaceError } = await admin!
         .from('commerce_workspaces')
         .select('id')

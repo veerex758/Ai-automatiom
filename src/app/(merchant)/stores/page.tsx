@@ -151,10 +151,16 @@ export default async function StoresPage({ searchParams }: Props) {
         </section> : <p className="notice-info">Only owners and admins can create stores or change publication status.</p>}
       </div>
 
-      <section className="surface-card form-card store-delivery-settings">
-        <div className="section-heading">
-          <div><h2>Pickup addresses & package settings</h2><p className="muted">Set the real dispatch point that couriers will collect from. Dropshipping suppliers use their workspace default address; ordinary store orders can use a store-specific pickup address or the workspace default.</p></div>
-        </div>
+      <details className="surface-card form-card store-delivery-settings store-settings-disclosure">
+        <summary>
+          <span className="store-settings-summary-copy">
+            <strong>Pickup addresses & package settings</strong>
+            <small>Set where couriers collect parcels from.</small>
+          </span>
+          <span className="store-settings-summary-action">Configure <span aria-hidden="true">⌄</span></span>
+        </summary>
+        <div className="store-settings-disclosure-body">
+          <p className="muted">Dropshipping suppliers use the workspace default address. Ordinary store orders can use a store-specific pickup address or the workspace default.</p>
         {canManageDeliveryRates ? <div className="store-delivery-grid">
           <ShippingOriginForm storeId={null} heading="Workspace default / supplier warehouse" origin={defaultShippingOrigin} />
           {(stores.data ?? []).map((store: StoreRow) => (
@@ -166,12 +172,18 @@ export default async function StoresPage({ searchParams }: Props) {
             />
           ))}
         </div> : <p className="notice-info">Only workspace owners, admins and managers can edit pickup addresses and package defaults.</p>}
-      </section>
-
-      <section className="surface-card form-card store-delivery-settings">
-        <div className="section-heading">
-          <div><h2>Nigerian delivery zones</h2><p className="muted">Set the delivery charge and estimated arrival window for each state you serve. Checkout adds the selected fee to the order total.</p></div>
         </div>
+      </details>
+
+      <details className="surface-card form-card store-delivery-settings store-settings-disclosure">
+        <summary>
+          <span className="store-settings-summary-copy">
+            <strong>Nigerian delivery zones</strong>
+            <small>Configure delivery fees and estimated arrival times by state.</small>
+          </span>
+          <span className="store-settings-summary-action">Configure <span aria-hidden="true">⌄</span></span>
+        </summary>
+        <div className="store-settings-disclosure-body">
         {stores.data?.length ? <div className="store-delivery-grid">
           {stores.data.map((store: StoreRow) => {
             const rates = deliveryRates.filter((rate) => rate.store_id === store.id);
@@ -210,7 +222,8 @@ export default async function StoresPage({ searchParams }: Props) {
             </article>;
           })}
         </div> : <div className="empty-state"><strong>Create a store first</strong><p>Delivery rates are configured per storefront.</p></div>}
-      </section>
+        </div>
+      </details>
     </>
   );
 }

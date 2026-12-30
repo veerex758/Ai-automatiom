@@ -5,6 +5,13 @@ import { getActiveWorkspaceMembership } from '@/lib/merchant-workspace';
 
 export const dynamic = 'force-dynamic';
 
+function isMissingSchemaObject(error: unknown) {
+  if (!error || typeof error !== 'object' || !('code' in error)) return false;
+  const code = String((error as { code?: unknown }).code ?? '');
+  return ['PGRST202', 'PGRST204', 'PGRST205', '42P01', '42703', '42883'].includes(code);
+}
+
+
 function sameOrigin(request: Request) {
   const origin = request.headers.get('origin');
   if (!origin) return false;
@@ -39,7 +46,11 @@ export async function GET() {
     .eq('workspace_id', context.workspaceId)
     .order('created_at', { ascending: false })
     .limit(50);
-  if (error) return NextResponse.json({ error: 'Agent approvals are unavailable. Apply the AI approvals migration first.' }, { status: 503 });
+  if (error) return NextResponse.json({
+    error: isMissingSchemaObject(error)
+      ? 'Commerce AI approvals are not installed in this database. Apply the AI approvals and catalogue-operations migrations after Database CI passes.'
+      : 'Agent approvals could not be loaded for this workspace.'
+  }, { status: 503 });
 
   const approvals = data ?? [];
   const productIds = [...new Set(approvals.map(item => typeof item.arguments.product_id === 'string' ? item.arguments.product_id : null).filter((id): id is string => Boolean(id)))];

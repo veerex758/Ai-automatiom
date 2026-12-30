@@ -97,7 +97,7 @@ export default async function TeamPage({ searchParams }: Props) {
               {member.user_id === user.id ? (
                 <p className="notice-info">Your own role cannot be changed here. Another workspace owner must make any role change.</p>
               ) : (
-                <form action={setWorkspaceMemberRoleAction} className="stack-form" style={{ minWidth: '230px' }}>
+                <details className="workflow-inline-disclosure"><summary>Manage member access<span>Change the role and custom permission set.</span></summary><form action={setWorkspaceMemberRoleAction} className="stack-form" style={{ minWidth: '230px' }}>
 
                 <input type="hidden" name="user_id" value={member.user_id} />
                 <label>Role
@@ -113,7 +113,7 @@ export default async function TeamPage({ searchParams }: Props) {
                 </label>
                 <button className="table-action" type="submit">Update role</button>
 
-                </form>
+                </form></details>
               )}
             </article>
           ))}
@@ -122,18 +122,14 @@ export default async function TeamPage({ searchParams }: Props) {
       </section>
 
       <div className="content-columns">
-        <section className="surface-card form-card">
-          <div className="section-heading">
-            <div><h2>Invite a team member</h2><p className="muted">Create a secure, single-use invitation link.</p></div>
-          </div>
+        <details className="surface-card workflow-disclosure">
+          <summary><span><strong>Invite a team member</strong><small>Create a secure, single-use invitation link.</small></span><b>Open section ⌄</b></summary><div className="workflow-disclosure-body">
           <TeamInviteForm />
           <p className="fine-print">Only owners and admins can issue invitations. Owner/admin privileges cannot be granted by an invitation. All invitation tokens are single-use and expire after seven days.</p>
-        </section>
+        </div></details>
 
-        <section className="surface-card form-card">
-          <div className="section-heading">
-            <div><h2>Create a custom role</h2><p className="muted">Grant only the permissions needed for a specific job.</p></div>
-          </div>
+        <details className="surface-card workflow-disclosure">
+          <summary><span><strong>Create a custom role</strong><small>Build a least-privilege permission set for a specific job.</small></span><b>Open section ⌄</b></summary><div className="workflow-disclosure-body">
           <form action={createWorkspaceCustomRoleAction} className="stack-form">
             <label>Role name<input name="name" minLength={2} maxLength={80} required placeholder="e.g. Stock auditor" /></label>
             <label>Role slug<input name="slug" pattern="[a-z0-9]+(-[a-z0-9]+)*" required placeholder="stock-auditor" /></label>
@@ -149,7 +145,7 @@ export default async function TeamPage({ searchParams }: Props) {
             </div>
             <button className="primary-button" type="submit">Create custom role</button>
           </form>
-        </section>
+        </div></details>
       </div>
 
       <section className="surface-card">

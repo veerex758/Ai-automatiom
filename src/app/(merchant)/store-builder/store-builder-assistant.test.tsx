@@ -71,6 +71,29 @@ describe('StoreBuilderAssistant', () => {
     expect(onApply).toHaveBeenCalled();
   });
 
+  it('explains that saved conversation storage is missing and keeps sending disabled', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(jsonResponse({
+      error: 'Saved AI conversation storage is not installed in this Commerce database yet. Apply the Commerce AI conversation-history migration after Database CI passes. The send button stays disabled until the existing conversation can be restored safely.'
+    }, false));
+    vi.stubGlobal('fetch', fetchMock);
+
+    render(<StoreBuilderAssistant
+      storeId="store-1"
+      storeName="Store"
+      workspaceName="Workspace"
+      currentTheme={DEFAULT_STOREFRONT_THEME}
+      onApply={vi.fn()}
+    />);
+
+    const historyAlert = await screen.findByRole('alert');
+    expect(historyAlert.textContent ?? '').toContain('conversation storage is not installed');
+    fireEvent.change(screen.getByLabelText('What should I build or change?'), {
+      target: { value: 'Build a modern storefront for my business.' }
+    });
+    expect((screen.getByRole('button', { name: 'Send instruction' }) as HTMLButtonElement).disabled).toBe(true);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
   it('uses the latest editor theme and persisted conversation id for follow-up instructions', async () => {
     const onApply = vi.fn();
     const fetchMock = vi.fn().mockImplementation((input: RequestInfo | URL) => {
@@ -191,6 +214,8 @@ describe('StoreBuilderAssistant', () => {
     await waitFor(() => expect((screen.getByRole('button', { name: 'Send instruction' }) as HTMLButtonElement).disabled).toBe(false));
     fireEvent.click(screen.getByRole('button', { name: 'Send instruction' }));
     expect((await screen.findByRole('alert')).textContent).toContain('AI assistance is not configured.');
+    expect((screen.getByLabelText('What should I build or change?') as HTMLTextAreaElement).value).toBe('Make the homepage more minimal.');
+    expect(screen.queryByText('Make the homepage more minimal.', { selector: '.store-builder-assistant-message' })).toBeNull();
     expect(onApply).not.toHaveBeenCalled();
   });
 });

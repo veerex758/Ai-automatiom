@@ -207,8 +207,8 @@ export default async function OrdersPage({ searchParams }: Props) {
         </form>
 
         {ordersResult.data?.length ? (
-          <div className="table-wrap">
-            <table>
+          <div className="table-wrap orders-table-wrap">
+            <table className="orders-table">
               <thead>
                 <tr>
                   <th>Order</th>
@@ -239,6 +239,17 @@ export default async function OrdersPage({ searchParams }: Props) {
                     ? pendingAttempt.provider
                     : null;
                   const pendingBankTransfer = pendingAttempt?.provider === 'bank_transfer' ? pendingAttempt : null;
+                  const nextActionLabel = canUpdateOrders && next && order.payment_status === 'paid'
+                    ? `Mark ${next}`
+                    : canUpdateOrders && order.payment_status !== 'paid' && pendingGateway
+                      ? `Continue ${pendingGateway}`
+                      : canUpdateOrders && pendingBankTransfer
+                        ? 'Confirm bank transfer'
+                        : canUpdateOrders && order.payment_status !== 'paid' && !pendingAttempt
+                          ? 'Payment options'
+                          : canUpdateOrders && order.payment_status !== 'paid'
+                            ? 'Awaiting payment'
+                            : 'Manager action required';
                   const paidAttempt = [...(order.commerce_payment_attempts ?? [])]
                     .filter((attempt) => attempt.status === 'succeeded' && (attempt.provider === 'paystack' || attempt.provider === 'flutterwave'))
                     .sort((a, b) => b.created_at.localeCompare(a.created_at))[0];
@@ -250,20 +261,23 @@ export default async function OrdersPage({ searchParams }: Props) {
                   const orderReturns = returnsByOrder.get(order.id) ?? [];
 
                   return (
-                    <tr key={order.id}>
-                      <td>
+                    <tr key={order.id} className="order-table-row">
+                      <td data-label="Order">
                         <strong>{order.order_number}</strong>
                         <small>{new Date(order.created_at).toLocaleString()}</small>
                         {delivery ? <small>Ship to: {delivery.recipient_name}, {delivery.address_line1}, {delivery.city}, {delivery.region}</small> : null}
                       </td>
-                      <td>{order.commerce_sales_channels?.[0]?.display_name ?? 'Sales channel'}</td>
-                      <td><span className={'status-pill status-' + order.status}>{order.status}</span></td>
-                      <td>{order.payment_status}</td>
-                      <td>
+                      <td data-label="Channel">{order.commerce_sales_channels?.[0]?.display_name ?? 'Sales channel'}</td>
+                      <td data-label="Order status"><span className={'status-pill status-' + order.status}>{order.status}</span></td>
+                      <td data-label="Payment"><span className={'status-pill status-' + order.payment_status}>{order.payment_status}</span></td>
+                      <td data-label="Total">
                         {formatMinorAmount(order.total_minor, order.currency)}
                         {order.delivery_fee_minor > 0 ? <small>Includes {formatMinorAmount(order.delivery_fee_minor, order.currency)} delivery</small> : null}
                       </td>
-                      <td>
+                      <td data-label="Next action">
+                        <details className="order-row-disclosure">
+                          <summary>{nextActionLabel}</summary>
+                          <div className="order-row-disclosure-content">
                         {canUpdateOrders && next && order.payment_status === 'paid'
                           ? <form action={updateOrderStatusAction} className="inline-action">
                               <input type="hidden" name="order_id" value={order.id} />
@@ -288,8 +302,10 @@ export default async function OrdersPage({ searchParams }: Props) {
                               : canUpdateOrders && order.payment_status !== 'paid'
                                 ? <span>Awaiting payment confirmation</span>
                                 : 'Manager action required'}
+                          </div>
+                        </details>
                       </td>
-                      <td>
+                      <td data-label="Courier / tracking">
                         {canUpdateOrders && (order.payment_status === 'paid' || order.payment_status === 'refunded') ? (
                           <details className="order-returns-refunds">
                             <summary>Returns &amp; refunds ({orderRefunds.length + orderReturns.length})</summary>
@@ -357,6 +373,9 @@ export default async function OrdersPage({ searchParams }: Props) {
                       </td>
                       <td>
                         {shipment ? (
+                          <details className="order-row-disclosure order-delivery-disclosure">
+                            <summary>Delivery · {shipmentStatusCopy[shipment.status] ?? shipment.status.replaceAll('_', ' ')}</summary>
+                            <div className="order-row-disclosure-content">
                           <div className="stack-form">
                             <strong>{shipment.courier_name || 'Courier shipment'}</strong>
                             <span className={'status-pill status-' + shipment.status}>{shipmentStatusCopy[shipment.status] ?? shipment.status.replaceAll('_', ' ')}</span>
@@ -405,6 +424,8 @@ export default async function OrdersPage({ searchParams }: Props) {
                               </details>
                             ) : null}
                           </div>
+                            </div>
+                          </details>
                         ) : order.payment_status === 'paid' && order.currency === 'NGN'
                           ? <small>Live courier options are selected by the customer during storefront checkout. POS and legacy orders need a delivery quote workflow before courier booking.</small>
                           : <small>Courier booking becomes available after a verified NGN checkout with a delivery address.</small>}

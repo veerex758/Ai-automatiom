@@ -243,14 +243,8 @@ export default async function DropshippingPage({ searchParams }: Props) {
       </section>
 
       <div className="dropship-main-grid">
-        <section className="surface-card">
-          <div className="section-heading">
-            <div>
-              <p className="eyebrow">BECOME A SUPPLIER</p>
-              <h2>Your supplier profile</h2>
-              <p className="muted">Publish your products for other Nigerian stores to resell.</p>
-            </div>
-          </div>
+        <details className="surface-card workflow-disclosure">
+          <summary><span><strong>Your supplier profile</strong><small>Set the public supplier identity, service area and dispatch window.</small></span><b>Open section ⌄</b></summary><div className="workflow-disclosure-body">
           {canManage ? (
             <form action={saveDropshipProfileAction} className="dropship-form">
               <label>Supplier display name
@@ -284,16 +278,10 @@ export default async function DropshippingPage({ searchParams }: Props) {
               <button className="primary-button" type="submit">Save supplier profile</button>
             </form>
           ) : <p className="notice-info">Only owners, admins and managers can edit the supplier profile.</p>}
-        </section>
+        </div></details>
 
-        <section className="surface-card">
-          <div className="section-heading">
-            <div>
-              <p className="eyebrow">PUBLISH WHOLESALE STOCK</p>
-              <h2>List one of your products</h2>
-              <p className="muted">Set the cost resellers pay you per unit.</p>
-            </div>
-          </div>
+        <details className="surface-card workflow-disclosure">
+          <summary><span><strong>List one of your products</strong><small>Publish an in-stock NGN product for other stores to resell.</small></span><b>Open section ⌄</b></summary><div className="workflow-disclosure-body">
           {canManage ? (
             <form action={publishDropshipListingAction} className="dropship-form">
               <label>Product and variant
@@ -321,17 +309,11 @@ export default async function DropshippingPage({ searchParams }: Props) {
               {!profile?.enabled ? <p className="notice-info">Save and enable your supplier profile first.</p> : null}
             </form>
           ) : <p className="notice-info">Only owners, admins and managers can publish supplier products.</p>}
-        </section>
+        </div></details>
       </div>
 
-      <section className="surface-card dropship-section">
-        <div className="section-heading">
-          <div>
-            <p className="eyebrow">YOUR WHOLESALE CATALOGUE</p>
-            <h2>Products you supply</h2>
-            <p className="muted">{listings.length} supplier listing{listings.length === 1 ? '' : 's'} · Stock is shared with every reseller.</p>
-          </div>
-        </div>
+      <details className="surface-card workflow-disclosure">
+        <summary><span><strong>Products you supply</strong><small>Review supplier listings and manage their availability.</small></span><b>Open section ⌄</b></summary><div className="workflow-disclosure-body">
         {listings.length ? (
           <div className="dropship-list">
             {listings.map((listing) => {
@@ -360,7 +342,7 @@ export default async function DropshippingPage({ searchParams }: Props) {
             <p>Enable your supplier profile, then publish an active product with available stock.</p>
           </div>
         )}
-      </section>
+      </div></details>
 
       <section className="surface-card dropship-section">
         <div className="section-heading">
@@ -417,14 +399,8 @@ export default async function DropshippingPage({ searchParams }: Props) {
       </section>
 
       <div className="dropship-main-grid">
-        <section className="surface-card">
-          <div className="section-heading">
-            <div>
-              <p className="eyebrow">YOUR IMPORTED PRODUCTS</p>
-              <h2>Products you resell</h2>
-              <p className="muted">{imports.length} imported supplier product{imports.length === 1 ? '' : 's'} in your catalogue.</p>
-            </div>
-          </div>
+        <details className="surface-card workflow-disclosure">
+          <summary><span><strong>Products you resell</strong><small>Review products sourced from other suppliers.</small></span><b>Open section ⌄</b></summary><div className="workflow-disclosure-body">
           {imports.length ? (
             <div className="dropship-list">
               {imports.map((item) => {
@@ -442,16 +418,10 @@ export default async function DropshippingPage({ searchParams }: Props) {
               })}
             </div>
           ) : <div className="empty-state dropship-empty"><strong>You have not imported any products</strong><p>Choose an offer from the supplier marketplace and set your margin.</p></div>}
-        </section>
+        </div></details>
 
-        <section className="surface-card">
-          <div className="section-heading">
-            <div>
-              <p className="eyebrow">SELLER VIEW</p>
-              <h2>Orders using suppliers</h2>
-              <p className="muted">Track the supplier&apos;s progress on orders placed in your store.</p>
-            </div>
-          </div>
+        <details className="surface-card workflow-disclosure" open={resellerTasks.length > 0}>
+          <summary><span><strong>Orders using suppliers</strong><small>Track supplier progress on your customer orders.</small></span><b>Open section ⌄</b></summary><div className="workflow-disclosure-body">
           {resellerTasks.length ? (
             <div className="dropship-list">
               {resellerTasks.map((task) => (
@@ -466,17 +436,11 @@ export default async function DropshippingPage({ searchParams }: Props) {
               ))}
             </div>
           ) : <div className="empty-state dropship-empty"><strong>No supplier orders yet</strong><p>When a customer orders an imported product, the fulfilment status will appear here.</p></div>}
-        </section>
+        </div></details>
       </div>
 
-      <section className="surface-card dropship-section">
-        <div className="section-heading">
-          <div>
-            <p className="eyebrow">SUPPLIER FULFILMENT</p>
-            <h2>Orders to dispatch</h2>
-            <p className="muted">Accept paid orders and mark parcels packed. Commerce books the courier from your supplier dispatch address and syncs tracking automatically.</p>
-          </div>
-        </div>
+      <details className="surface-card workflow-disclosure" open={supplierTasks.length > 0}>
+        <summary><span><strong>Orders to dispatch</strong><small>Process paid supplier orders and prepare parcels for courier handoff.</small></span><b>Open section ⌄</b></summary><div className="workflow-disclosure-body">
         {supplierTasks.length ? (
           <div className="dropship-fulfilment-list">
             {supplierTasks.map((task) => {
@@ -532,7 +496,7 @@ export default async function DropshippingPage({ searchParams }: Props) {
             })}
           </div>
         ) : <div className="empty-state dropship-empty"><strong>No supplier fulfilment tasks</strong><p>Paid orders for your listed products will arrive here.</p></div>}
-      </section>
+      </div></details>
     </>
   );
 }
