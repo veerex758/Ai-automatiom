@@ -366,7 +366,7 @@ export async function POST(request: Request) {
             role: 'user',
             content: visionImages.length
               ? [
-                  { type: 'text', text: safeUserPrompt + '\\n\\nAttached product photos are ordered by their imageIndex starting at zero.' },
+                  { type: 'text', text: safeUserPrompt + '\n\nAttached product photos are ordered by their imageIndex starting at zero.' },
                   ...visionImages.map((photo) => ({
                     type: 'image_url',
                     image_url: { url: photo.dataUrl }
@@ -423,7 +423,8 @@ export async function POST(request: Request) {
       message: safePlan.message,
       businessProfile: safePlan.businessProfile,
       draftTheme: safePlan.draftTheme,
-      catalogueSuggestions: safePlan.catalogueSuggestions,\n      analyzedImageCount: visionImages.length,
+      catalogueSuggestions: safePlan.catalogueSuggestions,
+      analyzedImageCount: visionImages.length,
       setupChecklist: safePlan.setupChecklist,
       actionsExecuted: 0,
       publicationChanged: false
