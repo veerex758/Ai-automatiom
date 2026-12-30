@@ -32,7 +32,7 @@ export default function ProductDetailActions(props: Props) {
 
   async function addToCart(confirmStoreSwitch = false) {
     if (!selected?.in_stock) return;
-    await withActiveCartLock(() => {
+    await withActiveCartLock(async () => {
     try {
       const key = `commerce-cart:${props.workspaceSlug}:${props.storeSlug}`;
       const pointer = JSON.parse(window.localStorage.getItem(activeCartStorageKey) ?? 'null') as {
@@ -139,7 +139,7 @@ export default function ProductDetailActions(props: Props) {
           </select>
         </label>
       ) : <p className="notice-info">This item is currently unavailable.</p>}
-      <button type="button" className="primary-button full-width" disabled={!selected?.in_stock} onClick={addToCart}>Add to cart</button>
+      <button type="button" className="primary-button full-width" disabled={!selected?.in_stock} onClick={() => { void addToCart(); }}>Add to cart</button>
       {message ? <p role="status">{message}</p> : null}
       {activeCartStore ? (
         <div className="notice-info" role="group" aria-label="Switch active shopping cart">
