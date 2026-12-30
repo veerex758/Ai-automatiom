@@ -81,8 +81,18 @@ begin
   if v_count <> 1 then
     raise exception 'Account A could read % account identifiers; expected only its own',v_count;
   end if;
-  if has_table_privilege('anon','public.commerce_accounts','select') then
-    raise exception 'Anonymous callers can read private account identifier rows';
+  if has_table_privilege('anon','public.commerce_accounts','select')
+    or not has_table_privilege('authenticated','public.commerce_accounts','select') then
+    raise exception 'Account identifiers must be readable only through authenticated owner-scoped RLS';
+  end if;
+  if has_table_privilege('authenticated','public.commerce_accounts','insert')
+    or has_table_privilege('authenticated','public.commerce_accounts','update')
+    or has_table_privilege('authenticated','public.commerce_accounts','delete')
+    or not has_table_privilege('service_role','public.commerce_accounts','select')
+    or has_table_privilege('service_role','public.commerce_accounts','insert')
+    or has_table_privilege('service_role','public.commerce_accounts','update')
+    or has_table_privilege('service_role','public.commerce_accounts','delete') then
+    raise exception 'Account identifier ACL must be SELECT-only for authenticated and trusted service roles';
   end if;
 end;
 $$;
