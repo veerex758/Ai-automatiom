@@ -8,6 +8,7 @@ import { parseStorefrontThemeJson } from '@/lib/storefront-theme';
 import { buildStoreBuilderAssistantPlan } from '@/lib/store-builder-assistant';
 import { redactCommerceAiSensitiveText, redactCommerceAiValues } from '@/lib/commerce-ai-redaction';
 import { getActiveWorkspaceMembership } from '@/lib/merchant-workspace';
+import { inspectProductImage, sanitizeProductImage } from '@/lib/product-media';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -115,12 +116,55 @@ export async function POST(request: Request) {
   if (!sameOrigin(request)) return error('Cross-origin Store Builder requests are not allowed.', 403);
 
   let body: unknown;
+  const visionImages: Array<{ dataUrl: string; contentType: string }> = [];
   try {
-    const raw = await request.text();
-    if (raw.length > 40000) return error('The Store Builder request is too large.', 413);
-    body = JSON.parse(raw);
+    const declaredLength = Number(request.headers.get('content-length') ?? '0');
+    if (Number.isFinite(declaredLength) && declaredLength > 4 * 1024 * 1024 + 128 * 1024) {
+      return error('Upload up to three product photos with a combined size no greater than 4 MB.', 413);
+    }
+    if (request.headers.get('content-type')?.toLowerCase().includes('multipart/form-data')) {
+      const form = await request.formData();
+      const baseThemeText = form.get('base_theme');
+      const profileText = form.get('business_profile');
+      if (typeof baseThemeText !== 'string') return error('A valid current storefront design is required.', 400);
+      const parsedTheme: unknown = JSON.parse(baseThemeText);
+      const parsedProfile: unknown = typeof profileText === 'string' && profileText.trim()
+        ? JSON.parse(profileText) : undefined;
+      body = {
+        store_id: form.get('store_id'),
+        message: form.get('message'),
+        base_theme: parsedTheme,
+        ...(parsedProfile !== undefined ? { business_profile: parsedProfile } : {}),
+        ...(typeof form.get('conversation_id') === 'string' && form.get('conversation_id')
+          ? { conversation_id: form.get('conversation_id') } : {})
+      };
+      const files = form.getAll('images').filter((item): item is File => item instanceof File && item.size > 0);
+      if (files.length > 3) return error('Upload no more than three product photos at a time.', 413);
+      let totalBytes = 0;
+      for (const file of files) {
+        totalBytes += file.size;
+        if (file.size < 24 || file.size > 4 * 1024 * 1024 || totalBytes > 4 * 1024 * 1024) {
+          return error('Product photos must be valid JPEG, PNG or WebP files with a combined size no greater than 4 MB.', 413);
+        }
+        const original = new Uint8Array(await file.arrayBuffer());
+        const inspected = inspectProductImage(original, file.type);
+        if (!inspected) return error('Use valid JPEG, PNG or WebP product photos up to 4096 × 4096 pixels.', 415);
+        const sanitized = sanitizeProductImage(original, inspected.contentType);
+        if (!sanitized || !inspectProductImage(sanitized, inspected.contentType)) {
+          return error('A product photo could not be safely processed.', 415);
+        }
+        visionImages.push({
+          contentType: inspected.contentType,
+          dataUrl: 'data:' + inspected.contentType + ';base64,' + Buffer.from(sanitized).toString('base64')
+        });
+      }
+    } else {
+      const raw = await request.text();
+      if (raw.length > 40000) return error('The Store Builder request is too large.', 413);
+      body = JSON.parse(raw);
+    }
   } catch {
-    return error('A valid Store Builder message is required.', 400);
+    return error('A valid Store Builder message and supported product photos are required.', 400);
   }
 
   if (!isRecord(body) || typeof body.store_id !== 'string'
@@ -284,13 +328,13 @@ export async function POST(request: Request) {
     'The businessProfile must include industry, targetCustomers, brandVoice and optionally valueProposition. Use only facts supplied by the merchant; label inferred audience/positioning as a proposed positioning rather than a verified fact.',
     'The design must include one of the six supported presets (atelier, studio, market, luxe, bold, nature), one accent (forest, ocean, clay, plum, ink), a hero title and subtitle, supported brand choices, 3 to 12 sections and all five standard pages.',
     'Allowed section types: hero, featured_products, category_list, promo_banner, benefits, faq, footer, image_gallery, testimonials, split_content. Each section has type, title, body, optional buttonLabel, optional enabled, and optional blocks (plain strings). Include a featured_products section.',
-    'The five required pages have unique slugs about, contact, faq, shipping, returns; use templates story, contact, faq, policy, policy respectively. Give each clear factual copy and enabled=true. Pages may also include blocks as plain strings.',
+    'The five required pages have unique slugs about, contact, faq, shipping, returns; use templates story, contact, faq, policy, policy respectively, and enabled=true. Write complete, useful page copy rather than headings or one-line placeholders. About must explain the brand using only supplied facts and clearly proposed positioning. Contact must tell customers which verified contact details the merchant still needs to add; never invent phone, email, address or opening hours. FAQ must include at least three specific question-and-answer blocks, each formatted as Question? Answer, using only supported facts and flagging unknowns. Shipping and Returns must be readable policy drafts that clearly say the merchant must confirm service areas, rates, timelines, eligibility, costs and conditions; do not invent guarantees or promises. Never fabricate business/legal details or consumer rights.',
     'Allowed brand choices: headingFont/bodyFont sans|serif|rounded; buttonStyle solid|outline|pill; contentWidth standard|wide|narrow; background white|paper|warm|cool.',
     'SEO fields are title (max 70 chars), description (max 320 chars), indexingEnabled boolean. Never invent a canonical URL or image URL.',
-    'catalogueSuggestions may contain up to eight product copy drafts with title, description, category and tags. Do not invent prices, SKUs, stock quantities, technical specifications, images, ingredients, certifications or performance claims. Keep suggestions grounded in merchant input; omit products when there is not enough information.',
+    'catalogueSuggestions may contain up to eight product draft proposals with title, description, category, tags and optional imageIndex (zero-based index into the attached product photos). When photos are attached, inspect them visually and identify only distinct products that can actually be seen. Use imageIndex to associate each proposal with the photo that best shows it. Do not infer a brand, product name, size, material, ingredients, formulation, certifications, health benefits, technical specifications or performance claims unless that exact fact is supplied in the merchant text or is unambiguously readable in the photo. Use neutral, image-grounded descriptions and call out uncertainty in the message. Never make up prices, costs, SKUs, variants, stock, locations, weights, ingredients, delivery promises or legal claims. Products remain uncreated until the merchant reviews every field and confirms the missing details.',
     'setupChecklist should list concrete manual checks for catalogue prices and stock, payments, delivery, policies, domains and launch readiness as applicable. Do not claim these services are connected or verified.',
     'Never propose or perform publication, theme activation, product creation, price changes, stock changes, payment configuration, shipping bookings, domain changes, customer messaging or any other live business action. The response only prepares a private design draft and suggestions.',
-    'Response schema: {"message":"plain-language summary","businessProfile":{"industry":"...","targetCustomers":"...","brandVoice":"...","valueProposition":"optional"},"design":{"preset":"...","accent":"...","heroTitle":"...","heroSubtitle":"...","brand":{"headingFont":"...","bodyFont":"...","buttonStyle":"...","contentWidth":"...","background":"..."},"sections":[{"type":"...","title":"...","body":"...","buttonLabel":"optional","enabled":true,"blocks":["..."]}],"pages":[{"slug":"about","title":"...","body":"...","template":"story","enabled":true,"blocks":["optional"]}],"seo":{"title":"...","description":"...","indexingEnabled":true}},"catalogueSuggestions":[{"title":"...","description":"...","category":"...","tags":["..."]}],"setupChecklist":["..."]}.'
+    'Response schema: {"message":"plain-language summary","businessProfile":{"industry":"...","targetCustomers":"...","brandVoice":"...","valueProposition":"optional"},"design":{"preset":"...","accent":"...","heroTitle":"...","heroSubtitle":"...","brand":{"headingFont":"...","bodyFont":"...","buttonStyle":"...","contentWidth":"...","background":"..."},"sections":[{"type":"...","title":"...","body":"...","buttonLabel":"optional","enabled":true,"blocks":["..."]}],"pages":[{"slug":"about","title":"...","body":"...","template":"story","enabled":true,"blocks":["optional"]}],"seo":{"title":"...","description":"...","indexingEnabled":true}},"catalogueSuggestions":[{"title":"...","description":"...","category":"...","tags":["..."],"imageIndex":0}],"setupChecklist":["..."]}.'
   ].join(' ');
 
   const userPrompt = [
@@ -314,11 +358,22 @@ export async function POST(request: Request) {
       body: JSON.stringify({
         model,
         temperature: 0.25,
-        max_tokens: 3800,
+        max_tokens: 6000,
         response_format: { type: 'json_object' },
         messages: [
           { role: 'system', content: systemPrompt },
-          { role: 'user', content: safeUserPrompt }
+          {
+            role: 'user',
+            content: visionImages.length
+              ? [
+                  { type: 'text', text: safeUserPrompt + '\\n\\nAttached product photos are ordered by their imageIndex starting at zero.' },
+                  ...visionImages.map((photo) => ({
+                    type: 'image_url',
+                    image_url: { url: photo.dataUrl }
+                  }))
+                ]
+              : safeUserPrompt
+          }
         ]
       })
     });
@@ -334,7 +389,7 @@ export async function POST(request: Request) {
     }
     const parsed = parseCommerceAiJson(providerResult.choices[0].message.content);
     if (!parsed) return error('The AI provider returned content that could not be parsed.', 502);
-    const plan = buildStoreBuilderAssistantPlan(baseTheme, parsed, () => 'ai-' + randomUUID());
+    const plan = buildStoreBuilderAssistantPlan(baseTheme, parsed, () => 'ai-' + randomUUID(), visionImages.length);
     if (!plan) return error('The proposed storefront failed Commerce design validation. Your existing draft is unchanged.', 502);
 
     const safePlan = redactCommerceAiValues(plan);
@@ -368,7 +423,7 @@ export async function POST(request: Request) {
       message: safePlan.message,
       businessProfile: safePlan.businessProfile,
       draftTheme: safePlan.draftTheme,
-      catalogueSuggestions: safePlan.catalogueSuggestions,
+      catalogueSuggestions: safePlan.catalogueSuggestions,\n      analyzedImageCount: visionImages.length,
       setupChecklist: safePlan.setupChecklist,
       actionsExecuted: 0,
       publicationChanged: false
