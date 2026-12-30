@@ -49,3 +49,24 @@ export function getStoreBuilderAiImageObjectPath(
     || !['jpg', 'png', 'webp'].includes(extension)) return null;
   return workspaceId.toLowerCase() + '/' + storeId.toLowerCase() + '/' + assetId.toLowerCase() + '.' + extension;
 }
+
+
+export function createStoreBuilderAiImageRegistryRecord(input: {
+  assetId: string;
+  workspaceId: string;
+  storeId: string;
+  objectPath: string;
+  contentType: StoreBuilderAiImage['contentType'];
+  fileSize: number;
+  createdBy: string;
+}) {
+  return {
+    id: input.assetId,
+    workspace_id: input.workspaceId,
+    store_id: input.storeId,
+    object_path: input.objectPath,
+    content_type: input.contentType,
+    file_size: input.fileSize,
+    created_by: input.createdBy
+  };
+}
