@@ -73,10 +73,12 @@ describe('AI Store Builder plan validation', () => {
   });
 
   it('accepts only product photo references that point to an uploaded image', () => {
-    const withImageReference = validResponse();
-    withImageReference.catalogueSuggestions[0] = {
-      ...withImageReference.catalogueSuggestions[0],
-      imageIndex: 0
+    const withImageReference = {
+      ...validResponse(),
+      catalogueSuggestions: [{
+        ...validResponse().catalogueSuggestions[0],
+        imageIndex: 0
+      }]
     };
     const valid = buildStoreBuilderAssistantPlan(
       DEFAULT_STOREFRONT_THEME,
