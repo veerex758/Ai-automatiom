@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
-  createStoreBuilderAiImageRegistryRecord,\n  getStoreBuilderAiImageContentType,
+  createStoreBuilderAiImageRegistryRecord,
+  getStoreBuilderAiImageContentType,
   getStoreBuilderAiImageExtension,
   getStoreBuilderAiImageObjectPath,
   parseStoreBuilderAiImageAssetIds
