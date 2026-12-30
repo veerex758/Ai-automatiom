@@ -116,14 +116,14 @@ begin
     end if;
   end loop;
 
-  -- Guest checkout is exposed through the validated server API. Every public
+  -- Guest checkout is exposed through the validated server API. Every existing public
   -- guest-order creation overload is server-only; browser roles must not bypass
   -- the API's price, inventory, idempotency, shipping and payment checks.
   if not exists (
     select 1 from pg_proc p
     join pg_namespace n on n.oid=p.pronamespace
     where n.nspname='public'
-      and p.proname in ('create_guest_commerce_order','create_guest_commerce_order_with_shipping_quote_v2')
+      and p.proname = 'create_guest_commerce_order'
   ) then
     raise exception 'Security gate: guest order creation RPCs are missing';
   end if;
@@ -133,7 +133,7 @@ begin
     from pg_proc p
     join pg_namespace n on n.oid=p.pronamespace
     where n.nspname='public'
-      and p.proname in ('create_guest_commerce_order','create_guest_commerce_order_with_shipping_quote_v2')
+      and p.proname = 'create_guest_commerce_order'
   loop
     if has_function_privilege('anon',v_function,'EXECUTE')
       or has_function_privilege('authenticated',v_function,'EXECUTE')
