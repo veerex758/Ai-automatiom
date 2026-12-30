@@ -807,6 +807,7 @@ language sql
 stable
 security definer
 set search_path = ''
+set pg_trgm.similarity_threshold = '0.22'
 as $stores$
   select s.id,s.name,s.slug,w.name,w.slug,count(distinct p.id)::bigint,
     string_agg(distinct nullif(coalesce(c.name,p.category),''),' · ')
@@ -852,12 +853,24 @@ as $stores$
           and upper(btrim(rate.state))=upper(left(btrim(p_region),80))
       )
     )
-    and (nullif(btrim(coalesce(p_query,'')),'') is null
+    and (
+      nullif(btrim(coalesce(p_query,'')),'') is null
       or s.name ilike '%' || left(btrim(p_query),80) || '%'
       or p.title ilike '%' || left(btrim(p_query),80) || '%'
-      or coalesce(c.name,p.category,'') ilike '%' || left(btrim(p_query),80) || '%')
+      or coalesce(c.name,p.category,'') ilike '%' || left(btrim(p_query),80) || '%'
+      or lower(s.name) OPERATOR(extensions.%) lower(left(btrim(p_query),80))
+      or lower(p.title) OPERATOR(extensions.%) lower(left(btrim(p_query),80))
+      or lower(coalesce(c.name,p.category,'')) OPERATOR(extensions.%) lower(left(btrim(p_query),80))
+    )
   group by s.id,s.name,s.slug,w.name,w.slug
-  order by s.name,s.id
+  order by
+    case when nullif(btrim(coalesce(p_query,'')),'') is not null
+      then greatest(
+        extensions.similarity(lower(s.name),lower(left(btrim(p_query),80))),
+        max(extensions.similarity(lower(p.title),lower(left(btrim(p_query),80))))
+      )
+    end desc nulls last,
+    s.name,s.id
   limit greatest(1,least(coalesce(p_limit,24),48));
 $stores$;
 
