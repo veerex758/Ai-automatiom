@@ -372,7 +372,7 @@ export default function StoreBuilderAssistant({
                   </div>
                 </article>
               ))}
-              <p className="muted">The AI does not set selling price, cost, SKU, variants or opening stock. Enter and verify them before saving each product. AI-assisted products are saved as drafts, not active listings. The first source photo becomes the product's private primary image after you submit the product form. Add any additional product photos from the product editor after saving.</p>
+              <p className="muted">The AI does not set selling price, cost, SKU, variants or opening stock. Enter and verify them before saving each product. AI-assisted products are saved as drafts, not active listings. The first source photo becomes the private primary image for that product after you submit the product form. Add any additional product photos from the product editor after saving.</p>
 
             </div>
           ) : null}
