@@ -148,7 +148,6 @@ export default function StoreBuilderAssistant({
       setError('The combined size of your product photos must not exceed 4 MB.');
       return;
     }
-    setPhotoUrls((current) => current.forEach((url) => URL.revokeObjectURL(url)) as unknown as string[]);
     setPhotos(selected);
     setPhotoUrls(selected.map((file) => URL.createObjectURL(file)));
     setError('');
