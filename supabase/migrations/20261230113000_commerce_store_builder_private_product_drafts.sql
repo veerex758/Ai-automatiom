@@ -2,6 +2,10 @@
 -- This RPC creates only a draft product with merchant-confirmed commercial fields.
 -- It never activates a product or changes an existing product, inventory, payment, or store setting.
 
+alter table public.commerce_products
+  add column if not exists store_builder_store_id uuid references public.commerce_stores(id) on delete set null;
+
+
 create or replace function commerce_private.create_store_builder_product_draft_internal(
   p_workspace_id uuid,
   p_store_id uuid,
@@ -87,10 +91,10 @@ begin
   end if;
 
   insert into public.commerce_products(
-    id, workspace_id, title, description, status, category, tags, media_object_path
+    id, workspace_id, store_builder_store_id, title, description, status, category, tags, media_object_path
   )
   values (
-    p_product_id, p_workspace_id, btrim(p_title), btrim(p_description), 'draft',
+    p_product_id, p_workspace_id, p_store_id, btrim(p_title), btrim(p_description), 'draft',
     nullif(btrim(coalesce(p_category, '')), ''),
     coalesce(p_tags, '{}'::text[]),
     p_media_object_path
