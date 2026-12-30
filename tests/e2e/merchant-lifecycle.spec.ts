@@ -679,7 +679,15 @@ if (route === '/dashboard') {
   test('AI product confirmation creates a store-scoped private draft and previews it without publishing', async ({ page }, testInfo) => {
     expect(workspaceId).toBeTruthy();
     const testAdmin = admin as unknown as SupabaseClient;
-    let builderStoreId = '';
+    const { data: builderStore, error: builderStoreError } = await testAdmin
+      .from('commerce_stores')
+      .select('id')
+      .eq('workspace_id', workspaceId)
+      .eq('slug', 'main')
+      .single();
+    expect(builderStoreError).toBeNull();
+    expect(builderStore).toBeTruthy();
+    const builderStoreId = builderStore!.id;
     let assistantPostHadPhoto = false;
 
     const draftTitle = 'AI Draft Product ' + randomUUID().slice(0, 8);
@@ -716,10 +724,7 @@ if (route === '/dashboard') {
       .order('variant_id');
 
     await page.route('**/api/merchant/store-builder/assistant', async (route) => {
-      if (route.request().method() !== 'POST') {
-        builderStoreId = new URL(route.request().url()).searchParams.get('store_id') ?? builderStoreId;
-        return route.continue();
-      }
+      if (route.request().method() !== 'POST') return route.continue();
       assistantPostHadPhoto = route.request().headers()['content-type']?.includes('multipart/form-data') ?? false;
       await route.fulfill({
         status: 200,
@@ -768,7 +773,6 @@ if (route === '/dashboard') {
     });
     expect(accessibilityIssues).toEqual([]);
 
-    await expect.poll(() => builderStoreId).not.toBe('');
     await page.locator('#store-builder-product-photos').setInputFiles({
       name: 'e2e-skincare-product.png',
       mimeType: 'image/png',
