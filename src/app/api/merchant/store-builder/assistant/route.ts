@@ -47,7 +47,10 @@ function error(message: string, status: number) {
 
 type StoreBuilderCompletion =
   | { kind: 'parsed'; value: JsonRecord | null }
-  | { kind: 'provider_error' | 'oversized' | 'invalid_response' | 'unreachable' };
+  | { kind: 'provider_error' }
+  | { kind: 'oversized' }
+  | { kind: 'invalid_response' }
+  | { kind: 'unreachable' };
 
 async function requestStoreBuilderCompletion(
   endpointUrl: URL,
