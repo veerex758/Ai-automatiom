@@ -307,7 +307,17 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
       await expect(page.locator('#merchant-main .page-heading h1, #merchant-main .page-header h1')).toHaveCount(1);
       await expect(page.locator('#merchant-main .page-heading h1, #merchant-main .page-header h1')).toBeVisible();
 
-      const audit = await page.evaluate(() => {
+if (route === '/dashboard') {
+        await expect(page.getByRole('heading', { name: 'Sales overview' })).toBeVisible();
+        await expect(page.getByRole('heading', { name: 'Recent orders' })).toBeVisible();
+        await expect(page.getByRole('heading', { name: 'Quick actions' })).toBeVisible();
+        await expect(page.getByRole('heading', { name: 'Storefront status' })).toBeVisible();
+        await expect(page.getByRole('heading', { name: 'Top products' })).toBeVisible();
+        await expect(page.getByRole('img', { name: 'Daily verified paid sales over the last 30 days' })).toBeVisible();
+        await expect(page.getByText('Last 30 days', { exact: true })).toBeVisible();
+      }
+
+            const audit = await page.evaluate(() => {
         const visible = (element: Element) => {
           const style = getComputedStyle(element);
           const rect = element.getBoundingClientRect();
