@@ -69,13 +69,13 @@ begin
   );
   if v_invitation.id is null then raise exception 'Workspace owner could not invite an account already in another workspace'; end if;
 end;
-$;
+$$;
 
 -- A custom role with staff.read may see the workspace directory, but may not
 -- cross workspaces. A purchasing manager without staff.read sees only self.
 select set_config('request.jwt.claim.sub','e7600000-0000-4000-8000-000000000005',true);
 select set_config('request.jwt.claims','{"sub":"e7600000-0000-4000-8000-000000000005","role":"authenticated","aud":"authenticated"}',true);
-do $
+do $$
 declare v_directory_count integer; v_other_count integer;
 begin
   select count(*) into v_directory_count from public.commerce_workspace_members
@@ -89,11 +89,11 @@ begin
     raise exception 'Custom staff.read role must not read another workspace directory';
   end if;
 end;
-$;
+$$;
 
 select set_config('request.jwt.claim.sub','e7600000-0000-4000-8000-000000000003',true);
 select set_config('request.jwt.claims','{"sub":"e7600000-0000-4000-8000-000000000003","role":"authenticated","aud":"authenticated"}',true);
-do $
+do $$
 declare v_count integer;
 begin
   select count(*) into v_count from public.commerce_workspace_members
@@ -102,7 +102,7 @@ begin
     raise exception 'Purchasing manager without staff.read must only read their own membership';
   end if;
 end;
-$;
+$$;
 
 
 do $$
