@@ -14,6 +14,7 @@ fi
 
 security_tests=(
   "supabase/tests/commerce_security_posture.sql"
+  "supabase/tests/public_account_ids.sql"
   "supabase/tests/commerce_authorization_hardening.sql"
   "supabase/tests/commerce_channel_and_audit_privacy.sql"
   "supabase/tests/commerce_order_and_payment_read_permissions.sql"
