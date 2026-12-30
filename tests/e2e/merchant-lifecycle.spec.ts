@@ -414,7 +414,7 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
       const catalogueGroup = page.getByRole('button', { name: /catalogue/i });
       await expect(catalogueGroup).toBeVisible();
       await catalogueGroup.click();
-      await expect(page.getByRole('link', { name: 'Products' })).toBeVisible();
+      await expect(page.getByRole('link', { name: 'Products', exact: true })).toBeVisible();
     } else {
       await page.goto('/dashboard');
       await page.keyboard.press('Tab');
@@ -1084,7 +1084,7 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
 
     const foodTemplate = page.locator('article.store-starter-template').filter({ hasText: 'Food & Grocery' });
     await foodTemplate.getByRole('button', { name: 'Use this template' }).click();
-    await expect(page.locator('.store-builder-preview-frame > main[data-storefront-renderer="true"]').getByRole('heading', { name: 'Stock up on what you need.' })).toBeVisible();
+    await expect(page.locator('.store-builder-preview-frame > [data-storefront-renderer="true"]').getByRole('heading', { name: 'Stock up on what you need.' })).toBeVisible();
     await page.getByRole('button', { name: 'Go to step: Review & publish' }).click();
     const saveStatus = page.getByRole('status').filter({ hasText: 'All changes saved privately' });
     await expect(saveStatus).toBeVisible({ timeout: 15_000 });
@@ -1163,7 +1163,7 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
     ];
     const desktopRenderHashes = new Set<string>();
     const mobileRenderHashes = new Set<string>();
-    const previewRenderer = page.locator('.store-builder-preview-frame > main[data-storefront-renderer="true"]');
+    const previewRenderer = page.locator('.store-builder-preview-frame > [data-storefront-renderer="true"]');
     for (const preset of visualPresets) {
       // Select by the stable preset ID used by the Store Builder's radio input.
       // Matching visible label text is brittle because the card contains nested
@@ -1274,8 +1274,8 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
     await expect(editorContentPage).toContainText('We are a local business serving customers with thoughtful products.');
     await expect(page.locator('.store-builder-preview-frame .storefront-page-nav').getByRole('link', { name: 'Home' })).toBeVisible();
     await expect(page.locator('.store-builder-preview-frame .storefront-cart-link')).toHaveCount(0);
-    const editorShellClass = await page.locator('.store-builder-preview-frame > main.storefront-shell').getAttribute('class');
-    const editorShellStyle = await page.locator('.store-builder-preview-frame > main.storefront-shell').evaluate((node) => ({
+    const editorShellClass = await page.locator('.store-builder-preview-frame > .storefront-shell').getAttribute('class');
+    const editorShellStyle = await page.locator('.store-builder-preview-frame > .storefront-shell').evaluate((node) => ({
       accent: (node as HTMLElement).style.getPropertyValue('--storefront-accent'),
       headingFont: (node as HTMLElement).style.getPropertyValue('--storefront-heading-font'),
       bodyFont: (node as HTMLElement).style.getPropertyValue('--storefront-body-font')
