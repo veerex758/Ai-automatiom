@@ -31,7 +31,7 @@ export async function GET(_request: Request, context: { params: Promise<{ storeI
     }
 
     const { data: product } = await admin.from('commerce_products')
-      .select('media_object_path').eq('id', productId).eq('workspace_id', store.workspace_id).in('status', ['active', 'draft']).maybeSingle();
+      .select('media_object_path').eq('id', productId).eq('workspace_id', store.workspace_id).or('status.eq.active,and(status.eq.draft,store_builder_store_id.eq.' + store.id + ')').maybeSingle();
     if (!product?.media_object_path) return new NextResponse(null, { status: 404 });
 
     const { data: image, error } = await admin.storage.from(PRODUCT_MEDIA_BUCKET).download(product.media_object_path);
