@@ -5,7 +5,8 @@ import { canManageStores, type MerchantRole } from '@/lib/merchant-permissions';
 import { getActiveWorkspaceMembership } from '@/lib/merchant-workspace';
 import { inspectProductImage, sanitizeProductImage } from '@/lib/product-media';
 import {
-  STORE_BUILDER_AI_IMAGE_BUCKET,\n  createStoreBuilderAiImageRegistryRecord,
+  STORE_BUILDER_AI_IMAGE_BUCKET,
+  createStoreBuilderAiImageRegistryRecord,
   MAX_STORE_BUILDER_AI_IMAGE_BYTES,
   getStoreBuilderAiImageExtension
 } from '@/lib/store-builder-images';
