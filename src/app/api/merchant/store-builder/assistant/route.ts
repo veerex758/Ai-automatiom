@@ -388,6 +388,7 @@ export async function POST(request: Request) {
   const safeUserPrompt = redactCommerceAiSensitiveText(userPrompt);
 
   try {
+    // Exactly one schema-correction request is permitted for an invalid model proposal.
     const firstCompletion = await requestStoreBuilderCompletion(endpointUrl, apiKey, model, systemPrompt, safeUserPrompt);
     if (firstCompletion.kind === 'provider_error') return error('The AI provider could not complete the Store Builder request. Your current draft is unchanged.', 502);
     if (firstCompletion.kind === 'oversized') return error('The AI provider returned an oversized response. Your current draft is unchanged.', 502);
