@@ -124,6 +124,57 @@ supabase/migrations/20261230162000_commerce_cashier_admin_surface_privacy.sql
 supabase/migrations/20261230163000_commerce_customer_rpc_permission_guard.sql
 ```
 
+## Reviewed source manifest
+
+The following SHA-1 Git blob identifiers pin the candidate SQL files to the reviewed security branch. Re-fetch and verify these hashes immediately before applying a Production batch; stop if any file differs.
+
+| Production candidate | Reviewed Git blob SHA |
+|---|---|
+| `20261218130000_commerce_developer_api.sql` | `729dd7436a6a88b8406556e44ce95abcb5329604` |
+| `20261218141000_commerce_returns_refunds.sql` | `39ff34caa7cae178da88c17a8a5236e95d460f61` |
+| `20261218141100_commerce_store_domains.sql` | `4cc4abc2a842c0be74d96a7d2f506c82cc063e02` |
+| `20261218141200_commerce_durable_outbound_webhooks.sql` | `89ad798a86d9c13f791a03c516e225555da946a8` |
+| `20261218141300_commerce_operations_observability.sql` | `09d307845905a821c519a4155eb1107ad232f151` |
+| `20261218141400_commerce_bank_transfer_confirmation.sql` | `befc213e89757be39449c9609a9d601425e98731` |
+| `20261218141500_commerce_product_variant_options.sql` | `05f53c72ff5ff4797fdfe22ac560116e8c093288` |
+| `20261218141700_commerce_consolidate_order_address_select_policies.sql` | `3c9cb9217db00211526ca93d55adbb06f1c019b1` |
+| `20261218141800_commerce_ai_agent_approvals.sql` | `cd4ab7867ea0706a4ef827cf8a36124c9f542e59` |
+| `20261218141900_commerce_product_category_tree_collections.sql` | `172739c9587ec91be4aceb70d26cfd2243deceeb` |
+| `20261218142000_commerce_whatsapp_cloud_api.sql` | `cada66abc088141945659217383211157c47184b` |
+| `20261221100000_commerce_domain_ssl_publication_events.sql` | `b3f2273529dbe006713495790e6823fdd5088233` |
+| `20261221120000_commerce_storefront_versioning_security.sql` | `2ebe77b40eefa99e806553542ecb439d81419c91` |
+| `20261221130000_commerce_restrict_sales_channel_settings_read.sql` | `ade576f5106674bc53307fc31767cb07578a2b78` |
+| `20261222100000_commerce_sales_channel_metadata_update_policy.sql` | `bfc5c7e262ffe6b299ec74ae1fd7fb6b5cc89ef4` |
+| `20261223010000_commerce_payment_retry_environment.sql` | `01f01ae52f7c5fdb8c384b8b87cb7cb695384f23` |
+| `20261223020000_commerce_inventory_operations.sql` | `620cf92c88995bc9af5016226b7d038d6009af86` |
+| `20261223103000_commerce_business_operations.sql` | `366c56932a6db716aa0de72ecf1834c8d8b8550b` |
+| `20261223110000_commerce_business_operations_hardening.sql` | `b4dc9b2d98f049505c58124f80897d0eab0fb57b` |
+| `20261223113000_commerce_crm_manual_segment_membership.sql` | `530ea5b4f86bd97d7c0427ee4b16ed2237f7578b` |
+| `20261223114000_commerce_inventory_role_permissions.sql` | `2ce42727f3eb4396e0015dec9953622e853b399c` |
+| `20261223115000_commerce_reporting_and_queue_recovery.sql` | `5d225d51c12a77461d6c77bf1e437bcea6b2dfae` |
+| `20261223117000_commerce_cash_pos_ledger_timing.sql` | `6bb0e3f31970169bab7a61926819646b1c807c85` |
+| `20261224043000_commerce_social_commerce.sql` | `fc1c0a64f5b48fa2ff8f3117fd8c330691a5bf7e` |
+| `20261224100000_commerce_business_management_completion.sql` | `c22d314e9f6174d7b822018907665367a71e1b13` |
+| `20261224101000_commerce_period_financial_statements.sql` | `526301eebd57e798082f5f79b08adfbd7d16f083` |
+| `20261224102000_commerce_storefront_editor_settings_rpc.sql` | `8e9472021c86c72767b556a26fd9943d8e786a33` |
+| `20261224103000_commerce_order_accounting_trigger_recovery.sql` | `23c3385637256e57bf1b41e105e1afb0b744f914` |
+| `20261224110000_commerce_social_whatsapp_bridge.sql` | `4637918549a2045c5746508a0b2235ad2d6058e4` |
+| `20261224113000_commerce_social_whatsapp_order_conversion.sql` | `0c481fcbfbbe0c5c8c2933fcc5f7da2629d1cc24` |
+| `20261224120000_commerce_shipment_handoff_otp.sql` | `199f9e73ed5d0439c29d14a96798924f3a14f14e` |
+| `20261224140000_commerce_business_intelligence.sql` | `0866ac9263d26f1c4f855b931eeea5e0299e5d64` |
+| `20261224173000_commerce_ai_approved_catalogue_operations.sql` | `8648169a7e268d7554d3e8fcaa57baa01073f776` |
+| `20261226120000_commerce_operations_notification_acknowledgement.sql` | `6ee399153d39a3d3cea5095293b821cec4cda159` |
+| `20261226121000_commerce_delivery_address_policy_hardening.sql` | `476be39585fb109c51b056fd1bbf73ca2aa7b4ee` |
+| `20261229231518_commerce_tenant_customer_and_trigger_privileges_hardening.sql` | `68a65a27857c81f12a5ab78853cf8e43fb1c6369` |
+| `20261229232353_commerce_audit_log_access_hardening.sql` | `c49fec47d0223565edc0230e18b16fa9d601c813` |
+| `20261229232607_commerce_order_and_payment_read_permissions.sql` | `055b869b5e9f7cdaaed9f79dbc9ea3e1dd0f774c` |
+| `20261229232920_commerce_restrict_worker_rpc_execution.sql` | `b4a7241e355666e14035f0caf4fb40c45128457c` |
+| `20261229234000_commerce_service_role_private_schema_usage.sql` | `297ea1a4ff7afc2962de78e56f0a6de6c4afb2f2` |
+| `20261230160000_commerce_role_compatibility_workflows.sql` | `eac43b4f8927509bbbd1bede884d13c0fb46076f` |
+| `20261230161000_commerce_handoff_trigger_privileges.sql` | `db34a47c9c7a618b2cec24c60419efecfc116e6e` |
+| `20261230162000_commerce_cashier_admin_surface_privacy.sql` | `c85d0960a82cf191a3193d2d76665a643638de18` |
+| `20261230163000_commerce_customer_rpc_permission_guard.sql` | `ad2f28a8a60e9576fe2b27cf001977b36e7b56d5` |
+
 ## Staged rollout procedure
 
 ### Gate 0 — freeze, backup and restore rehearsal
