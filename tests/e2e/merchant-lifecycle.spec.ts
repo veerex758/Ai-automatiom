@@ -443,10 +443,7 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
       heroSubtitle: 'Discover useful products from a local independent business.'
     };
     await page.route('**/api/merchant/store-builder/assistant', async (route) => {
-      if (route.request().method() !== 'POST') {
-        builderStoreId = new URL(route.request().url()).searchParams.get('store_id') ?? builderStoreId;
-        return route.continue();
-      }
+      if (route.request().method() !== 'POST') return route.continue();
       await route.fulfill({
         status: 200,
         contentType: 'application/json',
@@ -514,7 +511,10 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
       .order('variant_id');
 
     await page.route('**/api/merchant/store-builder/assistant', async (route) => {
-      if (route.request().method() !== 'POST') return route.continue();
+      if (route.request().method() !== 'POST') {
+        builderStoreId = new URL(route.request().url()).searchParams.get('store_id') ?? builderStoreId;
+        return route.continue();
+      }
       await route.fulfill({
         status: 200,
         contentType: 'application/json',
@@ -527,8 +527,7 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
             title: draftTitle,
             description: 'A product draft prepared for review. Confirm the product details and commercial values before saving.',
             category: 'Accessories',
-            tags: ['e2e', 'private draft'],
-            imageIndex: 0
+            tags: ['e2e', 'private draft']
           }],
           setupChecklist: ['Verify prices, stock, payment settings and delivery before launch.'],
           actionsExecuted: 0,
