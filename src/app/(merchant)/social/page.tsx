@@ -33,7 +33,7 @@ export default async function SocialCommercePage() {
   const connected = (channels ?? []).filter((channel) => channel.connection_status === 'connected').length;
   const unread = (conversations ?? []).reduce((sum, conversation) => sum + Number(conversation.unread_count || 0), 0);
 
-  return <main className="merchant-page">
+  return <div className="merchant-page">
     <header className="page-header">
       <div><p className="eyebrow">SELL · CUSTOMER CONVERSATIONS</p><h1>Social commerce</h1>
         <p>Bring supported social channels, customer conversations and order capture into one workspace.</p></div>
@@ -64,5 +64,5 @@ export default async function SocialCommercePage() {
         </tbody></table></div>}
     </section>
     <p className="muted">WhatsApp conversations and replies use the verified Meta connection and signed webhook path. Instagram, Facebook Messenger and TikTok messaging, product publishing, social order conversion and automation are not yet operational.</p>
-  </main>;
+  </div>;
 }
