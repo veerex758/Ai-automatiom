@@ -1,0 +1,555 @@
+/*
+ * Commerce design system
+ * Brand: forest green + warm ivory
+ * Shared merchant workspace styling. Storefront theme previews remain independent.
+ */
+
+:root {
+  --commerce-forest: #123f35;
+  --commerce-forest-hover: #0d332b;
+  --commerce-forest-soft: #dcebe4;
+  --commerce-ivory: #f5f2e9;
+  --commerce-white: #ffffff;
+  --commerce-ink: #202923;
+  --commerce-muted: #5f6d64;
+  --commerce-sage: #718078;
+  --commerce-amber: #d99a48;
+  --commerce-border: #e4e9e5;
+  --commerce-border-strong: #cbd5cd;
+  --commerce-success: #16734f;
+  --commerce-warning: #805613;
+  --commerce-danger: #a93f43;
+  --commerce-radius-sm: 8px;
+  --commerce-radius-md: 12px;
+  --commerce-radius-lg: 16px;
+  --commerce-shadow-card: 0 1px 2px rgba(25, 48, 39, .035), 0 8px 24px rgba(25, 48, 39, .035);
+  --commerce-shadow-popover: 0 14px 38px rgba(20, 44, 34, .14);
+  --commerce-font: Inter, ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+
+  /* Existing component tokens map to the official identity. */
+  --ink: var(--commerce-ink);
+  --muted: var(--commerce-muted);
+  --line: var(--commerce-border);
+  --paper: var(--commerce-ivory);
+  --white: var(--commerce-white);
+  --forest: var(--commerce-forest);
+  --forest-dark: var(--commerce-forest-hover);
+  --mint: var(--commerce-forest-soft);
+  --sage: var(--commerce-sage);
+  --gold: var(--commerce-amber);
+  --danger: var(--commerce-danger);
+  --shadow: var(--commerce-shadow-card);
+}
+
+html {
+  scroll-behavior: smooth;
+  scroll-padding-top: 88px;
+}
+
+body {
+  color: var(--commerce-ink);
+  background: var(--commerce-ivory);
+  font-family: var(--commerce-font);
+  font-size: 14px;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+::selection {
+  color: var(--commerce-forest-hover);
+  background: var(--commerce-forest-soft);
+}
+
+:focus-visible {
+  outline: 3px solid #477c68;
+  outline-offset: 3px;
+  box-shadow: 0 0 0 2px var(--commerce-white);
+}
+
+button,
+a,
+input,
+select,
+textarea,
+summary {
+  transition:
+    color 160ms ease,
+    background-color 160ms ease,
+    border-color 160ms ease,
+    box-shadow 160ms ease;
+}
+
+input,
+textarea,
+select {
+  min-height: 42px;
+  border: 1px solid var(--commerce-border-strong);
+  border-radius: var(--commerce-radius-sm);
+  background: var(--commerce-white);
+  color: var(--commerce-ink);
+  font-family: var(--commerce-font);
+}
+
+input:hover,
+textarea:hover,
+select:hover {
+  border-color: #9eafa3;
+}
+
+input:focus,
+textarea:focus,
+select:focus {
+  border-color: var(--commerce-forest);
+  box-shadow: 0 0 0 3px rgba(18, 63, 53, .13);
+  outline: none;
+}
+
+label {
+  color: #34443b;
+  font-family: var(--commerce-font);
+  line-height: 1.45;
+}
+
+button:disabled,
+button[aria-disabled="true"] {
+  cursor: not-allowed;
+}
+
+/* The product workspace */
+.app-shell {
+  background: var(--commerce-ivory);
+  color: var(--commerce-ink);
+  font-family: var(--commerce-font);
+}
+
+.app-shell h1,
+.app-shell h2,
+.app-shell h3,
+.app-shell h4,
+.app-shell h5,
+.app-shell h6,
+.app-shell button,
+.app-shell input,
+.app-shell select,
+.app-shell textarea,
+.app-shell label,
+.app-shell table,
+.app-shell th,
+.app-shell td,
+.app-shell summary,
+.app-shell .brand {
+  font-family: var(--commerce-font);
+}
+
+.sidebar {
+  background: var(--commerce-forest);
+  color: #f5f8f5;
+  border-right: 1px solid rgba(255, 255, 255, .08);
+  box-shadow: none;
+}
+
+.sidebar .brand {
+  color: #ffffff;
+  letter-spacing: -.65px;
+}
+
+.sidebar .brandMark {
+  color: var(--commerce-forest);
+  background: var(--commerce-forest-soft);
+  border: 1px solid rgba(255, 255, 255, .14);
+  border-radius: 9px;
+  box-shadow: none;
+}
+
+.sidebar .brandDot {
+  color: #e4c08a;
+}
+
+.workspace-chip {
+  background: rgba(255, 255, 255, .075);
+  border: 1px solid rgba(255, 255, 255, .13);
+  border-radius: var(--commerce-radius-md);
+  box-shadow: none;
+}
+
+.workspace-avatar,
+.user-avatar {
+  background: var(--commerce-forest-soft);
+  color: var(--commerce-forest);
+}
+
+.workspace-chip strong,
+.user-mini strong {
+  color: #ffffff;
+}
+
+.workspace-chip small,
+.user-mini small {
+  color: #c1d2c9;
+}
+
+.navLabel {
+  color: #b2c8bd;
+}
+
+.navItem,
+.navGroupToggle {
+  color: #d6e2dc;
+  border-color: transparent;
+}
+
+.navItem:hover,
+.navGroupToggle:hover {
+  color: #ffffff;
+  background: rgba(255, 255, 255, .09);
+}
+
+.navItemActive,
+.navGroupToggleOpen {
+  color: #ffffff;
+  background: rgba(220, 235, 228, .15);
+  border-color: rgba(220, 235, 228, .18);
+  box-shadow: inset 3px 0 0 #c4e3d2;
+}
+
+.navItemActive .navIcon,
+.navGroupToggleOpen .navGroupIcon,
+.navGroupToggleOpen .navGroupChevron {
+  color: #e0f0e7;
+}
+
+.navGroupIcon {
+  color: #d5e5dc;
+  background: rgba(255, 255, 255, .085);
+}
+
+.navGroupCount {
+  color: #d0e0d7;
+  border-color: rgba(255, 255, 255, .14);
+}
+
+.navGroupChevron {
+  color: #c1d4c9;
+}
+
+.mobile-nav-toggle {
+  color: #ffffff;
+}
+
+.mobile-nav-toggle-action {
+  color: #f4f8f5;
+  border-color: rgba(255, 255, 255, .22);
+}
+
+.sidebar-bottom,
+.user-mini {
+  border-color: rgba(255, 255, 255, .16);
+}
+
+.signout-button {
+  color: #d6e2dc;
+}
+
+.signout-button:hover {
+  color: #ffffff;
+}
+
+.main-area {
+  min-width: 0;
+  background: var(--commerce-ivory);
+}
+
+.topbar {
+  color: var(--commerce-muted);
+  background: #ffffff;
+  border-bottom: 1px solid var(--commerce-border);
+  box-shadow: none;
+  backdrop-filter: none;
+}
+
+.topbar-context strong {
+  color: var(--commerce-ink);
+}
+
+.topbar-context span {
+  color: #9aa69e;
+}
+
+.topbar-status {
+  color: var(--commerce-muted);
+}
+
+.page-content {
+  color: var(--commerce-ink);
+}
+
+.page-heading h1 {
+  color: var(--commerce-ink);
+  font-weight: 700;
+  letter-spacing: -.035em;
+}
+
+.page-heading .muted,
+.muted {
+  color: var(--commerce-muted);
+}
+
+.eyebrow {
+  color: #66766d;
+  letter-spacing: .105em;
+}
+
+.section-heading h2,
+.side-info h2 {
+  color: var(--commerce-ink);
+  font-weight: 650;
+  letter-spacing: -.02em;
+}
+
+.section-heading > a,
+.text-link,
+.quick-links > a > b {
+  color: var(--commerce-forest);
+}
+
+.section-heading > a:hover,
+.text-link:hover {
+  color: var(--commerce-forest-hover);
+}
+
+/* Shared surfaces: simple boundaries before shadows. */
+.metric-card,
+.surface-card,
+.form-card,
+.auth-card,
+.settings-card,
+.workflow-card,
+.dashboard-identifiers {
+  background: var(--commerce-white);
+  border: 1px solid var(--commerce-border);
+  border-radius: var(--commerce-radius-md);
+  box-shadow: var(--commerce-shadow-card);
+}
+
+.metric-card {
+  padding: 18px;
+}
+
+.metric-card > span,
+.metric-card small {
+  color: var(--commerce-muted);
+}
+
+.metric-card strong {
+  color: var(--commerce-ink);
+  font-weight: 700;
+  letter-spacing: -.035em;
+}
+
+.surface-card {
+  padding: 20px;
+}
+
+.primary-button,
+button.primary-button {
+  color: #ffffff;
+  background: var(--commerce-forest);
+  border: 1px solid var(--commerce-forest);
+  border-radius: var(--commerce-radius-sm);
+  box-shadow: none;
+  font-weight: 650;
+}
+
+.primary-button:hover,
+button.primary-button:hover {
+  color: #ffffff;
+  background: var(--commerce-forest-hover);
+  border-color: var(--commerce-forest-hover);
+  box-shadow: 0 3px 10px rgba(18, 63, 53, .14);
+}
+
+.secondary-button,
+button.secondary-button {
+  color: var(--commerce-ink);
+  background: #ffffff;
+  border: 1px solid var(--commerce-border-strong);
+  border-radius: var(--commerce-radius-sm);
+  box-shadow: none;
+}
+
+.secondary-button:hover,
+button.secondary-button:hover {
+  color: var(--commerce-forest);
+  background: #f8faf8;
+  border-color: #9aafa1;
+}
+
+.link-button {
+  text-decoration: none;
+}
+
+.table-wrap {
+  border: 1px solid var(--commerce-border);
+  border-radius: var(--commerce-radius-sm);
+  background: #ffffff;
+  overflow-x: auto;
+}
+
+table {
+  border-collapse: separate;
+  border-spacing: 0;
+  color: var(--commerce-ink);
+}
+
+th {
+  color: #53635a;
+  background: #f7f6f1;
+  border-bottom: 1px solid var(--commerce-border);
+  font-size: 10px;
+  font-weight: 650;
+  letter-spacing: .035em;
+  text-transform: none;
+}
+
+td {
+  color: #3f4d44;
+  border-bottom: 1px solid #edf0ec;
+  font-size: 12px;
+}
+
+tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+tbody tr:hover {
+  background: #fafbf8;
+}
+
+td strong {
+  color: var(--commerce-ink);
+}
+
+/* Status language is consistent across orders, payments, inventory and delivery. */
+.status-pill {
+  min-height: 22px;
+  align-items: center;
+  padding: 4px 9px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 650;
+  letter-spacing: 0;
+}
+
+.status-paid,
+.status-active,
+.status-fulfilled,
+.status-completed,
+.status-delivered,
+.status-verified,
+.status-succeeded,
+.status-success,
+.status-enabled {
+  color: #155b40;
+  background: #e8f3ec;
+  border-color: #cfe5d7;
+}
+
+.status-pending,
+.status-draft,
+.status-processing,
+.status-awaiting,
+.status-in-transit,
+.status-partially-paid {
+  color: #755019;
+  background: #fbf2df;
+  border-color: #f0dfb8;
+}
+
+.status-cancelled,
+.status-failed,
+.status-archived,
+.status-declined,
+.status-error,
+.status-refunded,
+.status-rejected {
+  color: #96383d;
+  background: #faeaea;
+  border-color: #f0d0d1;
+}
+
+/* The public product shell follows the same identity; merchant storefront
+   themes and their previews intentionally retain their own typography/colour. */
+.marketing-shell {
+  background: var(--commerce-ivory);
+}
+
+.auth-page {
+  background: var(--commerce-ivory);
+}
+
+.marketing-nav,
+.marketing-footer {
+  border-color: var(--commerce-border);
+}
+
+.hero-copy h1,
+.hero-copy h1 em,
+.section-intro h2,
+.channels-section h2,
+.security-section h2 {
+  color: var(--commerce-ink);
+}
+
+.hero-copy h1 em {
+  color: var(--commerce-forest);
+}
+
+.hero-kicker,
+.capability-icon,
+.channel-cards article > span {
+  color: var(--commerce-forest);
+  background: var(--commerce-forest-soft);
+  border-color: #c9ded2;
+}
+
+.auth-card {
+  border-radius: var(--commerce-radius-lg);
+  box-shadow: var(--commerce-shadow-card);
+}
+
+/* Charts use the brand as data ink, not as decorative gradients. */
+.chart-bars i {
+  background: var(--commerce-forest);
+  opacity: .82;
+}
+
+.empty-state a,
+.quick-links > a:hover strong {
+  color: var(--commerce-forest);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  *,
+  *::before,
+  *::after {
+    animation-duration: .01ms !important;
+    animation-iteration-count: 1 !important;
+    scroll-behavior: auto !important;
+    transition-duration: .01ms !important;
+  }
+}
+
+@media (forced-colors: active) {
+  :focus-visible {
+    outline: 2px solid CanvasText;
+  }
+
+  .status-pill {
+    border: 1px solid currentColor;
+  }
+}
