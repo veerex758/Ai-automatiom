@@ -6,7 +6,7 @@ import Image from 'next/image';
 import StorefrontSectionRenderer from '@/components/storefront/section-renderer';
 import StorefrontRenderer from '@/components/storefront/storefront-renderer';
 import StorefrontProductGrid from '@/components/storefront/product-grid';
-import StoreBuilderAssistant from './store-builder-assistant';
+import StoreBuilderAssistant, { type StoreBuilderPreviewProduct } from './store-builder-assistant';
 import {
   autosaveStorefrontThemeDraftAction,
   publishStorefrontThemeAction,
@@ -42,7 +42,7 @@ import {
   normalizeStorefrontRedirectPath
 } from '@/lib/storefront-theme';
 
-type ProductPreview = { title: string; price?: string; description?: string | null; category?: string | null; tags?: string[]; variants?: Array<{ title: string; price: string; optionValues?: Record<string, string> }>; imageUrl?: string | null };
+type ProductPreview = { id?: string; status?: 'active' | 'draft'; title: string; price?: string; description?: string | null; category?: string | null; tags?: string[]; variants?: Array<{ id?: string; title: string; price: string; optionValues?: Record<string, string> }>; imageUrl?: string | null };
 type StorefrontPublicationEvent = {
   id: string;
   revisionId: string;
@@ -68,6 +68,8 @@ type Props = {
   initialTheme: StorefrontTheme;
   initialStorefrontState: StorefrontThemeConcurrencyState;
   products: ProductPreview[];
+  inventoryLocations: Array<{ id: string; name: string }>;
+  currency: string;
   saved?: boolean;
   published?: boolean;
   hasDraft?: boolean;
@@ -205,6 +207,8 @@ export default function StoreBuilderEditor({
   initialTheme,
   initialStorefrontState,
   products,
+  inventoryLocations,
+  currency,
   saved = false,
   published = false,
   hasDraft = false,
@@ -213,6 +217,7 @@ export default function StoreBuilderEditor({
 }: Props) {
   const router = useRouter();
   const [theme, setTheme] = useState<StorefrontTheme>(initialTheme);
+  const [previewProducts, setPreviewProducts] = useState<ProductPreview[]>(products);
   const [savedThemeJson, setSavedThemeJson] = useState(() => JSON.stringify(initialTheme));
   const [storefrontState, setStorefrontState] = useState<StorefrontThemeConcurrencyState>(initialStorefrontState);
   const expectedStateRef = useRef<StorefrontThemeConcurrencyState>(initialStorefrontState);
@@ -244,6 +249,8 @@ export default function StoreBuilderEditor({
   const [redirectPermanent, setRedirectPermanent] = useState(true);
   const [undoStack, setUndoStack] = useState<StorefrontTheme[]>([]);
   const [redoStack, setRedoStack] = useState<StorefrontTheme[]>([]);
+
+  useEffect(() => setPreviewProducts(products), [products]);
 
   const storefrontUrl = publishedStoreUrl || '/s/' + workspaceSlug + '/' + storeSlug;
   const sections = theme.sections;
@@ -565,18 +572,19 @@ export default function StoreBuilderEditor({
     setDraggedIndex(null);
   }
 
-  const previewCategories = [...new Set(products.map((product) => product.category).filter((category): category is string => Boolean(category)))].sort();
-  const previewFeaturedContent = products.length ? <StorefrontProductGrid
+  const previewCategories = [...new Set(previewProducts.map((product) => product.category).filter((category): category is string => Boolean(category)))].sort();
+  const previewFeaturedContent = previewProducts.length ? <StorefrontProductGrid
     previewOnly
-    products={products.map((product, index) => ({
-      id: 'preview-product-' + index,
+    products={previewProducts.map((product, index) => ({
+      id: product.id ?? 'preview-product-' + index,
+      status: product.status,
       title: product.title,
       description: product.description ?? null,
       category: product.category ?? null,
       tags: product.tags ?? [],
       imageUrl: product.imageUrl ?? null,
       variants: (product.variants?.length ? product.variants : [{ title: 'Default', price: product.price ?? 'Price not set' }]).map((variant, variantIndex) => ({
-        id: 'preview-variant-' + index + '-' + variantIndex,
+        id: variant.id ?? 'preview-variant-' + index + '-' + variantIndex,
         title: variant.title,
         price: variant.price,
         optionValues: variant.optionValues ?? {}
@@ -590,7 +598,7 @@ export default function StoreBuilderEditor({
       section={section}
       imageUrlForAsset={storefrontAssetUrl}
       featuredContent={previewFeaturedContent}
-      featuredCountLabel={`${products.length} preview products`}
+      featuredCountLabel={`${previewProducts.length} preview products`}
       categories={previewCategories}
       showCategories={theme.showCategories}
       categoryControlsDisabled
@@ -622,7 +630,10 @@ export default function StoreBuilderEditor({
         storeName={storeName}
         workspaceName={workspaceName}
         currentTheme={theme}
+        currency={currency}
+        inventoryLocations={inventoryLocations}
         onApply={(nextTheme) => commitTheme(() => nextTheme)}
+        onProductConfirmed={(product: StoreBuilderPreviewProduct) => setPreviewProducts((current) => [product, ...current.filter((item) => item.id !== product.id)].slice(0, 6))}
       />
 
       <section className="surface-card store-starter-template-panel" aria-labelledby="store-starter-template-heading">
