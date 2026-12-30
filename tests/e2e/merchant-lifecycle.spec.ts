@@ -304,8 +304,8 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
       const response = await page.goto(route, { waitUntil: 'domcontentloaded' });
       expect(response?.status(), route + ' should return a successful page response').toBeLessThan(400);
       await expect(page.locator('#merchant-main')).toBeVisible();
-      await expect(page.locator('#merchant-main h1')).toHaveCount(1);
-      await expect(page.locator('#merchant-main h1')).toBeVisible();
+      await expect(page.locator('#merchant-main .page-heading h1, #merchant-main .page-header h1')).toHaveCount(1);
+      await expect(page.locator('#merchant-main .page-heading h1, #merchant-main .page-header h1')).toBeVisible();
 
       const audit = await page.evaluate(() => {
         const visible = (element: Element) => {
@@ -320,7 +320,13 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
         const main = document.querySelector<HTMLElement>('#merchant-main');
         const content = main?.getBoundingClientRect();
         const sidebar = document.querySelector('.sidebar');
-        const heading = main?.querySelector('h1');
+        // A Store Builder preview intentionally renders the customer's storefront
+        // heading. It is not the merchant workspace page title.
+        const pageHeadings = Array.from(main?.querySelectorAll('h1') ?? [])
+          .filter((candidate) => !candidate.closest('[data-storefront-renderer="true"]'));
+        const heading = pageHeadings[0];
+        const storefrontPreview = main?.querySelector('[data-renderer-mode="preview"]');
+        const storefrontPreviewHeadingCount = storefrontPreview?.querySelectorAll('h1').length ?? 0;
         const namedControls = Array.from(document.querySelectorAll(
           'a[href], button, input:not([type="hidden"]), select, textarea, [role="button"]'
         )).filter(visible).filter((element) => {
@@ -353,6 +359,9 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
         const visibleTextProblems = pageText.match(/\b(?:undefined|null|NaN|TODO|lorem ipsum|click here)\b/gi) ?? [];
         return {
           heading: heading?.textContent?.replace(/\s+/g, ' ').trim() ?? '',
+          pageHeadingCount: pageHeadings.length,
+          storefrontPreviewHeadingCount,
+          storefrontPreviewLandmark: storefrontPreview?.getAttribute('role') ?? null,
           headingFont,
           sidebarBackground,
           brandVisible: Boolean(brandMark && visible(brandMark)),
@@ -368,7 +377,12 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
         };
       });
 
+      expect(audit.pageHeadingCount, route + ' must have exactly one merchant page heading outside embedded storefront previews').toBe(1);
       expect(audit.heading.trim(), route + ' must have a meaningful page heading').not.toBe('');
+      if (route === '/store-builder') {
+        expect(audit.storefrontPreviewHeadingCount, 'Store Builder should retain the customer-facing hero heading inside its preview').toBe(1);
+        expect(audit.storefrontPreviewLandmark, 'embedded storefront preview should be announced as a separate region').toBe('region');
+      }
       expect(audit.headingFont.toLowerCase(), route + ' should use the Commerce Inter typography').toContain('inter');
       expect(audit.sidebarBackground, route + ' should share the forest sidebar identity').toBe('rgb(18, 63, 53)');
       expect(audit.brandVisible, route + ' should show the Commerce brand mark').toBe(true);
