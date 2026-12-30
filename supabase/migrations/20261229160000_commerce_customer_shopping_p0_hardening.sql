@@ -807,7 +807,6 @@ language sql
 stable
 security definer
 set search_path = ''
-set pg_trgm.similarity_threshold = '0.22'
 as $stores$
   select s.id,s.name,s.slug,w.name,w.slug,count(distinct p.id)::bigint,
     string_agg(distinct nullif(coalesce(c.name,p.category),''),' · ')
@@ -858,9 +857,9 @@ as $stores$
       or s.name ilike '%' || left(btrim(p_query),80) || '%'
       or p.title ilike '%' || left(btrim(p_query),80) || '%'
       or coalesce(c.name,p.category,'') ilike '%' || left(btrim(p_query),80) || '%'
-      or lower(s.name) OPERATOR(extensions.%) lower(left(btrim(p_query),80))
-      or lower(p.title) OPERATOR(extensions.%) lower(left(btrim(p_query),80))
-      or lower(coalesce(c.name,p.category,'')) OPERATOR(extensions.%) lower(left(btrim(p_query),80))
+      or extensions.similarity(lower(s.name),lower(left(btrim(p_query),80))) >= 0.22
+      or extensions.similarity(lower(p.title),lower(left(btrim(p_query),80))) >= 0.22
+      or extensions.similarity(lower(coalesce(c.name,p.category,'')),lower(left(btrim(p_query),80))) >= 0.22
     )
   group by s.id,s.name,s.slug,w.name,w.slug
   order by
