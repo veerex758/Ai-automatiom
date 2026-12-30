@@ -69,8 +69,8 @@ type Props = {
   initialTheme: StorefrontTheme;
   initialStorefrontState: StorefrontThemeConcurrencyState;
   products: ProductPreview[];
-  inventoryLocations: Array<{ id: string; name: string }>;
-  currency: string;
+  inventoryLocations?: Array<{ id: string; name: string }>;
+  currency?: string;
   saved?: boolean;
   published?: boolean;
   hasDraft?: boolean;
@@ -217,8 +217,8 @@ export default function StoreBuilderEditor({
   initialTheme,
   initialStorefrontState,
   products,
-  inventoryLocations,
-  currency,
+  inventoryLocations = [],
+  currency = 'NGN',
   saved = false,
   published = false,
   hasDraft = false,
