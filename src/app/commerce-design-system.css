@@ -862,3 +862,184 @@ td strong {
     grid-template-columns: 1fr 1fr;
   }
 }
+
+
+/* Payment controls and POS: amounts, verification and tender stay explicit. */
+.payment-recovery-safety {
+  display: grid;
+  gap: 6px;
+  margin: 16px 0;
+  padding: 14px 16px;
+  border: 1px solid #cfe2d5;
+  border-left: 3px solid var(--commerce-forest);
+  border-radius: var(--commerce-radius-sm);
+  color: #315b43;
+  background: #edf4ef;
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.payment-recovery-safety strong {
+  color: var(--commerce-forest);
+  font-weight: 700;
+}
+
+.payment-order-link,
+.payment-recovery-list a {
+  color: var(--commerce-forest);
+  font-weight: 650;
+}
+
+.payment-recovery-error {
+  max-width: 260px;
+  color: var(--commerce-danger);
+  white-space: normal;
+}
+
+.agent-status {
+  display: inline-flex;
+  align-items: center;
+  min-height: 23px;
+  padding: 4px 9px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  font: 650 10px/1.25 var(--commerce-font);
+}
+
+.agent-status-approved {
+  color: #155b40;
+  background: #e8f3ec;
+  border-color: #cfe5d7;
+}
+
+.agent-status-pending {
+  color: #755019;
+  background: #fbf2df;
+  border-color: #f0dfb8;
+}
+
+.agent-status-rejected {
+  color: #96383d;
+  background: #faeaea;
+  border-color: #f0d0d1;
+}
+
+.pos-cart-lines {
+  display: grid;
+  gap: 12px;
+}
+
+.pos-cart-line {
+  display: grid;
+  grid-template-columns: minmax(0, 1.6fr) minmax(78px, .45fr) minmax(110px, .65fr) auto;
+  align-items: end;
+  gap: 12px;
+  padding: 14px;
+  border: 1px solid var(--commerce-border);
+  border-radius: var(--commerce-radius-sm);
+  background: #ffffff;
+}
+
+.pos-line-total {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  color: var(--commerce-muted);
+  font-size: 11px;
+}
+
+.pos-line-total strong,
+.pos-checkout-total strong {
+  color: var(--commerce-ink);
+  font-size: 15px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.pos-checkout-total {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 16px;
+  border: 1px solid #cfe2d5;
+  border-radius: var(--commerce-radius-sm);
+  background: #edf4ef;
+}
+
+.pos-checkout-total strong {
+  color: var(--commerce-forest);
+  font-size: 20px;
+}
+
+.text-button {
+  min-height: 34px;
+  padding: 7px 9px;
+  border: 0;
+  border-radius: 6px;
+  color: var(--commerce-danger);
+  background: transparent;
+  font: 600 11px/1.2 var(--commerce-font);
+}
+
+.text-button:hover {
+  color: #7f2c32;
+  background: #faeaea;
+}
+
+.side-info {
+  align-self: start;
+}
+
+.side-info h2 {
+  margin: 0 0 15px;
+}
+
+.info-line {
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr);
+  align-items: start;
+  gap: 11px;
+  padding: 13px 0;
+  border-bottom: 1px solid var(--commerce-border);
+}
+
+.info-line > span {
+  display: grid;
+  width: 30px;
+  height: 30px;
+  place-items: center;
+  border-radius: 8px;
+  color: var(--commerce-forest);
+  background: var(--commerce-forest-soft);
+}
+
+.info-line strong {
+  display: block;
+  margin-bottom: 4px;
+  color: var(--commerce-ink);
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.info-line p {
+  margin: 0;
+  color: var(--commerce-muted);
+  font-size: 11px;
+  line-height: 1.6;
+}
+
+@media (max-width: 760px) {
+  .pos-cart-line {
+    grid-template-columns: minmax(0, 1fr) minmax(74px, .45fr);
+    align-items: end;
+  }
+
+  .pos-line-total {
+    align-self: center;
+  }
+
+  .pos-cart-line .text-button {
+    justify-self: end;
+  }
+}
