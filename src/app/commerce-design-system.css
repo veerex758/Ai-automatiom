@@ -24,7 +24,7 @@
   --commerce-radius-lg: 16px;
   --commerce-shadow-card: 0 1px 2px rgba(25, 48, 39, .035), 0 8px 24px rgba(25, 48, 39, .035);
   --commerce-shadow-popover: 0 14px 38px rgba(20, 44, 34, .14);
-  --commerce-font: Inter, ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --commerce-font: var(--font-inter), Inter, ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
 
   /* Existing component tokens map to the official identity. */
   --ink: var(--commerce-ink);
@@ -64,6 +64,11 @@ body {
   outline: 3px solid #477c68;
   outline-offset: 3px;
   box-shadow: 0 0 0 2px var(--commerce-white);
+}
+
+.sidebar :focus-visible {
+  outline-color: var(--commerce-forest-soft);
+  box-shadow: 0 0 0 2px var(--commerce-forest);
 }
 
 button,
