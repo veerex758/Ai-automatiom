@@ -11,6 +11,7 @@ create or replace function commerce_private.create_store_builder_product_draft_i
   p_store_id uuid,
   p_product_id uuid,
   p_title text,
+  p_variant_title text,
   p_description text,
   p_category text,
   p_tags text[],
@@ -41,6 +42,7 @@ begin
 
   if p_workspace_id is null or p_store_id is null or p_product_id is null
     or p_title is null or char_length(btrim(p_title)) not between 1 and 200
+    or p_variant_title is null or char_length(btrim(p_variant_title)) not between 1 and 120
     or p_description is null or char_length(btrim(p_description)) not between 20 and 5000
     or p_price_minor is null or p_price_minor < 0
     or p_cost_minor is null or p_cost_minor < 0
@@ -106,7 +108,7 @@ begin
   )
   values (
     p_workspace_id, v_product_id, nullif(btrim(coalesce(p_sku, '')), ''),
-    'Default', p_price_minor, v_currency, p_cost_minor
+    btrim(p_variant_title), p_price_minor, v_currency, p_cost_minor
   )
   returning id into v_variant_id;
 
@@ -150,7 +152,7 @@ end;
 $$;
 
 revoke all on function commerce_private.create_store_builder_product_draft_internal(
-  uuid,uuid,uuid,text,text,text,text[],text,bigint,bigint,integer,uuid,text
+  uuid,uuid,uuid,text,text,text,text,text[],text,bigint,bigint,integer,uuid,text
 ) from public, anon, service_role;
 grant usage on schema commerce_private to authenticated;
 grant execute on function commerce_private.create_store_builder_product_draft_internal(
@@ -162,6 +164,7 @@ create or replace function public.create_commerce_store_builder_product_draft(
   p_store_id uuid,
   p_product_id uuid,
   p_title text,
+  p_variant_title text,
   p_description text,
   p_category text,
   p_tags text[],
@@ -177,7 +180,7 @@ language sql
 set search_path = ''
 as $$
   select commerce_private.create_store_builder_product_draft_internal(
-    p_workspace_id, p_store_id, p_product_id, p_title, p_description, p_category, p_tags,
+    p_workspace_id, p_store_id, p_product_id, p_title, p_variant_title, p_description, p_category, p_tags,
     p_sku, p_price_minor, p_cost_minor, p_initial_stock, p_location_id, p_media_object_path
   );
 $$;
