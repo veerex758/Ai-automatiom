@@ -257,7 +257,178 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
     expect(membership?.role).toBe('owner');
   });
 
-  test('merchant can switch businesses without mixing data or AI conversations', async ({ page }) => {
+
+  test('merchant workspace visual polish audit covers every core module on desktop and mobile', async ({ page, isMobile }, testInfo) => {
+    test.setTimeout(180_000);
+    const routes = [
+      '/dashboard',
+      '/stores',
+      '/store-builder',
+      '/products',
+      '/catalogue/taxonomy',
+      '/inventory',
+      '/orders',
+      '/payments/recovery',
+      '/pos',
+      '/social',
+      '/shipping',
+      '/customers',
+      '/crm',
+      '/purchasing',
+      '/suppliers',
+      '/finance',
+      '/business-intelligence',
+      '/analytics',
+      '/whatsapp',
+      '/integrations',
+      '/team',
+      '/automation',
+      '/reports',
+      '/domains',
+      '/developer',
+      '/ai-operations'
+    ];
+    const screenshotRoutes = new Set([
+      '/dashboard', '/store-builder', '/products', '/inventory',
+      '/orders', '/payments/recovery', '/pos', '/social', '/shipping'
+    ]);
+    const auditResults: Array<Record<string, unknown>> = [];
+    const browserErrors: string[] = [];
+
+    page.on('pageerror', (error) => browserErrors.push(error.message.slice(0, 400)));
+    page.on('console', (message) => {
+      if (message.type() === 'error') browserErrors.push(message.text().slice(0, 400));
+    });
+
+    for (const route of routes) {
+      const response = await page.goto(route, { waitUntil: 'domcontentloaded' });
+      expect(response?.status(), route + ' should return a successful page response').toBeLessThan(400);
+      await expect(page.locator('#merchant-main')).toBeVisible();
+      await expect(page.locator('#merchant-main .page-heading h1, #merchant-main .page-header h1')).toHaveCount(1);
+      await expect(page.locator('#merchant-main .page-heading h1, #merchant-main .page-header h1')).toBeVisible();
+
+      const audit = await page.evaluate(() => {
+        const visible = (element: Element) => {
+          const style = getComputedStyle(element);
+          const rect = element.getBoundingClientRect();
+          return style.display !== 'none'
+            && style.visibility !== 'hidden'
+            && Number(style.opacity) !== 0
+            && rect.width > 0
+            && rect.height > 0;
+        };
+        const main = document.querySelector<HTMLElement>('#merchant-main');
+        const content = main?.getBoundingClientRect();
+        const sidebar = document.querySelector('.sidebar');
+        // A Store Builder preview intentionally renders the customer's storefront
+        // heading. It is not the merchant workspace page title.
+        const pageHeadings = Array.from(main?.querySelectorAll('h1') ?? [])
+          .filter((candidate) => !candidate.closest('[data-storefront-renderer="true"]'));
+        const heading = pageHeadings[0];
+        const storefrontPreview = main?.querySelector('[data-renderer-mode="preview"]');
+        const storefrontPreviewHeadingCount = storefrontPreview?.querySelectorAll('h1').length ?? 0;
+        const namedControls = Array.from(document.querySelectorAll(
+          'a[href], button, input:not([type="hidden"]), select, textarea, [role="button"]'
+        )).filter(visible).filter((element) => {
+          const labelledBy = element.getAttribute('aria-labelledby');
+          const ariaLabel = element.getAttribute('aria-label');
+          const title = element.getAttribute('title');
+          const value = element instanceof HTMLInputElement ? element.value : '';
+          const labels = 'labels' in element ? (element as HTMLInputElement).labels?.length ?? 0 : 0;
+          const text = (element.textContent ?? '').replace(/\s+/g, ' ').trim();
+          const imageAlt = Array.from(element.querySelectorAll('img[alt]'))
+            .map((image) => image.getAttribute('alt') ?? '').join(' ').trim();
+          return !ariaLabel?.trim() && !labelledBy?.trim() && !title?.trim()
+            && !labels && !value.trim() && !text && !imageAlt;
+        }).map((element) => ({
+          tag: element.tagName.toLowerCase(),
+          type: element.getAttribute('type'),
+          html: element.outerHTML.slice(0, 180)
+        }));
+        const duplicateIds = Array.from(document.querySelectorAll('[id]'))
+          .map((element) => element.id)
+          .filter((id, index, ids) => ids.indexOf(id) !== index);
+        const pageText = (main?.innerText ?? '').replace(/\s+/g, ' ').trim();
+        const headingFont = heading ? getComputedStyle(heading).fontFamily : '';
+        const brandMark = sidebar?.querySelector('.brandMark');
+        const sidebarBackground = sidebar ? getComputedStyle(sidebar).backgroundColor : '';
+        const pageContent = document.querySelector('.page-content');
+        const pagePadding = pageContent ? getComputedStyle(pageContent).paddingLeft : '0px';
+        const surface = main?.querySelector('.surface-card, .metric-card');
+        const surfaceRadius = surface ? getComputedStyle(surface).borderRadius : '';
+        const visibleTextProblems = pageText.match(/\b(?:undefined|null|NaN|TODO|lorem ipsum|click here)\b/gi) ?? [];
+        return {
+          heading: heading?.textContent?.replace(/\s+/g, ' ').trim() ?? '',
+          pageHeadingCount: pageHeadings.length,
+          storefrontPreviewHeadingCount,
+          storefrontPreviewLandmark: storefrontPreview?.getAttribute('role') ?? null,
+          headingFont,
+          sidebarBackground,
+          brandVisible: Boolean(brandMark && visible(brandMark)),
+          pageWidth: document.documentElement.scrollWidth,
+          viewportWidth: document.documentElement.clientWidth,
+          mainLeft: content?.left ?? -1,
+          mainRight: content?.right ?? -1,
+          pagePadding,
+          surfaceRadius,
+          visibleTextProblems,
+          unnamedControls: namedControls,
+          duplicateIds
+        };
+      });
+
+      expect(audit.pageHeadingCount, route + ' must have exactly one merchant page heading outside embedded storefront previews').toBe(1);
+      expect(audit.heading.trim(), route + ' must have a meaningful page heading').not.toBe('');
+      if (route === '/store-builder') {
+        expect(audit.storefrontPreviewHeadingCount, 'Store Builder should retain the customer-facing hero heading inside its preview').toBe(1);
+        expect(audit.storefrontPreviewLandmark, 'embedded storefront preview should be announced as a separate region').toBe('region');
+      }
+      expect(audit.headingFont.toLowerCase(), route + ' should use the Commerce Inter typography').toContain('inter');
+      expect(audit.sidebarBackground, route + ' should share the forest sidebar identity').toBe('rgb(18, 63, 53)');
+      expect(audit.brandVisible, route + ' should show the Commerce brand mark').toBe(true);
+      expect(audit.pageWidth, route + ' must not cause horizontal page overflow').toBeLessThanOrEqual(audit.viewportWidth + 1);
+      expect(audit.mainLeft, route + ' main content must not escape the viewport').toBeGreaterThanOrEqual(0);
+      expect(audit.mainRight, route + ' main content must not escape the viewport').toBeLessThanOrEqual(audit.viewportWidth + 1);
+      expect(parseFloat(audit.pagePadding), route + ' needs comfortable horizontal content padding').toBeGreaterThanOrEqual(isMobile ? 12 : 16);
+      expect(audit.visibleTextProblems, route + ' must not expose unresolved or placeholder copy').toEqual([]);
+      expect(audit.unnamedControls, route + ' interactive controls must have accessible names').toEqual([]);
+      expect(audit.duplicateIds, route + ' must not repeat DOM ids').toEqual([]);
+
+      auditResults.push({ route, ...audit });
+
+      if (screenshotRoutes.has(route)) {
+        await testInfo.attach('ui-' + route.replace(/^\//, '').replaceAll('/', '-') + (isMobile ? '-mobile' : '-desktop') + '.png', {
+          body: await page.screenshot({ fullPage: true, animations: 'disabled' }),
+          contentType: 'image/png'
+        });
+      }
+    }
+
+    if (isMobile) {
+      await page.goto('/dashboard');
+      const toggle = page.locator('.mobile-nav-toggle');
+      await expect(toggle).toBeVisible();
+      await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+      await toggle.click();
+      await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+      const catalogueGroup = page.getByRole('button', { name: /catalogue/i });
+      await expect(catalogueGroup).toBeVisible();
+      await catalogueGroup.click();
+      await expect(page.getByRole('link', { name: 'Products', exact: true })).toBeVisible();
+    } else {
+      await page.goto('/dashboard');
+      await page.keyboard.press('Tab');
+      await expect(page.locator('.skip-link')).toBeFocused();
+    }
+
+    expect(browserErrors, 'all audited module routes should render without browser runtime errors').toEqual([]);
+    await testInfo.attach('commerce-ui-polish-audit.json', {
+      body: JSON.stringify({ viewport: page.viewportSize(), isMobile, routes: auditResults }, null, 2),
+      contentType: 'application/json'
+    });
+  });
+
+    test('merchant can switch businesses without mixing data or AI conversations', async ({ page }) => {
     expect(admin).toBeDefined();
     expect(workspaceId).toBeTruthy();
 
@@ -913,7 +1084,7 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
 
     const foodTemplate = page.locator('article.store-starter-template').filter({ hasText: 'Food & Grocery' });
     await foodTemplate.getByRole('button', { name: 'Use this template' }).click();
-    await expect(page.locator('.store-builder-preview-frame > main[data-storefront-renderer="true"]').getByRole('heading', { name: 'Stock up on what you need.' })).toBeVisible();
+    await expect(page.locator('.store-builder-preview-frame > [data-storefront-renderer="true"]').getByRole('heading', { name: 'Stock up on what you need.' })).toBeVisible();
     await page.getByRole('button', { name: 'Go to step: Review & publish' }).click();
     const saveStatus = page.getByRole('status').filter({ hasText: 'All changes saved privately' });
     await expect(saveStatus).toBeVisible({ timeout: 15_000 });
@@ -992,7 +1163,7 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
     ];
     const desktopRenderHashes = new Set<string>();
     const mobileRenderHashes = new Set<string>();
-    const previewRenderer = page.locator('.store-builder-preview-frame > main[data-storefront-renderer="true"]');
+    const previewRenderer = page.locator('.store-builder-preview-frame > [data-storefront-renderer="true"]');
     for (const preset of visualPresets) {
       // Select by the stable preset ID used by the Store Builder's radio input.
       // Matching visible label text is brittle because the card contains nested
@@ -1103,8 +1274,8 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
     await expect(editorContentPage).toContainText('We are a local business serving customers with thoughtful products.');
     await expect(page.locator('.store-builder-preview-frame .storefront-page-nav').getByRole('link', { name: 'Home' })).toBeVisible();
     await expect(page.locator('.store-builder-preview-frame .storefront-cart-link')).toHaveCount(0);
-    const editorShellClass = await page.locator('.store-builder-preview-frame > main.storefront-shell').getAttribute('class');
-    const editorShellStyle = await page.locator('.store-builder-preview-frame > main.storefront-shell').evaluate((node) => ({
+    const editorShellClass = await page.locator('.store-builder-preview-frame > .storefront-shell').getAttribute('class');
+    const editorShellStyle = await page.locator('.store-builder-preview-frame > .storefront-shell').evaluate((node) => ({
       accent: (node as HTMLElement).style.getPropertyValue('--storefront-accent'),
       headingFont: (node as HTMLElement).style.getPropertyValue('--storefront-heading-font'),
       bodyFont: (node as HTMLElement).style.getPropertyValue('--storefront-body-font')

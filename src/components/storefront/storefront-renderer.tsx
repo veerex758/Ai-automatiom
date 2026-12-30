@@ -52,13 +52,19 @@ export default function StorefrontRenderer({
     .filter((page) => page.enabled)
     .map(({ id, slug, title }) => ({ id, slug, title }));
 
+  const RendererRoot: 'div' | 'main' = previewOnly ? 'div' : 'main';
+  const rendererRootProps = previewOnly
+    ? { role: 'region' as const, 'aria-label': 'Storefront preview' }
+    : {};
+
   return (
-    <main
+    <RendererRoot
       className={presentation.className}
       style={presentation.style}
       data-storefront-renderer="true"
       data-renderer-mode={previewOnly ? 'preview' : 'published'}
       data-storefront-preset={theme.preset}
+      {...rendererRootProps}
     >
       {previewOnly && onPreviewNavigate ? (
         <StorefrontHeaderPreview
@@ -118,6 +124,6 @@ export default function StorefrontRenderer({
       )}
 
       {footer}
-    </main>
+    </RendererRoot>
   );
 }
