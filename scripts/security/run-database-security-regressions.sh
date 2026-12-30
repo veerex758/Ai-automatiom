@@ -20,6 +20,7 @@ security_tests=(
   "supabase/tests/commerce_order_and_payment_read_permissions.sql"
   "supabase/tests/commerce_worker_rpc_privileges.sql"
   "supabase/tests/guest_payment_retry.sql"
+  "supabase/tests/commerce_ai_assist_rate_limit.sql"
   "supabase/tests/commerce_cashier_role.sql"
   "supabase/tests/commerce_multi_business_compatibility.sql"
   "supabase/tests/shipbubble_shipments.sql"
