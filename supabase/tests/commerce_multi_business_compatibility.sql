@@ -63,10 +63,11 @@ select set_config('request.jwt.claims','{"sub":"e7600000-0000-4000-8000-00000000
 do $$
 declare v_count integer;
 begin
-  select count(*) into v_count from public.get_commerce_supplier_payment_accounts(
-    'e7600000-0000-4000-8000-000000000101'
-  );
-  if v_count <> 1 then raise exception 'Purchasing manager could not read the minimal supplier payment account list'; end if;
+  if not exists (
+    select 1 from public.get_commerce_supplier_payment_accounts(
+      'e7600000-0000-4000-8000-000000000101'
+    ) where code='1100' and name='Supplier payment clearing' and currency='NGN'
+  ) then raise exception 'Purchasing manager could not read the minimal supplier payment account list'; end if;
 end;
 $$;
 
