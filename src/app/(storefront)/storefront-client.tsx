@@ -418,6 +418,11 @@ export default function StorefrontClient({ catalog }: Props) {
         setCartRecoveryMessage(result.error ?? 'This saved cart can no longer be restored.');
         return;
       }
+      // Capture validated fields before entering the async lock callback so
+      // TypeScript and runtime closure narrowing remain explicit.
+      const restoredItems = result.items;
+      const restoredCartSessionId = result.cart_session_id;
+      const restoredRecoveryToken = result.recovery_token;
       await withActiveCartLock(() => {
         if (!ensureActiveCartStore()) {
           setCartRecoveryMessage('Another store already has your active cart. Return to it or clear it before restoring this saved cart.');
@@ -427,7 +432,7 @@ export default function StorefrontClient({ catalog }: Props) {
         const restored: Record<string,number> = {};
         const currentPrices: Record<string,number> = {};
         let stockChanged = false;
-        for (const item of result.items) {
+        for (const item of restoredItems) {
           const variant = availableById.get(item.variant_id);
           if (!variant || !Number.isInteger(item.quantity) || item.quantity<=0) {
             stockChanged = true;
@@ -450,8 +455,8 @@ export default function StorefrontClient({ catalog }: Props) {
           window.localStorage.setItem(cartStorageKey,JSON.stringify(restored));
           window.localStorage.setItem(cartPriceStorageKey,JSON.stringify(currentPrices));
           window.localStorage.setItem(activeCartStorageKey,JSON.stringify(currentCartStore));
-          window.sessionStorage.setItem(growthCartSessionStorageKey,result.cart_session_id);
-          window.sessionStorage.setItem(growthCartRecoveryTokenStorageKey,result.recovery_token);
+          window.sessionStorage.setItem(growthCartSessionStorageKey,restoredCartSessionId);
+          window.sessionStorage.setItem(growthCartRecoveryTokenStorageKey,restoredRecoveryToken);
           window.sessionStorage.removeItem(growthCartSourceSessionStorageKey);
         } catch {
           setCartRecoveryMessage('Your browser could not safely restore this cart. Enable site storage and try again.');
@@ -463,8 +468,8 @@ export default function StorefrontClient({ catalog }: Props) {
           ? 'Some items in your saved cart are no longer available in the previous quantity. Review the updated stock and current prices.'
           : 'Your saved cart has been restored. Review the current catalogue prices before checkout.');
         setCartCatalogRefreshRequired(false);
-        setGrowthCartSessionId(result.cart_session_id);
-        setGrowthCartRecoveryToken(result.recovery_token);
+        setGrowthCartSessionId(restoredCartSessionId);
+        setGrowthCartRecoveryToken(restoredRecoveryToken);
         setGrowthCartSourceSessionId('');
         setCartRecoveryMessage('Your saved cart has been restored. Review current prices and delivery options before checkout.');
         cleanRecoveryParameter();
