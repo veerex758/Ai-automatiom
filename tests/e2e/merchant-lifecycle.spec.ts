@@ -495,7 +495,18 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
       ...DEFAULT_STOREFRONT_THEME,
       preset: 'luxe' as const,
       heroTitle: 'A considered collection for everyday life',
-      heroSubtitle: 'Explore products prepared for your independent business.'
+      heroSubtitle: 'Explore products prepared for your independent business.',
+      pages: [
+        { ...DEFAULT_STOREFRONT_THEME.pages.find((item) => item.slug === 'about')!, title: 'About our store', body: 'We are an independent Nigerian business preparing a thoughtful collection for customers who value clear information and carefully selected products. This draft explains our store and should be reviewed against the real business story before publication.', enabled: true },
+        { ...DEFAULT_STOREFRONT_THEME.pages.find((item) => item.slug === 'contact')!, title: 'Contact our team', body: 'For questions about products or an order, use the verified contact details that the store owner adds here. Confirm the business email address, phone number and customer support hours before publishing this page.', enabled: true },
+        { ...DEFAULT_STOREFRONT_THEME.pages.find((item) => item.slug === 'shipping')!, title: 'Shipping information', body: 'The store owner must confirm the delivery areas, dispatch timelines, shipping rates and tracking arrangements before publishing. Customers should review the final delivery terms at checkout and contact the store if a detail is unclear.', enabled: true },
+        { ...DEFAULT_STOREFRONT_THEME.pages.find((item) => item.slug === 'returns')!, title: 'Returns and refunds', body: 'This policy draft requires the store owner to confirm return eligibility, time limits, item conditions, refund methods and any applicable costs. Review the final terms and applicable consumer obligations before making this policy available to customers.', enabled: true },
+        { ...DEFAULT_STOREFRONT_THEME.pages.find((item) => item.slug === 'faq')!, title: 'Frequently asked questions', body: 'Answers to common questions about shopping with this store. Confirm each answer against the final catalogue and business policies before publication.', enabled: true, blocks: [
+          { id: 'e2e-faq-1', type: 'text' as const, content: 'How do I place an order? Browse available products, review the product details and complete checkout using the payment methods displayed by the store.' },
+          { id: 'e2e-faq-2', type: 'text' as const, content: 'How do I contact the store? Use the verified email address or phone number that the store owner publishes on the Contact page.' },
+          { id: 'e2e-faq-3', type: 'text' as const, content: 'Where can I find delivery and return terms? Read the Shipping and Returns pages and check the final terms shown during checkout.' }
+        ] }
+      ]
     };
     const { count: publicationsBefore } = await testAdmin
       .from('commerce_storefront_publications')
@@ -540,6 +551,28 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
 
     await page.goto('/store-builder');
     await expect(page.getByRole('heading', { name: 'Build your store with AI' })).toBeVisible();
+
+    const accessibilityIssues = await page.locator('.store-builder-ai').evaluate((root) => {
+      const issues: string[] = [];
+      for (const control of Array.from(root.querySelectorAll('input, textarea, select'))) {
+        const input = control as HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement;
+        const hasAccessibleName = Boolean(
+          input.labels?.length || input.getAttribute('aria-label') || input.getAttribute('aria-labelledby')
+        );
+        if (!hasAccessibleName) issues.push('Unlabelled form control: ' + input.tagName);
+      }
+      for (const button of Array.from(root.querySelectorAll('button'))) {
+        if (!(button.textContent ?? '').trim() && !button.getAttribute('aria-label') && !button.getAttribute('aria-labelledby')) {
+          issues.push('Button has no accessible name');
+        }
+      }
+      for (const image of Array.from(root.querySelectorAll('img'))) {
+        if (!image.hasAttribute('alt')) issues.push('Image is missing alternative text');
+      }
+      return issues;
+    });
+    expect(accessibilityIssues).toEqual([]);
+
     await expect.poll(() => builderStoreId).not.toBe('');
     await page.locator('#store-builder-product-photos').setInputFiles({
       name: 'e2e-skincare-product.png',
@@ -561,6 +594,32 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
     await page.getByRole('button', { name: 'Confirm and save private draft' }).click();
 
     await expect(page.getByText('Product draft saved')).toBeVisible();
+
+    const pageSelector = page.getByLabel('Preview page');
+    for (const pageCase of [
+      { slug: 'about', title: 'About our store' },
+      { slug: 'contact', title: 'Contact our team' },
+      { slug: 'shipping', title: 'Shipping information' },
+      { slug: 'returns', title: 'Returns and refunds' },
+      { slug: 'faq', title: 'Frequently asked questions' }
+    ]) {
+      await pageSelector.selectOption(pageCase.slug);
+      const contentPage = page.locator('.store-builder-preview-frame .storefront-content-article');
+      await expect(contentPage.getByRole('heading', { name: pageCase.title })).toBeVisible();
+      for (const viewport of ['Desktop', 'Tablet', 'Mobile']) {
+        await page.getByRole('button', { name: viewport, exact: true }).click();
+        await expect(contentPage).toBeVisible();
+        const overflow = await page.locator('.store-builder-preview-frame').evaluate((frame) =>
+          frame.scrollWidth > frame.clientWidth + 1
+        );
+        expect(overflow, pageCase.slug + ' should not overflow in ' + viewport + ' preview').toBe(false);
+        await contentPage.screenshot({ animations: 'disabled' });
+      }
+    }
+    await page.getByLabel('Preview page').selectOption('home');
+    await page.getByRole('button', { name: 'Desktop', exact: true }).click();
+    await page.getByRole('button', { name: 'Apply design to editor' }).click();
+    await expect(page.locator('p.notice-success').filter({ hasText: 'Applied to the Store Builder editor' })).toContainText('private draft');
     await expect(page.locator('.storefront-product-grid').getByRole('heading', { name: draftTitle })).toBeVisible();
     await expect(page.locator('.storefront-product-grid img[alt="' + draftTitle + ' product image"]')).toBeVisible();
 
