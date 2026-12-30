@@ -186,8 +186,8 @@ as $$
 $$;
 
 revoke all on function public.create_commerce_store_builder_product_draft(
-  uuid,uuid,uuid,text,text,text,text[],text,bigint,bigint,integer,uuid,text
+  uuid,uuid,uuid,text,text,text,text,text[],text,bigint,bigint,integer,uuid,text
 ) from public, anon;
 grant execute on function public.create_commerce_store_builder_product_draft(
-  uuid,uuid,uuid,text,text,text,text[],text,bigint,bigint,integer,uuid,text
+  uuid,uuid,uuid,text,text,text,text,text[],text,bigint,bigint,integer,uuid,text
 ) to authenticated;
