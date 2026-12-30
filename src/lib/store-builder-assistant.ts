@@ -355,7 +355,7 @@ export function buildStoreBuilderAssistantPlan(
       || seenPages.has(slug)) return null;
     const existingIndex = pages.findIndex((page) => page.slug === slug);
     const existing = existingIndex >= 0 ? pages[existingIndex] : null;
-    const page = {
+    const page: StorefrontTheme['pages'][number] = {
       id: existing?.id ?? createId(),
       slug,
       title,
