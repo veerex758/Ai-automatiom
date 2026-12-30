@@ -26,7 +26,7 @@ function validResponse() {
       pages: [
         { slug: 'about', title: 'Our story', body: 'A longer story about the business and its approach to everyday fashion.', template: 'story', enabled: true },
         { slug: 'contact', title: 'Talk to our team', body: 'Contact the business with questions about available products and orders.', template: 'contact', enabled: true },
-        { slug: 'faq', title: 'Frequently asked questions', body: 'Answers to common shopping questions.', template: 'faq', enabled: true },
+        { slug: 'faq', title: 'Frequently asked questions', body: 'Find clear answers to common questions about products, orders and store policies.', template: 'faq', enabled: true, blocks: [\n          'How can I place an order? Browse the catalogue, review your selection and complete checkout using the payment options shown at checkout.',\n          'How can I contact the store? Use the verified phone number or email address added by the store owner on the contact page.',\n          'Where can I read store policies? Review the shipping and returns pages and contact the store if any detail needs clarification.'\n        ] },
         { slug: 'shipping', title: 'Delivery information', body: 'Review delivery options and timelines before placing your order.', template: 'policy', enabled: true },
         { slug: 'returns', title: 'Returns and exchanges', body: 'Review the store returns policy before placing an order.', template: 'policy', enabled: true }
       ],
@@ -66,6 +66,34 @@ describe('AI Store Builder plan validation', () => {
     const invalidProduct = validResponse();
     invalidProduct.catalogueSuggestions[0].tags = ['<script>'];
     expect(buildStoreBuilderAssistantPlan(DEFAULT_STOREFRONT_THEME, invalidProduct)).toBeNull();
+  });
+
+  it('accepts only product photo references that point to an uploaded image', () => {
+    const withImageReference = validResponse();
+    withImageReference.catalogueSuggestions[0] = {
+      ...withImageReference.catalogueSuggestions[0],
+      imageIndex: 0
+    };
+    const valid = buildStoreBuilderAssistantPlan(
+      DEFAULT_STOREFRONT_THEME,
+      withImageReference,
+      () => 'ai-photo-test',
+      1
+    );
+    expect(valid?.catalogueSuggestions[0].imageIndex).toBe(0);
+
+    expect(buildStoreBuilderAssistantPlan(
+      DEFAULT_STOREFRONT_THEME,
+      withImageReference,
+      () => 'ai-photo-invalid',
+      0
+    )).toBeNull();
+  });
+
+  it('rejects incomplete FAQ drafts rather than showing empty policy answers', () => {
+    const incompleteFaq = validResponse();
+    incompleteFaq.design.pages[2].blocks = ['Where is the store?'];
+    expect(buildStoreBuilderAssistantPlan(DEFAULT_STOREFRONT_THEME, incompleteFaq)).toBeNull();
   });
 
   it('rejects duplicate pages and overlong content', () => {
