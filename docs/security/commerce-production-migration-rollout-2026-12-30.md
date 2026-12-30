@@ -9,8 +9,8 @@ This plan is based on read-only snapshots of the connected Supabase projects and
 - Production project: `ooflgfianrnbgtrnispu` (Vercel Production Commerce connection)
 - Rehearsal project: `jrfypotibqlloknhycsi`
 - Security implementation branch: `security/tenant-and-trigger-hardening`
-- Rehearsal has 107 migration-history rows; Production has 42.
-- Repository snapshot used for this plan has 95 migration SQL files.
+- Rehearsal has 108 migration-history rows; Production has 42.
+- Repository snapshot used for this plan has 96 migration SQL files.
 - No Production migration, SQL write, history repair, data edit, credential change, Edge Function deployment, worker activation or deployment was performed for this plan.
 
 ## Verified schema comparison
@@ -75,7 +75,7 @@ The other original missing rehearsal migrations were applied in dependency order
 
 ## Production candidate migration set
 
-Production currently lacks 53 repository migration names. The following 50 files are the candidate rollout set, in ascending migration-version order, after excluding the three superseded original files listed above. Confirm each source file hash against the reviewed security branch immediately before execution.
+Production currently lacks 54 repository migration names. The following 51 files are the candidate rollout set, in ascending migration-version order, after excluding the three superseded original files listed above. Confirm each source file hash against the reviewed security branch immediately before execution.
 
 ```text
 supabase/migrations/20261218130000_commerce_developer_api.sql
@@ -128,6 +128,7 @@ supabase/migrations/20261230165500_commerce_accounts_service_read_compatibility.
 supabase/migrations/20261230166000_commerce_order_payment_legacy_policy_privacy.sql
 supabase/migrations/20261230167000_commerce_rate_limit_rpc_privileges.sql
 supabase/migrations/20261230168000_commerce_customer_rpc_regex_repair.sql
+supabase/migrations/20261230169000_commerce_staff_directory_permission_policy.sql
 ```
 
 ## Reviewed source manifest
@@ -186,6 +187,7 @@ The following SHA-1 Git blob identifiers pin the candidate SQL files to the revi
 | `20261230166000_commerce_order_payment_legacy_policy_privacy.sql` | `537fe5f77d8e5acdb4679961ed1ecaa9ef7cf8c0` |
 | `20261230167000_commerce_rate_limit_rpc_privileges.sql` | `c5e0afcbb9be0d6c95cf9d8ba6f39493d01ffa7a` |
 | `20261230168000_commerce_customer_rpc_regex_repair.sql` | `f107061b25a8b5d04c0e7fb8c498931d7ee662b4` |
+| `20261230169000_commerce_staff_directory_permission_policy.sql` | `4e19a8f23de091ad37294e023ee2f14d0fd9e38a` |
 
 ## Staged rollout procedure
 
