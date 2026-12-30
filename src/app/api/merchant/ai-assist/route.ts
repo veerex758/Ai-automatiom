@@ -1,3 +1,4 @@
+import { describeCommerceAiProviderFailure, getCommerceAiProviderRequestId, getCommerceAiRetryAfter } from '@/lib/commerce-ai-provider';
 import { getCommerceSupabaseAdminSecret } from '@/lib/supabase/admin-config';
 import { createHmac } from 'node:crypto';
 import { NextResponse } from 'next/server';
@@ -153,7 +154,20 @@ export async function POST(request: Request) {
     });
 
     if (!response.ok) {
-      return NextResponse.json({ error: 'The AI provider could not complete the request. Please retry later.' }, { status: 502 });
+      const failure = describeCommerceAiProviderFailure(response.status);
+      const providerRequestId = getCommerceAiProviderRequestId(response.headers);
+      const retryAfterSeconds = getCommerceAiRetryAfter(response.headers);
+      console.warn('[commerce-ai-assist] AI provider rejected request', {
+        status: response.status,
+        code: failure.code,
+        providerRequestId
+      });
+      return NextResponse.json({
+        error: failure.message,
+        provider_error_code: failure.code,
+        ...(providerRequestId ? { provider_request_id: providerRequestId } : {}),
+        ...(retryAfterSeconds !== null ? { retry_after_seconds: retryAfterSeconds } : {})
+      }, { status: 502 });
     }
 
     const responseText = await response.text();

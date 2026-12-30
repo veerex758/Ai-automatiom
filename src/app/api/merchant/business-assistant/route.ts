@@ -1,3 +1,4 @@
+import { describeCommerceAiProviderFailure, getCommerceAiProviderRequestId, getCommerceAiRetryAfter } from '@/lib/commerce-ai-provider';
 import { getCommerceSupabaseAdminSecret } from '@/lib/supabase/admin-config';
 import { createHmac } from 'node:crypto';
 import { NextResponse } from 'next/server';
@@ -208,7 +209,22 @@ export async function POST(request: Request) {
         ]
       })
     });
-    if (!providerResponse.ok) return response({ error: 'The AI provider could not answer this question. Your business data was not changed.' }, 502);
+    if (!providerResponse.ok) {
+      const failure = describeCommerceAiProviderFailure(providerResponse.status);
+      const providerRequestId = getCommerceAiProviderRequestId(providerResponse.headers);
+      const retryAfterSeconds = getCommerceAiRetryAfter(providerResponse.headers);
+      console.warn('[commerce-business-assistant] AI provider rejected request', {
+        status: providerResponse.status,
+        code: failure.code,
+        providerRequestId
+      });
+      return response({
+        error: failure.message.replace('No action was taken.', 'Your business data was not changed.'),
+        provider_error_code: failure.code,
+        ...(providerRequestId ? { provider_request_id: providerRequestId } : {}),
+        ...(retryAfterSeconds !== null ? { retry_after_seconds: retryAfterSeconds } : {})
+      }, 502);
+    }
     const raw = await providerResponse.text();
     if (raw.length > 40000) return response({ error: 'The AI provider returned an oversized response.' }, 502);
     let providerResult: unknown;
