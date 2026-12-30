@@ -167,7 +167,7 @@ export function getStoreBuilderAssistantValidationIssues(
     if (design.pages.length < 5 || design.pages.length > 10) add('design.pages', 'must contain 5–10 pages');
     const seen = new Set<string>();
     for (let index = 0; index < design.pages.length; index++) {
-      const page = design.pages[index];
+      const page: unknown = design.pages[index];
       const path = 'design.pages[' + index + ']';
       if (!isRecord(page)) { add(path, 'must be an object'); continue; }
       const slug = typeof page.slug === 'string' ? page.slug.trim() : '';
