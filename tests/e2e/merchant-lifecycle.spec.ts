@@ -43,7 +43,7 @@ type TestDatabase = {
       commerce_workspaces: TestTable<{ id: string; name: string; slug: string; default_currency: string; created_by: string }>;
       commerce_workspace_members: TestTable<{ workspace_id: string; user_id: string; role: string }>;
       commerce_customers: TestTable<{ id: string; workspace_id: string; full_name: string | null; email: string | null; phone: string | null }>;
-      commerce_products: TestTable<{ id: string; workspace_id: string; title: string; description: string | null; status: string; store_builder_store_id: string | null }>;
+      commerce_products: TestTable<{ id: string; workspace_id: string; title: string; description: string | null; status: string; store_builder_store_id: string | null; media_object_path: string | null }>;
       commerce_order_items: TestTable<{ id: string; workspace_id: string; order_id: string; variant_id: string; location_id: string; title_snapshot: string; sku_snapshot: string | null; quantity: number; unit_price_minor: number }>;
       commerce_workspace_invitations: TestTable<{ id: string; workspace_id: string; email: string; role: string; token_hash: string; status: string; expires_at: string; accepted_at: string | null; accepted_by: string | null }>;
       commerce_inventory_locations: TestTable<{ id: string; workspace_id: string; name: string }>;
@@ -527,7 +527,8 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
             title: draftTitle,
             description: 'A product draft prepared for review. Confirm the product details and commercial values before saving.',
             category: 'Accessories',
-            tags: ['e2e', 'private draft']
+            tags: ['e2e', 'private draft'],
+            imageIndex: 0
           }],
           setupChecklist: ['Verify prices, stock, payment settings and delivery before launch.'],
           actionsExecuted: 0,
@@ -539,7 +540,13 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
     await page.goto('/store-builder');
     await expect(page.getByRole('heading', { name: 'Build your store with AI' })).toBeVisible();
     await expect.poll(() => builderStoreId).not.toBe('');
-    await page.getByLabel('What should I build or change?').fill('Prepare product drafts from my product photos and build the complete store.');
+    await page.locator('#store-builder-product-photos').setInputFiles({
+      name: 'e2e-skincare-product.png',
+      mimeType: 'image/png',
+      buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADUlEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC', 'base64')
+    });
+    await expect(page.getByText('Photo 1', { exact: true })).toBeVisible();
+    await page.getByLabel('What should I build or change?').fill('Prepare product drafts from my product photo and build the complete store.');
     await page.getByRole('button', { name: 'Build my store' }).click();
     await expect(page.getByText('Product drafts for review')).toBeVisible();
     await expect(page.getByText(draftTitle)).toBeVisible();
@@ -554,16 +561,23 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
 
     await expect(page.getByText('Product draft saved')).toBeVisible();
     await expect(page.locator('.storefront-product-grid').getByRole('heading', { name: draftTitle })).toBeVisible();
+    await expect(page.locator('.storefront-product-grid img[alt="' + draftTitle + ' product image"]')).toBeVisible();
 
     const { data: createdProduct, error: createdProductError } = await testAdmin
       .from('commerce_products')
-      .select('id,status,store_builder_store_id')
+      .select('id,status,store_builder_store_id,media_object_path')
       .eq('workspace_id', workspaceId)
       .eq('title', draftTitle)
       .single();
     expect(createdProductError).toBeNull();
     expect(createdProduct?.status).toBe('draft');
     expect(createdProduct?.store_builder_store_id).toBe(builderStoreId);
+    expect(createdProduct?.media_object_path).toContain(workspaceId + '/' + createdProduct?.id + '/');
+    const { data: privatePhotoObjects, error: privatePhotoError } = await testAdmin.storage
+      .from('commerce-product-media')
+      .list(workspaceId + '/' + createdProduct!.id);
+    expect(privatePhotoError).toBeNull();
+    expect(privatePhotoObjects?.length).toBe(1);
 
     const { data: variant, error: variantError } = await testAdmin
       .from('commerce_product_variants')
