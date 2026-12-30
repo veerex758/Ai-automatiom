@@ -12,6 +12,7 @@ import { createCommerceAdminClient } from '@/lib/supabase/admin';
 import { randomUUID } from 'node:crypto';
 import { createShipmentHandoffCodeHash } from '@/lib/logistics/handoff-otp';
 import { inspectProductImage, sanitizeProductImage, MAX_PRODUCT_IMAGE_BYTES, PRODUCT_MEDIA_BUCKET } from '@/lib/product-media';
+import { STORE_BUILDER_AI_IMAGE_BUCKET, getStoreBuilderAiImageContentType, getStoreBuilderAiImageObjectPath } from '@/lib/store-builder-images';
 import { makeCatalogueSlug, normalizeProductCategory, parseProductTags } from '@/lib/catalogue-taxonomy';
 import { parseProductVariantOptions } from '@/lib/catalogue-options';
 import { verifyStorefrontThemeMediaOwnership } from '@/lib/storefront-media-ownership';
@@ -43,6 +44,70 @@ function parseShippingWeight(value: string): number | null | undefined {
 export async function createProductAction(formData: FormData) {
   const { supabase, workspace, role } = await getMerchantContext();
   if (!['owner', 'admin', 'manager'].includes(role)) redirect('/products?error=permission');
+  const aiProductDraft = field(formData, 'ai_product_draft') === 'true';
+  const aiImageAssetId = field(formData, 'ai_image_asset_id');
+  const aiStoreId = field(formData, 'ai_store_id');
+  const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  if ((aiImageAssetId || aiStoreId) && (!aiProductDraft || !uuid.test(aiImageAssetId) || !uuid.test(aiStoreId))) {
+    redirect('/products/new?error=ai_image');
+  }
+
+  let stagedProductImage: {
+    id: string;
+    objectPath: string;
+    contentType: string;
+    bytes: Uint8Array;
+    extension: string;
+  } | null = null;
+  let aiAdmin: ReturnType<typeof createCommerceAdminClient> | null = null;
+  if (aiImageAssetId) {
+    const { data: { user }, error: userError } = await supabase.auth.getUser();
+    if (userError || !user) redirect('/products/new?error=ai_image');
+    const { data: ownedStore, error: ownedStoreError } = await supabase.from('commerce_stores')
+      .select('id')
+      .eq('id', aiStoreId)
+      .eq('workspace_id', workspace.id)
+      .maybeSingle();
+    if (ownedStoreError || !ownedStore) redirect('/products/new?error=ai_image');
+
+    aiAdmin = createCommerceAdminClient();
+    const { data: staged, error: stagedError } = await aiAdmin.from('commerce_ai_staged_images')
+      .select('id,object_path,content_type,file_size,expires_at,consumed_at')
+      .eq('id', aiImageAssetId)
+      .eq('workspace_id', workspace.id)
+      .eq('store_id', aiStoreId)
+      .eq('created_by', user.id)
+      .is('consumed_at', null)
+      .gt('expires_at', new Date().toISOString())
+      .maybeSingle();
+    if (stagedError || !staged) redirect('/products/new?error=ai_image');
+
+    const extension = staged.object_path.split('.').at(-1) ?? '';
+    const expectedPath = getStoreBuilderAiImageObjectPath(workspace.id, aiStoreId, aiImageAssetId, extension);
+    const expectedContentType = getStoreBuilderAiImageContentType(extension);
+    if (!expectedPath || staged.object_path !== expectedPath || !expectedContentType
+      || staged.content_type !== expectedContentType || staged.file_size < 24 || staged.file_size > MAX_PRODUCT_IMAGE_BYTES) {
+      redirect('/products/new?error=ai_image');
+    }
+    const { data: image, error: downloadError } = await aiAdmin.storage
+      .from(STORE_BUILDER_AI_IMAGE_BUCKET).download(staged.object_path);
+    if (downloadError || !image || image.size !== staged.file_size || image.size > MAX_PRODUCT_IMAGE_BYTES) {
+      redirect('/products/new?error=ai_image');
+    }
+    const original = new Uint8Array(await image.arrayBuffer());
+    const inspected = inspectProductImage(original, image.type || expectedContentType);
+    if (!inspected || inspected.contentType !== expectedContentType) redirect('/products/new?error=ai_image');
+    const sanitized = sanitizeProductImage(original, inspected.contentType);
+    if (!sanitized || !inspectProductImage(sanitized, inspected.contentType)) redirect('/products/new?error=ai_image');
+    stagedProductImage = {
+      id: staged.id,
+      objectPath: staged.object_path,
+      contentType: inspected.contentType,
+      bytes: sanitized,
+      extension: inspected.extension
+    };
+  }
+
   const title = field(formData, 'title');
   const description = field(formData, 'description');
   const sku = field(formData, 'sku');
@@ -62,15 +127,25 @@ export async function createProductAction(formData: FormData) {
     redirect('/products/new?error=invalid');
   }
 
-  const { data: productId, error } = await supabase.rpc('create_commerce_product', {
-    p_workspace_id: workspace.id,
-    p_title: title,
-    p_description: description || null,
-    p_sku: sku || null,
-    p_price_minor: priceMinor,
-    p_initial_stock: initialStock,
-    p_location_id: locationId
-  });
+  const { data: productId, error } = aiProductDraft
+    ? await supabase.rpc('create_commerce_product_draft', {
+        p_workspace_id: workspace.id,
+        p_title: title,
+        p_description: description || null,
+        p_sku: sku || null,
+        p_price_minor: priceMinor,
+        p_initial_stock: initialStock,
+        p_location_id: locationId
+      })
+    : await supabase.rpc('create_commerce_product', {
+        p_workspace_id: workspace.id,
+        p_title: title,
+        p_description: description || null,
+        p_sku: sku || null,
+        p_price_minor: priceMinor,
+        p_initial_stock: initialStock,
+        p_location_id: locationId
+      });
 
   if (error || !productId) redirect('/products/new?error=save');
   const { error: taxonomyError } = await supabase.from('commerce_products')
@@ -101,10 +176,58 @@ export async function createProductAction(formData: FormData) {
     .eq('workspace_id', workspace.id)
     .eq('id', defaultVariant.id);
   if (weightError) redirect('/products/new?error=shipping_weight');
+
+  if (stagedProductImage && aiAdmin) {
+    const productImagePath = `${workspace.id}/${productId}/${randomUUID()}.${stagedProductImage.extension}`;
+    const { error: uploadError } = await supabase.storage.from(PRODUCT_MEDIA_BUCKET).upload(
+      productImagePath,
+      stagedProductImage.bytes,
+      { cacheControl: '300', contentType: stagedProductImage.contentType, upsert: false }
+    );
+    if (uploadError) redirect('/products?created=1' + (aiProductDraft ? '&status=draft' : '') + '&ai_media=failed');
+
+    const { error: attachError } = await supabase.rpc('set_commerce_product_media', {
+      p_workspace_id: workspace.id,
+      p_product_id: productId,
+      p_media_object_path: productImagePath
+    });
+    if (attachError) {
+      await supabase.storage.from(PRODUCT_MEDIA_BUCKET).remove([productImagePath]);
+      redirect('/products?created=1' + (aiProductDraft ? '&status=draft' : '') + '&ai_media=failed');
+    }
+
+    const { error: consumeError } = await aiAdmin.from('commerce_ai_staged_images')
+      .update({ consumed_at: new Date().toISOString() })
+      .eq('id', stagedProductImage.id)
+      .eq('workspace_id', workspace.id)
+      .eq('store_id', aiStoreId)
+      .is('consumed_at', null);
+    if (consumeError) {
+      await supabase.rpc('set_commerce_product_media', {
+        p_workspace_id: workspace.id,
+        p_product_id: productId,
+        p_media_object_path: null
+      });
+      await supabase.storage.from(PRODUCT_MEDIA_BUCKET).remove([productImagePath]);
+      redirect('/products?created=1' + (aiProductDraft ? '&status=draft' : '') + '&ai_media=failed');
+    }
+
+    // The consumed registry record prevents re-use even if private-object cleanup fails.
+    const { error: stagedRemoveError } = await aiAdmin.storage
+      .from(STORE_BUILDER_AI_IMAGE_BUCKET).remove([stagedProductImage.objectPath]);
+    if (!stagedRemoveError) {
+      await aiAdmin.from('commerce_ai_staged_images').delete()
+        .eq('id', stagedProductImage.id)
+        .eq('workspace_id', workspace.id)
+        .eq('store_id', aiStoreId);
+    }
+  }
+
   revalidatePath('/products');
   revalidatePath('/inventory');
   revalidatePath('/dashboard');
-  redirect('/products?created=1');
+  revalidatePath('/stores');
+  redirect('/products?created=1' + (aiProductDraft ? '&status=draft' : ''));
 }
 
 

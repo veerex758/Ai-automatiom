@@ -47,6 +47,7 @@ This document is the operational companion to the root `.env.example`. It separa
 | `COMMERCE_AI_API_KEY` | Server-only key for the configured Commerce AI endpoint. | Preview and Production entries exist, masked; provider acceptance is unverified. |
 | `COMMERCE_AI_ENDPOINT` | HTTPS endpoint for the compatible AI API; localhost is permitted only outside Production. | Preview, Production and Development entries exist, masked in inventory. |
 | `COMMERCE_AI_MODEL` | Model identifier accepted by the configured endpoint. | Preview and Production entries exist, masked in inventory. |
+| `COMMERCE_AI_VISION_MODEL` | Image-capable JSON-mode model used only when a merchant attaches product photos to the Store Builder. | Branch-scoped Preview variable for `feat/customer-shopping-p0-hardening`; Production is unchanged. |
 | `CRON_SECRET` | High-entropy Bearer token for protected cron routes, including domain SSL observation and Commerce operations. | Preview and Production entries exist, masked; scheduled caller values must match. |
 | `COMMERCE_OUTBOUND_WEBHOOK_WORKER_SECRET` | Server-only shared secret authorizing the outbound webhook worker endpoint. | Preview and Production entries exist, masked. |
 | `COMMERCE_WEBHOOK_ENCRYPTION_KEY` | Base64 encoding of exactly 32 random bytes for encrypted outbound webhook secrets. | Preview and Production entries exist, masked. |

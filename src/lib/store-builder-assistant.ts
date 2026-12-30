@@ -12,7 +12,6 @@ import {
   type StorefrontThemePreset
 } from '@/lib/storefront-theme';
 import { validateCatalogueAiDraft, type CatalogueAiDraft } from '@/lib/commerce-ai-drafts';
-import { normalizeProductCategory } from '@/lib/catalogue-taxonomy';
 
 type JsonRecord = Record<string, unknown>;
 
@@ -25,7 +24,7 @@ export type StoreBuilderAssistantPlan = {
     brandVoice: string;
     valueProposition?: string;
   };
-  catalogueSuggestions: CatalogueAiDraft[];
+  catalogueSuggestions: StoreBuilderCatalogueSuggestion[];
   setupChecklist: string[];
 };
 
@@ -67,25 +66,28 @@ function parseTextList(value: unknown, maxItems: number, maxLength: number): str
 }
 
 
-export type StoreBuilderCatalogueProduct = {
-  title: string;
-  description: string | null;
-  category: string | null;
-  tags: string[] | null;
+export type StoreBuilderCatalogueSuggestion = CatalogueAiDraft & {
+  sourceImageAssetIds: string[];
+  sourceTextEvidence: string | null;
+  merchantChecks: string[];
+  confirmationRequired: true;
 };
 
 function normalizedCatalogueText(value: string): string {
-  return value.normalize('NFKC').trim().replace(/\\s+/g, ' ').toLocaleLowerCase('en');
+  return value.normalize('NFKC').trim().replace(/\s+/g, ' ').toLocaleLowerCase('en');
 }
+
 
 /**
  * Returns bounded, non-sensitive field-level reasons why model output cannot
- * become a private Store Builder draft. Product suggestions must be exact
- * copies of existing active catalogue records; they are never new listings.
+ * become a private Store Builder draft. New product suggestions must have
+ * provenance from uploaded images or exact merchant text, and remain drafts
+ * requiring merchant confirmation; they are never live catalogue records.
  */
 export function getStoreBuilderAssistantValidationIssues(
   value: unknown,
-  catalogueProducts: readonly StoreBuilderCatalogueProduct[] = []
+  uploadedImageIds: readonly string[] = [],
+  merchantMessage = ''
 ): string[] {
   const issues: string[] = [];
   const add = (path: string, reason: string) => {
@@ -205,10 +207,14 @@ export function getStoreBuilderAssistantValidationIssues(
     }
   }
 
-  if (!Array.isArray(value.catalogueSuggestions)) add('catalogueSuggestions', 'must be an array; use [] when no verified active catalogue item supports a suggestion');
+  if (!Array.isArray(value.catalogueSuggestions)) add('catalogueSuggestions', 'must be an array; use [] when no product is supported by the supplied images or merchant prompt');
   else if (value.catalogueSuggestions.length > 8) add('catalogueSuggestions', 'must contain at most 8 items');
   else {
     const seenTitles = new Set<string>();
+    const usedImageIds = new Set<string>();
+    const usedTextEvidence = new Set<string>();
+    const allowedImageIds = new Set(uploadedImageIds.map(id => id.toLowerCase()));
+    const merchantEvidence = normalizedCatalogueText(merchantMessage);
     for (let index = 0; index < value.catalogueSuggestions.length; index++) {
       const item = value.catalogueSuggestions[index];
       const path = 'catalogueSuggestions[' + index + ']';
@@ -216,25 +222,69 @@ export function getStoreBuilderAssistantValidationIssues(
       const parsed = validateCatalogueAiDraft(item);
       if (!parsed) { add(path, 'must have a valid title, 20–2,000 character description, supported category and safe tags'); continue; }
       const key = normalizedCatalogueText(parsed.title);
-      if (seenTitles.has(key)) add(path + '.title', 'duplicate catalogue suggestions are not allowed');
+      if (seenTitles.has(key)) add(path + '.title', 'duplicate product drafts are not allowed');
       seenTitles.add(key);
-      const source = catalogueProducts.find(product => normalizedCatalogueText(product.title) === key);
-      if (!source) {
-        add(path + '.title', 'must exactly match an existing active product in this workspace; AI must not invent new products or property listings');
-        continue;
+
+      const imageIds = item.sourceImageAssetIds;
+      const validImageIds = Array.isArray(imageIds) && imageIds.length <= 3
+        && imageIds.every(id => typeof id === 'string' && allowedImageIds.has(id.toLowerCase()))
+        && new Set(imageIds.map(id => String(id).toLowerCase())).size === imageIds.length;
+      if (!validImageIds) {
+        add(path + '.sourceImageAssetIds', 'must contain only unique image IDs uploaded for this store in the current request');
       }
-      const sourceCategory = normalizeProductCategory(source.category ?? '');
-      const sourceTags = (source.tags ?? []).map(tag => normalizedCatalogueText(tag)).sort();
-      const suggestionTags = parsed.tags.map(tag => normalizedCatalogueText(tag)).sort();
-      if (sourceCategory === undefined || normalizedCatalogueText(parsed.category ?? '') !== normalizedCatalogueText(sourceCategory ?? '')) {
-        add(path + '.category', 'must match the existing product category exactly');
+      const normalizedImageIds = validImageIds ? imageIds.map(id => (id as string).toLowerCase()) : [];
+      if (normalizedImageIds.some(id => usedImageIds.has(id))) {
+        add(path + '.sourceImageAssetIds', 'an uploaded photo may support only one product draft; combine multiple angles for the same product in that one suggestion');
       }
-      if (JSON.stringify(suggestionTags) !== JSON.stringify(sourceTags)) {
-        add(path + '.tags', 'must exactly match tags already saved on the existing product');
+      normalizedImageIds.forEach(id => usedImageIds.add(id));
+
+      const sourceTextEvidence = item.sourceTextEvidence;
+      const normalizedTextEvidence = typeof sourceTextEvidence === 'string'
+        ? normalizedCatalogueText(sourceTextEvidence)
+        : '';
+      const hasTextEvidence = Boolean(normalizedTextEvidence)
+        && normalizedTextEvidence.length >= 3
+        && normalizedTextEvidence.length <= 200
+        && merchantEvidence.includes(normalizedTextEvidence);
+
+      // A vision model can describe visible colour/shape, but cannot infer these
+      // non-visible material, quality, certification, technical or property facts.
+      const proposalText = normalizedCatalogueText([
+        parsed.title, parsed.description, parsed.category ?? '', ...parsed.tags
+      ].join(' '));
+      const highRiskClaims = [
+        'cotton', 'leather', 'silk', 'wool', 'linen', 'cashmere', 'suede',
+        'organic', 'vegan', 'waterproof', 'water-resistant', 'water resistant',
+        'hypoallergenic', 'antibacterial', 'anti-bacterial', 'non-toxic', 'non toxic',
+        'authentic', 'genuine', 'certified', 'certification', 'warranty',
+        'guaranteed', 'premium', 'medical grade', 'food grade'
+      ];
+      for (const claim of highRiskClaims) {
+        if (proposalText.includes(claim) && !merchantEvidence.includes(claim)) {
+          add(path + '.description', 'must not assert material, quality, certification or performance claims that the merchant did not state');
+          break;
+        }
       }
-      const sourceDescription = (source.description ?? '').trim();
-      if (!sourceDescription || normalizedCatalogueText(parsed.description) !== normalizedCatalogueText(sourceDescription)) {
-        add(path + '.description', 'must use the existing saved product description verbatim; do not invent product features or claims');
+      if (/\b\d+(?:[.,]\d+)?\s?(?:mm|cm|m|kg|g|mg|ml|l|litres?|inches?|inch|sqm|sq\.? ?m|acres?|hectares?|bedrooms?|bathrooms?)\b/i.test(proposalText)
+        && !/\b\d+(?:[.,]\d+)?\s?(?:mm|cm|m|kg|g|mg|ml|l|litres?|inches?|inch|sqm|sq\.? ?m|acres?|hectares?|bedrooms?|bathrooms?)\b/i.test(merchantEvidence)) {
+        add(path + '.description', 'must not invent measurements, sizes, capacity or property specifications');
+      }
+      if (sourceTextEvidence !== undefined && sourceTextEvidence !== null && !hasTextEvidence) {
+        add(path + '.sourceTextEvidence', 'must quote a literal product detail from the latest merchant prompt');
+      }
+      if (hasTextEvidence && usedTextEvidence.has(normalizedTextEvidence)) {
+        add(path + '.sourceTextEvidence', 'the same quoted product detail cannot justify multiple unrelated product drafts');
+      }
+      if (hasTextEvidence) usedTextEvidence.add(normalizedTextEvidence);
+
+      const hasImageEvidence = normalizedImageIds.length > 0;
+      if (!hasImageEvidence && !hasTextEvidence) {
+        add(path + '.sourceImageAssetIds', 'every new product draft must be grounded in an uploaded product image or an exact quote from the latest merchant prompt');
+      }
+      const merchantChecks = item.merchantChecks;
+      if (!Array.isArray(merchantChecks) || merchantChecks.length < 1 || merchantChecks.length > 8
+        || merchantChecks.some(check => typeof check !== 'string' || check.trim().length < 1 || check.trim().length > 180)) {
+        add(path + '.merchantChecks', 'must list 1–8 facts the merchant must confirm before creating this product');
       }
     }
   }
@@ -258,9 +308,10 @@ export function buildStoreBuilderAssistantPlan(
   currentTheme: StorefrontTheme,
   value: unknown,
   createId: () => string = () => 'ai-' + crypto.randomUUID(),
-  catalogueProducts: readonly StoreBuilderCatalogueProduct[] = []
+  uploadedImageIds: readonly string[] = [],
+  merchantMessage = ''
 ): StoreBuilderAssistantPlan | null {
-  if (getStoreBuilderAssistantValidationIssues(value, catalogueProducts).length > 0) return null;
+  if (getStoreBuilderAssistantValidationIssues(value, uploadedImageIds, merchantMessage).length > 0) return null;
   if (!isRecord(value) || !isRecord(value.businessProfile) || !isRecord(value.design)) return null;
 
   const message = cleanString(value.message, 1, 1200);
@@ -399,12 +450,18 @@ export function buildStoreBuilderAssistantPlan(
   if (!candidate) return null;
 
   if (!Array.isArray(value.catalogueSuggestions) || value.catalogueSuggestions.length > 8) return null;
-  const catalogueSuggestions: CatalogueAiDraft[] = [];
+  const catalogueSuggestions: StoreBuilderCatalogueSuggestion[] = [];
   for (const item of value.catalogueSuggestions) {
-    if (!isRecord(item)) return null;
+    if (!isRecord(item) || !Array.isArray(item.sourceImageAssetIds) || !Array.isArray(item.merchantChecks)) return null;
     const suggestion = validateCatalogueAiDraft(item);
     if (!suggestion) return null;
-    catalogueSuggestions.push(suggestion);
+    catalogueSuggestions.push({
+      ...suggestion,
+      sourceImageAssetIds: item.sourceImageAssetIds as string[],
+      sourceTextEvidence: typeof item.sourceTextEvidence === 'string' ? item.sourceTextEvidence : null,
+      merchantChecks: item.merchantChecks as string[],
+      confirmationRequired: true
+    });
   }
 
   const setupChecklist = parseTextList(value.setupChecklist, 8, 180);

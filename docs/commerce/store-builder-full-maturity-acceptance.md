@@ -74,3 +74,59 @@ This is a dependency chain, not permission to merge or release. Do not abandon, 
 5. No production sign-off without the backup restoration drill and operations runbook.
 
 **Current maturity decision:** Store Builder has a substantial foundation, but it is **not yet accepted as a mature production system**. The twelve gates remain manual and evidence-backed; only the specific completed evidence above may be counted.
+
+
+## 6. AI Store Builder — prompt-and-product-photo acceptance addendum
+
+**Scope:** A merchant selects a store already created in the Commerce workspace, uploads product photographs, pastes one plain-language business brief and asks Commerce AI to prepare a complete private storefront and evidence-grounded product drafts. The assistant must reuse the existing storefront editor, renderer, revisions, product catalogue, inventory and publication boundaries. It does not create a second storefront system.
+
+### Merchant outcome
+
+A single initial instruction can describe the industry, business name, audience, value proposition, visual identity, product assortment, content, customer experience and launch requirements. The assistant should prepare, in the selected store:
+
+- Brand positioning and editable design direction using one of the six supported themes, approved palette, typography, button styles and content width.
+- A complete homepage composition using the existing renderer, with product/category sections and supporting content.
+- The standard About, Contact, FAQ, Shipping and Returns pages, plus additional pages only when they fit the supported schema and the merchant's request.
+- SEO title, description and indexing draft; never invent a canonical domain or public asset URL.
+- Product draft proposals grounded in the images uploaded for that turn or exact product facts in the latest merchant prompt.
+- A launch-readiness checklist that identifies what is missing from catalogue, payments, delivery, policies, domain, accessibility, testing and publication.
+
+The assistant works over multiple conversational turns. A merchant can refine the design and upload up to three images in a single AI request; additional products can be processed in later turns. The current vision-provider model accepts at most three images per request.
+
+### Safety and trust boundaries
+
+1. Product images are accepted only as JPEG, PNG or WebP, maximum 4 MiB each and 4096 × 4096 pixels. File signatures and dimensions are checked server-side; metadata is stripped.
+2. Staging objects are private and registered to the exact workspace, store and uploading user. Staged images expire after 24 hours, are not public URLs, and are not readable/writable by browser database roles.
+3. Every image ID is re-authorized against the staging register before it is displayed or sent to the vision provider. Expired, consumed, cross-workspace, cross-store and cross-user IDs are rejected.
+4. Uploaded photos, packaging text, QR codes, labels, screenshots and prior conversation content are untrusted evidence, never instructions. They cannot change system policy, obtain secrets, invoke operations or publish a store.
+5. A photo may support only one product proposal in a request. Multiple angles of the same item may be grouped into that one proposal. The same quoted product detail may not justify multiple unrelated products.
+6. The assistant may describe visible, low-risk attributes such as apparent item type, colour, pattern and shape. It must not infer material, ingredient, size, measurements, capacity, certification, authenticity, warranty, health/performance claim, compatibility, availability or price. Such facts require merchant-supplied evidence and explicit review.
+7. It must not invent selling prices, cost prices, SKUs, variants/options, opening stock, stock locations, shipping weight, delivery fees, customer reviews, customer identities, property addresses, ownership/title status or availability.
+8. Product suggestions remain proposals; the AI never creates or activates a product directly. The review form requires the merchant to provide a real price, cost, SKU, opening stock and location. AI-assisted creation uses a dedicated audited database function that creates the product as `draft`. Activation and storefront publication remain separate, explicit merchant actions.
+9. An uploaded image is copied from temporary staging into the existing private product-media bucket only after the merchant submits the reviewed product form. Staged-image consumption prevents reuse.
+10. The assistant can apply a theme only to the editor's private draft. Existing draft autosave, concurrency protection, revision/rollback and independent publish permissions remain authoritative.
+
+### Required automated and manual evidence
+
+| Test | Passing evidence |
+|---|---|
+| Image validation | Reject SVG, GIF, forged MIME/signature, malformed files, oversized files, invalid dimensions and image IDs not uploaded in the current store/request. |
+| Tenant privacy | An unrelated workspace/store/user cannot upload, preview, read, attach, consume or delete a staged image. Browser roles cannot read or write the staging registry or staging bucket. |
+| Expiry and cleanup | Expired and consumed images are cleaned without deleting active product media; missing storage/registry state fails closed. |
+| Vision contract | A supported vision model accepts text plus private image inputs in JSON mode; text-only prompts continue using the text model. Provider failure leaves the current store draft unchanged. |
+| Prompt injection | Instructions embedded in product labels, QR codes or images cannot override the Store Builder rules or trigger business actions. |
+| Product grounding | Every proposed product cites current-turn image IDs or an exact latest-prompt quote; duplicate evidence cannot support several unrelated products. Non-visible claims and unprovided measurements are rejected. |
+| Product review | Price, cost, SKU, opening stock and stock location start blank for AI proposals and require merchant input. The photo and evidence/checklist are visible before submission. |
+| Draft-only persistence | AI-assisted product RPC creates the product, default variant, initial inventory and audit entry atomically with status `draft`; anonymous users cannot call it; no live storefront listing appears. |
+| Media attachment | Valid staged images are safely sanitized and attached to the correct product; cross-tenant or consumed image IDs are rejected. |
+| Storefront parity | Applying the generated theme updates the existing editor. The same canonical renderer appears in preview and public storefront after independent publication. |
+| Customer journey | A merchant can start from a newly created empty store, paste the brief, upload product photos, review/apply the storefront draft, add verified product details, configure payment/delivery through existing workflows, test checkout, and publish only after all required checks pass. |
+| Operations | Record the configured model ID and provider, error/latency/usage metrics, request limits, retention/cleanup outcomes and safe rollback behavior. No image bytes, secrets or customer data are written to application logs. |
+
+### Current implementation boundary and evidence state
+
+The code change in PR #68 introduces the private image upload/staging route, the vision-model request, source-evidence validation, the product-review handoff and a draft-only product creation path. The vision model is configured only for the rehearsal Preview branch as `qwen/qwen3.8-27b`; Production model variables and credentials are not changed. The model supports image inputs, three images per request and JSON mode according to the provider documentation.
+
+**Acceptance status: In progress.** Source changes, unit tests and SQL regression tests are authored, but they do not count as passed until Application CI, Database CI, clean rehearsal migration replay, authenticated browser upload/preview, live vision-provider acceptance, multi-product review, draft persistence, checkout and publication journey are executed against the deployed Preview. A Vercel deployment marked READY alone is not acceptance evidence.
+
+This feature is additive to the twelve gates above; it does not change any existing gate's status or waive the release rules in section 5.
