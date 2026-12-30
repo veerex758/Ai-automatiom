@@ -5,6 +5,7 @@
 create or replace function commerce_private.create_store_builder_product_draft_internal(
   p_workspace_id uuid,
   p_store_id uuid,
+  p_product_id uuid,
   p_title text,
   p_description text,
   p_category text,
@@ -34,7 +35,7 @@ begin
       using errcode = '42501';
   end if;
 
-  if p_workspace_id is null or p_store_id is null
+  if p_workspace_id is null or p_store_id is null or p_product_id is null
     or p_title is null or char_length(btrim(p_title)) not between 1 and 200
     or p_description is null or char_length(btrim(p_description)) not between 20 and 5000
     or p_price_minor is null or p_price_minor < 0
@@ -54,7 +55,7 @@ begin
   end if;
 
   if p_media_object_path is not null and p_media_object_path !~ (
-    '^' || p_workspace_id::text || '/' || '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}' || '/'
+    '^' || p_workspace_id::text || '/' || p_product_id::text || '/' || '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}' || '/'
     || '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}' || '\\.(jpg|png|webp)$'
   ) then
     raise exception 'Invalid private product media path'
@@ -86,10 +87,10 @@ begin
   end if;
 
   insert into public.commerce_products(
-    workspace_id, title, description, status, category, tags, media_object_path
+    id, workspace_id, title, description, status, category, tags, media_object_path
   )
   values (
-    p_workspace_id, btrim(p_title), btrim(p_description), 'draft',
+    p_product_id, p_workspace_id, btrim(p_title), btrim(p_description), 'draft',
     nullif(btrim(coalesce(p_category, '')), ''),
     coalesce(p_tags, '{}'::text[]),
     p_media_object_path
@@ -145,7 +146,7 @@ end;
 $$;
 
 revoke all on function commerce_private.create_store_builder_product_draft_internal(
-  uuid,uuid,text,text,text,text[],text,bigint,bigint,integer,uuid,text
+  uuid,uuid,uuid,text,text,text,text[],text,bigint,bigint,integer,uuid,text
 ) from public, anon, service_role;
 grant usage on schema commerce_private to authenticated;
 grant execute on function commerce_private.create_store_builder_product_draft_internal(
@@ -171,7 +172,7 @@ language sql
 set search_path = ''
 as $$
   select commerce_private.create_store_builder_product_draft_internal(
-    p_workspace_id, p_store_id, p_title, p_description, p_category, p_tags,
+    p_workspace_id, p_store_id, p_product_id, p_title, p_description, p_category, p_tags,
     p_sku, p_price_minor, p_cost_minor, p_initial_stock, p_location_id, p_media_object_path
   );
 $$;
