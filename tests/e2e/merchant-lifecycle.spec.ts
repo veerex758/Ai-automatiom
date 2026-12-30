@@ -443,6 +443,7 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
       heroSubtitle: 'Discover useful products from a local independent business.'
     };
     await page.route('**/api/merchant/store-builder/assistant', async (route) => {
+      if (route.request().method() !== 'POST') return route.continue();
       await route.fulfill({
         status: 200,
         contentType: 'application/json',
@@ -468,7 +469,7 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
     await page.getByLabel('What should I build or change?').fill(
       'Build a modern retail storefront and prepare the homepage and standard information pages.'
     );
-    await page.getByRole('button', { name: 'Send instruction' }).click();
+    await page.getByRole('button', { name: 'Build my store' }).click();
     await expect(page.getByText('I prepared a private storefront proposal for your review.')).toBeVisible();
     await expect(page.getByRole('heading', { name: 'A thoughtful collection for everyday life' })).toBeVisible();
     await page.getByRole('button', { name: 'Apply design to editor' }).click();
@@ -480,6 +481,140 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
       .eq('workspace_id', workspaceId);
     expect(afterError).toBeNull();
     expect(afterPublications).toBe(beforePublications);
+  });
+
+  test('AI product confirmation creates a store-scoped private draft and previews it without publishing', async ({ page }) => {
+    expect(workspaceId).toBeTruthy();
+    const testAdmin = admin as unknown as SupabaseClient;
+    const { data: store, error: storeError } = await testAdmin
+      .from('commerce_stores')
+      .select('id,slug')
+      .eq('workspace_id', workspaceId)
+      .order('created_at', { ascending: true })
+      .limit(1)
+      .single();
+    expect(storeError).toBeNull();
+    expect(store).toBeTruthy();
+
+    const draftTitle = 'AI Draft Product ' + randomUUID().slice(0, 8);
+    const draftSku = 'AIDRAFT-' + randomUUID().slice(0, 8).toUpperCase();
+    const proposedTheme = {
+      ...DEFAULT_STOREFRONT_THEME,
+      preset: 'luxe' as const,
+      heroTitle: 'A considered collection for everyday life',
+      heroSubtitle: 'Explore products prepared for your independent business.'
+    };
+    const { count: publicationsBefore } = await testAdmin
+      .from('commerce_storefront_publications')
+      .select('id', { count: 'exact', head: true })
+      .eq('workspace_id', workspaceId);
+    const { data: productsBefore } = await testAdmin
+      .from('commerce_products')
+      .select('id')
+      .eq('workspace_id', workspaceId);
+    const { data: inventoryBefore } = await testAdmin
+      .from('commerce_inventory_levels')
+      .select('variant_id,location_id,quantity_on_hand,quantity_reserved')
+      .eq('workspace_id', workspaceId)
+      .order('variant_id');
+
+    await page.route('**/api/merchant/store-builder/assistant', async (route) => {
+      if (route.request().method() !== 'POST') return route.continue();
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          conversationId: 'e2e-private-product-draft',
+          message: 'I prepared a product proposal from the uploaded product photo.',
+          businessProfile: { industry: 'Retail', targetCustomers: 'Local shoppers', brandVoice: 'Clear and helpful' },
+          draftTheme: proposedTheme,
+          catalogueSuggestions: [{
+            title: draftTitle,
+            description: 'A product draft prepared for review. Confirm the product details and commercial values before saving.',
+            category: 'Accessories',
+            tags: ['e2e', 'private draft'],
+            imageIndex: 0
+          }],
+          setupChecklist: ['Verify prices, stock, payment settings and delivery before launch.'],
+          actionsExecuted: 0,
+          publicationChanged: false
+        })
+      });
+    });
+
+    await page.goto('/store-builder');
+    await expect(page.getByRole('heading', { name: 'Build your store with AI' })).toBeVisible();
+    await page.getByLabel('What should I build or change?').fill('Prepare product drafts for the products I uploaded and build the complete store.');
+    await page.getByRole('button', { name: 'Build my store' }).click();
+    await expect(page.getByText('Product drafts for review')).toBeVisible();
+    await expect(page.getByText(draftTitle)).toBeVisible();
+
+    await page.getByLabel('Primary variant name').fill('Standard pack');
+    await page.getByLabel('Selling price (NGN)').fill('12500');
+    await page.getByLabel('Unit cost (NGN)').fill('4500');
+    await page.getByLabel('Opening stock', { exact: true }).fill('7');
+    await page.getByLabel('SKU (optional)').fill(draftSku);
+    await page.getByLabel('Opening stock location').selectOption(locationId);
+    await page.getByRole('button', { name: 'Confirm and save private draft' }).click();
+
+    await expect(page.getByText('Product draft saved')).toBeVisible();
+    await expect(page.locator('.storefront-product-grid').getByRole('heading', { name: draftTitle })).toBeVisible();
+
+    const { data: createdProduct, error: createdProductError } = await testAdmin
+      .from('commerce_products')
+      .select('id,status,store_builder_store_id')
+      .eq('workspace_id', workspaceId)
+      .eq('title', draftTitle)
+      .single();
+    expect(createdProductError).toBeNull();
+    expect(createdProduct?.status).toBe('draft');
+    expect(createdProduct?.store_builder_store_id).toBe(store!.id);
+
+    const { data: variant, error: variantError } = await testAdmin
+      .from('commerce_product_variants')
+      .select('id,title,sku,price_minor,cost_minor')
+      .eq('workspace_id', workspaceId)
+      .eq('product_id', createdProduct!.id)
+      .single();
+    expect(variantError).toBeNull();
+    expect(variant?.title).toBe('Standard pack');
+    expect(variant?.sku).toBe(draftSku);
+    expect(variant?.price_minor).toBe(1_250_000);
+    expect(variant?.cost_minor).toBe(450_000);
+
+    const { data: inventoryAfter } = await testAdmin
+      .from('commerce_inventory_levels')
+      .select('variant_id,location_id,quantity_on_hand,quantity_reserved')
+      .eq('workspace_id', workspaceId)
+      .eq('variant_id', variant!.id)
+      .single();
+    expect(inventoryAfter).toMatchObject({
+      location_id: locationId,
+      quantity_on_hand: 7,
+      quantity_reserved: 0
+    });
+
+    const { data: productsAfter } = await testAdmin
+      .from('commerce_products')
+      .select('id')
+      .eq('workspace_id', workspaceId);
+    const { data: inventorySnapshotAfter } = await testAdmin
+      .from('commerce_inventory_levels')
+      .select('variant_id,location_id,quantity_on_hand,quantity_reserved')
+      .eq('workspace_id', workspaceId)
+      .order('variant_id');
+    const { count: publicationsAfter } = await testAdmin
+      .from('commerce_storefront_publications')
+      .select('id', { count: 'exact', head: true })
+      .eq('workspace_id', workspaceId);
+
+    expect(productsAfter).toHaveLength((productsBefore ?? []).length + 1);
+    expect(inventorySnapshotAfter?.filter((row) => row.variant_id !== variant!.id)).toEqual(inventoryBefore);
+    expect(publicationsAfter).toBe(publicationsBefore);
+
+    await page.reload();
+    await expect(page.locator('.storefront-product-grid').getByRole('heading', { name: draftTitle })).toBeVisible();
+    await expect(page.locator('.storefront-product-state').filter({ hasText: 'Private draft · not live' })).toBeVisible();
   });
 
   test('signed WhatsApp webhooks synchronize a deduplicated Social inbox conversation', async ({ page, request }) => {
