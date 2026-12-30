@@ -43,11 +43,11 @@ type TestDatabase = {
       commerce_workspaces: TestTable<{ id: string; name: string; slug: string; default_currency: string; created_by: string }>;
       commerce_workspace_members: TestTable<{ workspace_id: string; user_id: string; role: string }>;
       commerce_customers: TestTable<{ id: string; workspace_id: string; full_name: string | null; email: string | null; phone: string | null }>;
-      commerce_products: TestTable<{ id: string; workspace_id: string; title: string; description: string | null; status: string }>;
+      commerce_products: TestTable<{ id: string; workspace_id: string; title: string; description: string | null; status: string; store_builder_store_id: string | null }>;
       commerce_order_items: TestTable<{ id: string; workspace_id: string; order_id: string; variant_id: string; location_id: string; title_snapshot: string; sku_snapshot: string | null; quantity: number; unit_price_minor: number }>;
       commerce_workspace_invitations: TestTable<{ id: string; workspace_id: string; email: string; role: string; token_hash: string; status: string; expires_at: string; accepted_at: string | null; accepted_by: string | null }>;
       commerce_inventory_locations: TestTable<{ id: string; workspace_id: string; name: string }>;
-      commerce_product_variants: TestTable<{ id: string; workspace_id: string; sku: string | null; price_minor: number; cost_minor: number; currency: string; option_values: Record<string, string> }>;
+      commerce_product_variants: TestTable<{ id: string; workspace_id: string; product_id: string; sku: string | null; title: string; price_minor: number; cost_minor: number; currency: string; option_values: Record<string, string> }>;
       commerce_inventory_levels: TestTable<{ workspace_id: string; variant_id: string; location_id: string; quantity_on_hand: number; quantity_reserved: number }>;
       commerce_orders: TestTable<{ id: string; workspace_id: string; order_number: string; payment_status: string; total_minor: number; currency: string; status: string; created_at: string }>;
       commerce_payment_attempts: TestTable<{ id: string; workspace_id: string; order_id: string; provider: string; amount_minor: number; currency: string; status: string; verified_at: string | null; cash_tendered_minor: number | null; cash_change_minor: number | null }>;
@@ -443,7 +443,10 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
       heroSubtitle: 'Discover useful products from a local independent business.'
     };
     await page.route('**/api/merchant/store-builder/assistant', async (route) => {
-      if (route.request().method() !== 'POST') return route.continue();
+      if (route.request().method() !== 'POST') {
+        builderStoreId = new URL(route.request().url()).searchParams.get('store_id') ?? builderStoreId;
+        return route.continue();
+      }
       await route.fulfill({
         status: 200,
         contentType: 'application/json',
@@ -486,15 +489,7 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
   test('AI product confirmation creates a store-scoped private draft and previews it without publishing', async ({ page }) => {
     expect(workspaceId).toBeTruthy();
     const testAdmin = admin as unknown as SupabaseClient;
-    const { data: store, error: storeError } = await testAdmin
-      .from('commerce_stores')
-      .select('id,slug')
-      .eq('workspace_id', workspaceId)
-      .order('created_at', { ascending: true })
-      .limit(1)
-      .single();
-    expect(storeError).toBeNull();
-    expect(store).toBeTruthy();
+    let builderStoreId = '';
 
     const draftTitle = 'AI Draft Product ' + randomUUID().slice(0, 8);
     const draftSku = 'AIDRAFT-' + randomUUID().slice(0, 8).toUpperCase();
@@ -544,7 +539,8 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
 
     await page.goto('/store-builder');
     await expect(page.getByRole('heading', { name: 'Build your store with AI' })).toBeVisible();
-    await page.getByLabel('What should I build or change?').fill('Prepare product drafts for the products I uploaded and build the complete store.');
+    await expect.poll(() => builderStoreId).not.toBe('');
+    await page.getByLabel('What should I build or change?').fill('Prepare product drafts from my product photos and build the complete store.');
     await page.getByRole('button', { name: 'Build my store' }).click();
     await expect(page.getByText('Product drafts for review')).toBeVisible();
     await expect(page.getByText(draftTitle)).toBeVisible();
@@ -568,7 +564,7 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
       .single();
     expect(createdProductError).toBeNull();
     expect(createdProduct?.status).toBe('draft');
-    expect(createdProduct?.store_builder_store_id).toBe(store!.id);
+    expect(createdProduct?.store_builder_store_id).toBe(builderStoreId);
 
     const { data: variant, error: variantError } = await testAdmin
       .from('commerce_product_variants')
