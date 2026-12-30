@@ -676,10 +676,11 @@ if (route === '/dashboard') {
     expect(afterPublications).toBe(beforePublications);
   });
 
-  test('AI product confirmation creates a store-scoped private draft and previews it without publishing', async ({ page }) => {
+  test('AI product confirmation creates a store-scoped private draft and previews it without publishing', async ({ page }, testInfo) => {
     expect(workspaceId).toBeTruthy();
     const testAdmin = admin as unknown as SupabaseClient;
     let builderStoreId = '';
+    let assistantPostHadPhoto = false;
 
     const draftTitle = 'AI Draft Product ' + randomUUID().slice(0, 8);
     const draftSku = 'AIDRAFT-' + randomUUID().slice(0, 8).toUpperCase();
@@ -719,6 +720,7 @@ if (route === '/dashboard') {
         builderStoreId = new URL(route.request().url()).searchParams.get('store_id') ?? builderStoreId;
         return route.continue();
       }
+      assistantPostHadPhoto = route.request().headers()['content-type']?.includes('multipart/form-data') ?? false;
       await route.fulfill({
         status: 200,
         contentType: 'application/json',
@@ -742,6 +744,7 @@ if (route === '/dashboard') {
     });
 
     await page.goto('/store-builder');
+    await page.getByRole('button', { name: /Build with Commerce AI/ }).click();
     await expect(page.getByRole('heading', { name: 'Build your store with AI' })).toBeVisible();
 
     const accessibilityIssues = await page.locator('.store-builder-ai').evaluate((root) => {
@@ -775,6 +778,7 @@ if (route === '/dashboard') {
     await page.getByLabel('What should I build or change?').fill('Prepare product drafts from my product photo and build the complete store.');
     await page.getByRole('button', { name: 'Build my store' }).click();
     await expect(page.getByText('Product drafts for review')).toBeVisible();
+    expect(assistantPostHadPhoto).toBe(true);
     await expect(page.getByText(draftTitle)).toBeVisible();
 
     await page.getByLabel('Primary variant name').fill('Standard pack');
@@ -805,7 +809,11 @@ if (route === '/dashboard') {
           frame.scrollWidth > frame.clientWidth + 1
         );
         expect(overflow, pageCase.slug + ' should not overflow in ' + viewport + ' preview').toBe(false);
-        await contentPage.screenshot({ animations: 'disabled' });
+        const pageScreenshot = await contentPage.screenshot({ animations: 'disabled' });
+        await testInfo.attach('store-builder-' + pageCase.slug + '-' + viewport.toLowerCase(), {
+          body: pageScreenshot,
+          contentType: 'image/png'
+        });
       }
     }
     await page.getByLabel('Preview page').selectOption('home');
