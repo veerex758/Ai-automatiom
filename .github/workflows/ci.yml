@@ -15,6 +15,14 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Scan changed commits for leaked secrets
+        env:
+          GITLEAKS_BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+          GITLEAKS_HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: bash scripts/security/scan-git-secrets.sh
       - uses: actions/setup-node@v7
         with:
           node-version: 22
@@ -48,6 +56,10 @@ jobs:
         run: supabase start
       - name: Apply Commerce migrations to disposable local Supabase
         run: supabase db reset --local --no-seed
+      - name: Run Supabase security advisors (errors block CI)
+        run: supabase db advisors --type security --level info --fail-on error
+      - name: Run focused Commerce database security regressions
+        run: bash scripts/security/run-database-security-regressions.sh
       - name: Run SQL regression suites before browser acceptance
         shell: bash
         run: |
