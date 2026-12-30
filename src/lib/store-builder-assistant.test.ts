@@ -34,7 +34,15 @@ function validResponse() {
       ],
       seo: { title: 'Everyday fashion | Vee Styles', description: 'Explore everyday fashion from Vee Styles.', indexingEnabled: true }
     },
-    catalogueSuggestions: [],
+    catalogueSuggestions: [] as Array<{
+      title: string;
+      description: string;
+      category: string | null;
+      tags: string[];
+      sourceImageAssetIds: string[];
+      sourceTextEvidence: string | null;
+      merchantChecks: string[];
+    }>,
     setupChecklist: ['Confirm product prices and stock before activating listings.', 'Review payment and delivery settings in Commerce.']
   };
 }
