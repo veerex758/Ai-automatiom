@@ -149,7 +149,7 @@ revoke all on function commerce_private.create_store_builder_product_draft_inter
 ) from public, anon, service_role;
 grant usage on schema commerce_private to authenticated;
 grant execute on function commerce_private.create_store_builder_product_draft_internal(
-  uuid,uuid,text,text,text[],text,bigint,bigint,integer,uuid,text
+  uuid,uuid,text,text,text,text[],text,bigint,bigint,integer,uuid,text
 ) to authenticated;
 
 create or replace function public.create_commerce_store_builder_product_draft(
