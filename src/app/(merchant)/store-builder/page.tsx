@@ -43,7 +43,7 @@ export default async function StoreBuilderPage({ searchParams }: Props) {
   }
 
   const commerceAdmin = createCommerceAdminClient();
-  const [channelResult, productResult, publicationResult, domainResult] = await Promise.all([
+  const [channelResult, productResult, publicationResult, domainResult, locationResult] = await Promise.all([
     commerceAdmin.from('commerce_sales_channels').select('settings').eq('workspace_id', workspace.id).eq('kind', 'online_store').maybeSingle(),
     supabase.from('commerce_products')
       .select('id,title,description,category,tags,media_object_path,commerce_product_variants(title,option_values,price_minor,currency)')
