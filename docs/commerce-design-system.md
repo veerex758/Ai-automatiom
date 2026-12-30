@@ -25,7 +25,7 @@ The implementation exposes canonical `--commerce-*` variables and maps legacy to
 
 ## 2. Typography
 
-Use Inter for interface text, controls, navigation, tables and headings. Use a system fallback stack so the application does not block rendering on a third-party font request. Storefront theme previews are an intentional exception: they must render the merchant's selected storefront typography rather than inherit the merchant-admin font.
+Use self-hosted Inter for interface text, controls, navigation, tables and headings through Next.js font optimisation. The font is bundled with the application rather than requested from a third party at runtime. Keep a system fallback stack. Storefront theme previews are an intentional exception: they must render the merchant's selected storefront typography rather than inherit the merchant-admin font.
 
 Use clear hierarchy:
 - Page title: 28–32px, semibold/bold, tight tracking.
