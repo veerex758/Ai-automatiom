@@ -5,7 +5,7 @@ import { canManageStores, type MerchantRole } from '@/lib/merchant-permissions';
 import { getActiveWorkspaceMembership } from '@/lib/merchant-workspace';
 import { inspectProductImage, sanitizeProductImage } from '@/lib/product-media';
 import {
-  STORE_BUILDER_AI_IMAGE_BUCKET,
+  STORE_BUILDER_AI_IMAGE_BUCKET,\n  createStoreBuilderAiImageRegistryRecord,
   MAX_STORE_BUILDER_AI_IMAGE_BYTES,
   getStoreBuilderAiImageExtension
 } from '@/lib/store-builder-images';
@@ -123,14 +123,17 @@ export async function POST(request: Request) {
   });
   if (uploadError) return jsonError('The image could not be stored privately. Check the AI image staging migration.', 503);
 
-  const { error: registryError } = await admin.from('commerce_ai_staged_images').insert({
-    workspace_id: store.workspace_id,
-    store_id: store.id,
-    object_path: objectPath,
-    content_type: inspected.contentType,
-    file_size: sanitized.byteLength,
-    created_by: user.id
-  });
+  const { error: registryError } = await admin.from('commerce_ai_staged_images').insert(
+    createStoreBuilderAiImageRegistryRecord({
+      assetId,
+      workspaceId: store.workspace_id,
+      storeId: store.id,
+      objectPath,
+      contentType: inspected.contentType,
+      fileSize: sanitized.byteLength,
+      createdBy: user.id
+    })
+  );
   if (registryError) {
     await admin.storage.from(STORE_BUILDER_AI_IMAGE_BUCKET).remove([objectPath]);
     return jsonError('The image could not be registered to this store. Please retry the upload.', 503);
