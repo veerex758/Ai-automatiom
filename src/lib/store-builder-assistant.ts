@@ -165,7 +165,7 @@ export function buildStoreBuilderAssistantPlan(
     const blocks = hasBlocks ? parseTextList(item.blocks, 12, 1000) : null;
     if (!slug || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug) || slug === 'home'
       || !title || !body || !template || typeof enabled !== 'boolean' || (hasBlocks && blocks === null)
-      || (requiredPageTemplates[slug] !== undefined && requiredPageTemplates[slug] !== template)
+      || (requiredPageTemplates[slug] !== undefined && (requiredPageTemplates[slug] !== template || enabled !== true))
       || seenPages.has(slug)) return null;
     const existingIndex = pages.findIndex((page) => page.slug === slug);
     const existing = existingIndex >= 0 ? pages[existingIndex] : null;
@@ -182,7 +182,11 @@ export function buildStoreBuilderAssistantPlan(
         content
       })) : existing?.blocks ?? []
     };
-    if (slug === 'faq' && (!hasBlocks || !blocks || blocks.length < 3 || blocks.some((entry) => {\n      const questionEnd = entry.indexOf('?');\n      return questionEnd < 8 || entry.slice(questionEnd + 1).trim().length < 20;\n    }))) return null;\n    if (existingIndex >= 0) pages[existingIndex] = { ...pages[existingIndex], ...page };
+    if (slug === 'faq' && (!hasBlocks || !blocks || blocks.length < 3 || blocks.some((entry) => {
+      const questionEnd = entry.indexOf('?');
+      return questionEnd < 8 || entry.slice(questionEnd + 1).trim().length < 20;
+    }))) return null;
+    if (existingIndex >= 0) pages[existingIndex] = { ...pages[existingIndex], ...page };
     else if (pages.length < 20) pages.push(page);
     else return null;
     seenPages.add(slug);
