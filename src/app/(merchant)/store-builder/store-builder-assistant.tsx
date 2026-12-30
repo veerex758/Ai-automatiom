@@ -11,6 +11,7 @@ type CatalogueSuggestion = {
   tags: string[];
   imageIndex?: number;
 };
+type EditableProductReviewField = 'title' | 'description' | 'category' | 'tags' | 'price' | 'cost' | 'sku' | 'initialStock' | 'locationId' | 'imageIndex';
 type ProductReview = {
   title: string;
   description: string;
@@ -228,7 +229,7 @@ export default function StoreBuilderAssistant({
     setNotice('Applied to the Store Builder editor. Confirm the editor save status to verify the private draft autosaved. The live storefront remains unchanged until you publish it separately.');
   }
 
-  function updateProductReview(index: number, field: keyof ProductReview, value: string) {
+  function updateProductReview(index: number, field: EditableProductReviewField, value: string) {
     setProductReviews((current) => current.map((item, itemIndex) =>
       itemIndex === index ? { ...item, [field]: value, error: undefined } : item
     ));
@@ -238,13 +239,13 @@ export default function StoreBuilderAssistant({
     const review = productReviews[index];
     if (!review || review.busy || review.saved) return;
     if (!review.price.trim() || !review.cost.trim() || !review.initialStock.trim() || !review.locationId) {
-      updateProductReview(index, 'error', 'Enter the selling price, unit cost, opening stock and stock location before saving this draft.');
+      setProductReviews((current) => current.map((item, itemIndex) => itemIndex === index ? { ...item, error: 'Enter the selling price, unit cost, opening stock and stock location before saving this draft.' } : item));
       return;
     }
     if (!/^(0|[1-9]\d*)(\.\d{1,2})?$/.test(review.price.trim())
       || !/^(0|[1-9]\d*)(\.\d{1,2})?$/.test(review.cost.trim())
       || !/^(0|[1-9]\d*)$/.test(review.initialStock.trim())) {
-      updateProductReview(index, 'error', 'Check the price, unit cost and opening stock values.');
+      setProductReviews((current) => current.map((item, itemIndex) => itemIndex === index ? { ...item, error: 'Check the price, unit cost and opening stock values.' } : item));
       return;
     }
     setProductReviews((current) => current.map((item, itemIndex) =>
