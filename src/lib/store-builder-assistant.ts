@@ -73,7 +73,8 @@ function parseTextList(value: unknown, maxItems: number, maxLength: number): str
 export function buildStoreBuilderAssistantPlan(
   currentTheme: StorefrontTheme,
   value: unknown,
-  createId: () => string = () => 'ai-' + crypto.randomUUID()
+  createId: () => string = () => 'ai-' + crypto.randomUUID(),
+  imageCount = 0
 ): StoreBuilderAssistantPlan | null {
   if (!isRecord(value) || !isRecord(value.businessProfile) || !isRecord(value.design)) return null;
 
