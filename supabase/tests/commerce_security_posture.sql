@@ -116,13 +116,25 @@ begin
     end if;
   end loop;
 
-  -- Guest checkout remains intentionally public and is separately constrained
-  -- by the cart/price/stock/quote/rate-limit behavioural tests.
+  -- Guest checkout is exposed through the validated server API. Direct order
+  -- creation RPCs are service-role only; public browser roles must not bypass
+  -- the API's price, inventory, idempotency, shipping and payment checks.
   v_function := to_regprocedure(
     'public.create_guest_commerce_order(text,text,text,text,text,jsonb,text,text,text,text)'
   );
-  if v_function is null or not has_function_privilege('anon',v_function,'EXECUTE') then
-    raise exception 'Security gate: anonymous guest checkout RPC was unexpectedly disabled';
+  if v_function is null
+    or has_function_privilege('anon',v_function,'EXECUTE')
+    or has_function_privilege('authenticated',v_function,'EXECUTE')
+    or not has_function_privilege('service_role',v_function,'EXECUTE') then
+    raise exception 'Security gate: guest order creation must be service-role only';
+  end if;
+
+  -- Guests still retrieve their own order through the opaque public token.
+  v_function := to_regprocedure('public.get_guest_commerce_order_status(text)');
+  if v_function is null
+    or not has_function_privilege('anon',v_function,'EXECUTE')
+    or not has_function_privilege('authenticated',v_function,'EXECUTE') then
+    raise exception 'Security gate: token-scoped guest order status lookup must remain available';
   end if;
 end;
 $security_posture$;
