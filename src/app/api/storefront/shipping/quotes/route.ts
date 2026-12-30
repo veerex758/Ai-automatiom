@@ -1,3 +1,4 @@
+import { getCommerceSupabaseAdminSecret } from '@/lib/supabase/admin-config';
 import { createHmac } from 'node:crypto';
 import { NextResponse } from 'next/server';
 import { createCommercePaymentService } from '@/lib/payments/service';
@@ -93,7 +94,7 @@ function originAddressText(origin: {
 }
 
 export async function POST(request: Request) {
-  const serviceSecret = process.env.COMMERCE_SUPABASE_SECRET_KEY;
+  const serviceSecret = getCommerceSupabaseAdminSecret();
   if (!serviceSecret) {
     return NextResponse.json({ error: 'Shipping quotes are temporarily unavailable.' }, { status: 503 });
   }

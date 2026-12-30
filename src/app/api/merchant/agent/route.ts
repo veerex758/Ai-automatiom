@@ -1,3 +1,4 @@
+import { getCommerceSupabaseAdminSecret } from '@/lib/supabase/admin-config';
 import { createHmac, randomUUID } from 'node:crypto';
 import { NextResponse } from 'next/server';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
@@ -120,7 +121,7 @@ export async function POST(request: Request) {
   const apiKey = process.env.COMMERCE_AI_API_KEY;
   const endpoint = process.env.COMMERCE_AI_ENDPOINT;
   const model = process.env.COMMERCE_AI_MODEL;
-  const serviceSecret = process.env.COMMERCE_SUPABASE_SECRET_KEY;
+  const serviceSecret = getCommerceSupabaseAdminSecret();
   if (!apiKey || !endpoint || !model || !serviceSecret) {
     return NextResponse.json({ error: 'The operational agent is not configured in this Commerce environment. No action was taken.' }, { status: 503 });
   }

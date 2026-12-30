@@ -1,3 +1,4 @@
+import { getCommerceSupabaseAdminSecret } from '@/lib/supabase/admin-config';
 import type { MetadataRoute } from 'next';
 import { createCommerceAdminClient } from '@/lib/supabase/admin';
 import { getStorefrontTheme } from '@/lib/storefront-theme';
@@ -19,7 +20,7 @@ export default async function sitemap():Promise<MetadataRoute.Sitemap>{
     changeFrequency:'daily',
     priority:0.9
   }];
-  if(!process.env.COMMERCE_SUPABASE_SECRET_KEY) return entries;
+  if(!getCommerceSupabaseAdminSecret()) return entries;
   try{
     const admin=createCommerceAdminClient();
     const {data:storeData,error:storeError}=await admin.from('commerce_stores')

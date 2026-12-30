@@ -1,3 +1,4 @@
+import { getCommerceSupabaseAdminSecret } from '@/lib/supabase/admin-config';
 import { createHmac } from 'node:crypto';
 import { NextResponse } from 'next/server';
 import { createCommercePaymentService } from '@/lib/payments/service';
@@ -49,7 +50,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: 'Online payments are not enabled until the payment worker is verified.' }, { status: 503 });
   }
 
-  const serviceSecret = process.env.COMMERCE_SUPABASE_SECRET_KEY;
+  const serviceSecret = getCommerceSupabaseAdminSecret();
   const publicUrl = process.env.NEXT_PUBLIC_COMMERCE_SUPABASE_URL;
   const publishableKey = process.env.NEXT_PUBLIC_COMMERCE_SUPABASE_PUBLISHABLE_KEY;
 
@@ -343,7 +344,7 @@ export async function POST(request: Request) {
 
     if (referralCode) {
       const referralSecret = process.env.COMMERCE_GROWTH_IDENTITY_HMAC_SECRET
-        || process.env.COMMERCE_SUPABASE_SECRET_KEY || serviceSecret;
+        || serviceSecret;
       const referredEmailHash = createHmac('sha256', referralSecret)
         .update('commerce-growth-email:' + customerEmail).digest('hex');
       const referredPhoneHash = createHmac('sha256', referralSecret)

@@ -1,3 +1,4 @@
+import { getCommerceSupabaseAdminSecret } from '@/lib/supabase/admin-config';
 import type { Metadata } from 'next';
 import { notFound, permanentRedirect, redirect } from 'next/navigation';
 import StorefrontClient from '@/app/(storefront)/storefront-client';
@@ -61,7 +62,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   if (!catalog.store || !catalog.workspace) return { robots: { index: false, follow: false } };
 
   let theme = DEFAULT_STOREFRONT_THEME;
-  if (process.env.COMMERCE_SUPABASE_SECRET_KEY) {
+  if (getCommerceSupabaseAdminSecret()) {
     try {
       const admin = createCommerceAdminClient();
       const { data: workspace } = await admin.from('commerce_workspaces')
@@ -131,7 +132,7 @@ export default async function PublicStorefrontPage({ params }: Props) {
     image_url: null as string | null
   }));
 
-  if (process.env.COMMERCE_SUPABASE_SECRET_KEY) {
+  if (getCommerceSupabaseAdminSecret()) {
     try {
       const admin = createCommerceAdminClient();
       const { data: workspace } = await admin

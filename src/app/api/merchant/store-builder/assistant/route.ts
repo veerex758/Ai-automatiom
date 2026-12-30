@@ -1,3 +1,4 @@
+import { getCommerceSupabaseAdminSecret } from '@/lib/supabase/admin-config';
 import { createHmac, randomUUID } from 'node:crypto';
 import { NextResponse } from 'next/server';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
@@ -184,7 +185,7 @@ export async function POST(request: Request) {
 
   const storeId = store.id;
 
-  const serviceSecret = process.env.COMMERCE_SUPABASE_SECRET_KEY;
+  const serviceSecret = getCommerceSupabaseAdminSecret();
   const apiKey = process.env.COMMERCE_AI_API_KEY;
   const endpoint = process.env.COMMERCE_AI_ENDPOINT;
   const model = process.env.COMMERCE_AI_MODEL;
