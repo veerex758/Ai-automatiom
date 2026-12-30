@@ -85,6 +85,18 @@ begin
     raise exception 'Security gate: public account ID signup trigger must exist without direct API/service execution';
   end if;
 
+  if has_table_privilege('anon','public.commerce_accounts','SELECT')
+    or not has_table_privilege('authenticated','public.commerce_accounts','SELECT')
+    or has_table_privilege('authenticated','public.commerce_accounts','INSERT')
+    or has_table_privilege('authenticated','public.commerce_accounts','UPDATE')
+    or has_table_privilege('authenticated','public.commerce_accounts','DELETE')
+    or not has_table_privilege('service_role','public.commerce_accounts','SELECT')
+    or has_table_privilege('service_role','public.commerce_accounts','INSERT')
+    or has_table_privilege('service_role','public.commerce_accounts','UPDATE')
+    or has_table_privilege('service_role','public.commerce_accounts','DELETE') then
+    raise exception 'Security gate: commerce_accounts must have SELECT-only API/service grants with owner RLS';
+  end if;
+
   -- Trigger functions are executed by trigger bindings, not directly by API roles.
   if exists (
     select 1
