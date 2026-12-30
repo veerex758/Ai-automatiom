@@ -45,7 +45,8 @@ function validResponse() {
 
 describe('AI Store Builder plan validation', () => {
   it('builds a complete, schema-valid theme draft and keeps it separate from publication', () => {
-    const plan = buildStoreBuilderAssistantPlan(DEFAULT_STOREFRONT_THEME, validResponse(), () => 'ai-test-id');
+    let id = 0;
+    const plan = buildStoreBuilderAssistantPlan(DEFAULT_STOREFRONT_THEME, validResponse(), () => 'ai-test-id-' + (++id));
     expect(plan).not.toBeNull();
     expect(plan?.draftTheme.preset).toBe('studio');
     expect(plan?.draftTheme.accent).toBe('ink');
@@ -83,7 +84,7 @@ describe('AI Store Builder plan validation', () => {
     const valid = buildStoreBuilderAssistantPlan(
       DEFAULT_STOREFRONT_THEME,
       withImageReference,
-      () => 'ai-photo-test',
+      (() => { let id = 0; return () => 'ai-photo-test-' + (++id); })(),
       1
     );
     expect(valid?.catalogueSuggestions[0].imageIndex).toBe(0);
@@ -91,7 +92,7 @@ describe('AI Store Builder plan validation', () => {
     expect(buildStoreBuilderAssistantPlan(
       DEFAULT_STOREFRONT_THEME,
       withImageReference,
-      () => 'ai-photo-invalid',
+      (() => { let id = 0; return () => 'ai-photo-invalid-' + (++id); })(),
       0
     )).toBeNull();
   });
