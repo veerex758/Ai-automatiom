@@ -9,8 +9,8 @@ This plan is based on read-only snapshots of the connected Supabase projects and
 - Production project: `ooflgfianrnbgtrnispu` (Vercel Production Commerce connection)
 - Rehearsal project: `jrfypotibqlloknhycsi`
 - Security implementation branch: `security/tenant-and-trigger-hardening`
-- Rehearsal has 101 migration-history rows; Production has 42.
-- Repository snapshot used for this plan has 89 migration SQL files.
+- Rehearsal has 104 migration-history rows; Production has 42.
+- Repository snapshot used for this plan has 92 migration SQL files.
 - No Production migration, SQL write, history repair, data edit, credential change, Edge Function deployment, worker activation or deployment was performed for this plan.
 
 ## Verified schema comparison
@@ -55,7 +55,7 @@ The Production database still has membership-wide policies that grant every work
 - `commerce_audit_logs`: membership-wide read policy.
 - `commerce_sales_channels`: membership-wide read policy, and authenticated users currently have direct column-level SELECT on `settings`.
 
-The rehearsal security migrations replace these with CRM, order, finance and owner/admin permissions, restrict private sales-channel settings, and narrow worker RPC execution. Live rollback-based rehearsal regressions for security posture, tenant authorization, channel/audit privacy, order/payment privacy and worker RPC grants passed after those changes.
+The rehearsal security migrations replace these with CRM, order, finance and owner/admin permissions, restrict private sales-channel settings, and narrow worker RPC execution. The Auth signup trigger for permanent account IDs is now restored and non-callable directly by API roles; `commerce_accounts` allows authenticated SELECT under owner RLS and trusted service_role SELECT only, with no anon access or direct writes. Live rollback-based rehearsal regressions for security posture, tenant authorization, channel/audit privacy, order/payment privacy and worker RPC grants passed after those changes.
 
 The rehearsal Supabase advisor still reports five anonymous SECURITY DEFINER RPCs and 58 authenticated-callable SECURITY DEFINER functions; the public anonymous entries include rate-limit and public discovery/domain resolution functions. These require routine-by-routine authorization review, not blanket revocation. Leaked-password protection is still disabled in both projects and must be enabled through Supabase Auth settings before Production release.
 
@@ -75,7 +75,7 @@ The other original missing rehearsal migrations were applied in dependency order
 
 ## Production candidate migration set
 
-Production currently lacks 47 repository migration names. The following 44 files are the candidate rollout set, in ascending migration-version order, after excluding the three superseded original files listed above. Confirm each source file hash against the reviewed security branch immediately before execution.
+Production currently lacks 50 repository migration names. The following 47 files are the candidate rollout set, in ascending migration-version order, after excluding the three superseded original files listed above. Confirm each source file hash against the reviewed security branch immediately before execution.
 
 ```text
 supabase/migrations/20261218130000_commerce_developer_api.sql
@@ -122,6 +122,9 @@ supabase/migrations/20261230160000_commerce_role_compatibility_workflows.sql
 supabase/migrations/20261230161000_commerce_handoff_trigger_privileges.sql
 supabase/migrations/20261230162000_commerce_cashier_admin_surface_privacy.sql
 supabase/migrations/20261230163000_commerce_customer_rpc_permission_guard.sql
+supabase/migrations/20261230164000_commerce_auth_account_id_trigger_restore.sql
+supabase/migrations/20261230165000_commerce_accounts_privilege_hardening.sql
+supabase/migrations/20261230165500_commerce_accounts_service_read_compatibility.sql
 ```
 
 ## Reviewed source manifest
@@ -174,6 +177,9 @@ The following SHA-1 Git blob identifiers pin the candidate SQL files to the revi
 | `20261230161000_commerce_handoff_trigger_privileges.sql` | `db34a47c9c7a618b2cec24c60419efecfc116e6e` |
 | `20261230162000_commerce_cashier_admin_surface_privacy.sql` | `c85d0960a82cf191a3193d2d76665a643638de18` |
 | `20261230163000_commerce_customer_rpc_permission_guard.sql` | `ad2f28a8a60e9576fe2b27cf001977b36e7b56d5` |
+| `20261230164000_commerce_auth_account_id_trigger_restore.sql` | `10ce10dae69d12b82b483c232e69834b7a3c710d` |
+| `20261230165000_commerce_accounts_privilege_hardening.sql` | `cebf1d5cb7bb78ec42ea425428da753d96db7661` |
+| `20261230165500_commerce_accounts_service_read_compatibility.sql` | `137f74d7d97a9d366575370aa31015c3c0c814a0` |
 
 ## Staged rollout procedure
 
@@ -195,7 +201,7 @@ Apply the Production candidate files in version order, with the reviewed cashier
 - authenticated users cannot directly select `commerce_sales_channels.settings`;
 - worker-only RPCs reject anon/authenticated while allowing only their trusted server role;
 - trigger-only SECURITY DEFINER functions have no direct API/service execution grants;
-- service_role retains required schema USAGE and private wrapper access;
+- service_role retains required schema USAGE and private wrapper access, including read-only `commerce_accounts` access; the Auth account-ID trigger exists but has no direct API/service EXECUTE grant;
 - all public base tables retain RLS.
 
 Run the focused security suite before proceeding.
