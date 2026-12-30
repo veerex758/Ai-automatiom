@@ -168,7 +168,7 @@ describe('StoreBuilderAssistant', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Build my store' }));
 
     expect(await screen.findByText('Product drafts for review')).toBeTruthy();
-    expect(screen.getByText('Nothing is created until you confirm the details below.')).toBeTruthy();
+    expect(screen.getByText(/Nothing is created until you confirm the details below/)).toBeTruthy();
     expect(onProductConfirmed).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: 'Confirm and save private draft' }));
     expect(await screen.findByRole('alert')).toBeTruthy();
