@@ -12,6 +12,7 @@ import {
   type StorefrontThemePreset
 } from '@/lib/storefront-theme';
 import { validateCatalogueAiDraft, type CatalogueAiDraft } from '@/lib/commerce-ai-drafts';
+import { normalizeProductCategory } from '@/lib/catalogue-taxonomy';
 
 type JsonRecord = Record<string, unknown>;
 
@@ -36,7 +37,7 @@ const WIDTHS: StorefrontContentWidth[] = ['standard', 'wide', 'narrow'];
 const BACKGROUNDS: StorefrontBackground[] = ['white', 'paper', 'warm', 'cool'];
 const SECTION_TYPES: StorefrontSectionType[] = [
   'hero', 'featured_products', 'category_list', 'promo_banner', 'benefits',
-  'faq', 'footer', 'image_gallery', 'testimonials', 'split_content'
+  'faq', 'footer', 'image_gallery', 'video', 'testimonials', 'split_content'
 ];
 const PAGE_TEMPLATES: StorefrontPageTemplate[] = ['story', 'contact', 'faq', 'policy'];
 
@@ -65,6 +66,189 @@ function parseTextList(value: unknown, maxItems: number, maxLength: number): str
   return result;
 }
 
+
+export type StoreBuilderCatalogueProduct = {
+  title: string;
+  description: string | null;
+  category: string | null;
+  tags: string[] | null;
+};
+
+function normalizedCatalogueText(value: string): string {
+  return value.normalize('NFKC').trim().replace(/\\s+/g, ' ').toLocaleLowerCase('en');
+}
+
+/**
+ * Returns bounded, non-sensitive field-level reasons why model output cannot
+ * become a private Store Builder draft. Product suggestions must be exact
+ * copies of existing active catalogue records; they are never new listings.
+ */
+export function getStoreBuilderAssistantValidationIssues(
+  value: unknown,
+  catalogueProducts: readonly StoreBuilderCatalogueProduct[] = []
+): string[] {
+  const issues: string[] = [];
+  const add = (path: string, reason: string) => {
+    if (issues.length < 10) issues.push(path + ': ' + reason);
+  };
+  if (!isRecord(value)) return ['response: expected one JSON object'];
+  if (!isRecord(value.businessProfile)) add('businessProfile', 'must be an object');
+  if (!isRecord(value.design)) add('design', 'must be an object');
+  const profile = isRecord(value.businessProfile) ? value.businessProfile : {};
+  const design = isRecord(value.design) ? value.design : {};
+
+  const checkString = (source: JsonRecord, key: string, path: string, min: number, max: number, optional = false) => {
+    const item = source[key];
+    if (item === undefined && optional) return;
+    if (typeof item !== 'string' || item.trim().length < min || item.trim().length > max) {
+      add(path, 'must be a string of ' + min + '–' + max + ' characters');
+    }
+  };
+
+  checkString(value, 'message', 'message', 1, 1200);
+  checkString(profile, 'industry', 'businessProfile.industry', 2, 100);
+  checkString(profile, 'targetCustomers', 'businessProfile.targetCustomers', 5, 180);
+  checkString(profile, 'brandVoice', 'businessProfile.brandVoice', 2, 100);
+  checkString(profile, 'valueProposition', 'businessProfile.valueProposition', 5, 200, true);
+
+  if (!PRESETS.includes(design.preset as StorefrontThemePreset)) add('design.preset', 'must be one of: ' + PRESETS.join(', '));
+  if (!ACCENTS.includes(design.accent as StorefrontAccent)) add('design.accent', 'must be one of: ' + ACCENTS.join(', '));
+  checkString(design, 'heroTitle', 'design.heroTitle', 4, 90);
+  checkString(design, 'heroSubtitle', 'design.heroSubtitle', 10, 220);
+
+  if (design.brand !== undefined) {
+    if (!isRecord(design.brand)) add('design.brand', 'must be an object');
+    else {
+      const brand = design.brand;
+      const enums: Array<[string, readonly string[]]> = [
+        ['headingFont', FONTS], ['bodyFont', FONTS], ['buttonStyle', BUTTON_STYLES],
+        ['contentWidth', WIDTHS], ['background', BACKGROUNDS]
+      ];
+      for (const [key, allowed] of enums) {
+        if (brand[key] !== undefined && !allowed.includes(String(brand[key]))) {
+          add('design.brand.' + key, 'must be one of: ' + allowed.join(', '));
+        }
+      }
+    }
+  }
+
+  if (!Array.isArray(design.sections)) add('design.sections', 'must be an array with 3–12 sections');
+  else {
+    if (design.sections.length < 3 || design.sections.length > 12) add('design.sections', 'must contain 3–12 sections');
+    const seen = new Set<string>();
+    for (let index = 0; index < design.sections.length; index++) {
+      const section = design.sections[index];
+      const path = 'design.sections[' + index + ']';
+      if (!isRecord(section)) { add(path, 'must be an object'); continue; }
+      const type = typeof section.type === 'string' ? section.type : '';
+      if (!SECTION_TYPES.includes(type as StorefrontSectionType)) add(path + '.type', 'must be one of the supported section types: ' + SECTION_TYPES.join(', '));
+      if (type === 'testimonials') add(path + '.type', 'cannot be generated without verified customer review records');
+      if (type && seen.has(type)) add(path + '.type', 'section types must be unique');
+      if (type) seen.add(type);
+      checkString(section, 'title', path + '.title', 1, 90);
+      checkString(section, 'body', path + '.body', 0, 300);
+      checkString(section, 'buttonLabel', path + '.buttonLabel', 0, 40, true);
+      if (section.enabled !== undefined && typeof section.enabled !== 'boolean') add(path + '.enabled', 'must be a boolean');
+      if (section.blocks !== undefined) {
+        if (!Array.isArray(section.blocks) || section.blocks.length > 8
+          || section.blocks.some(block => typeof block !== 'string' || block.trim().length < 1 || block.trim().length > 250)) {
+          add(path + '.blocks', 'must contain at most 8 plain-text blocks, each 1–250 characters');
+        }
+      }
+    }
+    if (!seen.has('featured_products')) add('design.sections', 'must include one featured_products section');
+  }
+
+  const requiredTemplates: Record<string, string> = {
+    about: 'story', contact: 'contact', faq: 'faq', shipping: 'policy', returns: 'policy'
+  };
+  if (!Array.isArray(design.pages)) add('design.pages', 'must be an array containing all five standard pages');
+  else {
+    if (design.pages.length < 5 || design.pages.length > 10) add('design.pages', 'must contain 5–10 pages');
+    const seen = new Set<string>();
+    for (let index = 0; index < design.pages.length; index++) {
+      const page = design.pages[index];
+      const path = 'design.pages[' + index + ']';
+      if (!isRecord(page)) { add(path, 'must be an object'); continue; }
+      const slug = typeof page.slug === 'string' ? page.slug.trim() : '';
+      if (!slug || slug.length > 48 || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug) || slug === 'home') {
+        add(path + '.slug', 'must be a unique lowercase URL slug of at most 48 characters');
+      }
+      if (slug && seen.has(slug)) add(path + '.slug', 'page slugs must be unique');
+      if (slug) seen.add(slug);
+      checkString(page, 'title', path + '.title', 1, 90);
+      checkString(page, 'body', path + '.body', 1, 3000);
+      if (!PAGE_TEMPLATES.includes(page.template as StorefrontPageTemplate)) add(path + '.template', 'must be one of: ' + PAGE_TEMPLATES.join(', '));
+      if (requiredTemplates[slug] && page.template !== requiredTemplates[slug]) add(path + '.template', 'the ' + slug + ' page must use the ' + requiredTemplates[slug] + ' template');
+      if (page.enabled !== undefined && typeof page.enabled !== 'boolean') add(path + '.enabled', 'must be a boolean');
+      if (page.blocks !== undefined && (!Array.isArray(page.blocks) || page.blocks.length > 12
+        || page.blocks.some(block => typeof block !== 'string' || block.trim().length < 1 || block.trim().length > 1000))) {
+        add(path + '.blocks', 'must contain at most 12 plain-text blocks, each 1–1,000 characters');
+      }
+    }
+    for (const slug of Object.keys(requiredTemplates)) {
+      if (!seen.has(slug)) add('design.pages', 'missing required page: ' + slug);
+    }
+  }
+
+  if (design.seo !== undefined) {
+    if (!isRecord(design.seo)) add('design.seo', 'must be an object');
+    else {
+      checkString(design.seo, 'title', 'design.seo.title', 0, 70, true);
+      checkString(design.seo, 'description', 'design.seo.description', 0, 320, true);
+      if (design.seo.indexingEnabled !== undefined && typeof design.seo.indexingEnabled !== 'boolean') {
+        add('design.seo.indexingEnabled', 'must be a boolean');
+      }
+      for (const key of ['canonicalUrl', 'openGraphImageUrl']) {
+        if (design.seo[key] !== undefined) add('design.seo.' + key, 'must be omitted; Commerce keeps verified URL settings from the current draft');
+      }
+    }
+  }
+
+  if (!Array.isArray(value.catalogueSuggestions)) add('catalogueSuggestions', 'must be an array; use [] when no verified active catalogue item supports a suggestion');
+  else if (value.catalogueSuggestions.length > 8) add('catalogueSuggestions', 'must contain at most 8 items');
+  else {
+    const seenTitles = new Set<string>();
+    for (let index = 0; index < value.catalogueSuggestions.length; index++) {
+      const item = value.catalogueSuggestions[index];
+      const path = 'catalogueSuggestions[' + index + ']';
+      if (!isRecord(item)) { add(path, 'must be an object'); continue; }
+      const parsed = validateCatalogueAiDraft(item);
+      if (!parsed) { add(path, 'must have a valid title, 20–2,000 character description, supported category and safe tags'); continue; }
+      const key = normalizedCatalogueText(parsed.title);
+      if (seenTitles.has(key)) add(path + '.title', 'duplicate catalogue suggestions are not allowed');
+      seenTitles.add(key);
+      const source = catalogueProducts.find(product => normalizedCatalogueText(product.title) === key);
+      if (!source) {
+        add(path + '.title', 'must exactly match an existing active product in this workspace; AI must not invent new products or property listings');
+        continue;
+      }
+      const sourceCategory = normalizeProductCategory(source.category ?? '');
+      const sourceTags = (source.tags ?? []).map(tag => normalizedCatalogueText(tag)).sort();
+      const suggestionTags = parsed.tags.map(tag => normalizedCatalogueText(tag)).sort();
+      if (sourceCategory === undefined || normalizedCatalogueText(parsed.category ?? '') !== normalizedCatalogueText(sourceCategory ?? '')) {
+        add(path + '.category', 'must match the existing product category exactly');
+      }
+      if (JSON.stringify(suggestionTags) !== JSON.stringify(sourceTags)) {
+        add(path + '.tags', 'must exactly match tags already saved on the existing product');
+      }
+      const sourceDescription = (source.description ?? '').trim();
+      if (!sourceDescription || normalizedCatalogueText(parsed.description) !== normalizedCatalogueText(sourceDescription)) {
+        add(path + '.description', 'must use the existing saved product description verbatim; do not invent product features or claims');
+      }
+    }
+  }
+
+  if (!Array.isArray(value.setupChecklist)) add('setupChecklist', 'must be an array of 1–8 items');
+  else if (value.setupChecklist.length < 1 || value.setupChecklist.length > 8
+    || value.setupChecklist.some(item => typeof item !== 'string' || item.trim().length < 1 || item.trim().length > 180)) {
+    add('setupChecklist', 'must contain 1–8 plain-text items, each 1–180 characters');
+  }
+
+  return issues;
+}
+
+
 /**
  * Validates model output and applies only storefront draft fields to the existing
  * versioned theme. It deliberately has no publication, payment, shipping, domain,
@@ -73,8 +257,10 @@ function parseTextList(value: unknown, maxItems: number, maxLength: number): str
 export function buildStoreBuilderAssistantPlan(
   currentTheme: StorefrontTheme,
   value: unknown,
-  createId: () => string = () => 'ai-' + crypto.randomUUID()
+  createId: () => string = () => 'ai-' + crypto.randomUUID(),
+  catalogueProducts: readonly StoreBuilderCatalogueProduct[] = []
 ): StoreBuilderAssistantPlan | null {
+  if (getStoreBuilderAssistantValidationIssues(value, catalogueProducts).length > 0) return null;
   if (!isRecord(value) || !isRecord(value.businessProfile) || !isRecord(value.design)) return null;
 
   const message = cleanString(value.message, 1, 1200);

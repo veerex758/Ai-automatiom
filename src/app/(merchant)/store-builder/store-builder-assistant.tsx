@@ -43,6 +43,7 @@ export default function StoreBuilderAssistant({
   const [applied, setApplied] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [validationErrors, setValidationErrors] = useState<string[]>([]);
   const [notice, setNotice] = useState('');
 
   const catalogueReviewPrompt = result?.catalogueSuggestions.length
@@ -108,6 +109,7 @@ export default function StoreBuilderAssistant({
     if (prompt.length < 5 || prompt.length > 1500 || busy || historyLoading || historyError) return;
     setBusy(true);
     setError('');
+    setValidationErrors([]);
     setNotice('');
     try {
       const response = await fetch('/api/merchant/store-builder/assistant', {
@@ -122,11 +124,14 @@ export default function StoreBuilderAssistant({
           base_theme: applied ? currentTheme : result?.draftTheme ?? currentTheme
         })
       });
-      const payload = await response.json().catch(() => ({})) as Partial<AssistantResult> & { error?: string };
+      const payload = await response.json().catch(() => ({})) as Partial<AssistantResult> & { error?: string; validation_errors?: unknown };
       if (!response.ok || typeof payload.conversationId !== 'string' || !payload.draftTheme || !payload.message || !payload.businessProfile
         || !Array.isArray(payload.catalogueSuggestions) || !Array.isArray(payload.setupChecklist)
         || payload.publicationChanged !== false || payload.actionsExecuted !== 0) {
         setError(payload.error ?? 'The assistant could not prepare a valid storefront draft. Your current design is unchanged.');
+        setValidationErrors(Array.isArray(payload.validation_errors)
+          ? payload.validation_errors.filter((item): item is string => typeof item === 'string').slice(0, 10)
+          : []);
         return;
       }
       const next = payload as AssistantResult;
@@ -163,7 +168,7 @@ export default function StoreBuilderAssistant({
       <div className="store-builder-assistant-context">
         <strong>{storeName}</strong>
         <span>{workspaceName}</span>
-        <span>AI suggestions are checked against Commerce&apos;s supported theme and page schema.</span>
+        <span>AI designs are validated against Commerce&apos;s schema. Product suggestions must match existing active catalogue records exactly; the assistant cannot invent listings.</span>
       </div>
 
       {historyLoading ? <p className="muted" role="status">Restoring your saved conversation…</p> : null}
@@ -196,7 +201,16 @@ export default function StoreBuilderAssistant({
         </div>
       </form>
 
-      {error ? <p className="notice-error" role="alert">{error}</p> : null}
+      {error ? (
+        <div className="notice-error" role="alert">
+          <p>{error}</p>
+          {validationErrors.length ? (
+            <ul className="fine-print">
+              {validationErrors.map((issue, index) => <li key={index}>{issue}</li>)}
+            </ul>
+          ) : null}
+        </div>
+      ) : null}
       {result ? (
         <div className="store-builder-assistant-result">
           <div className="section-heading">
