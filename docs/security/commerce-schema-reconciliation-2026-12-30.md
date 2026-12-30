@@ -1,3 +1,13 @@
+> **SUPERSEDED SNAPSHOT — do not use the counts below for the current rollout.**
+>
+> This report records the earlier 62-row rehearsal / 65-table snapshot from the first security remediation pass. The current live comparison is documented in [Commerce Production migration rollout plan — 30 December 2026](commerce-production-migration-rollout-2026-12-30.md).
+>
+> Current read-only snapshot: rehearsal **101 migration rows / 104 public tables**; Production **42 migration rows / 29 public tables**. All Production tables exist in rehearsal; 75 tables are rehearsal-only. Ten shared tables have rehearsal-only columns or updated role/check constraints. The three old cashier/staff-permission/multiple-workspace migrations are intentionally superseded by `commerce_role_compatibility_workflows`; they must not be replayed or fabricated into history.
+>
+> Production remains unchanged. No Production migration, secret, worker activation or deployment has been applied.
+>
+> ---
+>
 # Commerce schema reconciliation — 30 December 2026
 
 ## Scope and safety boundary
