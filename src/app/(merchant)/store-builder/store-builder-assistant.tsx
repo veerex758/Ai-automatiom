@@ -11,9 +11,10 @@ type CatalogueSuggestion = {
   tags: string[];
   imageIndex?: number;
 };
-type EditableProductReviewField = 'title' | 'description' | 'category' | 'tags' | 'price' | 'cost' | 'sku' | 'initialStock' | 'locationId' | 'imageIndex';
+type EditableProductReviewField = 'title' | 'variantTitle' | 'description' | 'category' | 'tags' | 'price' | 'cost' | 'sku' | 'initialStock' | 'locationId' | 'imageIndex';
 type ProductReview = {
   title: string;
+  variantTitle: string;
   description: string;
   category: string;
   tags: string;
@@ -203,6 +204,7 @@ export default function StoreBuilderAssistant({
       setResult(next);
       setProductReviews(next.catalogueSuggestions.map((item) => ({
         title: item.title,
+        variantTitle: 'Default',
         description: item.description,
         category: item.category ?? '',
         tags: item.tags.join(', '),
@@ -255,6 +257,7 @@ export default function StoreBuilderAssistant({
       const form = new FormData();
       form.set('store_id', storeId);
       form.set('title', review.title);
+      form.set('variant_title', review.variantTitle);
       form.set('description', review.description);
       form.set('category', review.category);
       form.set('tags', review.tags);
@@ -404,6 +407,7 @@ export default function StoreBuilderAssistant({
                     <div><b>Product proposal {index + 1}</b><small>{review.saved ? 'Saved as private draft' : 'Not created yet'}</small></div>
                   </div>
                   <label>Product name<input value={review.title} maxLength={200} onChange={(event) => updateProductReview(index, 'title', event.target.value)} disabled={review.saved || review.busy} /></label>
+                  <label>Primary variant name<input value={review.variantTitle} maxLength={120} onChange={(event) => updateProductReview(index, 'variantTitle', event.target.value)} placeholder="For example: 250 ml or Medium" disabled={review.saved || review.busy} /></label>
                   <label>Product description<textarea value={review.description} rows={4} maxLength={5000} onChange={(event) => updateProductReview(index, 'description', event.target.value)} disabled={review.saved || review.busy} /></label>
                   <div className="form-row">
                     <label>Category (optional)<input value={review.category} maxLength={80} onChange={(event) => updateProductReview(index, 'category', event.target.value)} disabled={review.saved || review.busy} /></label>
@@ -427,7 +431,7 @@ export default function StoreBuilderAssistant({
                       {inventoryLocations.map((location) => <option key={location.id} value={location.id}>{location.name}</option>)}
                     </select></label>
                   </div>
-                  <p className="store-builder-help">This saves one Default variant. Add verified sizes, colours or other variants from Products after reviewing this draft.</p>
+                  <p className="store-builder-help">This saves the named primary variant. Add additional verified sizes, colours or other variants from Products after reviewing this draft.</p>
                   {review.error ? <p className="notice-error" role="alert">{review.error}</p> : null}
                   <button type="button" className="primary-button" onClick={() => void confirmProductDraft(index)} disabled={review.saved || review.busy}>
                     {review.saved ? 'Product draft saved' : review.busy ? 'Saving private draft…' : 'Confirm and save private draft'}
