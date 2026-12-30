@@ -13,8 +13,8 @@ on conflict(id) do nothing;
 set local role service_role;
 insert into public.commerce_workspaces(id,name,slug,created_by,default_currency,public_id)
 values
- ('d9980000-0000-4000-8000-000000000101','Finance Workspace A','finance-workspace-a','d9980000-0000-4000-8000-000000000001','NGN','BIZ-D998000000004000'),
- ('d9980000-0000-4000-8000-000000000102','Finance Workspace B','finance-workspace-b','d9980000-0000-4000-8000-000000000006','NGN','BIZ-D998000000004000');
+ ('d9980000-0000-4000-8000-000000000101','Finance Workspace A','finance-workspace-a','d9980000-0000-4000-8000-000000000001','NGN','BIZ-8000000000000101'),
+ ('d9980000-0000-4000-8000-000000000102','Finance Workspace B','finance-workspace-b','d9980000-0000-4000-8000-000000000006','NGN','BIZ-8000000000000102');
 
 insert into public.commerce_workspace_members(workspace_id,user_id,role)
 values
