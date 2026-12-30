@@ -109,7 +109,6 @@ export async function POST(request: Request) {
     return responseError('Product photos must be no larger than 4 MB.', 413);
   }
 
-  const admin = createCommerceAdminClient();
   const { data: store, error: storeError } = await supabase
     .from('commerce_stores')
     .select('id,workspace_id')
@@ -118,10 +117,16 @@ export async function POST(request: Request) {
     .maybeSingle();
   if (storeError || !store) return responseError('The store is not available in your active workspace.', 404);
 
+  let admin: ReturnType<typeof createCommerceAdminClient> | null = null;
   let imagePath: string | null = null;
   let imageType: ReturnType<typeof inspectProductImage> = null;
   let sanitizedImage: Uint8Array | null = null;
   if (image) {
+    try {
+      admin = createCommerceAdminClient();
+    } catch {
+      return responseError('Private product media storage is not configured in this Commerce environment.', 503);
+    }
     const original = new Uint8Array(await image.arrayBuffer());
     imageType = inspectProductImage(original, image.type);
     if (!imageType) return responseError('Use a valid JPEG, PNG or WebP product photo up to 4096 × 4096 pixels.', 415);
@@ -135,7 +140,7 @@ export async function POST(request: Request) {
   if (image && imageType && sanitizedImage) {
     const assetId = randomUUID();
     imagePath = membership.workspace_id + '/' + productId + '/' + assetId + '.' + imageType.extension;
-    const { error: uploadError } = await admin.storage.from(PRODUCT_MEDIA_BUCKET).upload(imagePath, sanitizedImage, {
+    const { error: uploadError } = await admin!.storage.from(PRODUCT_MEDIA_BUCKET).upload(imagePath, sanitizedImage, {
       contentType: imageType.contentType,
       cacheControl: '31536000',
       upsert: false
@@ -163,7 +168,7 @@ export async function POST(request: Request) {
   });
 
   if (createError || !created || typeof created !== 'object') {
-    if (imagePath) await admin.storage.from(PRODUCT_MEDIA_BUCKET).remove([imagePath]);
+    if (imagePath && admin) await admin.storage.from(PRODUCT_MEDIA_BUCKET).remove([imagePath]);
     return responseError('The private product draft could not be created. Existing catalogue and inventory data were left unchanged.', 503);
   }
 
