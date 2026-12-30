@@ -553,3 +553,312 @@ td strong {
     border: 1px solid currentColor;
   }
 }
+
+
+/* Module-specific expression on top of the shared foundations. */
+.catalogue-filter-form {
+  gap: 12px;
+  padding: 16px;
+  border: 1px solid var(--commerce-border);
+  border-radius: var(--commerce-radius-md);
+  background: #ffffff;
+}
+
+.catalogue-filter-form label {
+  color: var(--commerce-muted);
+  font-size: 11px;
+}
+
+.table-action {
+  min-height: 34px;
+  padding: 7px 10px;
+  border: 1px solid var(--commerce-border-strong);
+  border-radius: 7px;
+  color: var(--commerce-ink);
+  background: #ffffff;
+  font: 600 11px/1.2 var(--commerce-font);
+}
+
+.table-action:hover {
+  color: var(--commerce-forest);
+  border-color: #9aafa1;
+  background: #f8faf8;
+}
+
+.product-row,
+.customer-row,
+.inventory-stock-row {
+  border-color: #e9eee9;
+}
+
+.product-placeholder,
+.quick-links > a > span,
+.quick-link-static > span {
+  color: var(--commerce-forest);
+  background: #edf4ef;
+}
+
+.inventory-tool-disclosure,
+.inventory-inline-disclosure,
+.inventory-reservation-disclosure,
+.finance-tool-disclosure,
+.store-builder-page-disclosure,
+.order-row-disclosure {
+  border: 1px solid var(--commerce-border);
+  border-radius: var(--commerce-radius-md);
+  background: #ffffff;
+  box-shadow: none;
+}
+
+.inventory-tool-disclosure[open],
+.inventory-inline-disclosure[open],
+.inventory-reservation-disclosure[open],
+.finance-tool-disclosure[open],
+.store-builder-page-disclosure[open],
+.order-row-disclosure[open] {
+  border-color: var(--commerce-border-strong);
+}
+
+.inventory-stock-table th,
+.orders-table th {
+  background: #f7f6f1;
+  color: #53635a;
+}
+
+.inventory-stock-table td,
+.orders-table td {
+  color: #3f4d44;
+}
+
+.order-row-disclosure-content,
+.order-inline-workflow,
+.order-returns-refunds,
+.order-delivery-disclosure,
+.finance-disclosure-body {
+  border-color: var(--commerce-border);
+  background: #fbfcfa;
+}
+
+.order-inline-workflow,
+.order-returns-refunds,
+.order-delivery-disclosure {
+  border-radius: var(--commerce-radius-sm);
+}
+
+.shipment-card {
+  border: 1px solid var(--commerce-border);
+  border-radius: var(--commerce-radius-md);
+  background: #ffffff;
+  box-shadow: var(--commerce-shadow-card);
+}
+
+.shipment-card-heading {
+  color: var(--commerce-ink);
+  border-color: var(--commerce-border);
+}
+
+.shipment-card-details {
+  color: var(--commerce-muted);
+}
+
+.shipment-track-link {
+  color: var(--commerce-forest);
+  font-weight: 650;
+}
+
+.shipment-timeline {
+  color: var(--commerce-muted);
+}
+
+.shipment-timeline::before {
+  background: #d7e5dc;
+}
+
+.shipment-timeline [aria-current="step"],
+.shipment-timeline .is-current {
+  color: var(--commerce-forest);
+}
+
+.shipping-safety-note {
+  border: 1px solid #d9e6dc;
+  border-radius: var(--commerce-radius-md);
+  color: #315b43;
+  background: #edf4ef;
+}
+
+/* Store Builder: calm, precise controls around a theme-faithful canvas. */
+.store-builder-stepper,
+.store-builder-start-step,
+.store-builder-step-panel,
+.store-builder-panel-intro,
+.store-builder-fieldset,
+.store-builder-preview-toolbar,
+.store-builder-help,
+.store-builder-page-editor,
+.store-builder-version-history,
+.store-builder-publication-history {
+  border-color: var(--commerce-border);
+  border-radius: var(--commerce-radius-md);
+  box-shadow: none;
+}
+
+.store-builder-stepper,
+.store-builder-start-step,
+.store-builder-step-panel,
+.store-builder-preview-toolbar {
+  background: #ffffff;
+}
+
+.store-builder-step-number {
+  color: var(--commerce-forest);
+  background: var(--commerce-forest-soft);
+}
+
+.store-builder-start-choice {
+  border-color: var(--commerce-border);
+  border-radius: var(--commerce-radius-sm);
+  background: #ffffff;
+}
+
+.store-builder-start-choice:hover,
+.store-builder-start-selected {
+  border-color: #8eaa99;
+  background: #f1f7f3;
+}
+
+.store-builder-section-summary::after,
+.store-builder-page-disclosure > summary::after {
+  color: var(--commerce-forest);
+  background: var(--commerce-forest-soft);
+}
+
+.store-builder-preview-column {
+  min-width: 0;
+}
+
+.store-builder-preview-toolbar {
+  border: 1px solid var(--commerce-border);
+  color: var(--commerce-muted);
+}
+
+.store-builder-viewport {
+  border: 1px solid var(--commerce-border);
+  border-radius: var(--commerce-radius-md);
+  background: #ffffff;
+  box-shadow: none;
+}
+
+.store-builder-save-status {
+  color: var(--commerce-muted);
+}
+
+.store-builder-preview-note {
+  color: var(--commerce-muted);
+  background: #f7f6f1;
+  border-color: var(--commerce-border);
+}
+
+/* Social Commerce's inbox and channel surfaces use the same workspace grammar. */
+.merchant-page {
+  color: var(--commerce-ink);
+  font-family: var(--commerce-font);
+}
+
+.merchant-page .page-header {
+  color: var(--commerce-ink);
+}
+
+.merchant-page .page-header h1,
+.merchant-page .page-header h2,
+.merchant-page .section-heading h2 {
+  color: var(--commerce-ink);
+  font-family: var(--commerce-font);
+  font-weight: 700;
+  letter-spacing: -.025em;
+}
+
+.merchant-page .panel,
+.merchant-page .stat-card {
+  border: 1px solid var(--commerce-border);
+  border-radius: var(--commerce-radius-md);
+  background: #ffffff;
+  box-shadow: var(--commerce-shadow-card);
+}
+
+.merchant-page .stat-card {
+  padding: 17px;
+}
+
+.merchant-page .stat-card strong,
+.merchant-page .stat-card b {
+  color: var(--commerce-ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.merchant-page .button {
+  min-height: 38px;
+  border: 1px solid var(--commerce-border-strong);
+  border-radius: var(--commerce-radius-sm);
+  color: var(--commerce-ink);
+  background: #ffffff;
+  font: 600 12px/1.2 var(--commerce-font);
+}
+
+.merchant-page .button-primary {
+  color: #ffffff;
+  border-color: var(--commerce-forest);
+  background: var(--commerce-forest);
+}
+
+.merchant-page .button-primary:hover {
+  color: #ffffff;
+  border-color: var(--commerce-forest-hover);
+  background: var(--commerce-forest-hover);
+}
+
+.merchant-page .button:not(.button-primary):hover {
+  color: var(--commerce-forest);
+  border-color: #9aafa1;
+  background: #f8faf8;
+}
+
+.merchant-page .table-wrap {
+  border: 1px solid var(--commerce-border);
+  border-radius: var(--commerce-radius-sm);
+}
+
+.merchant-page .muted {
+  color: var(--commerce-muted);
+}
+
+.status-approved {
+  color: #155b40;
+  background: #e8f3ec;
+  border: 1px solid #cfe5d7;
+}
+
+.status-rejected {
+  color: #96383d;
+  background: #faeaea;
+  border: 1px solid #f0d0d1;
+}
+
+@media (max-width: 850px) {
+  .sidebar {
+    background: var(--commerce-forest);
+  }
+
+  .merchant-page .stats-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 560px) {
+  .catalogue-filter-form {
+    padding: 12px;
+  }
+
+  .merchant-page .stats-grid {
+    grid-template-columns: 1fr 1fr;
+  }
+}
