@@ -127,25 +127,6 @@ button[aria-disabled="true"] {
   font-family: var(--commerce-font);
 }
 
-.app-shell h1,
-.app-shell h2,
-.app-shell h3,
-.app-shell h4,
-.app-shell h5,
-.app-shell h6,
-.app-shell button,
-.app-shell input,
-.app-shell select,
-.app-shell textarea,
-.app-shell label,
-.app-shell table,
-.app-shell th,
-.app-shell td,
-.app-shell summary,
-.app-shell .brand {
-  font-family: var(--commerce-font);
-}
-
 .sidebar {
   background: var(--commerce-forest);
   color: #f5f8f5;
@@ -1054,4 +1035,175 @@ td strong {
    merchant UI, while preserving the typography inside storefront previews. */
 .app-shell :not(.store-builder-viewport):not(.store-builder-viewport *):not(.store-starter-template-art):not(.store-starter-template-art *) {
   font-family: var(--commerce-font);
+}
+
+
+/* Editorial typography and layout rhythm across public and merchant screens. */
+.marketing-shell h1,
+.marketing-shell h2,
+.marketing-shell h3,
+.marketing-shell h4,
+.marketing-shell h5,
+.marketing-shell h6,
+.marketing-shell .brand,
+.marketing-shell button,
+.marketing-shell input,
+.marketing-shell select,
+.marketing-shell textarea,
+.auth-page h1,
+.auth-page h2,
+.auth-page h3,
+.auth-page h4,
+.auth-page h5,
+.auth-page h6,
+.auth-page .auth-brand,
+.auth-page button,
+.auth-page input,
+.auth-page select,
+.auth-page textarea {
+  font-family: var(--commerce-font);
+}
+
+.marketing-shell .hero-copy h1 {
+  font-size: clamp(38px, 4.8vw, 62px);
+  line-height: 1.08;
+  letter-spacing: -.045em;
+  font-weight: 720;
+}
+
+.marketing-shell .section-intro h2,
+.marketing-shell .channels-section h2,
+.marketing-shell .security-section h2 {
+  font-size: clamp(25px, 3vw, 36px);
+  line-height: 1.18;
+  letter-spacing: -.035em;
+  font-weight: 680;
+}
+
+.auth-page .auth-card h1 {
+  font-size: clamp(24px, 3vw, 29px);
+  line-height: 1.22;
+  letter-spacing: -.035em;
+  font-weight: 700;
+}
+
+.app-shell .page-content {
+  padding: 28px clamp(16px, 2.8vw, 40px) 52px;
+}
+
+.app-shell .page-heading,
+.merchant-page .page-header {
+  align-items: flex-start;
+  gap: 16px;
+  margin-bottom: 24px;
+}
+
+.app-shell .page-heading h1,
+.merchant-page .page-header h1 {
+  color: var(--commerce-ink);
+  font-size: clamp(24px, 2vw, 30px);
+  font-weight: 700;
+  line-height: 1.2;
+  letter-spacing: -.035em;
+}
+
+.app-shell .page-heading .muted,
+.merchant-page .page-header > div > p:last-child {
+  max-width: 760px;
+  color: var(--commerce-muted);
+  line-height: 1.6;
+}
+
+.app-shell .metric-grid,
+.app-shell .dashboard-grid,
+.app-shell .content-columns,
+.merchant-page .stats-grid {
+  gap: 14px;
+}
+
+.app-shell .surface-card,
+.app-shell .form-card,
+.merchant-page .panel {
+  padding: 20px;
+  border-radius: var(--commerce-radius-md);
+}
+
+.app-shell .section-heading {
+  align-items: flex-start;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.app-shell .section-heading h2,
+.merchant-page .section-heading h2 {
+  color: var(--commerce-ink);
+  font-size: 16px;
+  font-weight: 680;
+  line-height: 1.35;
+  letter-spacing: -.02em;
+}
+
+.app-shell small:not(.store-builder-viewport *):not(.store-starter-template-art *) {
+  font-size: max(10px, .875em);
+  line-height: 1.45;
+}
+
+.app-shell label:not(.store-builder-viewport *):not(.store-starter-template-art *) {
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.app-shell input:not(.store-builder-viewport *),
+.app-shell select:not(.store-builder-viewport *),
+.app-shell textarea:not(.store-builder-viewport *) {
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.app-shell button:not(.store-builder-viewport *):not(.store-starter-template-art *) {
+  min-height: 36px;
+  font-size: 12px;
+}
+
+.app-shell .navItem {
+  min-height: 40px;
+}
+
+.app-shell th:not(.store-builder-viewport *),
+.app-shell td:not(.store-builder-viewport *) {
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.app-shell th:not(.store-builder-viewport *) {
+  padding-top: 12px;
+  padding-bottom: 12px;
+}
+
+.app-shell td:not(.store-builder-viewport *) {
+  padding-top: 13px;
+  padding-bottom: 13px;
+}
+
+@media (max-width: 650px) {
+  .app-shell .page-content {
+    padding: 22px 16px 42px;
+  }
+
+  .app-shell .page-heading,
+  .merchant-page .page-header {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .app-shell .surface-card,
+  .app-shell .form-card,
+  .merchant-page .panel {
+    padding: 16px;
+  }
+
+  .app-shell .page-heading .primary-button,
+  .merchant-page .page-header > a {
+    align-self: flex-start;
+  }
 }
