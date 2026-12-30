@@ -41,9 +41,17 @@ begin
    end if;
  end loop;
 
- -- Guest-facing order creation and server-side rate limiting remain available.
- if not has_function_privilege('anon','public.create_guest_commerce_order(text,text,text,text,text,jsonb,text,text,text,text,text)'::regprocedure,'EXECUTE') then
-   raise exception 'Anonymous guest checkout RPC was unintentionally disabled';
+ -- Guest checkout runs through the validated server API. The underlying order-creation
+ -- RPC must remain server-role-only so clients cannot bypass price, stock, shipping,
+ -- idempotency and payment checks.
+ if has_function_privilege('anon','public.create_guest_commerce_order(text,text,text,text,text,jsonb,text,text,text,text,text)'::regprocedure,'EXECUTE')
+   or has_function_privilege('authenticated','public.create_guest_commerce_order(text,text,text,text,text,jsonb,text,text,text,text,text)'::regprocedure,'EXECUTE')
+   or not has_function_privilege('service_role','public.create_guest_commerce_order(text,text,text,text,text,jsonb,text,text,text,text,text)'::regprocedure,'EXECUTE') then
+   raise exception 'Guest order creation RPC must be executable only by the trusted server role';
+ end if;
+ if not has_function_privilege('anon','public.get_guest_commerce_order_status(text)'::regprocedure,'EXECUTE')
+   or not has_function_privilege('authenticated','public.get_guest_commerce_order_status(text)'::regprocedure,'EXECUTE') then
+   raise exception 'Opaque-token guest order status lookup must remain available';
  end if;
  if not has_function_privilege('anon','public.consume_commerce_shipping_quote_rate_limit(text)'::regprocedure,'EXECUTE') then
    raise exception 'Anonymous shipping-quote rate limiting RPC was unintentionally disabled';
