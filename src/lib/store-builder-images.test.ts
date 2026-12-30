@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  getStoreBuilderAiImageContentType,
+  createStoreBuilderAiImageRegistryRecord,\n  getStoreBuilderAiImageContentType,
   getStoreBuilderAiImageExtension,
   getStoreBuilderAiImageObjectPath,
   parseStoreBuilderAiImageAssetIds
@@ -38,6 +38,23 @@ describe('Store Builder private image references', () => {
     expect(getStoreBuilderAiImageExtension('image/svg+xml')).toBeNull();
     expect(getStoreBuilderAiImageContentType('jpg')).toBe('image/jpeg');
     expect(getStoreBuilderAiImageContentType('svg')).toBeNull();
+  });
+
+  it('persists the same asset ID used by the private object path', () => {
+    const record = createStoreBuilderAiImageRegistryRecord({
+      assetId: IMAGE_ID,
+      workspaceId: WORKSPACE_ID,
+      storeId: STORE_ID,
+      objectPath: WORKSPACE_ID + '/' + STORE_ID + '/' + IMAGE_ID + '.png',
+      contentType: 'image/png',
+      fileSize: 2048,
+      createdBy: '123e4567-e89b-12d3-a456-426614174009'
+    });
+
+    expect(record.id).toBe(IMAGE_ID);
+    expect(record.object_path).toContain('/' + record.id + '.png');
+    expect(record.workspace_id).toBe(WORKSPACE_ID);
+    expect(record.store_id).toBe(STORE_ID);
   });
 
   it('builds an exact workspace/store/asset path and rejects unsafe path inputs', () => {
