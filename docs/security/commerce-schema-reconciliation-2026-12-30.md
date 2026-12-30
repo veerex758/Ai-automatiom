@@ -60,7 +60,7 @@ The following changes have been applied to rehearsal and added to the security b
 3. **Audit logs:** Added `commerce_audit_log_access_hardening`. Only workspace owners/admins can read audit history.
 4. **Orders and financial data:** Added `commerce_order_and_payment_read_permissions`. Orders and order items require orders or finance permissions; payment attempts require explicit finance permissions.
 5. **Trigger functions:** Revoked direct API-role execution from `SECURITY DEFINER` trigger functions in `commerce_private`. Trigger bindings remain installed.
-6. **Worker RPCs:** Restricted 16 payment/shipment queue, claim, secret-read, reconciliation, delivery and webhook-management RPCs to `service_role` only. Guest checkout and rate-limit RPCs remain anonymous as required.
+6. **Worker RPCs:** Restricted 16 payment/shipment queue, claim, secret-read, reconciliation, delivery and webhook-management RPCs to `service_role` only. Direct guest-order creation RPCs are also `service_role` only; the validated server checkout API remains the guest purchase path, and opaque-token order-status lookup remains public.
 7. **RLS:** All 65 rehearsal public base tables remain RLS-enabled.
 
 Rollback-based rehearsal tests passed:
@@ -71,8 +71,8 @@ Rollback-based rehearsal tests passed:
 - Customer support can read its workspace's orders/items, but not payment attempts.
 - Finance managers can read their workspace's orders/items/payment attempts; a business manager can read orders but not payment attempts without finance permissions.
 - Zero client/service-role-executable SECURITY DEFINER trigger functions remain. A service-role insert also verified that database trigger functions continue to run through their installed trigger bindings.
-- All 16 worker-only RPCs reject `anon` and `authenticated` execution while retaining `service_role` execution. Guest checkout and rate-limit RPCs remain accessible to `anon`.
-- Supabase Security Advisor no longer reports a security-definer view or worker RPCs accessible to anon. It still reports five anonymous `SECURITY DEFINER` guest/rate-limit RPCs, 43 authenticated `SECURITY DEFINER` application RPCs, and leaked-password protection disabled. The authenticated functions still require permission-path review; do not treat all Advisor warnings as exploitable without inspecting their internal guards.
+- All 16 worker-only RPCs reject `anon` and `authenticated` execution while retaining `service_role` execution. Direct guest-order creation is service-role-only; guests still use the validated checkout API and retrieve status through the opaque public token. Only the specifically required rate-limit RPCs remain anonymously callable.
+- Supabase Security Advisor no longer reports a security-definer view or worker RPCs accessible to anon. It still flags five anonymous `SECURITY DEFINER` RPCs (two rate-limit counters and public discovery/category/storefront-domain resolvers), authenticated application RPCs, and leaked-password protection disabled. Review the rate-limit inputs and every authenticated function's internal workspace permission checks; do not treat the advisor's warning count alone as proof of exploitability.
 - Zero public base tables have RLS disabled.
 
 All these test fixtures roll back.
