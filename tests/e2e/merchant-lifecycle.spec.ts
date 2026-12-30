@@ -475,7 +475,7 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
     await page.getByLabel('What should I build or change?').fill(
       'Build a modern retail storefront and prepare the homepage and standard information pages.'
     );
-    await page.getByRole('button', { name: 'Send instruction' }).click();
+    await page.getByRole('button', { name: 'Build my store' }).click();
     await expect(page.getByText('I prepared a private storefront proposal for your review.')).toBeVisible();
     await expect(page.getByRole('heading', { name: 'A thoughtful collection for everyday life' })).toBeVisible();
     await page.getByRole('button', { name: 'Apply design to editor' }).click();
