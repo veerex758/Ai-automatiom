@@ -1048,3 +1048,10 @@ td strong {
     justify-self: end;
   }
 }
+
+
+/* Normalise legacy one-off heading/card font declarations to Inter across the
+   merchant UI, while preserving the typography inside storefront previews. */
+.app-shell :not(.store-builder-viewport):not(.store-builder-viewport *):not(.store-starter-template-art):not(.store-starter-template-art *) {
+  font-family: var(--commerce-font);
+}
