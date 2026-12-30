@@ -253,7 +253,6 @@ language sql
 stable
 security definer
 set search_path=''
-set pg_trgm.similarity_threshold='0.22'
 as $fn$
   with query_input as (
     select nullif(left(btrim(coalesce(p_query,'')),80),'') as q,
@@ -389,13 +388,13 @@ as $fn$
         or exists(select 1 from unnest(coalesce(p.tags,'{}'::text[])) tag where tag ilike '%'||qi.q||'%')
         or s.name ilike '%'||qi.q||'%'
         or (char_length(qi.q)>=4 and (
-          lower(p.title) OPERATOR(extensions.%) lower(qi.q)
-          or lower(coalesce(c.name,p.category,'')) OPERATOR(extensions.%) lower(qi.q)
-          or lower(coalesce(p.description,'')) OPERATOR(extensions.%) lower(qi.q)
-          or lower(s.name) OPERATOR(extensions.%) lower(qi.q)
+          extensions.similarity(lower(p.title),lower(qi.q)) >= 0.22
+          or extensions.similarity(lower(coalesce(c.name,p.category,'')),lower(qi.q)) >= 0.22
+          or extensions.similarity(lower(coalesce(p.description,'')),lower(qi.q)) >= 0.22
+          or extensions.similarity(lower(s.name),lower(qi.q)) >= 0.22
           or exists(
             select 1 from unnest(coalesce(p.tags,'{}'::text[])) tag
-            where lower(tag) OPERATOR(extensions.%) lower(qi.q)
+            where extensions.similarity(lower(tag),lower(qi.q)) >= 0.22
           )
         ))
       )
