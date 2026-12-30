@@ -21,6 +21,7 @@ export type CatalogueAiDraft = {
   description: string;
   category: string | null;
   tags: string[];
+  imageIndex?: number;
 };
 
 function isRecord(value: unknown): value is JsonRecord {
@@ -94,7 +95,7 @@ export function validateStorefrontAiDraft(value: JsonRecord): StorefrontAiDraft 
   return { heroTitle, heroSubtitle, sections };
 }
 
-export function validateCatalogueAiDraft(value: JsonRecord): CatalogueAiDraft | null {
+export function validateCatalogueAiDraft(value: JsonRecord, imageCount = 0): CatalogueAiDraft | null {
   const title = cleanString(value.title, 2, 200);
   const description = cleanString(value.description, 20, 2000);
   const categoryInput = typeof value.category === 'string' ? value.category : '';
@@ -103,7 +104,17 @@ export function validateCatalogueAiDraft(value: JsonRecord): CatalogueAiDraft | 
     ? (value.tags as string[]).join(', ')
     : '';
   const tags = parseProductTags(rawTags);
+  const imageIndex = value.imageIndex;
 
+  if (imageIndex !== undefined && (
+    !Number.isInteger(imageIndex) || (imageIndex as number) < 0 || (imageIndex as number) >= imageCount
+  )) return null;
   if (!title || !description || category === undefined || !tags) return null;
-  return { title, description, category, tags };
+  return {
+    title,
+    description,
+    category,
+    tags,
+    ...(typeof imageIndex === 'number' ? { imageIndex } : {})
+  };
 }

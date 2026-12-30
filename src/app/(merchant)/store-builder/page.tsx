@@ -10,12 +10,13 @@ type Props = { searchParams: Promise<{ store?: string; created?: string; saved?:
 type StoreRow = { id: string; name: string; slug: string; status: string };
 type ProductRow = {
   id: string;
+  status: 'active' | 'draft';
   title: string;
   description: string | null;
   category: string | null;
   tags: string[] | null;
   media_object_path: string | null;
-  commerce_product_variants?: { title: string; option_values: Record<string, string> | null; price_minor: number; currency: string }[];
+  commerce_product_variants?: { id: string; title: string; option_values: Record<string, string> | null; price_minor: number; currency: string }[];
 };
 
 export default async function StoreBuilderPage({ searchParams }: Props) {
@@ -43,12 +44,12 @@ export default async function StoreBuilderPage({ searchParams }: Props) {
   }
 
   const commerceAdmin = createCommerceAdminClient();
-  const [channelResult, productResult, publicationResult, domainResult] = await Promise.all([
+  const [channelResult, productResult, publicationResult, domainResult, locationResult] = await Promise.all([
     commerceAdmin.from('commerce_sales_channels').select('settings').eq('workspace_id', workspace.id).eq('kind', 'online_store').maybeSingle(),
     supabase.from('commerce_products')
-      .select('id,title,description,category,tags,media_object_path,commerce_product_variants(title,option_values,price_minor,currency)')
+      .select('id,status,title,description,category,tags,media_object_path,commerce_product_variants(id,title,option_values,price_minor,currency)')
       .eq('workspace_id', workspace.id)
-      .eq('status', 'active')
+      .or('status.eq.active,and(status.eq.draft,store_builder_store_id.eq.' + store.id + ')')
       .order('created_at', { ascending: false })
       .limit(6),
     supabase.from('commerce_storefront_publications')
@@ -66,7 +67,11 @@ export default async function StoreBuilderPage({ searchParams }: Props) {
       .eq('dns_verified', true)
       .order('created_at', { ascending: false })
       .limit(1)
-      .maybeSingle()
+      .maybeSingle(),
+    supabase.from('commerce_inventory_locations')
+      .select('id,name')
+      .eq('workspace_id', workspace.id)
+      .order('created_at', { ascending: true })
   ]);
 
   const theme = getStorefrontDraftTheme(channelResult.data?.settings, store.id);
@@ -74,11 +79,14 @@ export default async function StoreBuilderPage({ searchParams }: Props) {
   const revisions = getStorefrontThemeRevisions(channelResult.data?.settings, store.id);
   const storefrontState = getStorefrontThemeConcurrencyState(channelResult.data?.settings, store.id);
   const products = ((productResult.data ?? []) as ProductRow[]).map((product) => ({
+    id: product.id,
+    status: product.status,
     title: product.title,
     description: product.description,
     category: product.category,
     tags: product.tags ?? [],
     variants: (product.commerce_product_variants ?? []).map((variant) => ({
+      id: variant.id,
       title: variant.title,
       price: formatMinorAmount(variant.price_minor, variant.currency),
       optionValues: variant.option_values ?? {}
@@ -120,6 +128,8 @@ export default async function StoreBuilderPage({ searchParams }: Props) {
         initialTheme={theme}
         initialStorefrontState={storefrontState}
         products={products}
+        inventoryLocations={(locationResult.data ?? []).map((location) => ({ id: location.id, name: location.name }))}
+        currency={workspace.default_currency}
         saved={params.saved === '1'}
         published={params.published === '1'}
         hasDraft={hasDraft}

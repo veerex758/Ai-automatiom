@@ -73,7 +73,8 @@ function parseTextList(value: unknown, maxItems: number, maxLength: number): str
 export function buildStoreBuilderAssistantPlan(
   currentTheme: StorefrontTheme,
   value: unknown,
-  createId: () => string = () => 'ai-' + crypto.randomUUID()
+  createId: () => string = () => 'ai-' + crypto.randomUUID(),
+  imageCount = 0
 ): StoreBuilderAssistantPlan | null {
   if (!isRecord(value) || !isRecord(value.businessProfile) || !isRecord(value.design)) return null;
 
@@ -158,14 +159,14 @@ export function buildStoreBuilderAssistantPlan(
     if (!isRecord(item)) return null;
     const slug = cleanString(item.slug, 1, 48);
     const title = cleanString(item.title, 1, 90);
-    const body = cleanString(item.body, 1, 3000);
+    const body = cleanString(item.body, 40, 3000);
     const template = optionalEnum(item.template, PAGE_TEMPLATES);
     const enabled = item.enabled === undefined ? true : item.enabled;
     const hasBlocks = Object.prototype.hasOwnProperty.call(item, 'blocks');
     const blocks = hasBlocks ? parseTextList(item.blocks, 12, 1000) : null;
     if (!slug || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug) || slug === 'home'
       || !title || !body || !template || typeof enabled !== 'boolean' || (hasBlocks && blocks === null)
-      || (requiredPageTemplates[slug] !== undefined && requiredPageTemplates[slug] !== template)
+      || (requiredPageTemplates[slug] !== undefined && (requiredPageTemplates[slug] !== template || enabled !== true))
       || seenPages.has(slug)) return null;
     const existingIndex = pages.findIndex((page) => page.slug === slug);
     const existing = existingIndex >= 0 ? pages[existingIndex] : null;
@@ -182,6 +183,10 @@ export function buildStoreBuilderAssistantPlan(
         content
       })) : existing?.blocks ?? []
     };
+    if (slug === 'faq' && (!hasBlocks || !blocks || blocks.length < 3 || blocks.some((entry) => {
+      const questionEnd = entry.indexOf('?');
+      return questionEnd < 8 || entry.slice(questionEnd + 1).trim().length < 20;
+    }))) return null;
     if (existingIndex >= 0) pages[existingIndex] = { ...pages[existingIndex], ...page };
     else if (pages.length < 20) pages.push(page);
     else return null;
@@ -216,7 +221,7 @@ export function buildStoreBuilderAssistantPlan(
   const catalogueSuggestions: CatalogueAiDraft[] = [];
   for (const item of value.catalogueSuggestions) {
     if (!isRecord(item)) return null;
-    const suggestion = validateCatalogueAiDraft(item);
+    const suggestion = validateCatalogueAiDraft(item, imageCount);
     if (!suggestion) return null;
     catalogueSuggestions.push(suggestion);
   }
