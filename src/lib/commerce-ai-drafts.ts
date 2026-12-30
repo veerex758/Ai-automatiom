@@ -21,6 +21,7 @@ export type CatalogueAiDraft = {
   description: string;
   category: string | null;
   tags: string[];
+  imageIndex?: number;
 };
 
 function isRecord(value: unknown): value is JsonRecord {
@@ -103,7 +104,17 @@ export function validateCatalogueAiDraft(value: JsonRecord, imageCount = 0): Cat
     ? (value.tags as string[]).join(', ')
     : '';
   const tags = parseProductTags(rawTags);
+  const imageIndex = value.imageIndex;
 
+  if (imageIndex !== undefined && (
+    !Number.isInteger(imageIndex) || (imageIndex as number) < 0 || (imageIndex as number) >= imageCount
+  )) return null;
   if (!title || !description || category === undefined || !tags) return null;
-  return { title, description, category, tags };
+  return {
+    title,
+    description,
+    category,
+    tags,
+    ...(typeof imageIndex === 'number' ? { imageIndex } : {})
+  };
 }
