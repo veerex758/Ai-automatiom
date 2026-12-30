@@ -174,7 +174,7 @@ export async function POST(request: Request) {
 
   const payload = created as { product_id?: string; variant_id?: string; status?: string; currency?: string };
   if (payload.product_id !== productId || !payload.variant_id || payload.status !== 'draft' || !payload.currency) {
-    if (imagePath) await admin.storage.from(PRODUCT_MEDIA_BUCKET).remove([imagePath]);
+    if (imagePath && admin) await admin.storage.from(PRODUCT_MEDIA_BUCKET).remove([imagePath]);
     return responseError('Commerce returned an invalid product draft confirmation.', 502);
   }
 
