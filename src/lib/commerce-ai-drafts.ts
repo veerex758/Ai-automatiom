@@ -94,7 +94,7 @@ export function validateStorefrontAiDraft(value: JsonRecord): StorefrontAiDraft 
   return { heroTitle, heroSubtitle, sections };
 }
 
-export function validateCatalogueAiDraft(value: JsonRecord): CatalogueAiDraft | null {
+export function validateCatalogueAiDraft(value: JsonRecord, imageCount = 0): CatalogueAiDraft | null {
   const title = cleanString(value.title, 2, 200);
   const description = cleanString(value.description, 20, 2000);
   const categoryInput = typeof value.category === 'string' ? value.category : '';
