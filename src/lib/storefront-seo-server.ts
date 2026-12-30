@@ -1,8 +1,9 @@
+import { getCommerceSupabaseAdminSecret } from '@/lib/supabase/admin-config';
 import { createCommerceAdminClient } from '@/lib/supabase/admin';
 import { getCommerceSiteUrl } from '@/lib/site-url';
 
 async function getVerifiedStoreDomain(storeId: string): Promise<string | null> {
-  if (!process.env.COMMERCE_SUPABASE_SECRET_KEY) return null;
+  if (!getCommerceSupabaseAdminSecret()) return null;
   try {
     const admin = createCommerceAdminClient();
     const { data } = await admin.from('commerce_store_domains')

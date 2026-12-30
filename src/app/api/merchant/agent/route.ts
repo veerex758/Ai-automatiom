@@ -1,3 +1,5 @@
+import { describeCommerceAiProviderFailure, getCommerceAiProviderRequestId, getCommerceAiRetryAfter } from '@/lib/commerce-ai-provider';
+import { getCommerceSupabaseAdminSecret } from '@/lib/supabase/admin-config';
 import { createHmac, randomUUID } from 'node:crypto';
 import { NextResponse } from 'next/server';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
@@ -120,7 +122,7 @@ export async function POST(request: Request) {
   const apiKey = process.env.COMMERCE_AI_API_KEY;
   const endpoint = process.env.COMMERCE_AI_ENDPOINT;
   const model = process.env.COMMERCE_AI_MODEL;
-  const serviceSecret = process.env.COMMERCE_SUPABASE_SECRET_KEY;
+  const serviceSecret = getCommerceSupabaseAdminSecret();
   if (!apiKey || !endpoint || !model || !serviceSecret) {
     return NextResponse.json({ error: 'The operational agent is not configured in this Commerce environment. No action was taken.' }, { status: 503 });
   }
@@ -273,7 +275,22 @@ export async function POST(request: Request) {
         ]
       })
     });
-    if (!response.ok) return NextResponse.json({ error: 'The AI provider could not complete the task. No action was taken.' }, { status: 502 });
+    if (!response.ok) {
+      const failure = describeCommerceAiProviderFailure(response.status);
+      const providerRequestId = getCommerceAiProviderRequestId(response.headers);
+      const retryAfterSeconds = getCommerceAiRetryAfter(response.headers);
+      console.warn('[commerce-agent] AI provider rejected request', {
+        status: response.status,
+        code: failure.code,
+        providerRequestId
+      });
+      return NextResponse.json({
+        error: failure.message,
+        provider_error_code: failure.code,
+        ...(providerRequestId ? { provider_request_id: providerRequestId } : {}),
+        ...(retryAfterSeconds !== null ? { retry_after_seconds: retryAfterSeconds } : {})
+      }, { status: 502 });
+    }
     const responseText = await response.text();
     if (responseText.length > 50000) return NextResponse.json({ error: 'The AI provider returned an oversized response.' }, { status: 502 });
     let providerResult: unknown;

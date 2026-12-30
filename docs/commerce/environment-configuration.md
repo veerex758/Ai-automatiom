@@ -1,6 +1,6 @@
 # Commerce environment configuration
 
-**Inventory checked:** 26 December 2026  
+**Inventory checked:** 30 December 2026  
 **Canonical project:** Vercel `commerce-platform` (`prj_jAXOeBbEgFZBlULGbLNiqEZTiIIP`)  
 **Repository:** `veerex758/Ai-automatiom`
 
@@ -9,9 +9,9 @@ This document is the operational companion to the root `.env.example`. It separa
 ## 1. Configuration rules
 
 - Use the dedicated Commerce Supabase project only. Do not substitute ProofPort's shared Supabase project, any Aivanta project, or the inactive other-account Commerce candidate.
-- The app reads the `NEXT_PUBLIC_COMMERCE_SUPABASE_URL`, `NEXT_PUBLIC_COMMERCE_SUPABASE_PUBLISHABLE_KEY`, `COMMERCE_SUPABASE_PROJECT_REF` and server-only `COMMERCE_SUPABASE_SECRET_KEY` names. Do not use generic integration-injected `SUPABASE_*` values as replacements.
+- The app reads `NEXT_PUBLIC_COMMERCE_SUPABASE_URL`, `NEXT_PUBLIC_COMMERCE_SUPABASE_PUBLISHABLE_KEY` and `COMMERCE_SUPABASE_PROJECT_REF` for its public Commerce connection. On Vercel Preview, privileged server clients use `SUPABASE_SERVICE_ROLE_KEY` from the isolated rehearsal project and deliberately fail closed if it is absent; they never fall back to `COMMERCE_SUPABASE_SECRET_KEY`. Production and local development continue to use `COMMERCE_SUPABASE_SECRET_KEY`.
 - A Vercel environment entry proves only that a variable name is present in a scope. Masked secret values have not been decrypted, validated against the provider, or proven to work.
-- Local tests and CI must use disposable local Supabase. The connected Commerce Preview and Production environments currently target the same dedicated Commerce Supabase project; Preview writes are therefore not disposable.
+- The `feat/customer-shopping-p0-hardening` Preview branch is configured with branch-scoped public URL, publishable key and project ref for rehearsal project `jrfypotibqlloknhycsi`. Production remains on its existing dedicated Commerce project. Do not assume other Preview branches are isolated; verify their branch-scoped public settings before testing them. Local tests and CI must use disposable local Supabase.
 - Vercel variables take effect on a subsequent deployment. Adding or changing a variable does not change an already-built deployment. No deployment, migration, worker activation or provider test is implied by this inventory.
 - Keep `COMMERCE_PAYMENT_WORKER_ENABLED=false` until the worker, schedule, webhook verification, provider API checks, retry/DLQ recovery and monitoring are proven for that environment.
 
@@ -23,7 +23,8 @@ This document is the operational companion to the root `.env.example`. It separa
 | `NEXT_PUBLIC_COMMERCE_SUPABASE_URL` | Dedicated Commerce Supabase project URL, HTTPS remotely. | Preview and Production entries exist; verify each value matches the approved project ref. |
 | `NEXT_PUBLIC_COMMERCE_SUPABASE_PUBLISHABLE_KEY` | Matching Commerce publishable key; browser-safe. | Preview and Production entries exist. |
 | `COMMERCE_SUPABASE_PROJECT_REF` | Exact 20-character Supabase project ref; must match the URL hostname. | Preview and Production entries exist; value match must be checked as a release gate. |
-| `COMMERCE_SUPABASE_SECRET_KEY` | Server-only Supabase secret key for privileged Commerce routes. | Preview and Production entries exist, masked; credential validity is unverified. |
+| `SUPABASE_SERVICE_ROLE_KEY` | Preview-only server key for the isolated rehearsal project. The Preview runtime uses it for privileged Commerce calls and does not fall back to the shared key. | Preview entry exists; masked. Project matching must be verified at runtime. |
+| `COMMERCE_SUPABASE_SECRET_KEY` | Server-only Supabase secret for Production and local development. The Preview runtime intentionally ignores this variable. | Preview and Production entries exist, masked; Production remains unchanged. |
 | `PAYSTACK_SECRET_KEY` | Paystack API key for the selected mode. | Preview only. Production entry absent. |
 | `PAYSTACK_WEBHOOK_SECRETS` | Signing secret configuration. Production release validation expects a JSON object keyed by the real `whk_...` ID with a matching `whsec_...` secret value. Never invent an ID or secret. | Preview only. Production entry absent. |
 | `FLUTTERWAVE_SECRET_KEY` | Flutterwave API key for the selected mode. | Preview and Production entries exist, masked; mode and validity are unverified. |
@@ -46,6 +47,7 @@ This document is the operational companion to the root `.env.example`. It separa
 | `COMMERCE_AI_API_KEY` | Server-only key for the configured Commerce AI endpoint. | Preview and Production entries exist, masked; provider acceptance is unverified. |
 | `COMMERCE_AI_ENDPOINT` | HTTPS endpoint for the compatible AI API; localhost is permitted only outside Production. | Preview, Production and Development entries exist, masked in inventory. |
 | `COMMERCE_AI_MODEL` | Model identifier accepted by the configured endpoint. | Preview and Production entries exist, masked in inventory. |
+| `COMMERCE_AI_VISION_MODEL` | Image-capable JSON-mode model used only when a merchant attaches product photos to the Store Builder. | Branch-scoped Preview variable for `feat/customer-shopping-p0-hardening`; Production is unchanged. |
 | `CRON_SECRET` | High-entropy Bearer token for protected cron routes, including domain SSL observation and Commerce operations. | Preview and Production entries exist, masked; scheduled caller values must match. |
 | `COMMERCE_OUTBOUND_WEBHOOK_WORKER_SECRET` | Server-only shared secret authorizing the outbound webhook worker endpoint. | Preview and Production entries exist, masked. |
 | `COMMERCE_WEBHOOK_ENCRYPTION_KEY` | Base64 encoding of exactly 32 random bytes for encrypted outbound webhook secrets. | Preview and Production entries exist, masked. |

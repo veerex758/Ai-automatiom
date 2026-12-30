@@ -1,3 +1,4 @@
+import { getCommerceSupabaseAdminSecret } from '@/lib/supabase/admin-config';
 import { createHmac } from 'node:crypto';
 import { NextResponse } from 'next/server';
 import { createCommercePaymentService } from '@/lib/payments/service';
@@ -6,6 +7,7 @@ import { isCommercePaymentWorkerEnabled } from '@/lib/payments/config';
 import { createCommerceProviderReference } from '@/lib/payments/references';
 import { createCartFingerprint, createDeliveryDestinationFingerprint } from '@/lib/logistics/fingerprints';
 import { normalizeDeliveryLocation } from '@/lib/logistics/location';
+import { isNigerianStateCode, isSafeAddressText, isValidNigerianPhone, isValidNigerianPostalCode, normalizeNigerianState } from '@/lib/logistics/address-validation';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -48,7 +50,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: 'Online payments are not enabled until the payment worker is verified.' }, { status: 503 });
   }
 
-  const serviceSecret = process.env.COMMERCE_SUPABASE_SECRET_KEY;
+  const serviceSecret = getCommerceSupabaseAdminSecret();
   const publicUrl = process.env.NEXT_PUBLIC_COMMERCE_SUPABASE_URL;
   const publishableKey = process.env.NEXT_PUBLIC_COMMERCE_SUPABASE_PUBLISHABLE_KEY;
 
@@ -126,7 +128,7 @@ export async function POST(request: Request) {
     address_line1: typeof rawAddress.address_line1 === 'string' ? rawAddress.address_line1.trim() : '',
     address_line2: typeof rawAddress.address_line2 === 'string' ? rawAddress.address_line2.trim() : null,
     city: typeof rawAddress.city === 'string' ? rawAddress.city.trim() : '',
-    region: typeof rawAddress.region === 'string' ? rawAddress.region.trim() : '',
+    region: normalizeNigerianState(rawAddress.region),
     postal_code: typeof rawAddress.postal_code === 'string' ? rawAddress.postal_code.trim() : null,
     // The raw field is validated below; the fingerprint helper accepts NG only.
     country_code: 'NG' as const
@@ -136,16 +138,16 @@ export async function POST(request: Request) {
     || customerName.length < 2 || customerName.length > 120
     || customerEmail.length < 5 || customerEmail.length > 254
     || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(customerEmail)
-    || customerPhone.length < 7 || customerPhone.length > 40
+    || !isValidNigerianPhone(customerPhone)
     || typeof idempotencyKey !== 'string' || !/^[a-zA-Z0-9_-]{8,128}$/.test(idempotencyKey)
     || !validUuid(shippingQuoteId)
     || typeof selectedCourierId !== 'string' || selectedCourierId.length < 1 || selectedCourierId.length > 100
     || typeof selectedServiceCode !== 'string' || selectedServiceCode.length < 1 || selectedServiceCode.length > 100
-    || deliveryAddress.address_line1.length < 5 || deliveryAddress.address_line1.length > 180
-    || (deliveryAddress.address_line2 !== null && deliveryAddress.address_line2.length > 120)
-    || deliveryAddress.city.length < 2 || deliveryAddress.city.length > 80
-    || deliveryAddress.region.length < 2 || deliveryAddress.region.length > 80
-    || (deliveryAddress.postal_code !== null && deliveryAddress.postal_code.length > 16)
+    || !isSafeAddressText(deliveryAddress.address_line1, 5, 180)
+    || (deliveryAddress.address_line2 !== null && !isSafeAddressText(deliveryAddress.address_line2, 0, 120))
+    || !isSafeAddressText(deliveryAddress.city, 2, 80)
+    || !isNigerianStateCode(deliveryAddress.region)
+    || !isValidNigerianPostalCode(deliveryAddress.postal_code)
     || !countryIsNigeria
     || (couponCode !== null && !/^[A-Z0-9_-]{3,32}$/.test(couponCode))
     || (body.coupon_code !== undefined && body.coupon_code !== null && body.coupon_code !== '' && couponCode === null)
@@ -158,13 +160,14 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: 'Check your contact details, delivery address and cart items.' }, { status: 400 });
   }
 
-  const validatedItems: Array<{ variant_id: string; quantity: number }> = [];
+  const validatedItems: Array<{ variant_id: string; quantity: number; expected_price_minor: number }> = [];
   for (const item of items) {
     if (!isRecord(item) || !validUuid(item.variant_id)
-      || !Number.isInteger(item.quantity) || Number(item.quantity) < 1 || Number(item.quantity) > 100) {
+      || !Number.isInteger(item.quantity) || Number(item.quantity) < 1 || Number(item.quantity) > 100
+      || !Number.isSafeInteger(item.expected_price_minor) || Number(item.expected_price_minor) < 0) {
       return NextResponse.json({ error: 'One or more cart items are invalid.' }, { status: 400 });
     }
-    validatedItems.push({ variant_id: item.variant_id, quantity: Number(item.quantity) });
+    validatedItems.push({ variant_id: item.variant_id, quantity: Number(item.quantity), expected_price_minor: Number(item.expected_price_minor) });
   }
 
   const forwardedIp = request.headers.get('x-real-ip')
@@ -225,6 +228,9 @@ export async function POST(request: Request) {
       if (error.code === '23514') {
         return NextResponse.json({ error: 'Some items are no longer available. Update your cart and try again.' }, { status: 409 });
       }
+      if (error.code === 'P0001' && (error.message ?? '').includes('price_changed')) {
+        return NextResponse.json({ error: 'A product price changed. Review your cart and request a fresh delivery quote.' }, { status: 409 });
+      }
       if (error.code === 'P0002') {
         return NextResponse.json({ error: 'This storefront is not accepting orders right now.' }, { status: 404 });
       }
@@ -247,6 +253,13 @@ export async function POST(request: Request) {
       await releaseCouponReservation();
       return NextResponse.json(
         { error: 'This order was started in another payment environment. Continue from its original checkout link or contact the seller.' },
+        { status: 409 }
+      );
+    }
+    if (order.error === 'price_changed') {
+      await releaseCouponReservation();
+      return NextResponse.json(
+        { error: 'A product price or availability changed. Refresh the catalogue and review your cart before continuing.' },
         { status: 409 }
       );
     }
@@ -331,7 +344,7 @@ export async function POST(request: Request) {
 
     if (referralCode) {
       const referralSecret = process.env.COMMERCE_GROWTH_IDENTITY_HMAC_SECRET
-        || process.env.COMMERCE_SUPABASE_SECRET_KEY || serviceSecret;
+        || serviceSecret;
       const referredEmailHash = createHmac('sha256', referralSecret)
         .update('commerce-growth-email:' + customerEmail).digest('hex');
       const referredPhoneHash = createHmac('sha256', referralSecret)

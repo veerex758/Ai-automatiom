@@ -4,12 +4,24 @@ import { getMerchantContext } from '@/lib/merchant';
 import { canManageCatalogue } from '@/lib/merchant-permissions';
 import NewProductForm from '../new-product-form';
 
-type Props = { searchParams: Promise<{ error?: string }> };
+type Props = { searchParams: Promise<{
+  error?: string;
+  title?: string;
+  description?: string;
+  category?: string;
+  tags?: string;
+  ai_source_evidence?: string;
+  ai_merchant_checks?: string;
+  ai_product_draft?: string;
+  ai_image_asset_id?: string;
+  ai_store_id?: string;
+}> };
 type CategoryRow = { id: string; name: string; parent_id: string | null; is_active: boolean };
 
 export default async function NewProductPage({ searchParams }: Props) {
-  const { error } = await searchParams;
+  const params = await searchParams;
   const { supabase, workspace, role } = await getMerchantContext();
+  const error = params.error;
   if (role === 'cashier') redirect('/pos');
 
   if (!canManageCatalogue(role)) {
@@ -42,7 +54,56 @@ export default async function NewProductPage({ searchParams }: Props) {
     return { id: item.id, name: item.name, depth: Math.min(depth, 5), is_active: item.is_active };
   });
 
-  const postCreateWarning = ['taxonomy_save', 'shipping_weight', 'variant_lookup'].includes(error ?? '');
+  const postCreateWarning = ['taxonomy_save', 'shipping_weight', 'variant_lookup', 'ai_media'].includes(error ?? '');
+
+  const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  let aiImageAssetId = typeof params.ai_image_asset_id === 'string' && uuid.test(params.ai_image_asset_id)
+    ? params.ai_image_asset_id
+    : '';
+  let aiStoreId = typeof params.ai_store_id === 'string' && uuid.test(params.ai_store_id)
+    ? params.ai_store_id
+    : '';
+  if (aiImageAssetId || aiStoreId) {
+    const { data: ownedStore } = await supabase.from('commerce_stores')
+      .select('id').eq('id', aiStoreId).eq('workspace_id', workspace.id).maybeSingle();
+    if (!aiImageAssetId || !ownedStore) {
+      aiImageAssetId = '';
+      aiStoreId = '';
+    }
+  }
+
+  const suggestedTitle = typeof params.title === 'string' ? params.title.trim().slice(0, 200) : '';
+  const suggestedDescription = typeof params.description === 'string' ? params.description.trim().slice(0, 5000) : '';
+  const suggestedCategory = typeof params.category === 'string' ? params.category.trim().slice(0, 80) : '';
+  const suggestedTags = typeof params.tags === 'string' ? params.tags.trim().slice(0, 1000) : '';
+  const aiSourceEvidence = typeof params.ai_source_evidence === 'string' ? params.ai_source_evidence.trim().slice(0, 200) : '';
+  let aiMerchantChecks: string[] = [];
+  if (typeof params.ai_merchant_checks === 'string' && params.ai_merchant_checks.length <= 3000) {
+    try {
+      const parsedChecks: unknown = JSON.parse(params.ai_merchant_checks);
+      if (Array.isArray(parsedChecks)) {
+        aiMerchantChecks = parsedChecks
+          .filter((item): item is string => typeof item === 'string' && item.trim().length >= 1 && item.trim().length <= 180)
+          .slice(0, 8);
+      }
+    } catch {
+      aiMerchantChecks = [];
+    }
+  }
+  const matchedCategory = categoryRows.find(item => item.is_active
+    && item.name.toLocaleLowerCase('en') === suggestedCategory.toLocaleLowerCase('en'));
+  const initialValues = {
+    title: suggestedTitle,
+    description: suggestedDescription,
+    category: suggestedCategory,
+    categoryId: matchedCategory?.id ?? '',
+    tags: suggestedTags,
+    sourceTextEvidence: aiSourceEvidence,
+    merchantChecks: aiMerchantChecks,
+    aiProductDraft: params.ai_product_draft === '1',
+    aiImageAssetId,
+    aiStoreId
+  };
 
   const errorMessages: Record<string, string> = {
     taxonomy_invalid: 'Check the category and tags. Use a category up to 80 characters and up to 20 valid tags.',
@@ -50,7 +111,9 @@ export default async function NewProductPage({ searchParams }: Props) {
     save: 'The product could not be saved. Check the details and try again.',
     taxonomy_save: 'The product was created, but category or tag details could not be saved.',
     shipping_weight: 'The product was created, but its cost or shipping weight could not be saved.',
-    variant_lookup: 'The product was created, but its default variant could not be loaded.'
+    variant_lookup: 'The product was created, but its default variant could not be loaded.',
+    ai_image: 'The private AI product photo is no longer available or belongs to another store. Upload it again before saving.',
+    ai_media: 'The product was saved as a draft, but its AI photo could not be attached. You can upload an image from the product details page.'
   };
 
   return (
@@ -61,8 +124,10 @@ export default async function NewProductPage({ searchParams }: Props) {
       <div className="page-heading">
         <div>
           <p className="eyebrow">CATALOGUE · NEW ITEM</p>
-          <h1>Add a product</h1>
-          <p className="muted">Add the essentials first. You can manage images and extra variants after saving.</p>
+          <h1>{initialValues.aiProductDraft ? 'Review AI product draft' : 'Add a product'}</h1>
+          <p className="muted">{initialValues.aiProductDraft
+            ? 'Confirm every product detail and commercial value. This submission saves a draft product; it does not activate it or publish it to your storefront.'
+            : 'Add the essentials first. You can manage images and extra variants after saving.'}</p>
         </div>
       </div>
       {postCreateWarning ? (
@@ -85,6 +150,7 @@ export default async function NewProductPage({ searchParams }: Props) {
                 currency={workspace.default_currency}
                 locations={(locations.data ?? []).map((location: { id: string; name: string }) => ({ id: location.id, name: location.name }))}
                 categories={categoryOptions}
+                initialValues={initialValues}
               />
             </section>
           </div>

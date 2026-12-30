@@ -12,9 +12,13 @@ export type DeliveryAddressFingerprintInput = {
   country_code: 'NG';
 };
 
-export function createCartFingerprint(items: Array<{ variant_id: string; quantity: number }>): string {
+export function createCartFingerprint(items: Array<{ variant_id: string; quantity: number; expected_price_minor: number }>): string {
   const canonical = [...items]
-    .map((item) => ({ variant_id: item.variant_id.toLowerCase(), quantity: item.quantity }))
+    .map((item) => ({
+      variant_id: item.variant_id.toLowerCase(),
+      quantity: item.quantity,
+      expected_price_minor: item.expected_price_minor
+    }))
     .sort((a, b) => a.variant_id.localeCompare(b.variant_id));
   return createHash('sha256').update(JSON.stringify(canonical)).digest('hex');
 }

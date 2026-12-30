@@ -7,7 +7,7 @@ import { getMerchantContext } from '@/lib/merchant';
 import { canManageCatalogue } from '@/lib/merchant-permissions';
 import { formatMinorAmount } from '@/lib/money';
 
-type Props = { searchParams: Promise<{ error?: string; created?: string; updated?: string; variant?: string; media?: string; cleanup?: string; query?: string; status?: string; category?: string; tag?: string; page?: string }> };
+type Props = { searchParams: Promise<{ error?: string; created?: string; updated?: string; variant?: string; media?: string; cleanup?: string; ai_media?: string; query?: string; status?: string; category?: string; tag?: string; page?: string }> };
 type ProductVariant = { id: string; sku: string | null; title: string; price_minor: number; cost_minor: number; currency: string; shipping_weight_kg: number | null; option_values: Record<string, string> | null };
 type CategoryRow = { id: string; name: string; parent_id: string | null; is_active: boolean };
 type ProductRow = { id: string; category_id: string | null; title: string; description: string | null; status: string; category: string | null; tags: string[]; created_at: string; media_object_path: string | null; media_url?: string | null; commerce_product_variants?: ProductVariant[] };
@@ -77,7 +77,10 @@ export default async function ProductsPage({ searchParams }: Props) {
   return (
     <>
       <div className="page-heading"><div><p className="eyebrow">CATALOGUE</p><h1>Products</h1><p className="muted">Manage what you sell, how much it costs and how it is stocked.</p></div>{canEditCatalogue ? <Link className="secondary-button" href="/products/new">＋ Add product</Link> : null}</div>
-      {params.created ? <p className="notice-success">Product added successfully.</p> : null}
+      {params.created ? <p className="notice-success">{params.status === 'draft'
+        ? 'AI-assisted product draft saved. It is not active and will not appear in your storefront until you review and activate it.'
+        : 'Product added successfully.'}</p> : null}
+      {params.ai_media === 'failed' ? <p className="notice-error" role="alert">The product draft was saved, but its AI source photo could not be attached. You can upload a product image from the product editor.</p> : null}
       {params.updated ? <p className="notice-success">Product changes saved.</p> : null}
       {params.variant === 'created' ? <p className="notice-success">Product variant added with its opening stock.</p> : null}
       {params.variant === 'updated' ? <p className="notice-success">Product variant details saved.</p> : null}
