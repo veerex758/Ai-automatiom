@@ -77,6 +77,7 @@ export async function POST(request: Request) {
 
   const storeId = String(form.get('store_id') ?? '');
   const title = String(form.get('title') ?? '').trim();
+  const variantTitle = String(form.get('variant_title') ?? 'Default').trim();
   const description = String(form.get('description') ?? '').trim();
   const categoryInput = String(form.get('category') ?? '').trim();
   const category = normalizeProductCategory(categoryInput);
@@ -93,6 +94,7 @@ export async function POST(request: Request) {
 
   if (!UUID.test(storeId)) return responseError('Choose a valid store.', 400);
   if (title.length < 2 || title.length > 200) return responseError('Enter a product name between 2 and 200 characters.', 400);
+  if (variantTitle.length < 1 || variantTitle.length > 120) return responseError('Enter a variant name between 1 and 120 characters.', 400);
   if (description.length < 20 || description.length > 5000) return responseError('Review a product description of at least 20 characters.', 400);
   if (category === undefined || tags === undefined) return responseError('Check the product category and tags.', 400);
   if (sku.length > 80) return responseError('SKU must be no longer than 80 characters.', 400);
@@ -148,6 +150,7 @@ export async function POST(request: Request) {
     p_store_id: store.id,
     p_product_id: productId,
     p_title: title,
+    p_variant_title: variantTitle,
     p_description: description,
     p_category: category,
     p_tags: tags,
@@ -181,7 +184,7 @@ export async function POST(request: Request) {
       imageUrl: imagePath ? '/api/merchant/storefront-product-media/' + store.id + '/' + productId : null,
       variants: [{
         id: payload.variant_id,
-        title: 'Default',
+        title: variantTitle,
         price: formatMinorAmount(priceMinor, payload.currency),
         optionValues: {}
       }]
