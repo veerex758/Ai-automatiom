@@ -49,7 +49,7 @@ export default async function StoreBuilderPage({ searchParams }: Props) {
     supabase.from('commerce_products')
       .select('id,status,title,description,category,tags,media_object_path,commerce_product_variants(id,title,option_values,price_minor,currency)')
       .eq('workspace_id', workspace.id)
-      .in('status', ['active', 'draft'])
+      .or('status.eq.active,and(status.eq.draft,store_builder_store_id.eq.' + store.id + ')')
       .order('created_at', { ascending: false })
       .limit(6),
     supabase.from('commerce_storefront_publications')
