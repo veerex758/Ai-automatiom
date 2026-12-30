@@ -21,7 +21,7 @@ This plan is based on read-only snapshots of the connected Supabase projects and
 | Public columns | 1,252 | 330 |
 | Public views | 4 | 0 |
 | Public indexes | 370 | 124 |
-| Public RLS policies | 116 | 48 |
+| Public RLS policies | 117 | 48 |
 | Public triggers | 43 | 9 |
 | Functions in `public` + `commerce_private` | 328 | 117 |
 | Public base tables without RLS | 0 | 0 |
@@ -73,7 +73,7 @@ Do **not** replay those three original files over the current role model. Their 
 
 - `20261230160000_commerce_role_compatibility_workflows.sql` preserves the expanded operational/custom-role model while restoring scoped cashier POS, multi-business creation/invitations and purchasing payment-account selection.
 - `20261230162000_commerce_cashier_admin_surface_privacy.sql` and `20261230163000_commerce_customer_rpc_permission_guard.sql` constrain cashier administration and the CRM customer-upsert path.
-- `20261230169000_commerce_staff_directory_permission_policy.sql` restores workspace-directory reads only to users with the explicit `staff.read` permission; the regression verifies cross-workspace denial and no implicit directory access for purchasing managers.
+- `20261230169000_commerce_staff_directory_permission_policy.sql` restores workspace-directory reads only to users with the explicit `staff.read` permission; the compatibility regression verifies cross-workspace denial and no implicit directory access for purchasing managers.
 - The handoff, account-ID trigger/ACL, legacy policy and rate-limit migrations preserve the security boundaries exercised by the focused suite.
 
 These compatibility paths are covered by cashier, invitation, purchasing, account-ID, staff-directory and multi-business regression tests. The three original history entries were not forged or marked as applied.
