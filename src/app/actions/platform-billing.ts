@@ -216,26 +216,37 @@ export async function startSubscriptionCheckoutAction(formData: FormData) {
   }
 
   let recurringPlanId: string | null = null;
+  let prepareEndedSubscription = false;
+  let needsNewProviderPlan = !existingContract;
+
   if (existingContract) {
-    if (existingContract.provider !== provider) redirect('/billing?error=provider_change_requires_cancellation');
     if (existingContract.status === 'active') redirect('/billing?error=subscription_already_active');
     if (existingContract.status === 'pending') redirect('/billing?error=subscription_setup_pending');
-    if (existingContract.status === 'cancel_at_period_end') redirect('/billing?error=subscription_cancel_scheduled');
     if (existingContract.status === 'past_due') {
-      if (provider === 'flutterwave') redirect('/billing?error=provider_retries_in_progress');
+      if (existingContract.provider === 'flutterwave') redirect('/billing?error=provider_retries_in_progress');
       redirect('/billing?error=payment_method_update_required');
     }
-    if (existingContract.status === 'cancelled') {
-      const { data: priorSubscription } = await supabase.from('commerce_subscriptions')
-        .select('current_period_end,cancel_at_period_end')
+    if (['cancel_at_period_end', 'cancelled'].includes(existingContract.status)) {
+      const { data: previousSubscription, error: previousSubscriptionError } = await supabase.from('commerce_subscriptions')
+        .select('status,current_period_end,cancel_at_period_end,cancelled_at')
         .eq('workspace_id', workspace.id)
         .maybeSingle();
-      if (priorSubscription?.cancel_at_period_end && priorSubscription.current_period_end
-        && new Date(priorSubscription.current_period_end).getTime() >= Date.now()) {
+      if (previousSubscriptionError || previousSubscription?.status !== 'free'
+        || previousSubscription.current_period_end !== null
+        || previousSubscription.cancel_at_period_end
+        || !previousSubscription.cancelled_at) {
         redirect('/billing?error=subscription_cancel_scheduled');
       }
+      // The lifecycle worker has ended the old paid period. A new provider plan
+      // is allowed only after the DB RPC confirms no old provider subscription is live.
+      prepareEndedSubscription = true;
+      needsNewProviderPlan = true;
+    } else {
+      redirect('/billing?error=subscription_status_unavailable');
     }
-  } else {
+  }
+
+  if (needsNewProviderPlan) {
     const { data: planRow, error: planError } = await supabase.from('commerce_subscription_plans')
       .select('currency,monthly_price_minor,annual_price_minor')
       .eq('plan_code', plan)
@@ -253,13 +264,20 @@ export async function startSubscriptionCheckoutAction(formData: FormData) {
       planCode: plan,
       interval: interval as 'monthly' | 'annual',
       provider,
-      environment,
+      environment: environment as Environment,
       amountMinor,
       currency,
       secret
     });
     if (!('providerPlanId' in provisioned)) redirect('/billing?error=' + provisioned.error);
     recurringPlanId = provisioned.providerPlanId;
+  }
+
+  if (prepareEndedSubscription) {
+    const { error: prepareError } = await supabase.rpc('prepare_commerce_subscription_for_new_checkout', {
+      p_workspace_id: workspace.id
+    });
+    if (prepareError) redirect('/billing?error=subscription_status_unavailable');
   }
 
   const reference = 'commerce_sub_' + randomUUID().replaceAll('-', '');
