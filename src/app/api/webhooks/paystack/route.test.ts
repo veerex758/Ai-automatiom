@@ -8,6 +8,7 @@ const { enqueueCommercePaymentWebhook, recordCommerceIntegrationWebhook } = vi.h
 
 vi.mock('@/lib/payments/service', () => ({
   enqueueCommercePaymentWebhook,
+  enqueueCommerceSubscriptionWebhook: enqueueCommercePaymentWebhook,
   recordCommerceIntegrationWebhook
 }));
 
@@ -38,6 +39,7 @@ describe('POST /api/webhooks/paystack', () => {
     recordCommerceIntegrationWebhook.mockResolvedValue(true);
     process.env.PAYSTACK_SECRET_KEY = apiSecret;
     process.env.PAYSTACK_WEBHOOK_SECRETS = signingSecret;
+    process.env.COMMERCE_PAYMENT_ENVIRONMENT = 'sandbox';
   });
 
   it('verifies the raw request body and durably enqueues a valid payment event', async () => {
@@ -59,7 +61,8 @@ describe('POST /api/webhooks/paystack', () => {
       eventType: 'charge.success',
       reference: 'commerce-ref-1',
       paymentStatus: 'succeeded',
-      payloadSha256: expect.stringMatching(/^[a-f0-9]{64}$/)
+      payloadSha256: expect.stringMatching(/^[a-f0-9]{64}$/),
+      providerMetadata: expect.objectContaining({ provider_environment: 'sandbox' })
     }));
   });
 
