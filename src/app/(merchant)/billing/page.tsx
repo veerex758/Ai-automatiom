@@ -145,19 +145,19 @@ export default async function BillingPage({ searchParams }: { searchParams: Sear
           <p><strong>Provider status:</strong> {(providerContract.status ?? 'unknown').replaceAll('_',' ')}</p>
           {providerContract.next_payment_at ? <p><strong>Next provider charge:</strong> {providerContract.next_payment_at}</p> : null}
         </div> : null}
-        {['active','past_due'].includes(providerContract?.status ?? '') && canManage ? <form action={cancelSubscriptionRenewalAction} className="stack-form">
+        {['active','past_due'].includes(providerContract?.status ?? '') && Boolean(providerContract?.provider_subscription_id) && canManage ? <form action={cancelSubscriptionRenewalAction} className="stack-form">
           <p className="fine-print">Cancel future renewals with the provider. Your paid access remains until the current service period ends.</p>
           <button className="secondary-button" type="submit">Cancel recurring renewal</button>
         </form> : null}
-        {['cancel_at_period_end','cancelled'].includes(providerContract?.status ?? '') && providerContract?.can_reactivate === true && canManage ? <form action={reactivateSubscriptionRenewalAction} className="stack-form">
+        {['cancel_at_period_end','cancelled'].includes(providerContract?.status ?? '') && Boolean(providerContract?.provider_subscription_id) && providerContract?.can_reactivate === true && canManage ? <form action={reactivateSubscriptionRenewalAction} className="stack-form">
           <p className="fine-print">The provider subscription is not renewing. Reactivation is available only while the current paid period is still active.</p>
           <button className="secondary-button" type="submit">Reactivate recurring renewal</button>
         </form> : null}
-        {providerContract?.provider === 'paystack' && ['active','past_due'].includes(providerContract.status ?? '') && canManage ? <form action={manageSubscriptionPaymentMethodAction} className="stack-form">
+        {providerContract?.provider === 'paystack' && ['active','past_due'].includes(providerContract.status ?? '') && Boolean(providerContract.provider_subscription_id) && canManage ? <form action={manageSubscriptionPaymentMethodAction} className="stack-form">
           <p className="fine-print">Update the saved payment method on Paystack’s secure subscription page. Commerce never stores your card number.</p>
           <button className="secondary-button" type="submit">Manage payment method</button>
         </form> : null}
-        {providerContract?.provider === 'paystack' && providerContract.status === 'past_due' && providerContract.can_reactivate === true && canManage ? <form action={reactivateSubscriptionRenewalAction} className="stack-form">
+        {providerContract?.provider === 'paystack' && providerContract.status === 'past_due' && Boolean(providerContract.provider_subscription_id) && providerContract.can_reactivate === true && canManage ? <form action={reactivateSubscriptionRenewalAction} className="stack-form">
           <p className="fine-print">After updating the payment method, re-enable the existing Paystack subscription. The workspace remains past due until a new renewal charge is verified.</p>
           <button className="primary-button" type="submit">Re-enable existing recurring subscription</button>
         </form> : null}
