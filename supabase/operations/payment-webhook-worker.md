@@ -1,8 +1,19 @@
 # Commerce payment and fulfilment worker
 
-This is an isolated Commerce deployment prerequisite. Use only Victor's dedicated
-`commerce-platform` Supabase project (`ooflgfianrnbgtrnispu`). Never use
-the ProofPort-shared `supabase-bistre-mirror` or any Aivanta project.
+This is an isolated Commerce deployment prerequisite. Production Commerce uses
+`ooflgfianrnbgtrnispu`. Preview must use a separate, isolated Supabase project
+with branch-specific credentials. Never use the ProofPort-shared
+`supabase-bistre-mirror` or any Aivanta project.
+
+**Preview deployment is currently blocked.** The Vercel project's default Preview
+Supabase URL/secret configuration points to the active Commerce database
+(`ooflgfianrnbgtrnispu`), and the recurring-billing feature branch does not yet
+have a complete branch-specific override. The rehearsal project
+(`jrfypotibqlloknhycsi`) currently has migration-history/schema drift, no deployed
+payment worker, and no `pg_cron`/`pg_net` extensions. Do not deploy this branch
+until that rehearsal database is reconciled, the recurring-billing migration is
+applied there, and the branch-specific Vercel credentials are verified. Never let
+Preview inherit Production's database URL or service key.
 
 ## What runs where
 
@@ -34,6 +45,11 @@ testing.
 | `FLUTTERWAVE_WEBHOOK_SECRET_HASH` | Flutterwave sandbox webhook verification hash |
 | `SHIPBUBBLE_API_KEY` | Shipbubble sandbox API key |
 | `NEXT_PUBLIC_SITE_URL` | The verified Commerce Preview origin |
+| `NEXT_PUBLIC_COMMERCE_SUPABASE_URL` | Isolated Preview Supabase URL (not Production) |
+| `NEXT_PUBLIC_COMMERCE_SUPABASE_PUBLISHABLE_KEY` | Publishable key for that same Preview project |
+| `COMMERCE_SUPABASE_PROJECT_REF` | Exact Preview Supabase project reference |
+| `COMMERCE_PAYMENT_WORKER_ENABLED` | `false` until worker, Vault and cron verification pass; only then `true` for Preview |
+
 
 Paystack's API secret and webhook signing secret are different credentials. The
 `whsec_...` value is the only Paystack webhook secret you need to copy from the
@@ -79,7 +95,7 @@ After all Preview-only Vault entries are present and verified in the dedicated
 Commerce project:
 
 ```sh
-supabase functions deploy commerce-payment-webhook-worker --project-ref ooflgfianrnbgtrnispu
+supabase functions deploy commerce-payment-webhook-worker --project-ref <PREVIEW_SUPABASE_PROJECT_REF>
 ```
 
 The function is configured with JWT verification disabled because it authenticates
@@ -132,9 +148,15 @@ webhook services and its deployment protection does not block external POSTs:
 - Paystack: `https://<COMMERCE_PREVIEW_ORIGIN>/api/webhooks/paystack`
 - Flutterwave: `https://<COMMERCE_PREVIEW_ORIGIN>/api/webhooks/flutterwave`
 
-The Preview project currently shares its dedicated Commerce database with Production.
-Do not seed fixtures, run destructive tests, or create test customer/order records in
-that shared database. Use disposable local Supabase for SQL and browser acceptance.
+Never allow Preview to share Production's database. The Vercel branch environment
+must explicitly override every Supabase URL, publishable key, project reference and
+server secret with values belonging to the isolated Preview project. Do not enable
+checkout until the worker and recurring-billing migration have been verified there.
+
+The current rehearsal project is not yet an acceptable Preview target because its
+migration history/schema is not aligned and its worker schedule is absent. Use a
+disposable local Supabase instance for SQL/browser regression until the rehearsal
+baseline is reconciled; only then promote the rehearsal project as the Preview DB.
 
 ## Required acceptance before enabling payments
 
