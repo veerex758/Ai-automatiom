@@ -204,52 +204,93 @@ async function findPaystackRecurringContract(event: WebhookEvent): Promise<Recur
   return rows[0];
 }
 
-async function findFlutterwaveSubscriptionByTransaction(input: {
-  transactionId: string;
+type FlutterwaveSubscription = {
+  id: string;
+  email: string;
+  planId: string;
+  amountMinor: number;
+  nextPaymentAt: string | null;
+};
+
+async function listFlutterwaveSubscriptions(input: {
+  transactionId?: string | null;
   email?: string | null;
   planId?: string | null;
   secret: string;
- }): Promise<{ id: string; email: string; planId: string; amountMinor: number; nextPaymentAt: string | null } | null> {
-  const url = new URL("https://api.flutterwave.com/v3/subscriptions");
-  url.searchParams.set("transaction_id", input.transactionId);
-  const response = await fetch(url, {
-    headers: { Authorization: "Bearer " + input.secret },
-    cache: "no-store",
-    redirect: "error",
-    signal: AbortSignal.timeout(12000)
-  });
-  if (!response.ok) throw new Error("Flutterwave subscription lookup returned HTTP " + response.status + ".");
-  const result = await response.json() as {
-    status?: string;
-    data?: Array<{
-      id?: unknown;
-      amount?: unknown;
-      plan?: unknown;
-      next_payment_date?: unknown;
-      customer?: { customer_email?: unknown };
-    }>;
-  };
-  if (result.status !== "success" || !Array.isArray(result.data)) {
-    throw new Error("Flutterwave subscription lookup response was incomplete.");
+}): Promise<FlutterwaveSubscription[]> {
+  async function query(params: Record<string,string>) {
+    const url = new URL("https://api.flutterwave.com/v3/subscriptions");
+    for (const [key,value] of Object.entries(params)) url.searchParams.set(key,value);
+    const response = await fetch(url, {
+      headers: { Authorization: "Bearer " + input.secret },
+      cache: "no-store",
+      redirect: "error",
+      signal: AbortSignal.timeout(12000)
+    });
+    if (!response.ok) throw new Error("Flutterwave subscription lookup returned HTTP " + response.status + ".");
+    const result = await response.json() as {
+      status?: string;
+      data?: Array<{
+        id?: unknown;
+        amount?: unknown;
+        plan?: unknown;
+        next_payment_date?: unknown;
+        customer?: { customer_email?: unknown };
+      }>;
+    };
+    if (result.status !== "success" || !Array.isArray(result.data)) {
+      throw new Error("Flutterwave subscription lookup response was incomplete.");
+    }
+    return result.data;
   }
-  const matches = result.data.filter((row) => {
+
+  let rows: Array<{
+    id?: unknown; amount?: unknown; plan?: unknown; next_payment_date?: unknown;
+    customer?: { customer_email?: unknown };
+  }> = [];
+
+  if (input.transactionId) {
+    rows = await query({ transaction_id: input.transactionId });
+  }
+  const matchingRows = (candidates: typeof rows) => candidates.filter((row) => {
     const email = String(row.customer?.customer_email ?? "").toLowerCase();
     const planId = String(row.plan ?? "");
     return (!input.email || email === input.email.toLowerCase())
       && (!input.planId || planId === input.planId);
   });
-  if (matches.length !== 1) return null;
-  const row = matches[0];
-  const id = String(row.id ?? "");
-  const email = String(row.customer?.customer_email ?? "").toLowerCase();
-  const planId = String(row.plan ?? "");
-  const amountMinor = amountToMinor(row.amount);
-  if (!id || !email || !planId || amountMinor === null) return null;
-  const nextPaymentAtValue = row.next_payment_date == null ? null : String(row.next_payment_date);
-  const nextPaymentDate = nextPaymentAtValue ? new Date(nextPaymentAtValue) : null;
-  const nextPaymentAt = nextPaymentDate && Number.isFinite(nextPaymentDate.getTime())
-    ? nextPaymentDate.toISOString() : null;
-  return { id, email, planId, amountMinor, nextPaymentAt };
+
+  let matches = matchingRows(rows);
+  // Flutterwave's recurring charge webhook can carry the new charge transaction ID,
+  // while its subscription record may be indexed by the original enrollment transaction.
+  // If transaction lookup yields no exact subscription, query all subscriptions for the
+  // billing email and match the provider plan ID against Commerce's own contract rows.
+  if (matches.length === 0 && input.email) {
+    rows = await query({ email: input.email });
+    matches = matchingRows(rows);
+  }
+
+  return matches.flatMap((row) => {
+    const id = String(row.id ?? "");
+    const email = String(row.customer?.customer_email ?? "").toLowerCase();
+    const planId = String(row.plan ?? "");
+    const amountMinor = amountToMinor(row.amount);
+    if (!id || !email || !planId || amountMinor === null) return [];
+    const nextPaymentAtValue = row.next_payment_date == null ? null : String(row.next_payment_date);
+    const nextPaymentDate = nextPaymentAtValue ? new Date(nextPaymentAtValue) : null;
+    const nextPaymentAt = nextPaymentDate && Number.isFinite(nextPaymentDate.getTime())
+      ? nextPaymentDate.toISOString() : null;
+    return [{ id, email, planId, amountMinor, nextPaymentAt }];
+  });
+}
+
+async function findFlutterwaveSubscriptionByTransaction(input: {
+  transactionId: string;
+  email?: string | null;
+  planId?: string | null;
+  secret: string;
+}): Promise<FlutterwaveSubscription | null> {
+  const matches = await listFlutterwaveSubscriptions(input);
+  return matches.length === 1 ? matches[0] : null;
 }
 
 async function findFlutterwaveRecurringContract(event: WebhookEvent): Promise<RecurringContract | null> {
@@ -258,29 +299,41 @@ async function findFlutterwaveRecurringContract(event: WebhookEvent): Promise<Re
   if ((environment !== "sandbox" && environment !== "production") || !email) return null;
   const secret = await getVaultSecret(paymentSecretName("flutterwave", environment));
   if (!secret) throw new Error("Flutterwave recurring billing verification secret is unavailable.");
-  const subscription = await findFlutterwaveSubscriptionByTransaction({
-    transactionId: event.transaction_id,
-    email: email,
-    planId: metadataString(event, "provider_plan_id"),
-    secret: secret
-  });
-  if (!subscription) return null;
 
   const query = new URLSearchParams({
     provider: "eq.flutterwave",
     provider_environment: "eq." + environment,
-    provider_plan_id: "eq." + subscription.planId,
-    provider_customer_email: "eq." + subscription.email,
+    provider_customer_email: "eq." + email,
     status: "in.(pending,active,past_due,cancel_at_period_end)",
-    select: "id,workspace_id,subscription_id,provider,provider_environment,provider_plan_id,provider_subscription_id,provider_customer_id,provider_customer_email,amount_minor,currency,status",
-    limit: "2"
+    select: "id,workspace_id,subscription_id,provider,provider_environment,provider_plan_id,provider_subscription_id,provider_customer_id,provider_customer_email,next_payment_at,amount_minor,currency,status",
+    limit: "100"
   });
-  const rows = await api("commerce_subscription_provider_contracts?" + query.toString()) as RecurringContract[];
-  if (rows.length !== 1) return null;
-  const contract = rows[0];
-  if (contract.provider_plan_id !== subscription.planId
-    || Number(contract.amount_minor) !== subscription.amountMinor) return null;
-  return { ...contract, next_payment_at: subscription.nextPaymentAt };
+  const localContracts = await api("commerce_subscription_provider_contracts?" + query.toString()) as RecurringContract[];
+  if (!localContracts.length) return null;
+
+  const subscriptions = await listFlutterwaveSubscriptions({
+    transactionId: event.transaction_id,
+    email,
+    planId: metadataString(event, "provider_plan_id"),
+    secret
+  });
+
+  const pairs: Array<{ contract: RecurringContract; subscription: FlutterwaveSubscription }> = [];
+  for (const subscription of subscriptions) {
+    for (const contract of localContracts) {
+      if (contract.provider_plan_id === subscription.planId
+        && contract.provider_customer_email.toLowerCase() === subscription.email
+        && Number(contract.amount_minor) === subscription.amountMinor) {
+        pairs.push({ contract, subscription });
+      }
+    }
+  }
+  if (pairs.length !== 1) return null;
+  return {
+    ...pairs[0].contract,
+    provider_subscription_id: pairs[0].subscription.id,
+    next_payment_at: pairs[0].subscription.nextPaymentAt
+  };
 }
 
 async function activateInitialRecurringContract(
