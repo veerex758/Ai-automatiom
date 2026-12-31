@@ -166,7 +166,7 @@ export default async function BillingPage({ searchParams }: { searchParams: Sear
 
       <section className="surface-card">
         <div className="section-heading"><div><h2>Choose a plan</h2><p className="muted">Annual billing is priced at ten monthly payments—two months free. Starter, Growth and Pro include a 14-day trial.</p></div></div>
-        <div className="content-columns">
+        <div className="content-columns billing-plan-grid">
           {plans.map((plan) => (
             <article className="surface-card" key={plan.plan_code}>
               <p className="eyebrow">{plan.plan_code.toUpperCase()}</p>
