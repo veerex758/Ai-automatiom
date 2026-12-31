@@ -66,10 +66,13 @@ function nonEmpty(value: unknown): string | null {
 }
 
 function providerPlanId(data: NonNullable<PaystackWebhook['data']>): string | null {
-  if (typeof data.plan === 'string' || typeof data.plan === 'number') return nonEmpty(data.plan);
-  const candidate = nonEmpty(data.plan?.plan_code) ?? nonEmpty(data.plan_object?.plan_code)
-    ?? nonEmpty(data.subscription?.plan && typeof data.subscription.plan === 'object'
+  const raw = typeof data.plan === 'string'
+    ? data.plan
+    : data.plan && typeof data.plan === 'object' ? nonEmpty(data.plan.plan_code) : null;
+  const nested = data.plan_object?.plan_code
+    ?? (data.subscription?.plan && typeof data.subscription.plan === 'object'
       ? data.subscription.plan.plan_code : null);
+  const candidate = raw ?? nonEmpty(nested);
   return candidate?.startsWith('PLN_') ? candidate : null;
 }
 
