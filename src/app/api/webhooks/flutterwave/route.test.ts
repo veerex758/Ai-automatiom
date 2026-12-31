@@ -7,6 +7,7 @@ const { enqueueCommercePaymentWebhook, recordCommerceIntegrationWebhook } = vi.h
 
 vi.mock('@/lib/payments/service', () => ({
   enqueueCommercePaymentWebhook,
+  enqueueCommerceSubscriptionWebhook: enqueueCommercePaymentWebhook,
   recordCommerceIntegrationWebhook
 }));
 
@@ -30,6 +31,7 @@ describe('POST /api/webhooks/flutterwave', () => {
     vi.clearAllMocks();
     recordCommerceIntegrationWebhook.mockResolvedValue(true);
     process.env.FLUTTERWAVE_WEBHOOK_SECRET_HASH = webhookSecret;
+    process.env.COMMERCE_PAYMENT_ENVIRONMENT = 'sandbox';
     delete process.env.FLUTTERWAVE_SANDBOX_WEBHOOK_SECRET_HASH;
   });
 
@@ -57,7 +59,8 @@ describe('POST /api/webhooks/flutterwave', () => {
       eventType: 'charge.completed',
       reference: 'commerce-flw-ref-1',
       paymentStatus: 'succeeded',
-      payloadSha256: expect.stringMatching(/^[a-f0-9]{64}$/)
+      payloadSha256: expect.stringMatching(/^[a-f0-9]{64}$/),
+      providerMetadata: expect.objectContaining({ provider_environment: 'sandbox' })
     }));
   });
 
