@@ -238,7 +238,7 @@ export async function startSubscriptionCheckoutAction(formData: FormData) {
       const expiredProviderCancelledSubscription = previousSubscription?.status === 'past_due'
         && Boolean(previousSubscription.current_period_end)
         && new Date(previousSubscription.current_period_end).getTime() < Date.now()
-        && existingContract.status === 'cancelled';
+        && ['cancelled','cancel_at_period_end'].includes(existingContract.status);
       if (previousSubscriptionError || (!expiredFreeSubscription && !expiredProviderCancelledSubscription)) {
         redirect('/billing?error=subscription_cancel_scheduled');
       }
@@ -454,7 +454,9 @@ export async function manageSubscriptionPaymentMethodAction() {
   } catch {
     redirect('/billing?error=subscription_status_unavailable');
   }
-  if (!contract || contract.provider !== 'paystack' || typeof contract.provider_subscription_id !== 'string') {
+  if (!contract || contract.provider !== 'paystack'
+    || typeof contract.provider_subscription_id !== 'string' || !contract.provider_subscription_id
+    || !['active','past_due'].includes(String(contract.status))) {
     redirect('/billing?error=payment_method_management_unavailable');
   }
   if (contract.provider_environment !== process.env.COMMERCE_PAYMENT_ENVIRONMENT) {
