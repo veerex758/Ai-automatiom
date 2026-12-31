@@ -144,7 +144,7 @@ async function providerContractForWorkspace(workspaceId: string) {
   const { data, error } = await admin.from('commerce_subscription_provider_contracts')
     .select('id,provider,provider_environment,provider_plan_id,provider_subscription_id,status,amount_minor,currency')
     .eq('workspace_id', workspaceId)
-    .in('status', ['pending', 'active', 'past_due', 'cancel_at_period_end'])
+    .in('status', ['pending', 'active', 'past_due', 'cancel_at_period_end', 'cancelled'])
     .order('updated_at', { ascending: false })
     .limit(1)
     .maybeSingle();
@@ -224,6 +224,16 @@ export async function startSubscriptionCheckoutAction(formData: FormData) {
     if (existingContract.status === 'past_due') {
       if (provider === 'flutterwave') redirect('/billing?error=provider_retries_in_progress');
       redirect('/billing?error=payment_method_update_required');
+    }
+    if (existingContract.status === 'cancelled') {
+      const { data: priorSubscription } = await supabase.from('commerce_subscriptions')
+        .select('current_period_end,cancel_at_period_end')
+        .eq('workspace_id', workspace.id)
+        .maybeSingle();
+      if (priorSubscription?.cancel_at_period_end && priorSubscription.current_period_end
+        && new Date(priorSubscription.current_period_end).getTime() >= Date.now()) {
+        redirect('/billing?error=subscription_cancel_scheduled');
+      }
     }
   } else {
     const { data: planRow, error: planError } = await supabase.from('commerce_subscription_plans')
