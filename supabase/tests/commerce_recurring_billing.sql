@@ -322,4 +322,72 @@ end;
 $membership$;
 
 reset role;
+
+set local role service_role;
+do $reattach$
+declare
+  v_workspace uuid:='c1100000-0000-4000-8000-000000000101';
+  v_subscription uuid;
+  v_old_contract uuid;
+  v_new_contract uuid;
+  v_invoice uuid;
+  v_attempt uuid;
+  v_status text;
+  v_saved_subscription_id text;
+begin
+  select id into v_subscription from public.commerce_subscriptions where workspace_id=v_workspace;
+  select id into v_old_contract from public.commerce_subscription_provider_contracts
+  where workspace_id=v_workspace and provider='paystack' and provider_environment='sandbox'
+    and provider_plan_id='PLN_CI_RECURRING_01';
+
+  insert into public.commerce_billing_invoices(
+    workspace_id,subscription_id,plan_code,billing_interval,currency,subtotal_minor,tax_minor,total_minor,
+    period_start,period_end,status,created_by
+  ) values(
+    v_workspace,v_subscription,'starter','monthly','NGN',750000,0,750000,
+    current_date,current_date+interval '1 month'-1,'open',
+    'c1100000-0000-4000-8000-000000000001'
+  ) returning id into v_invoice;
+
+  insert into public.commerce_subscription_payment_attempts(
+    workspace_id,subscription_id,invoice_id,provider,provider_reference,
+    provider_environment,amount_minor,currency
+  ) values(
+    v_workspace,v_subscription,v_invoice,'paystack',
+    'commerce_sub_ci_reuse_contract_0001','sandbox',750000,'NGN'
+  ) returning id into v_attempt;
+
+  v_new_contract:=public.attach_commerce_subscription_provider_plan_to_attempt(
+    v_attempt,'PLN_CI_RECURRING_01','new-billing-contact@example.invalid'
+  );
+  if v_new_contract<>v_old_contract then
+    raise exception 'A cancelled provider plan row was duplicated instead of safely reused';
+  end if;
+
+  select status,provider_subscription_id into v_status,v_saved_subscription_id
+  from public.commerce_subscription_provider_contracts where id=v_new_contract;
+  if v_status<>'pending' or v_saved_subscription_id is not null then
+    raise exception 'Reused cancelled provider contract retained stale provider state';
+  end if;
+
+  update public.commerce_subscription_payment_attempts
+  set status='succeeded',verified_at=now(),provider_transaction_id='TRX_CI_RECURRING_002'
+  where id=v_attempt;
+
+  if public.activate_commerce_subscription_provider_contract(
+    v_attempt,'CUS_CI_RECURRING_02','SUB_CI_RECURRING_02',
+    (current_date+interval '1 month')::timestamptz
+  ) is not true then
+    raise exception 'Verified initial payment did not activate the reused recurring contract';
+  end if;
+
+  select status,provider_subscription_id into v_status,v_saved_subscription_id
+  from public.commerce_subscription_provider_contracts where id=v_new_contract;
+  if v_status<>'active' or v_saved_subscription_id<>'SUB_CI_RECURRING_02' then
+    raise exception 'Reused contract did not store the new provider subscription identifier';
+  end if;
+end;
+$reattach$;
+
+reset role;
 rollback;
