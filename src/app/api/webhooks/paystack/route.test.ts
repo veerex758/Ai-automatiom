@@ -13,8 +13,8 @@ const {
 
 vi.mock('@/lib/payments/service', () => ({
   enqueueCommerceSubscriptionWebhook,
-  enqueueCommerceSubscriptionWebhook: enqueueCommerceSubscriptionWebhook,
-  recordCommerceIntegrationWebhook
+  recordCommerceIntegrationWebhook,
+  recordCommerceSubscriptionProviderLifecycleEvent
 }));
 
 import { POST } from './route';
@@ -47,7 +47,6 @@ describe('POST /api/webhooks/paystack', () => {
     process.env.COMMERCE_PAYMENT_ENVIRONMENT = 'sandbox';
     enqueueCommerceSubscriptionWebhook.mockResolvedValue({ queued: true, duplicate: false, event_id: 'event-id' });
     recordCommerceSubscriptionProviderLifecycleEvent.mockResolvedValue(true);
-    process.env.COMMERCE_PAYMENT_ENVIRONMENT = 'sandbox';
   });
 
   it('verifies the raw request body and durably enqueues a valid payment event', async () => {
