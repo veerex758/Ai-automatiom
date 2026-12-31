@@ -3,7 +3,8 @@ begin;
 insert into auth.users(id,aud,role,email,encrypted_password,email_confirmed_at,raw_app_meta_data,raw_user_meta_data,created_at,updated_at)
 values
  ('d9900000-0000-4000-8000-000000000001','authenticated','authenticated','inventory-ops-owner@example.invalid','',now(),'{"provider":"email","providers":["email"]}','{}',now(),now()),
- ('d9900000-0000-4000-8000-000000000002','authenticated','authenticated','inventory-ops-staff@example.invalid','',now(),'{"provider":"email","providers":["email"]}','{}',now(),now())
+ ('d9900000-0000-4000-8000-000000000002','authenticated','authenticated','inventory-ops-staff@example.invalid','',now(),'{"provider":"email","providers":["email"]}','{}',now(),now()),
+ ('d9900000-0000-4000-8000-000000000003','authenticated','authenticated','inventory-ops-warehouse@example.invalid','',now(),'{"provider":"email","providers":["email"]}','{}',now(),now())
 on conflict (id) do nothing;
 
 insert into public.commerce_workspaces(id,name,slug,created_by,default_currency)
@@ -12,7 +13,8 @@ values ('d9900000-0000-4000-8000-000000000101','Inventory Operations Test','inve
 insert into public.commerce_workspace_members(workspace_id,user_id,role)
 values
  ('d9900000-0000-4000-8000-000000000101','d9900000-0000-4000-8000-000000000001','owner'),
- ('d9900000-0000-4000-8000-000000000101','d9900000-0000-4000-8000-000000000002','staff');
+ ('d9900000-0000-4000-8000-000000000101','d9900000-0000-4000-8000-000000000002','staff'),
+ ('d9900000-0000-4000-8000-000000000101','d9900000-0000-4000-8000-000000000003','warehouse_operator');
 
 insert into public.commerce_sales_channels(id,workspace_id,kind,display_name,status)
 values ('d9900000-0000-4000-8000-000000000301','d9900000-0000-4000-8000-000000000101','pos','Inventory Test POS','active');
@@ -50,6 +52,7 @@ declare
   v_reserved integer;
   v_recommendation integer;
   v_attempt uuid;
+  v_replenishment_rows integer;
 begin
   -- A transfer removes stock only on dispatch and adds it only on receipt.
   v_transfer := public.create_commerce_inventory_transfer(
@@ -149,6 +152,32 @@ begin
   where rule_id=v_rule;
   if v_recommendation <> 8 then
     raise exception 'Replenishment quantity should restore available stock to the target, got %',v_recommendation;
+  end if;
+
+  -- Inventory membership alone is insufficient: require the inventory.read
+  -- permission before exposing replenishment quantities and supplier choices.
+  reset role;
+  set local role authenticated;
+  perform set_config('request.jwt.claim.sub','d9900000-0000-4000-8000-000000000002',true);
+  perform set_config('request.jwt.claims','{"sub":"d9900000-0000-4000-8000-000000000002","role":"authenticated","aud":"authenticated"}',true);
+  begin
+    perform 1 from public.get_commerce_inventory_replenishment(
+      'd9900000-0000-4000-8000-000000000101'
+    );
+    raise exception 'Ordinary staff read inventory replenishment data without inventory.read';
+  exception when insufficient_privilege then null;
+  end;
+
+  reset role;
+  set local role authenticated;
+  perform set_config('request.jwt.claim.sub','d9900000-0000-4000-8000-000000000003',true);
+  perform set_config('request.jwt.claims','{"sub":"d9900000-0000-4000-8000-000000000003","role":"authenticated","aud":"authenticated"}',true);
+  select count(*) into v_replenishment_rows
+  from public.get_commerce_inventory_replenishment(
+    'd9900000-0000-4000-8000-000000000101'
+  );
+  if v_replenishment_rows <> 1 then
+    raise exception 'Warehouse operator with inventory.read could not read replenishment data';
   end if;
 
   -- Ordinary staff may read inventory, but cannot create transfers or rules.
