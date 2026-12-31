@@ -257,6 +257,26 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
     expect(membership?.role).toBe('owner');
   });
 
+    
+  test('merchant can start and cancel a 14-day paid-plan trial without a charge', async ({ page }) => {
+    expect(workspaceId).toBeTruthy();
+    await page.goto('/billing');
+    await expect(page.getByRole('heading', { name: 'Subscription', exact: true })).toBeVisible();
+    await expect(page.getByText(/7,500/).first()).toBeVisible();
+
+    await page.getByRole('button', { name: 'Start 14-day trial' }).first().click();
+    await expect(page).toHaveURL(/\/billing\?trial_started=1$/);
+    await expect(page.getByText('Your 14-day trial has started. No payment will be taken when the trial ends.')).toBeVisible();
+    await expect(page.getByText('trialing', { exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Cancel trial' })).toBeVisible();
+
+    await page.getByRole('button', { name: 'Cancel trial' }).click();
+    await expect(page).toHaveURL(/\/billing\?trial_cancelled=1$/);
+    await expect(page.getByText('Your trial was cancelled. Your workspace is now on the Free plan.')).toBeVisible();
+    const currentSubscription = page.locator('.surface-card').filter({ has: page.getByRole('heading', { name: 'Current subscription', exact: true }) });
+    await expect(currentSubscription.locator('.metric-grid').getByText('FREE', { exact: true })).toBeVisible();
+  });
+
 
   test('merchant workspace visual polish audit covers every core module on desktop and mobile', async ({ page, isMobile }, testInfo) => {
     test.setTimeout(180_000);
