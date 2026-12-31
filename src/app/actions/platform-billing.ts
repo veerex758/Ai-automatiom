@@ -231,10 +231,15 @@ export async function startSubscriptionCheckoutAction(formData: FormData) {
         .select('status,current_period_end,cancel_at_period_end,cancelled_at')
         .eq('workspace_id', workspace.id)
         .maybeSingle();
-      if (previousSubscriptionError || previousSubscription?.status !== 'free'
-        || previousSubscription.current_period_end !== null
-        || previousSubscription.cancel_at_period_end
-        || !previousSubscription.cancelled_at) {
+      const expiredFreeSubscription = previousSubscription?.status === 'free'
+        && previousSubscription.current_period_end === null
+        && previousSubscription.cancel_at_period_end === false
+        && Boolean(previousSubscription.cancelled_at);
+      const expiredProviderCancelledSubscription = previousSubscription?.status === 'past_due'
+        && Boolean(previousSubscription.current_period_end)
+        && new Date(previousSubscription.current_period_end).getTime() < Date.now()
+        && existingContract.status === 'cancelled';
+      if (previousSubscriptionError || (!expiredFreeSubscription && !expiredProviderCancelledSubscription)) {
         redirect('/billing?error=subscription_cancel_scheduled');
       }
       // The lifecycle worker has ended the old paid period. A new provider plan
