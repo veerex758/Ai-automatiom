@@ -64,6 +64,7 @@ function messageForError(error: string | undefined) {
     provider_retries_in_progress: 'Flutterwave is still running its automatic failed-payment retry cycle. Commerce will not start a second charge while those retries are in progress.',
     subscription_recovery_unavailable: 'The provider subscription reference is not yet available. Billing recovery is paused until the signed lifecycle event is reconciled.',
     provider_change_requires_cancellation: 'You must cancel the existing provider subscription before changing providers.',
+    payment_method_update_required: 'Update the saved Paystack payment method using the secure provider page, then re-enable the existing subscription. No new subscription checkout will be created.',
     plan_change_requires_cancellation: 'Changing plan or billing interval requires ending the current provider subscription first.',
     subscription_status_unavailable: 'The provider subscription status could not be verified. No new billing action was started.',
     provider_cancellation_failed: 'The payment provider did not confirm subscription cancellation.',
@@ -154,6 +155,10 @@ export default async function BillingPage({ searchParams }: { searchParams: Sear
           <p className="fine-print">Update the saved payment method on Paystack’s secure subscription page. Commerce never stores your card number.</p>
           <button className="secondary-button" type="submit">Manage payment method</button>
         </form> : null}
+        {providerContract?.provider === 'paystack' && providerContract.status === 'past_due' && canManage ? <form action={reactivateSubscriptionRenewalAction} className="stack-form">
+          <p className="fine-print">After updating the payment method, re-enable the existing Paystack subscription. The workspace remains past due until a new renewal charge is verified.</p>
+          <button className="primary-button" type="submit">Re-enable existing recurring subscription</button>
+        </form> : null}
         {subscription?.status === 'trialing' && canManage ? <form action={cancelSubscriptionTrialAction} className="stack-form"><p className="fine-print">You can cancel this trial at any time. Your workspace will move to the Free plan; no payment will be taken.</p><button className="secondary-button" type="submit">Cancel trial</button></form> : null}
       </section>
 
@@ -195,15 +200,7 @@ export default async function BillingPage({ searchParams }: { searchParams: Sear
                       </form>
                     </>
                   ) : null}
-                  {subscription?.status === 'past_due' && providerContract?.provider === 'paystack'
-                    && subscription.plan_code === plan.plan_code && canManage ? (
-                    <form action={startSubscriptionCheckoutAction} className="stack-form">
-                      <input type="hidden" name="plan_code" value={plan.plan_code} />
-                      <input type="hidden" name="billing_interval" value={subscription.billing_interval} />
-                      <input type="hidden" name="provider" value="paystack" />
-                      <button className="primary-button" type="submit">Pay failed invoice and restore recurring billing</button>
-                    </form>
-                  ) : null}
+
                   {subscription?.plan_code === plan.plan_code && ['active','cancel_at_period_end','past_due'].includes(subscription.status)
                     ? <p className="fine-print">Current subscription plan.</p> : null}
                 </div>
