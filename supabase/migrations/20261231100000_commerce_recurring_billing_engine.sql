@@ -310,6 +310,7 @@ declare
   v_contract public.commerce_subscription_provider_contracts%rowtype;
   v_plan public.commerce_subscription_provider_plans%rowtype;
   v_status text;
+  v_match_count integer:=0;
 begin
   if not commerce_private.is_platform_service_role() then
     raise exception 'Only a verified provider webhook may update recurring contract links' using errcode='42501';
@@ -331,18 +332,39 @@ begin
   end if;
 
   if p_event_type='subscription.create' then
-    if v_plan.id is null or p_provider_subscription_id is null then
-      raise exception 'Paystack subscription event does not match a provisioned Commerce plan' using errcode='23514';
+    if p_provider_subscription_id is null then
+      raise exception 'Paystack subscription event omitted its subscription identifier' using errcode='23514';
     end if;
-    update public.commerce_subscription_provider_contracts
+    select count(*) into v_match_count
+    from public.commerce_subscription_provider_contracts c
+    where c.provider=p_provider and c.provider_environment=p_provider_environment
+      and c.status in ('pending','active','past_due')
+      and (
+        (v_plan.id is not null and c.workspace_id=v_plan.workspace_id and c.provider_plan_id=p_provider_plan_id)
+        or (v_plan.id is null and (
+          (p_provider_customer_id is not null and c.provider_customer_id=p_provider_customer_id)
+          or (p_provider_customer_email is not null and lower(c.provider_customer_email)=lower(p_provider_customer_email))
+        ))
+      );
+    if v_match_count<>1 then
+      raise exception 'Paystack subscription could not be mapped to exactly one pending Commerce contract' using errcode='23514';
+    end if;
+    update public.commerce_subscription_provider_contracts c
     set provider_subscription_id=p_provider_subscription_id,
-        provider_customer_id=coalesce(nullif(p_provider_customer_id,''),provider_customer_id),
-        next_payment_at=coalesce(p_next_payment_at,next_payment_at),
+        provider_customer_id=coalesce(nullif(p_provider_customer_id,''),c.provider_customer_id),
+        next_payment_at=coalesce(p_next_payment_at,c.next_payment_at),
         status=case when exists(select 1 from public.commerce_subscriptions s
-          where s.id=subscription_id and s.status='active') then 'active' else status end,
+          where s.id=c.subscription_id and s.status='active') then 'active' else c.status end,
         last_provider_event_id=p_event_id,last_provider_event_at=now(),updated_at=now()
-    where workspace_id=v_plan.workspace_id and provider=p_provider
-      and provider_environment=p_provider_environment and provider_plan_id=p_provider_plan_id;
+    where c.provider=p_provider and c.provider_environment=p_provider_environment
+      and c.status in ('pending','active','past_due')
+      and (
+        (v_plan.id is not null and c.workspace_id=v_plan.workspace_id and c.provider_plan_id=p_provider_plan_id)
+        or (v_plan.id is null and (
+          (p_provider_customer_id is not null and c.provider_customer_id=p_provider_customer_id)
+          or (p_provider_customer_email is not null and lower(c.provider_customer_email)=lower(p_provider_customer_email))
+        ))
+      );
     return found;
   end if;
 
@@ -458,8 +480,12 @@ begin
   where c.provider=p_provider and c.provider_environment=p_provider_environment
     and c.status in ('pending','active','past_due','cancel_at_period_end')
     and (
-      (p_provider='paystack' and p_provider_plan_id is not null and c.provider_plan_id=p_provider_plan_id
-        and (p_provider_customer_id is null or c.provider_customer_id is null or c.provider_customer_id=p_provider_customer_id))
+      (p_provider='paystack' and (
+        (p_provider_subscription_id is not null and c.provider_subscription_id=p_provider_subscription_id)
+        or (p_provider_subscription_id is null and p_provider_plan_id is not null
+          and c.provider_plan_id=p_provider_plan_id
+          and (p_provider_customer_id is null or c.provider_customer_id is null or c.provider_customer_id=p_provider_customer_id))
+      ))
       or (p_provider='flutterwave' and p_provider_customer_email is not null
         and lower(c.provider_customer_email)=lower(p_provider_customer_email))
     );
@@ -593,7 +619,8 @@ grant execute on function public.process_commerce_recurring_subscription_charge_
 
 create or replace function public.process_commerce_recurring_subscription_failure_v1(
   p_provider text,p_provider_environment text,p_event_id text,p_payload_sha256 text,
-  p_provider_plan_id text,p_provider_customer_id text,p_provider_customer_email text,p_error_code text
+  p_provider_plan_id text,p_provider_subscription_id text,p_provider_customer_id text,
+  p_provider_customer_email text,p_error_code text
 )
 returns jsonb
 language plpgsql security definer set search_path=''
@@ -628,8 +655,12 @@ begin
   where c.provider=p_provider and c.provider_environment=p_provider_environment
     and c.status in ('pending','active','past_due','cancel_at_period_end')
     and (
-      (p_provider='paystack' and p_provider_plan_id is not null and c.provider_plan_id=p_provider_plan_id
-        and (p_provider_customer_id is null or c.provider_customer_id is null or c.provider_customer_id=p_provider_customer_id))
+      (p_provider='paystack' and (
+        (p_provider_subscription_id is not null and c.provider_subscription_id=p_provider_subscription_id)
+        or (p_provider_subscription_id is null and p_provider_plan_id is not null
+          and c.provider_plan_id=p_provider_plan_id
+          and (p_provider_customer_id is null or c.provider_customer_id is null or c.provider_customer_id=p_provider_customer_id))
+      ))
       or (p_provider='flutterwave' and p_provider_customer_email is not null
         and lower(c.provider_customer_email)=lower(p_provider_customer_email))
     );
@@ -680,9 +711,9 @@ begin
   return jsonb_build_object('processed',true,'duplicate',false,'subscription_id',v_subscription.id);
 end;
 $function$;
-revoke all on function public.process_commerce_recurring_subscription_failure_v1(text,text,text,text,text,text,text,text)
+revoke all on function public.process_commerce_recurring_subscription_failure_v1(text,text,text,text,text,text,text,text,text)
   from public,anon,authenticated;
-grant execute on function public.process_commerce_recurring_subscription_failure_v1(text,text,text,text,text,text,text,text)
+grant execute on function public.process_commerce_recurring_subscription_failure_v1(text,text,text,text,text,text,text,text,text)
   to service_role;
 
 create or replace function public.get_commerce_subscription_provider_contract(p_workspace_id uuid)
