@@ -104,11 +104,14 @@ async function createProviderRecurringPlan(input: {
     const providerPlanId = provider === 'paystack'
       ? String(payload.plan_code ?? '')
       : String(payload.id ?? '');
+    const providerPlanIdValid = provider === 'paystack'
+      ? /^PLN_[A-Za-z0-9_-]+$/.test(providerPlanId)
+      : /^\d+$/.test(providerPlanId);
     const amountMatches = provider === 'paystack'
       ? Number(payload.amount) === amountMinor
       : Math.round(Number(payload.amount) * 100) === amountMinor;
     const currencyMatches = String(payload.currency ?? currency).toUpperCase() === currency;
-    if (!accepted || !providerPlanId || providerPlanId.length > 180 || !amountMatches || !currencyMatches) {
+    if (!accepted || !providerPlanIdValid || providerPlanId.length > 180 || !amountMatches || !currencyMatches) {
       await admin.rpc('fail_commerce_subscription_provider_plan', {
         p_row_id: reservation.row_id,
         p_reservation_token: reservation.reservation_token,
