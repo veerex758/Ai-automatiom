@@ -379,16 +379,17 @@ begin
 
   if not found then return false; end if;
   v_status:=case
-    when p_event_type in ('subscription.not_renew','subscription.disable','subscription.cancelled','subscription.cancel') then 'cancel_at_period_end'
+    when p_event_type='subscription.not_renew' then 'cancel_at_period_end'
+    when p_event_type in ('subscription.disable','subscription.cancelled','subscription.cancel') then 'cancelled'
     else v_contract.status end;
 
   update public.commerce_subscription_provider_contracts
   set status=v_status,
-      next_payment_at=case when v_status='cancel_at_period_end' then null else coalesce(p_next_payment_at,next_payment_at) end,
+      next_payment_at=case when v_status in ('cancel_at_period_end','cancelled') then null else coalesce(p_next_payment_at,next_payment_at) end,
       last_provider_event_id=p_event_id,last_provider_event_at=now(),updated_at=now()
   where id=v_contract.id;
 
-  if v_status='cancel_at_period_end' then
+  if v_status in ('cancel_at_period_end','cancelled') then
     update public.commerce_subscriptions
     set cancel_at_period_end=true,updated_at=now()
     where id=v_contract.subscription_id and status in ('active','past_due');
