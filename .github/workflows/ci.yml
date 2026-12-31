@@ -8,7 +8,7 @@ on:
     branches: [main, feat/commerce-foundation]
   pull_request:
 permissions:
-  contents: write
+  contents: read
 jobs:
   verify:
     runs-on: ubuntu-24.04
@@ -27,27 +27,8 @@ jobs:
         with:
           node-version: 22
       - run: npm ci --no-audit
-      - name: Apply compatible dependency security updates (audit experiment)
-        run: |
-          npm audit fix --package-lock-only --ignore-scripts
-          npm ci --no-audit
-          npm audit --audit-level=high
-          if [[ "${GITHUB_EVENT_NAME}" == "pull_request" && "${GITHUB_HEAD_REF}" == "security/gitleaks-redacted-metadata-audit" ]]; then
-            git config user.name "github-actions[bot]"
-            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-            git add package-lock.json
-            if ! git diff --cached --quiet; then
-              git commit -m "security(deps): commit audited transitive dependency fixes"
-              git push origin "HEAD:${GITHUB_HEAD_REF}"
-            fi
-          fi
-      - name: Preserve audited package lock for review
-        if: success()
-        uses: actions/upload-artifact@v7
-        with:
-          name: commerce-updated-package-lock
-          path: package-lock.json
-          retention-days: 1
+      - name: Audit locked dependencies for high and critical advisories
+        run: npm audit --audit-level=high
       - uses: denoland/setup-deno@v2
         with:
           deno-version: v2.x
