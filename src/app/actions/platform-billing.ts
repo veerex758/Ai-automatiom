@@ -367,9 +367,6 @@ export async function cancelSubscriptionRenewalAction() {
     redirect('/billing?error=provider_environment_mismatch');
   }
   const provider = contract.provider as Provider;
-  if (contract.status === 'past_due' && provider !== 'paystack') {
-    redirect('/billing?error=provider_retries_in_progress');
-  }
   const secret = getConfiguredPaymentProviderSecret(provider);
   if (!secret) redirect('/billing?error=provider_unconfigured');
 
@@ -472,6 +469,9 @@ export async function reactivateSubscriptionRenewalAction() {
   }
 
   const provider = contract.provider as Provider;
+  if (contract.status === 'past_due' && provider !== 'paystack') {
+    redirect('/billing?error=provider_retries_in_progress');
+  }
   const secret = getConfiguredPaymentProviderSecret(provider);
   if (!secret) redirect('/billing?error=provider_unconfigured');
   let providerReactivated = false;
