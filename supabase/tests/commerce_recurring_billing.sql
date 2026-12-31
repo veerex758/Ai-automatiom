@@ -134,19 +134,8 @@ begin
     and provider_transaction_id='TRX_CI_RECURRING_001';
   if v_attempt_count<>1 then raise exception 'Verified recurring payment attempt was not persisted'; end if;
 
-  select count(*) into v_journal_count
-  from public.commerce_platform_journal_entries
-  where source_type='subscription_payment' and source_id=v_attempt;
-  if v_journal_count<>1 then raise exception 'Recurring renewal did not create exactly one accounting journal'; end if;
-
-  select coalesce(sum(l.debit_minor),0)::bigint,coalesce(sum(l.credit_minor),0)::bigint
-  into v_debits,v_credits
-  from public.commerce_platform_journal_lines l
-  join public.commerce_platform_journal_entries e on e.id=l.journal_entry_id
-  where e.source_type='subscription_payment' and e.source_id=v_attempt;
-  if v_debits<>750000 or v_credits<>750000 then
-    raise exception 'Recurring renewal journal is not balanced: debit %, credit %',v_debits,v_credits;
-  end if;
+  -- Company-wide journal tables are intentionally not directly readable by
+  -- service_role. Their accounting evidence is checked below as the migration owner.
 
   select status,grace_ends_at into v_state,v_grace_end
   from public.commerce_subscriptions where id=v_subscription;
@@ -189,10 +178,8 @@ begin
   where subscription_id=v_subscription and period_start=current_date;
   select count(*) into v_attempt_count from public.commerce_subscription_payment_attempts
   where subscription_id=v_subscription and provider_transaction_id='TRX_CI_RECURRING_001';
-  select count(*) into v_journal_count from public.commerce_platform_journal_entries
-  where source_type='subscription_payment' and source_id=v_attempt;
-  if v_invoice_count<>1 or v_attempt_count<>1 or v_journal_count<>1 then
-    raise exception 'Recurring webhook replay duplicated invoice, payment attempt or journal';
+  if v_invoice_count<>1 or v_attempt_count<>1 then
+    raise exception 'Recurring webhook replay duplicated invoice or payment attempt';
   end if;
 
   perform public.enqueue_commerce_subscription_webhook(
@@ -260,6 +247,34 @@ end;
 $test$;
 
 reset role;
+
+-- Inspect service-only company journal and deferred-revenue tables as the
+-- migration owner. Do not widen table grants for service-role test visibility.
+do $accounting_assertion$
+declare
+  v_attempt uuid;
+  v_journal_count integer;
+  v_debits bigint;
+  v_credits bigint;
+begin
+  select id into v_attempt from public.commerce_subscription_payment_attempts
+  where provider='paystack' and provider_transaction_id='TRX_CI_RECURRING_001';
+  if v_attempt is null then raise exception 'Recurring payment attempt is unavailable for accounting assertions'; end if;
+
+  select count(*) into v_journal_count from public.commerce_platform_journal_entries
+  where source_type='subscription_payment' and source_id=v_attempt;
+  if v_journal_count<>1 then raise exception 'Recurring renewal did not create exactly one accounting journal'; end if;
+
+  select coalesce(sum(l.debit_minor),0)::bigint,coalesce(sum(l.credit_minor),0)::bigint
+  into v_debits,v_credits
+  from public.commerce_platform_journal_lines l
+  join public.commerce_platform_journal_entries e on e.id=l.journal_entry_id
+  where e.source_type='subscription_payment' and e.source_id=v_attempt;
+  if v_debits<>750000 or v_credits<>750000 then
+    raise exception 'Recurring renewal journal is not balanced: debit %, credit %',v_debits,v_credits;
+  end if;
+end;
+$accounting_assertion$;
 
 -- Inspect the service-only deferred-revenue schedule as the migration owner,
 -- not as service_role. The production table remains service-only; the test does
