@@ -812,7 +812,8 @@ begin
   end if;
   select * into v_subscription from public.commerce_subscriptions
   where workspace_id=p_workspace_id and status in ('active','past_due')
-    and current_period_end>=current_date and cancel_at_period_end=true
+    and current_period_end>=current_date
+    and (cancel_at_period_end=true or status='past_due')
   for update;
   if not found then raise exception 'There is no cancellable active subscription' using errcode='23514'; end if;
   update public.commerce_subscriptions set cancel_at_period_end=false,updated_at=now()
@@ -821,7 +822,7 @@ begin
     status=case when v_subscription.status='past_due' then 'past_due' else 'active' end,
     next_payment_at=p_next_payment_at,
     updated_at=now()
-  where subscription_id=v_subscription.id and status in ('cancel_at_period_end','cancelled');
+  where subscription_id=v_subscription.id and status in ('cancel_at_period_end','cancelled','past_due');
   insert into public.commerce_financial_audit_events(workspace_id,actor_user_id,action,entity_type,entity_id,metadata)
   values(p_workspace_id,v_actor,'subscription.renewal_reactivated','subscription',v_subscription.id,
     jsonb_build_object('period_end',v_subscription.current_period_end));
