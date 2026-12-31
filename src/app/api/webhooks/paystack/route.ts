@@ -148,9 +148,13 @@ export async function POST(request: Request) {
     : null;
   if (!paymentStatus) return NextResponse.json({ received: true, ignored: true });
 
-  const transactionId = nonEmpty(data.id) ?? nonEmpty(data.invoice_code) ?? subscriptionId ?? eventId;
-  const reference = nonEmpty(data.reference) ?? nonEmpty(data.invoice_code) ?? subscriptionId;
-  if (!transactionId || !reference) return NextResponse.json({ error: 'Payment event was incomplete.' }, { status: 400 });
+  const transactionId = nonEmpty(data.id) ?? nonEmpty(data.invoice_code);
+  // Keep a provider-issued reference only. Subscription IDs and webhook event IDs
+  // are not payment references and cannot be used to verify a charge transaction.
+  const reference = nonEmpty(data.reference) ?? nonEmpty(data.invoice_code);
+  if (!transactionId || !reference) {
+    return NextResponse.json({ error: 'Payment event is missing its provider transaction reference.' }, { status: 400 });
+  }
 
   try {
     await enqueueCommerceSubscriptionWebhook({
