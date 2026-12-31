@@ -1,19 +1,41 @@
 # Commerce payment and fulfilment worker
 
-This is an isolated Commerce deployment prerequisite. Production Commerce uses
-`ooflgfianrnbgtrnispu`. Preview must use a separate, isolated Supabase project
-with branch-specific credentials. Never use the ProofPort-shared
-`supabase-bistre-mirror` or any Aivanta project.
+This worker is deployed only to the isolated Commerce rehearsal/Preview project
+`jrfypotibqlloknhycsi`. Production Commerce remains the separate project
+`ooflgfianrnbgtrnispu` and is not changed by this runbook. Never use the
+ProofPort-shared `supabase-bistre-mirror` or any Aivanta project.
 
-**Preview deployment is currently blocked.** The Vercel project's default Preview
-Supabase URL/secret configuration points to the active Commerce database
-(`ooflgfianrnbgtrnispu`), and the recurring-billing feature branch does not yet
-have a complete branch-specific override. The rehearsal project
-(`jrfypotibqlloknhycsi`) currently has migration-history/schema drift, no deployed
-payment worker, and no `pg_cron`/`pg_net` extensions. Do not deploy this branch
-until that rehearsal database is reconciled, the recurring-billing migration is
-applied there, and the branch-specific Vercel credentials are verified. Never let
-Preview inherit Production's database URL or service key.
+## Verified Preview state — 2026-12-31
+
+- Rehearsal Supabase is `ACTIVE_HEALTHY`; the recurring-billing, financial-model,
+  scheduler-extension and queue-repair SQL are recorded in its migration history.
+- The current feature branch has 105 SQL migration files. The rehearsal ledger has
+  117 records. See
+  `docs/commerce/preview-migration-reconciliation-2026-12-31.csv` for the
+  one-to-one mapping: 41 exact version/name matches, 61 timestamp/name aliases,
+  three superseded legacy files, and 15 rehearsal-only records. The three
+  superseded cashier/staff/multi-workspace migrations must not be replayed or
+  fabricated into migration history.
+- Branch-scoped Vercel Preview variables point to the rehearsal URL, publishable
+  key and project reference; payment environment is `sandbox`. The branch-scoped
+  worker flag is `false`. `COMMERCE_SUPABASE_SECRET_KEY` is an intentional
+  fail-closed placeholder and must be replaced with a server-only secret key
+  generated for this rehearsal project. Never copy the Production key.
+- The `commerce-payment-webhook-worker` Edge Function is deployed and active
+  (version 2, JWT verification disabled). It authenticates requests using the
+  existing high-entropy Vault header secret.
+- `pg_cron`, `pg_net` and `pgmq` are installed; both payment queues exist.
+  One worker cron job is configured for every minute but deliberately inactive.
+- Vault currently contains the rehearsal project URL, publishable API key and
+  worker header secret. The Paystack and Flutterwave sandbox API secrets are not
+  yet present in Vault, so the worker schedule must remain inactive and
+  `COMMERCE_PAYMENT_WORKER_ENABLED` must remain `false`.
+- One old Paystack `charge.success` event remains unprocessed in the webhook
+  event ledger, but no queue message is currently visible for it. Review that
+  event before activating the worker.
+
+Do not point Preview at Production, replay superseded role migrations, or enable
+payment retries merely because the Edge Function has been deployed.
 
 ## What runs where
 
@@ -37,12 +59,12 @@ testing.
 
 | Variable | Preview value |
 | --- | --- |
-| `COMMERCE_SUPABASE_SECRET_KEY` | Secret key for the dedicated Commerce Supabase project |
+| `COMMERCE_SUPABASE_SECRET_KEY` | Server-only secret key generated for rehearsal project `jrfypotibqlloknhycsi`; scope it to Preview and this feature branch only. Current value is a fail-closed placeholder. |
 | `COMMERCE_PAYMENT_ENVIRONMENT` | `sandbox` |
-| `PAYSTACK_SECRET_KEY` | Paystack test secret key |
-| `PAYSTACK_WEBHOOK_SECRETS` | One `whsec_...` signing secret copied from Paystack Test Mode; no `whk_...` ID is required. During rotation, use a JSON array of current and previous `whsec_...` secrets. |
-| `FLUTTERWAVE_SECRET_KEY` | Flutterwave test secret key |
-| `FLUTTERWAVE_WEBHOOK_SECRET_HASH` | Flutterwave sandbox webhook verification hash |
+| `PAYSTACK_SECRET_KEY` | Paystack test secret key; set as a branch-scoped Preview variable after verifying Test Mode. |
+| `PAYSTACK_WEBHOOK_SECRETS` | One `whsec_...` signing secret copied from Paystack Test Mode; no `whk_...` ID is required. Set branch-scoped; during rotation use a JSON array of current and previous secrets. |
+| `FLUTTERWAVE_SECRET_KEY` | Flutterwave test secret key; set as a branch-scoped Preview variable. |
+| `FLUTTERWAVE_WEBHOOK_SECRET_HASH` | Flutterwave sandbox webhook verification hash; set as a branch-scoped Preview variable. |
 | `SHIPBUBBLE_API_KEY` | Shipbubble sandbox API key |
 | `NEXT_PUBLIC_SITE_URL` | The verified Commerce Preview origin |
 | `NEXT_PUBLIC_COMMERCE_SUPABASE_URL` | Isolated Preview Supabase URL (not Production) |
@@ -69,11 +91,11 @@ actual sandbox credentials; placeholders below are instructions, not literal val
 
 | Vault name | Secret value |
 | --- | --- |
-| `commerce_project_url` | `https://ooflgfianrnbgtrnispu.supabase.co` |
+| `commerce_project_url` | `https://jrfypotibqlloknhycsi.supabase.co` |
 | `commerce_worker_api_key` | Commerce project's publishable API key (only for the PostgREST/functions `apikey` header) |
 | `commerce_worker_header_secret` | A newly generated, high-entropy random value |
-| `commerce_paystack_preview_secret` | Paystack test secret key |
-| `commerce_flutterwave_preview_secret` | Flutterwave test secret key |
+| `commerce_paystack_preview_secret` | Paystack test secret key (**not yet installed**; required before activation) |
+| `commerce_flutterwave_preview_secret` | Flutterwave test secret key (**not yet installed**; required before activation) |
 | `commerce_shipbubble_api_key` | Shipbubble sandbox API key |
 
 For an explicitly approved live-payment release, add separate
@@ -91,8 +113,9 @@ unused Edge Function secret with a similar name.
 
 ## Deploy the worker
 
-After all Preview-only Vault entries are present and verified in the dedicated
-Commerce project:
+The function has already been deployed to rehearsal. Deploy it again only after
+changing its source. Before activating the worker, add and verify both provider
+sandbox API keys in Vault and finish the branch-scoped Vercel secret configuration.
 
 ```sh
 supabase functions deploy commerce-payment-webhook-worker --project-ref <PREVIEW_SUPABASE_PROJECT_REF>
@@ -117,21 +140,12 @@ select vault.create_secret('<PAYSTACK_TEST_SECRET_KEY>', 'commerce_paystack_prev
 select vault.create_secret('<FLUTTERWAVE_TEST_SECRET_KEY>', 'commerce_flutterwave_preview_secret');
 select vault.create_secret('<SHIPBUBBLE_SANDBOX_API_KEY>', 'commerce_shipbubble_api_key');
 
-select cron.schedule(
-  'commerce-payment-webhook-worker',
-  '* * * * *',
-  $$
-    select net.http_post(
-      url := (select decrypted_secret from vault.decrypted_secrets where name = 'commerce_project_url')
-        || '/functions/v1/commerce-payment-webhook-worker',
-      headers := jsonb_build_object(
-        'Content-Type', 'application/json',
-        'apikey', (select decrypted_secret from vault.decrypted_secrets where name = 'commerce_worker_api_key'),
-        'x-worker-secret', (select decrypted_secret from vault.decrypted_secrets where name = 'commerce_worker_header_secret')
-      ),
-      body := '{}'::jsonb
-    );
-  $$
+-- The rehearsal currently has this job configured as active=false.
+-- After credentials and acceptance pass, activate the existing job rather than
+-- creating a second schedule:
+select cron.alter_job(
+  (select jobid from cron.job where jobname='commerce-payment-webhook-worker'),
+  active := true
 );
 ```
 
