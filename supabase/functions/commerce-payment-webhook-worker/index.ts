@@ -384,6 +384,29 @@ async function activateInitialRecurringContract(
   });
 }
 
+
+async function reconcileProcessedInitialSubscription(event: WebhookEvent) {
+  if (event.payment_status !== "succeeded" || !/^commerce_sub_[0-9a-f]{32}$/.test(event.reference)) return;
+  const query = new URLSearchParams({
+    provider: "eq." + event.provider,
+    provider_reference: "eq." + event.reference,
+    status: "eq.succeeded",
+    select: "id,provider_environment",
+    limit: "2"
+  });
+  const attempts = await api("commerce_subscription_payment_attempts?" + query.toString()) as Array<{
+    id: string;
+    provider_environment: "sandbox" | "production" | "unknown";
+  }>;
+  if (attempts.length === 0) return;
+  if (attempts.length !== 1) throw new Error("Processed initial checkout maps to multiple subscription payment attempts.");
+  const environment = attempts[0].provider_environment;
+  if (environment !== "sandbox" && environment !== "production") {
+    throw new Error("Processed initial checkout has an invalid provider environment.");
+  }
+  await activateInitialRecurringContract(event, attempts[0].id, environment);
+}
+
 async function archive(messageId: number) {
   await rpc<boolean>("archive_commerce_payment_webhook_job", { p_message_id: messageId });
 }
@@ -412,6 +435,9 @@ async function processMessage(message: QueueMessage) {
       return "archived_missing_event";
     }
     if (event.processed_at) {
+      // The payment and journal may have committed just before a worker restart.
+      // Reconcile the provider contract link idempotently before acknowledging.
+      await reconcileProcessedInitialSubscription(event);
       await archive(message.message_id);
       return "archived_processed";
     }
