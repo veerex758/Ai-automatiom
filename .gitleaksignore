@@ -5,7 +5,7 @@
 8fb88467935cf5af9da3f94d713419cc9f969f4a:src/lib/commerce-ai-redaction.test.ts:stripe-access-token:7
 8fb88467935cf5af9da3f94d713419cc9f969f4a:src/lib/commerce-ai-redaction.test.ts:stripe-access-token:28
 35e58147b9893ec9f7a89b3ff9424e92cec897b6:src/lib/commerce-agent.test.ts:stripe-access-token:11
-35e58147b9893ec9f7a89b3ff9424e92cec897b6:src/lib/commerce-agent.test.ts:14
+35e58147b9893ec9f7a89b3ff9424e92cec897b6:src/lib/commerce-agent.test.ts:stripe-access-token:14
 # Synthetic idempotency value and documentation prose false positives:
 eab6ada97c256c19b0ac68f81b2b9c98afffecc8:supabase/tests/commerce_returns_refunds.sql:generic-api-key:144
 bbe9f1ff1c7ec74ddc468019fce5f7299a0277f1:docs/commerce/stage-status.md:generic-api-key:30
