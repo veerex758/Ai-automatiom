@@ -461,6 +461,83 @@ export async function manageSubscriptionPaymentMethodAction() {
   redirect(manageUrl);
 }
 
+export async function reactivateSubscriptionRenewalAction() {
+  const { supabase, workspace, role } = await getMerchantContext();
+  if (!ownerOrAdmin(role)) redirect('/billing?error=permission');
+
+  let contract: Record<string, unknown> | null;
+  try {
+    contract = await getProviderContractForAction(supabase, workspace.id);
+  } catch {
+    redirect('/billing?error=subscription_status_unavailable');
+  }
+  if (!contract || typeof contract.provider !== 'string'
+    || typeof contract.provider_environment !== 'string'
+    || typeof contract.provider_subscription_id !== 'string'
+    || !contract.provider_subscription_id
+    || !['cancel_at_period_end', 'cancelled'].includes(String(contract.status))) {
+    redirect('/billing?error=subscription_reactivation_unavailable');
+  }
+  if (contract.provider_environment !== process.env.COMMERCE_PAYMENT_ENVIRONMENT) {
+    redirect('/billing?error=provider_environment_mismatch');
+  }
+
+  const provider = contract.provider as Provider;
+  const secret = getConfiguredPaymentProviderSecret(provider);
+  if (!secret) redirect('/billing?error=provider_unconfigured');
+  let providerReactivated = false;
+
+  try {
+    if (provider === 'paystack') {
+      const lookup = await fetch('https://api.paystack.co/subscription/' + encodeURIComponent(contract.provider_subscription_id), {
+        headers: { Authorization: 'Bearer ' + secret },
+        cache: 'no-store',
+        redirect: 'error',
+        signal: AbortSignal.timeout(12000)
+      });
+      const lookupResult: unknown = await lookup.json();
+      const lookupData = isRecord(lookupResult) && isRecord(lookupResult.data) ? lookupResult.data : {};
+      const token = typeof lookupData.email_token === 'string' ? lookupData.email_token : '';
+      if (lookup.ok && isRecord(lookupResult) && lookupResult.status === true && token) {
+        const response = await fetch('https://api.paystack.co/subscription/enable', {
+          method: 'POST',
+          headers: { Authorization: 'Bearer ' + secret, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ code: contract.provider_subscription_id, token }),
+          cache: 'no-store',
+          redirect: 'error',
+          signal: AbortSignal.timeout(12000)
+        });
+        const result: unknown = await response.json();
+        providerReactivated = response.ok && isRecord(result) && result.status === true;
+      }
+    } else {
+      const response = await fetch(
+        'https://api.flutterwave.com/v3/subscriptions/' + encodeURIComponent(contract.provider_subscription_id) + '/activate',
+        {
+          method: 'PUT',
+          headers: { Authorization: 'Bearer ' + secret },
+          cache: 'no-store',
+          redirect: 'error',
+          signal: AbortSignal.timeout(12000)
+        }
+      );
+      const result: unknown = await response.json();
+      providerReactivated = response.ok && isRecord(result) && result.status === 'success';
+    }
+  } catch {
+    providerReactivated = false;
+  }
+
+  if (!providerReactivated) redirect('/billing?error=provider_reactivation_failed');
+  const { error } = await supabase.rpc('reactivate_commerce_subscription_renewal', {
+    p_workspace_id: workspace.id
+  });
+  if (error) redirect('/billing?error=reactivation_sync');
+  revalidatePath('/billing');
+  revalidatePath('/dashboard');
+  redirect('/billing?renewal_reactivated=1');
+}
+
 export async function acknowledgeSubscriptionPaymentReturnAction(formData: FormData) {
   // A browser return is informational only. The payment worker and provider API
   // verification, not the redirect query string, determine the subscription state.
