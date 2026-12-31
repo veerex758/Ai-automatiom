@@ -877,7 +877,7 @@ begin
     workspace_id,actor_user_id,action,entity_type,entity_id,metadata
   ) values(
     p_workspace_id,v_actor,'subscription.new_checkout_prepared','subscription',v_subscription.id,
-    jsonb_build_object('previous_paid_period_end',v_subscription.cancelled_at)
+    jsonb_build_object('previous_subscription_cancelled_at',v_subscription.cancelled_at)
   );
   return true;
 end;
