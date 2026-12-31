@@ -284,6 +284,15 @@ declare
   v_cancelled boolean;
   v_reactivated boolean;
 begin
+  -- Paystack recovery after a failed recurring charge does not require a scheduled cancellation.
+  v_reactivated:=public.reactivate_commerce_subscription_renewal(v_workspace,v_next_payment);
+  if v_reactivated is not true then raise exception 'Workspace owner could not restore a failed Paystack renewal mandate'; end if;
+  v_contract:=public.get_commerce_subscription_provider_contract(v_workspace);
+  if v_contract->>'status'<>'past_due'
+    or (v_contract->>'next_payment_at')::timestamptz<>v_next_payment then
+    raise exception 'Paystack mandate recovery changed paid access before a verified renewal';
+  end if;
+
   v_cancelled:=public.cancel_commerce_subscription_renewal(v_workspace);
   if v_cancelled is not true then raise exception 'Workspace owner could not cancel recurring renewal'; end if;
 
