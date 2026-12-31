@@ -4,8 +4,18 @@
 -- under "extensions"; pg_cron creates the "cron" schema.
 create schema if not exists extensions;
 
-create extension if not exists pg_cron with schema pg_catalog;
-create extension if not exists pg_net with schema extensions;
+-- Earlier Commerce migrations install these extensions on a clean database.
+-- Rehearsal may have their ledger entries without the extension runtime installed.
+do $install$
+begin
+  if not exists (select 1 from pg_extension where extname='pg_cron') then
+    execute 'create extension pg_cron with schema pg_catalog';
+  end if;
+  if not exists (select 1 from pg_extension where extname='pg_net') then
+    execute 'create extension pg_net with schema extensions';
+  end if;
+end;
+$install$;
 
 grant usage on schema cron to postgres;
 grant all privileges on all tables in schema cron to postgres;
