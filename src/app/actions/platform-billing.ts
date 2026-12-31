@@ -213,19 +213,30 @@ export async function startSubscriptionCheckoutAction(formData: FormData) {
   }
 
   let recurringPlanId: string | null = null;
-  if (existingContract && ['active', 'past_due', 'pending'].includes(String(existingContract.status))) {
+  const isPaystackRecovery = existingContract?.provider === 'paystack'
+    && existingContract.status === 'past_due';
+  if (existingContract) {
     if (existingContract.provider !== provider) redirect('/billing?error=provider_change_requires_cancellation');
-    const { data: currentSubscription } = await supabase.from('commerce_subscriptions')
-      .select('plan_code,billing_interval')
-      .eq('workspace_id', workspace.id)
-      .maybeSingle();
-    if (!currentSubscription
-      || currentSubscription.plan_code !== plan
-      || currentSubscription.billing_interval !== interval) {
-      redirect('/billing?error=plan_change_requires_cancellation');
+    if (existingContract.status === 'active') redirect('/billing?error=subscription_already_active');
+    if (existingContract.status === 'pending') redirect('/billing?error=subscription_setup_pending');
+    if (existingContract.status === 'cancel_at_period_end') redirect('/billing?error=subscription_cancel_scheduled');
+    if (existingContract.status === 'past_due') {
+      if (provider === 'flutterwave') redirect('/billing?error=provider_retries_in_progress');
+      if (!isPaystackRecovery || !existingContract.provider_subscription_id) {
+        redirect('/billing?error=subscription_recovery_unavailable');
+      }
+      const { data: currentSubscription } = await supabase.from('commerce_subscriptions')
+        .select('plan_code,billing_interval')
+        .eq('workspace_id', workspace.id)
+        .maybeSingle();
+      if (!currentSubscription
+        || currentSubscription.plan_code !== plan
+        || currentSubscription.billing_interval !== interval) {
+        redirect('/billing?error=plan_change_requires_cancellation');
+      }
+      // Paystack does not retry a failed recurring invoice. A one-time recovery
+      // charge will be verified before the existing provider subscription is re-enabled.
     }
-    // Recover a missed payment against the existing provider contract with a
-    // one-time charge. Never attach a second recurring plan to the same workspace.
   } else {
     const { data: planRow, error: planError } = await supabase.from('commerce_subscription_plans')
       .select('currency,monthly_price_minor,annual_price_minor')
@@ -272,10 +283,12 @@ export async function startSubscriptionCheckoutAction(formData: FormData) {
     redirect('/billing?error=checkout_create');
   }
 
-  if (recurringPlanId) {
+  const contractPlanId = recurringPlanId
+    ?? (isPaystackRecovery && existingContract ? String(existingContract.provider_plan_id) : null);
+  if (contractPlanId) {
     const { error: attachError } = await admin.rpc('attach_commerce_subscription_provider_plan_to_attempt', {
       p_payment_attempt_id: attemptId,
-      p_provider_plan_id: recurringPlanId,
+      p_provider_plan_id: contractPlanId,
       p_billing_email: user.email.toLowerCase()
     });
     if (attachError) {
