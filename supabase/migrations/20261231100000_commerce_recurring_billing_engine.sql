@@ -63,17 +63,6 @@ create index if not exists commerce_subscription_provider_contracts_due_idx
   on public.commerce_subscription_provider_contracts(status,next_payment_at)
   where status in ('active','past_due');
 
--- Flutterwave identifies recurring charge webhooks by customer email. Its public
--- recurring-charge webhook example does not carry a plan/subscription identifier.
--- Do not guess between tenants: allow only one live Flutterwave recurring contract
--- per billing email and environment. The provider subscription ID is still stored
--- whenever the provider returns it.
-create unique index if not exists commerce_flutterwave_one_live_contract_per_email
-  on public.commerce_subscription_provider_contracts(
-    provider_environment,lower(provider_customer_email)
-  )
-  where provider='flutterwave' and status in ('pending','active','past_due','cancel_at_period_end');
-
 alter table public.commerce_subscription_provider_plans enable row level security;
 alter table public.commerce_subscription_provider_contracts enable row level security;
 revoke all on public.commerce_subscription_provider_plans,
