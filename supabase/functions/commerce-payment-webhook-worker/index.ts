@@ -337,8 +337,8 @@ async function processMessage(message: QueueMessage) {
       return "archived_processed";
     }
 
-    // Subscription attempts live in their own table. Route these first so the
-    // generic order-payment RPC cannot mark a valid subscription event as unmatched.
+    // Explicit subscription checkout attempts are reconciled before provider-managed
+    // recurring charges. This ensures the first payment activates the provider contract.
     const subscriptionExpected = await getExpectedSubscriptionPayment(event);
     if (subscriptionExpected) {
       const verified = await verifyTransaction(event, subscriptionExpected);
@@ -358,23 +358,107 @@ async function processMessage(message: QueueMessage) {
       const updated = await getEvent(eventRowId);
       if (!updated?.processed_at) throw new Error("Subscription payment event was not marked processed.");
       if (!processed) {
-        // The SQL processor deliberately consumes a permanently mismatched or
-        // no-longer-valid event. Do not retry an event already marked terminal.
         await archive(message.message_id);
         return "subscription_rejected";
       }
 
       const attemptQuery = new URLSearchParams({
-        id: `eq.${subscriptionExpected.id}`,
+        id: "eq." + subscriptionExpected.id,
         select: "status,reconciliation_status",
         limit: "1"
       });
-      const attemptRows = await api(`commerce_subscription_payment_attempts?${attemptQuery.toString()}`) as Array<{status:string;reconciliation_status:string}>;
+      const attemptRows = await api("commerce_subscription_payment_attempts?" + attemptQuery.toString()) as Array<{status:string;reconciliation_status:string}>;
       if (attemptRows[0]?.status !== event.payment_status || attemptRows[0]?.reconciliation_status !== "resolved") {
         throw new Error("Verified subscription payment did not reach its expected terminal state.");
       }
+
+      if (event.payment_status === "succeeded") {
+        const environment = metadataString(event, "provider_environment");
+        if (metadataString(event, "provider_plan_id")) {
+          if (environment !== "sandbox" && environment !== "production") {
+            throw new Error("Initial recurring payment has no valid provider environment.");
+          }
+          await activateInitialRecurringContract(event, subscriptionExpected.id, environment);
+        }
+      }
       await archive(message.message_id);
       return "subscription_processed";
+    }
+
+    // Paystack's invoice.payment_failed webhook is a signed subscription event,
+    // not a successful charge. Paystack does not retry that debit; it requires a
+    // separate recovery payment. Other failed charge events are verified directly.
+    const isPaystackInvoiceFailure = event.provider === "paystack"
+      && event.event_type === "invoice.payment_failed";
+    const recurringContract = event.provider === "paystack"
+      ? await findPaystackRecurringContract(event)
+      : await findFlutterwaveRecurringContract(event);
+
+    if (recurringContract) {
+      if (event.payment_status === "failed") {
+        if (!isPaystackInvoiceFailure) {
+          const verifiedFailure = await verifyByReference({
+            payment_attempt_id: recurringContract.id,
+            provider: recurringContract.provider,
+            provider_reference: event.reference,
+            amount_minor: recurringContract.amount_minor,
+            currency: recurringContract.currency,
+            reconciliation_attempts: 0,
+            provider_environment: recurringContract.provider_environment
+          });
+          if (verifiedFailure.status !== "failed"
+            || verifiedFailure.transactionId !== event.transaction_id) {
+            throw new Error("Recurring provider failure could not be verified against its transaction.");
+          }
+        }
+        await rpc("process_commerce_recurring_subscription_failure_v1", {
+          p_provider: recurringContract.provider,
+          p_provider_environment: recurringContract.provider_environment,
+          p_event_id: event.event_id,
+          p_payload_sha256: event.payload_sha256,
+          p_provider_plan_id: metadataString(event, "provider_plan_id"),
+          p_provider_customer_id: metadataString(event, "provider_customer_id"),
+          p_provider_customer_email: recurringContract.provider_customer_email,
+          p_error_code: isPaystackInvoiceFailure ? "provider_invoice_payment_failed" : "provider_recurring_charge_failed"
+        });
+        await archive(message.message_id);
+        return "recurring_subscription_payment_failed";
+      }
+
+      const verifiedRenewal = await verifyByReference({
+        payment_attempt_id: recurringContract.id,
+        provider: recurringContract.provider,
+        provider_reference: event.reference,
+        amount_minor: recurringContract.amount_minor,
+        currency: recurringContract.currency,
+        reconciliation_attempts: 0,
+        provider_environment: recurringContract.provider_environment
+      });
+      if (verifiedRenewal.status !== "succeeded"
+        || verifiedRenewal.transactionId !== event.transaction_id) {
+        throw new Error("Recurring provider charge did not pass transaction, amount and currency verification.");
+      }
+
+      const paidAtText = metadataString(event, "paid_at");
+      const paidAtDate = paidAtText ? new Date(paidAtText) : new Date();
+      const paidAt = Number.isFinite(paidAtDate.getTime()) ? paidAtDate.toISOString() : new Date().toISOString();
+      const result = await rpc<{processed:boolean;duplicate?:boolean}>("process_commerce_recurring_subscription_charge_v1", {
+        p_provider: recurringContract.provider,
+        p_provider_environment: recurringContract.provider_environment,
+        p_event_id: event.event_id,
+        p_payload_sha256: event.payload_sha256,
+        p_provider_plan_id: metadataString(event, "provider_plan_id") ?? recurringContract.provider_plan_id,
+        p_provider_customer_id: metadataString(event, "provider_customer_id") ?? recurringContract.provider_customer_id,
+        p_provider_customer_email: recurringContract.provider_customer_email,
+        p_reference: event.reference,
+        p_transaction_id: event.transaction_id,
+        p_amount_minor: verifiedRenewal.amountMinor,
+        p_currency: verifiedRenewal.currency,
+        p_paid_at: paidAt
+      });
+      if (!result?.processed) throw new Error("Recurring subscription charge did not reach a committed state.");
+      await archive(message.message_id);
+      return result.duplicate ? "recurring_subscription_duplicate" : "recurring_subscription_renewed";
     }
 
     const expected = await getExpectedPayment(event);
