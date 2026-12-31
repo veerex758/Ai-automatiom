@@ -141,15 +141,25 @@ async function createProviderRecurringPlan(input: {
 
 async function providerContractForWorkspace(workspaceId: string) {
   const admin = createCommerceAdminClient();
-  const { data, error } = await admin.from('commerce_subscription_provider_contracts')
+  const live = await admin.from('commerce_subscription_provider_contracts')
     .select('id,provider,provider_environment,provider_plan_id,provider_subscription_id,status,amount_minor,currency')
     .eq('workspace_id', workspaceId)
-    .in('status', ['pending', 'active', 'past_due', 'cancel_at_period_end', 'cancelled'])
+    .in('status', ['pending', 'active', 'past_due', 'cancel_at_period_end'])
     .order('updated_at', { ascending: false })
     .limit(1)
     .maybeSingle();
-  if (error) throw new Error('Subscription provider contract could not be read.');
-  return data;
+  if (live.error) throw new Error('Subscription provider contract could not be read.');
+  if (live.data) return live.data;
+
+  const cancelled = await admin.from('commerce_subscription_provider_contracts')
+    .select('id,provider,provider_environment,provider_plan_id,provider_subscription_id,status,amount_minor,currency')
+    .eq('workspace_id', workspaceId)
+    .eq('status', 'cancelled')
+    .order('updated_at', { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  if (cancelled.error) throw new Error('Subscription provider contract could not be read.');
+  return cancelled.data;
 }
 
 async function getProviderContractForAction(supabase: Awaited<ReturnType<typeof getMerchantContext>>['supabase'], workspaceId: string) {
