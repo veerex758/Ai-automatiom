@@ -443,5 +443,119 @@ begin
 end;
 $reattach$;
 
+
+
+-- Exercise bounded retries for subscription renewals and the real trial-expiry
+-- lifecycle function with an explicit worker timestamp. All fixtures roll back.
+do $subscription_retry_and_trial_expiry$
+declare
+  v_workspace uuid:='c1100000-0000-4000-8000-000000000101';
+  v_actor uuid:='c1100000-0000-4000-8000-000000000001';
+  v_subscription uuid;
+  v_invoice uuid;
+  v_attempt uuid;
+  v_job record;
+  v_claim_count integer;
+  v_attempts integer;
+  v_reconciliation_status text;
+  v_next timestamptz;
+  v_expiry jsonb;
+  v_status text;
+  v_trial_end timestamptz;
+begin
+  select id into v_subscription from public.commerce_subscriptions
+  where workspace_id=v_workspace;
+
+  insert into public.commerce_billing_invoices(
+    workspace_id,subscription_id,plan_code,billing_interval,currency,
+    subtotal_minor,tax_minor,total_minor,period_start,period_end,status,created_by
+  ) values(
+    v_workspace,v_subscription,'starter','monthly','NGN',
+    750000,0,750000,current_date,(current_date+interval '1 month')::date-1,
+    'open',v_actor
+  ) returning id into v_invoice;
+
+  insert into public.commerce_subscription_payment_attempts(
+    workspace_id,subscription_id,invoice_id,provider,provider_reference,
+    provider_environment,amount_minor,currency,status,reconciliation_status,
+    reconciliation_attempts,next_reconciliation_at
+  ) values(
+    v_workspace,v_subscription,v_invoice,'paystack',
+    'commerce_sub_ci_retry_001','sandbox',750000,'NGN','failed','pending',
+    0,now()-interval '1 minute'
+  ) returning id into v_attempt;
+
+  select * into v_job
+  from public.claim_commerce_subscription_reconciliation_jobs(5);
+  if v_job.payment_attempt_id<>v_attempt or v_job.reconciliation_attempts<>1 then
+    raise exception 'Due subscription payment retry was not claimed and incremented';
+  end if;
+
+  select count(*) into v_claim_count
+  from public.claim_commerce_subscription_reconciliation_jobs(5);
+  if v_claim_count<>0 then
+    raise exception 'Subscription payment retry was claimed again before its scheduled retry time';
+  end if;
+
+  select reconciliation_attempts,reconciliation_status,next_reconciliation_at
+  into v_attempts,v_reconciliation_status,v_next
+  from public.commerce_subscription_payment_attempts where id=v_attempt;
+  if v_attempts<>1 or v_reconciliation_status<>'pending' or v_next<=now() then
+    raise exception 'Subscription payment retry schedule was not persisted';
+  end if;
+
+  update public.commerce_subscription_payment_attempts
+  set reconciliation_attempts=11,next_reconciliation_at=now()-interval '1 minute'
+  where id=v_attempt;
+
+  select * into v_job
+  from public.claim_commerce_subscription_reconciliation_jobs(5);
+  if v_job.payment_attempt_id<>v_attempt or v_job.reconciliation_attempts<>12 then
+    raise exception 'Final bounded subscription retry was not claimed';
+  end if;
+
+  select reconciliation_status,next_reconciliation_at
+  into v_reconciliation_status,v_next
+  from public.commerce_subscription_payment_attempts where id=v_attempt;
+  if v_reconciliation_status<>'manual_review' or v_next is not null then
+    raise exception 'Exhausted subscription retries did not move to manual review';
+  end if;
+
+  insert into public.commerce_subscription_trials(
+    owner_user_id,workspace_id,plan_code,started_at,ends_at
+  ) values(
+    v_actor,v_workspace,'starter',now()-interval '15 days',now()-interval '1 day'
+  );
+
+  update public.commerce_subscriptions set
+    plan_code='starter',status='trialing',billing_interval='monthly',
+    current_period_start=null,current_period_end=null,
+    trial_started_at=now()-interval '15 days',
+    trial_ends_at=now()-interval '1 day',
+    grace_started_at=null,grace_ends_at=null,cancel_at_period_end=false
+  where id=v_subscription;
+
+  v_expiry:=public.expire_commerce_subscription_lifecycle(now());
+  if coalesce((v_expiry->>'trials_downgraded_to_free')::integer,0)<>1 then
+    raise exception 'Expired trial was not downgraded by the lifecycle worker';
+  end if;
+
+  select status,trial_ends_at into v_status,v_trial_end
+  from public.commerce_subscriptions where id=v_subscription;
+  if v_status<>'free' or v_trial_end is not null then
+    raise exception 'Trial expiry did not restore the Free plan and clear the trial end';
+  end if;
+
+  if not exists(
+    select 1 from public.commerce_billing_notifications
+    where workspace_id=v_workspace
+      and notification_key='trial-expired:'||v_subscription
+      and notification_type='trial_expired'
+  ) then
+    raise exception 'Trial expiry notification was not persisted';
+  end if;
+end;
+$subscription_retry_and_trial_expiry$;
+
 reset role;
 rollback;
