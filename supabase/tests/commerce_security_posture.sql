@@ -260,9 +260,11 @@ begin
     raise exception 'Security gate: inventory replenishment must require authenticated callers or trusted service workers';
   end if;
 
-  v_function := to_regprocedure('public.get_commerce_discovery_category_tree(integer)');
-  if v_function is null or not has_function_privilege('anon',v_function,'EXECUTE') then
-    raise exception 'Security gate: public catalogue discovery endpoint must remain available';
+  v_function := to_regprocedure('public.get_commerce_storefront(text,text)');
+  if v_function is null
+    or not has_function_privilege('anon',v_function,'EXECUTE')
+    or not has_function_privilege('authenticated',v_function,'EXECUTE') then
+    raise exception 'Security gate: public storefront read endpoint must remain available';
   end if;
 
   -- Guest payment failure is a privileged server-side recovery operation.
