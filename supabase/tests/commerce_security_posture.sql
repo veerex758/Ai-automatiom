@@ -264,5 +264,22 @@ begin
   if v_function is null or not has_function_privilege('anon',v_function,'EXECUTE') then
     raise exception 'Security gate: public catalogue discovery endpoint must remain available';
   end if;
+
+  -- Guest payment failure is a privileged server-side recovery operation.
+  v_function := to_regprocedure('public.fail_guest_commerce_payment_initialization(uuid)');
+  if v_function is null
+    or has_function_privilege('anon',v_function,'EXECUTE')
+    or has_function_privilege('authenticated',v_function,'EXECUTE')
+    or not has_function_privilege('service_role',v_function,'EXECUTE') then
+    raise exception 'Security gate: guest payment failure recovery must be service-role only';
+  end if;
+
+  v_function := to_regprocedure('commerce_private.fail_guest_payment_initialization(uuid)');
+  if v_function is null
+    or has_function_privilege('anon',v_function,'EXECUTE')
+    or has_function_privilege('authenticated',v_function,'EXECUTE')
+    or not has_function_privilege('service_role',v_function,'EXECUTE') then
+    raise exception 'Security gate: private guest payment failure implementation must be service-role only';
+  end if;
 end;
 $security_posture$;
