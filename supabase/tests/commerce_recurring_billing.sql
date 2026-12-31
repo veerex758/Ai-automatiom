@@ -265,4 +265,40 @@ end;
 $test$;
 
 reset role;
+
+set local role authenticated;
+select set_config('request.jwt.claim.sub','c1100000-0000-4000-8000-000000000001',true);
+select set_config('request.jwt.claims','{"sub":"c1100000-0000-4000-8000-000000000001","role":"authenticated","aud":"authenticated"}',true);
+
+do $membership$
+declare
+  v_workspace uuid:='c1100000-0000-4000-8000-000000000101';
+  v_contract jsonb;
+  v_next_payment timestamptz:=(current_date+interval '2 months')::timestamptz;
+  v_cancelled boolean;
+  v_reactivated boolean;
+begin
+  v_cancelled:=public.cancel_commerce_subscription_renewal(v_workspace);
+  if v_cancelled is not true then raise exception 'Workspace owner could not cancel recurring renewal'; end if;
+
+  v_contract:=public.get_commerce_subscription_provider_contract(v_workspace);
+  if v_contract->>'status'<>'cancel_at_period_end' then
+    raise exception 'Provider contract did not enter cancel-at-period-end state';
+  end if;
+
+  v_reactivated:=public.reactivate_commerce_subscription_renewal(v_workspace,v_next_payment);
+  if v_reactivated is not true then raise exception 'Workspace owner could not reactivate recurring renewal'; end if;
+
+  v_contract:=public.get_commerce_subscription_provider_contract(v_workspace);
+  if v_contract->>'status'<>'past_due'
+    or (v_contract->>'next_payment_at')::timestamptz<>v_next_payment then
+    raise exception 'Provider reactivation did not restore the provider status and next payment date';
+  end if;
+
+  v_cancelled:=public.cancel_commerce_subscription_renewal(v_workspace);
+  if v_cancelled is not true then raise exception 'Workspace owner could not cancel recurring renewal a second time'; end if;
+end;
+$membership$;
+
+reset role;
 rollback;
