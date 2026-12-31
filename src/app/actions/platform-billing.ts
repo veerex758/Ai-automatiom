@@ -216,8 +216,6 @@ export async function startSubscriptionCheckoutAction(formData: FormData) {
   }
 
   let recurringPlanId: string | null = null;
-  const isPaystackRecovery = existingContract?.provider === 'paystack'
-    && existingContract.status === 'past_due';
   if (existingContract) {
     if (existingContract.provider !== provider) redirect('/billing?error=provider_change_requires_cancellation');
     if (existingContract.status === 'active') redirect('/billing?error=subscription_already_active');
@@ -225,20 +223,7 @@ export async function startSubscriptionCheckoutAction(formData: FormData) {
     if (existingContract.status === 'cancel_at_period_end') redirect('/billing?error=subscription_cancel_scheduled');
     if (existingContract.status === 'past_due') {
       if (provider === 'flutterwave') redirect('/billing?error=provider_retries_in_progress');
-      if (!isPaystackRecovery || !existingContract.provider_subscription_id) {
-        redirect('/billing?error=subscription_recovery_unavailable');
-      }
-      const { data: currentSubscription } = await supabase.from('commerce_subscriptions')
-        .select('plan_code,billing_interval')
-        .eq('workspace_id', workspace.id)
-        .maybeSingle();
-      if (!currentSubscription
-        || currentSubscription.plan_code !== plan
-        || currentSubscription.billing_interval !== interval) {
-        redirect('/billing?error=plan_change_requires_cancellation');
-      }
-      // Paystack does not retry a failed recurring invoice. A one-time recovery
-      // charge will be verified before the existing provider subscription is re-enabled.
+      redirect('/billing?error=payment_method_update_required');
     }
   } else {
     const { data: planRow, error: planError } = await supabase.from('commerce_subscription_plans')
@@ -286,12 +271,10 @@ export async function startSubscriptionCheckoutAction(formData: FormData) {
     redirect('/billing?error=checkout_create');
   }
 
-  const contractPlanId = recurringPlanId
-    ?? (isPaystackRecovery && existingContract ? String(existingContract.provider_plan_id) : null);
-  if (contractPlanId) {
+  if (recurringPlanId) {
     const { error: attachError } = await admin.rpc('attach_commerce_subscription_provider_plan_to_attempt', {
       p_payment_attempt_id: attemptId,
-      p_provider_plan_id: contractPlanId,
+      p_provider_plan_id: recurringPlanId,
       p_billing_email: user.email.toLowerCase()
     });
     if (attachError) {
@@ -384,6 +367,9 @@ export async function cancelSubscriptionRenewalAction() {
     redirect('/billing?error=provider_environment_mismatch');
   }
   const provider = contract.provider as Provider;
+  if (contract.status === 'past_due' && provider !== 'paystack') {
+    redirect('/billing?error=provider_retries_in_progress');
+  }
   const secret = getConfiguredPaymentProviderSecret(provider);
   if (!secret) redirect('/billing?error=provider_unconfigured');
 
@@ -478,7 +464,7 @@ export async function reactivateSubscriptionRenewalAction() {
     || typeof contract.provider_environment !== 'string'
     || typeof contract.provider_subscription_id !== 'string'
     || !contract.provider_subscription_id
-    || !['cancel_at_period_end', 'cancelled'].includes(String(contract.status))) {
+    || !['cancel_at_period_end', 'cancelled', 'past_due'].includes(String(contract.status))) {
     redirect('/billing?error=subscription_reactivation_unavailable');
   }
   if (contract.provider_environment !== process.env.COMMERCE_PAYMENT_ENVIRONMENT) {
