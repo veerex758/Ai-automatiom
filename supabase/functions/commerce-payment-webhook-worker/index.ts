@@ -208,7 +208,7 @@ async function findFlutterwaveSubscriptionByTransaction(input: {
   email?: string | null;
   planId?: string | null;
   secret: string;
-}): Promise<{ id: string; email: string; planId: string; amountMinor: number } | null> {
+ }): Promise<{ id: string; email: string; planId: string; amountMinor: number; nextPaymentAt: string | null } | null> {
   const url = new URL("https://api.flutterwave.com/v3/subscriptions");
   url.searchParams.set("transaction_id", input.transactionId);
   const response = await fetch(url, {
@@ -224,6 +224,7 @@ async function findFlutterwaveSubscriptionByTransaction(input: {
       id?: unknown;
       amount?: unknown;
       plan?: unknown;
+      next_payment_date?: unknown;
       customer?: { customer_email?: unknown };
     }>;
   };
@@ -243,7 +244,11 @@ async function findFlutterwaveSubscriptionByTransaction(input: {
   const planId = String(row.plan ?? "");
   const amountMinor = amountToMinor(row.amount);
   if (!id || !email || !planId || amountMinor === null) return null;
-  return { id, email, planId, amountMinor };
+  const nextPaymentAtValue = row.next_payment_date == null ? null : String(row.next_payment_date);
+  const nextPaymentDate = nextPaymentAtValue ? new Date(nextPaymentAtValue) : null;
+  const nextPaymentAt = nextPaymentDate && Number.isFinite(nextPaymentDate.getTime())
+    ? nextPaymentDate.toISOString() : null;
+  return { id, email, planId, amountMinor, nextPaymentAt };
 }
 
 async function findFlutterwaveRecurringContract(event: WebhookEvent): Promise<RecurringContract | null> {
@@ -298,21 +303,66 @@ async function activateInitialRecurringContract(
     provider: "eq." + event.provider,
     provider_environment: "eq." + environment,
     status: "in.(pending,active,past_due)",
-    select: "provider_plan_id,provider_customer_email",
+    select: "provider_plan_id,provider_customer_email,provider_subscription_id,status",
     limit: "2"
   });
   const contracts = await api("commerce_subscription_provider_contracts?" + contractQuery.toString()) as Array<{
-    provider_plan_id: string; provider_customer_email: string;
+    provider_plan_id: string;
+    provider_customer_email: string;
+    provider_subscription_id: string | null;
+    status: string;
   }>;
-  if (!contracts.length) return; // legacy one-time checkout; no recurring contract was attached
+  if (!contracts.length) return;
   if (contracts.length !== 1) throw new Error("Initial payment maps to more than one recurring contract.");
-
-  const planId = metadataString(event, "provider_plan_id") ?? contracts[0].provider_plan_id;
-  let providerSubscriptionId = metadataString(event, "provider_subscription_id");
+  const contract = contracts[0];
+  const planId = metadataString(event, "provider_plan_id") ?? contract.provider_plan_id;
+  let providerSubscriptionId = metadataString(event, "provider_subscription_id") ?? contract.provider_subscription_id;
   const customerId = metadataString(event, "provider_customer_id");
-  const email = metadataString(event, "provider_customer_email") ?? contracts[0].provider_customer_email;
+  const email = metadataString(event, "provider_customer_email") ?? contract.provider_customer_email;
+  let nextPaymentAt = metadataString(event, "next_payment_at");
 
-  if (event.provider === "flutterwave" && !providerSubscriptionId) {
+  if (contract.status === "past_due") {
+    // This is a verified one-time Paystack recovery payment. Re-enable the
+    // existing mandate only after the replacement invoice has been paid.
+    if (!providerSubscriptionId) throw new Error("The existing provider mandate is not available for recovery.");
+    const secret = await getVaultSecret(paymentSecretName(event.provider, environment));
+    if (!secret) throw new Error("Provider subscription reactivation secret is unavailable.");
+
+    if (event.provider === "paystack") {
+      const lookup = await fetch("https://api.paystack.co/subscription/" + encodeURIComponent(providerSubscriptionId), {
+        headers: { Authorization: "Bearer " + secret },
+        cache: "no-store",
+        redirect: "error",
+        signal: AbortSignal.timeout(12000)
+      });
+      const lookupResult = await lookup.json() as { status?: boolean; data?: { email_token?: unknown; next_payment_date?: unknown } };
+      const token = typeof lookupResult.data?.email_token === "string" ? lookupResult.data.email_token : "";
+      if (!lookup.ok || lookupResult.status !== true || !token) {
+        throw new Error("Paystack could not verify the saved subscription authorization.");
+      }
+      const enabled = await fetch("https://api.paystack.co/subscription/enable", {
+        method: "POST",
+        headers: { Authorization: "Bearer " + secret, "Content-Type": "application/json" },
+        body: JSON.stringify({ code: providerSubscriptionId, token: token }),
+        cache: "no-store",
+        redirect: "error",
+        signal: AbortSignal.timeout(12000)
+      });
+      const enabledResult = await enabled.json() as { status?: boolean; data?: { next_payment_date?: unknown } };
+      if (!enabled.ok || enabledResult.status !== true) throw new Error("Paystack did not reactivate the subscription.");
+      if (typeof enabledResult.data?.next_payment_date === "string") nextPaymentAt = enabledResult.data.next_payment_date;
+    } else {
+      const enabled = await fetch("https://api.flutterwave.com/v3/subscriptions/" + encodeURIComponent(providerSubscriptionId) + "/activate", {
+        method: "PUT",
+        headers: { Authorization: "Bearer " + secret },
+        cache: "no-store",
+        redirect: "error",
+        signal: AbortSignal.timeout(12000)
+      });
+      const enabledResult = await enabled.json() as { status?: string };
+      if (!enabled.ok || enabledResult.status !== "success") throw new Error("Flutterwave did not reactivate the subscription.");
+    }
+  } else if (event.provider === "flutterwave" && !providerSubscriptionId) {
     const secret = await getVaultSecret(paymentSecretName("flutterwave", environment));
     if (!secret || !email) throw new Error("Flutterwave subscription could not be resolved after the initial payment.");
     const resolved = await findFlutterwaveSubscriptionByTransaction({
@@ -323,13 +373,14 @@ async function activateInitialRecurringContract(
     });
     if (!resolved) throw new Error("Flutterwave did not return exactly one subscription for the initial charge.");
     providerSubscriptionId = resolved.id;
+    nextPaymentAt = resolved.nextPaymentAt ?? nextPaymentAt;
   }
 
   await rpc("activate_commerce_subscription_provider_contract", {
     p_payment_attempt_id: paymentAttemptId,
     p_provider_customer_id: customerId,
     p_provider_subscription_id: providerSubscriptionId,
-    p_next_payment_at: metadataString(event, "next_payment_at")
+    p_next_payment_at: nextPaymentAt
   });
 }
 
