@@ -182,21 +182,24 @@ function metadataString(event: WebhookEvent, key: string): string | null {
 
 async function findPaystackRecurringContract(event: WebhookEvent): Promise<RecurringContract | null> {
   const planId = metadataString(event, "provider_plan_id");
+  const subscriptionId = metadataString(event, "provider_subscription_id");
   const environment = metadataString(event, "provider_environment");
-  if (!planId || (environment !== "sandbox" && environment !== "production")) return null;
+  if ((!planId && !subscriptionId) || (environment !== "sandbox" && environment !== "production")) return null;
 
   const query = new URLSearchParams({
     provider: "eq.paystack",
     provider_environment: "eq." + environment,
-    provider_plan_id: "eq." + planId,
     status: "in.(pending,active,past_due,cancel_at_period_end)",
     select: "id,workspace_id,subscription_id,provider,provider_environment,provider_plan_id,provider_subscription_id,provider_customer_id,provider_customer_email,amount_minor,currency,status",
     limit: "2"
   });
+  if (subscriptionId) query.set("provider_subscription_id", "eq." + subscriptionId);
+  else query.set("provider_plan_id", "eq." + planId);
   const customerId = metadataString(event, "provider_customer_id");
   if (customerId) query.set("provider_customer_id", "eq." + customerId);
   const rows = await api("commerce_subscription_provider_contracts?" + query.toString()) as RecurringContract[];
   if (rows.length !== 1) return null;
+  if (planId && rows[0].provider_plan_id !== planId) return null;
   return rows[0];
 }
 
@@ -301,7 +304,7 @@ async function activateInitialRecurringContract(
     p_payment_attempt_id: paymentAttemptId,
     p_provider_customer_id: customerId,
     p_provider_subscription_id: providerSubscriptionId,
-    p_next_payment_at: metadataString(event, "paid_at")
+    p_next_payment_at: metadataString(event, "next_payment_at")
   });
 }
 
@@ -417,6 +420,7 @@ async function processMessage(message: QueueMessage) {
           p_event_id: event.event_id,
           p_payload_sha256: event.payload_sha256,
           p_provider_plan_id: metadataString(event, "provider_plan_id"),
+          p_provider_subscription_id: metadataString(event, "provider_subscription_id"),
           p_provider_customer_id: metadataString(event, "provider_customer_id"),
           p_provider_customer_email: recurringContract.provider_customer_email,
           p_error_code: isPaystackInvoiceFailure ? "provider_invoice_payment_failed" : "provider_recurring_charge_failed"
