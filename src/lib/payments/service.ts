@@ -82,8 +82,8 @@ export async function recordCommerceSubscriptionProviderLifecycleEvent(input: {
     p_provider_customer_email: input.providerCustomerEmail ?? null,
     p_next_payment_at: input.nextPaymentAt ?? null
   });
-  if (error) throw new Error('Recurring provider lifecycle event could not be reconciled.');
-  return data === true;
+  if (error || data !== true) throw new Error('Recurring provider lifecycle event could not be reconciled to one Commerce subscription.');
+  return true;
 }
 
 export async function recordCommerceIntegrationWebhook(input: {
