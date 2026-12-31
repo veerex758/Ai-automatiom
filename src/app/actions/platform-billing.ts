@@ -486,6 +486,7 @@ export async function reactivateSubscriptionRenewalAction() {
   const secret = getConfiguredPaymentProviderSecret(provider);
   if (!secret) redirect('/billing?error=provider_unconfigured');
   let providerReactivated = false;
+  let providerNextPaymentAt: string | null = null;
 
   try {
     if (provider === 'paystack') {
@@ -509,6 +510,9 @@ export async function reactivateSubscriptionRenewalAction() {
         });
         const result: unknown = await response.json();
         providerReactivated = response.ok && isRecord(result) && result.status === true;
+        if (isRecord(result) && isRecord(result.data) && typeof result.data.next_payment_date === 'string') {
+          providerNextPaymentAt = result.data.next_payment_date;
+        }
       }
     } else {
       const response = await fetch(
@@ -523,6 +527,9 @@ export async function reactivateSubscriptionRenewalAction() {
       );
       const result: unknown = await response.json();
       providerReactivated = response.ok && isRecord(result) && result.status === 'success';
+      if (isRecord(result) && isRecord(result.data) && typeof result.data.next_payment_date === 'string') {
+        providerNextPaymentAt = result.data.next_payment_date;
+      }
     }
   } catch {
     providerReactivated = false;
@@ -530,7 +537,8 @@ export async function reactivateSubscriptionRenewalAction() {
 
   if (!providerReactivated) redirect('/billing?error=provider_reactivation_failed');
   const { error } = await supabase.rpc('reactivate_commerce_subscription_renewal', {
-    p_workspace_id: workspace.id
+    p_workspace_id: workspace.id,
+    p_next_payment_at: providerNextPaymentAt
   });
   if (error) redirect('/billing?error=reactivation_sync');
   revalidatePath('/billing');
