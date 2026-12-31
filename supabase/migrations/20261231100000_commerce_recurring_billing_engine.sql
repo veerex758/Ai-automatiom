@@ -855,9 +855,13 @@ begin
   where workspace_id=p_workspace_id for update;
   if not found then raise exception 'Workspace subscription record was not found' using errcode='P0002'; end if;
 
-  if v_subscription.status<>'free' or v_subscription.current_period_end is not null
-    or v_subscription.cancel_at_period_end
-    or v_subscription.cancelled_at is null then
+  if not (
+    (v_subscription.status='free' and v_subscription.current_period_end is null
+      and not v_subscription.cancel_at_period_end and v_subscription.cancelled_at is not null)
+    or
+    (v_subscription.status='past_due' and v_subscription.current_period_end is not null
+      and v_subscription.current_period_end<current_date)
+  ) then
     raise exception 'The previous paid subscription period has not completed' using errcode='23514';
   end if;
 
@@ -872,6 +876,13 @@ begin
   update public.commerce_subscription_provider_contracts
   set status='cancelled',next_payment_at=null,updated_at=now()
   where workspace_id=p_workspace_id and status='cancel_at_period_end';
+
+  update public.commerce_subscriptions set
+    plan_code='free',status='free',billing_interval='monthly',
+    current_period_start=null,current_period_end=null,cancel_at_period_end=false,
+    trial_started_at=null,trial_ends_at=null,grace_started_at=null,grace_ends_at=null,
+    cancelled_at=coalesce(cancelled_at,now()),updated_at=now()
+  where id=v_subscription.id and status='past_due';
 
   insert into public.commerce_financial_audit_events(
     workspace_id,actor_user_id,action,entity_type,entity_id,metadata
