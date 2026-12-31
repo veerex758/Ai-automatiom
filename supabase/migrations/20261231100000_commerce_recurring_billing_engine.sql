@@ -871,7 +871,11 @@ begin
   select * into v_subscription from public.commerce_subscriptions
   where id=v_contract.subscription_id and workspace_id=p_workspace_id
     and status in ('active','past_due')
-    and current_period_end>=current_date and cancel_at_period_end=true
+    and current_period_end>=current_date
+    and (
+      cancel_at_period_end=true
+      or (v_contract.status='past_due' and v_contract.provider='paystack' and cancel_at_period_end=false)
+    )
   for update;
   if not found then raise exception 'The paid subscription period has ended or is not eligible for reactivation' using errcode='23514'; end if;
 
