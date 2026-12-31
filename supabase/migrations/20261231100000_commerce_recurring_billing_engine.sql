@@ -22,7 +22,7 @@ create table if not exists public.commerce_subscription_provider_plans (
   last_error_code text,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
-  unique (workspace_id,provider,provider_environment,plan_code,billing_interval),
+  unique (workspace_id,provider,provider_environment,plan_code,billing_interval,currency,amount_minor),
   unique (provider,provider_environment,provider_plan_id)
 );
 
@@ -108,7 +108,8 @@ begin
   from public.commerce_subscription_provider_plans
   where workspace_id=p_workspace_id and provider=p_provider
     and provider_environment=p_provider_environment and plan_code=p_plan_code
-    and billing_interval=p_billing_interval
+    and billing_interval=p_billing_interval and currency=upper(btrim(p_currency))
+    and amount_minor=p_amount_minor
   for update;
 
   if found and v_row.status='ready' and v_row.provider_plan_id is not null then
@@ -432,7 +433,8 @@ begin
   from public.commerce_subscription_provider_plans
   where workspace_id=v_attempt.workspace_id and provider=v_attempt.provider
     and provider_environment=v_attempt.provider_environment and plan_code=v_invoice.plan_code
-    and billing_interval=v_invoice.billing_interval and status='ready';
+    and billing_interval=v_invoice.billing_interval and status='ready'
+    and currency=v_invoice.currency and amount_minor=v_invoice.total_minor;
   if v_provider_plan_id is null then return false; end if;
 
   update public.commerce_subscription_provider_contracts
