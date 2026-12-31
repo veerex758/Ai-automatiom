@@ -284,7 +284,9 @@ export async function startSubscriptionCheckoutAction(formData: FormData) {
       currency,
       secret
     });
-    if (!('providerPlanId' in provisioned)) redirect('/billing?error=' + provisioned.error);
+    if (!('providerPlanId' in provisioned) || typeof provisioned.providerPlanId !== 'string') {
+      redirect('/billing?error=' + ('error' in provisioned ? provisioned.error : 'plan_setup'));
+    }
     recurringPlanId = provisioned.providerPlanId;
   }
 
