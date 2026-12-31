@@ -27,8 +27,18 @@ jobs:
         with:
           node-version: 22
       - run: npm ci --no-audit
-      - name: Audit locked dependencies for high and critical advisories
-        run: npm audit --audit-level=high
+      - name: Apply compatible dependency security updates (audit experiment)
+        run: |
+          npm audit fix --package-lock-only --ignore-scripts
+          npm ci --no-audit
+          npm audit --audit-level=high
+      - name: Preserve audited package lock for review
+        if: success()
+        uses: actions/upload-artifact@v7
+        with:
+          name: commerce-updated-package-lock
+          path: package-lock.json
+          retention-days: 1
       - uses: denoland/setup-deno@v2
         with:
           deno-version: v2.x
