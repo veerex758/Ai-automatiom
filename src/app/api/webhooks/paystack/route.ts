@@ -24,7 +24,7 @@ type PaystackWebhook = {
     plan?: PaystackValue | PaystackObject;
     plan_object?: PaystackObject;
     subscription_code?: PaystackValue;
-    subscription?: PaystackObject & { next_payment_date?: PaystackValue };
+    subscription?: PaystackObject & { next_payment_date?: PaystackValue; plan?: PaystackValue | PaystackObject };
     next_payment_date?: PaystackValue;
     customer?: { id?: PaystackValue; customer_code?: PaystackValue; email?: PaystackValue };
   };
@@ -67,7 +67,10 @@ function nonEmpty(value: unknown): string | null {
 
 function providerPlanId(data: NonNullable<PaystackWebhook['data']>): string | null {
   if (typeof data.plan === 'string' || typeof data.plan === 'number') return nonEmpty(data.plan);
-  return nonEmpty(data.plan?.plan_code) ?? nonEmpty(data.plan_object?.plan_code);
+  const candidate = nonEmpty(data.plan?.plan_code) ?? nonEmpty(data.plan_object?.plan_code)
+    ?? nonEmpty(data.subscription?.plan && typeof data.subscription.plan === 'object'
+      ? data.subscription.plan.plan_code : null);
+  return candidate?.startsWith('PLN_') ? candidate : null;
 }
 
 function providerEnvironment(data: NonNullable<PaystackWebhook['data']>): 'sandbox' | 'production' | null {
@@ -113,7 +116,7 @@ export async function POST(request: Request) {
   const customerEmail = nonEmpty(data.customer?.email);
   const nextPaymentAt = nonEmpty(data.next_payment_date) ?? nonEmpty(data.subscription?.next_payment_date);
   const digest = createHash('sha256').update(rawBody).digest('hex');
-  const eventId = `${eventType}:${nonEmpty(data.id) ?? subscriptionId ?? nonEmpty(data.invoice_code) ?? digest.slice(0, 32)}`;
+  const eventId = `${eventType}:${nonEmpty(data.id) ?? subscriptionId ?? nonEmpty(data.invoice_code) ?? digest.slice(0, 32)}`.slice(0, 180);
 
   // Provider subscription lifecycle webhooks are signed and update the contract
   // mapping only. They do not grant paid access; only a verified charge can do that.
@@ -161,7 +164,8 @@ export async function POST(request: Request) {
         provider_subscription_id: subscriptionId ?? undefined,
         provider_customer_id: customerId ?? undefined,
         provider_customer_email: customerEmail ?? undefined,
-        paid_at: nonEmpty(data.paid_at) ?? nonEmpty(data.transaction_date) ?? undefined
+        paid_at: nonEmpty(data.paid_at) ?? nonEmpty(data.transaction_date) ?? undefined,
+        next_payment_at: nonEmpty(data.next_payment_date) ?? nonEmpty(data.subscription?.next_payment_date) ?? undefined
       }
     });
     if (eventType === 'charge.success' || eventType === 'charge.failed') {
