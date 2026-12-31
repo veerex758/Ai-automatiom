@@ -249,8 +249,21 @@ begin
     and provider_environment=v_attempt.provider_environment and provider_plan_id=p_provider_plan_id
   for update;
   if found then
+    if v_contract.status='cancelled' then
+      update public.commerce_subscription_provider_contracts set
+        provider_customer_email=lower(btrim(p_billing_email)),
+        provider_subscription_id=null,provider_customer_id=null,
+        status='pending',next_payment_at=null,last_payment_at=null,
+        last_provider_event_id=null,last_provider_event_at=null,last_error_code=null,
+        updated_at=now()
+      where id=v_contract.id;
+      return v_contract.id;
+    end if;
     if v_contract.provider_customer_email<>lower(btrim(p_billing_email)) then
       raise exception 'A different billing email is already attached to this provider contract' using errcode='23514';
+    end if;
+    if v_contract.status not in ('pending','active','past_due') then
+      raise exception 'Provider contract must be reconciled before another checkout' using errcode='23514';
     end if;
     return v_contract.id;
   end if;
@@ -412,7 +425,10 @@ create or replace function public.activate_commerce_subscription_provider_contra
 returns boolean
 language plpgsql security definer set search_path=''
 as $function$
-declare v_attempt public.commerce_subscription_payment_attempts%rowtype;
+declare
+  v_attempt public.commerce_subscription_payment_attempts%rowtype;
+  v_invoice public.commerce_billing_invoices%rowtype;
+  v_provider_plan_id text;
 begin
   if not commerce_private.is_platform_service_role() then
     raise exception 'Only the verified Commerce payment worker may activate a recurring contract' using errcode='42501';
@@ -420,14 +436,25 @@ begin
   select * into v_attempt from public.commerce_subscription_payment_attempts
   where id=p_payment_attempt_id and status='succeeded' for update;
   if not found then return false; end if;
+
+  select * into v_invoice from public.commerce_billing_invoices
+  where id=v_attempt.invoice_id and workspace_id=v_attempt.workspace_id;
+  select provider_plan_id into v_provider_plan_id
+  from public.commerce_subscription_provider_plans
+  where workspace_id=v_attempt.workspace_id and provider=v_attempt.provider
+    and provider_environment=v_attempt.provider_environment and plan_code=v_invoice.plan_code
+    and billing_interval=v_invoice.billing_interval and status='ready';
+  if v_provider_plan_id is null then return false; end if;
+
   update public.commerce_subscription_provider_contracts
   set status='active',
       provider_customer_id=coalesce(nullif(p_provider_customer_id,''),provider_customer_id),
       provider_subscription_id=coalesce(nullif(p_provider_subscription_id,''),provider_subscription_id),
       next_payment_at=coalesce(p_next_payment_at,next_payment_at),
-      last_payment_at=coalesce(last_payment_at,now()),updated_at=now()
+      last_payment_at=now(),last_error_code=null,updated_at=now()
   where workspace_id=v_attempt.workspace_id and subscription_id=v_attempt.subscription_id
-    and provider=v_attempt.provider and provider_environment=v_attempt.provider_environment;
+    and provider=v_attempt.provider and provider_environment=v_attempt.provider_environment
+    and provider_plan_id=v_provider_plan_id and status in ('pending','active');
   return found;
 end;
 $function$;
