@@ -497,6 +497,9 @@ export async function reactivateSubscriptionRenewalAction() {
     || !['cancel_at_period_end', 'cancelled', 'past_due'].includes(String(contract.status))) {
     redirect('/billing?error=subscription_reactivation_unavailable');
   }
+  if (contract.can_reactivate !== true) {
+    redirect('/billing?error=subscription_reactivation_unavailable');
+  }
   if (contract.provider_environment !== process.env.COMMERCE_PAYMENT_ENVIRONMENT) {
     redirect('/billing?error=provider_environment_mismatch');
   }
