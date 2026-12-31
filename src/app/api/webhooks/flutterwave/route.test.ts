@@ -1,13 +1,18 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { enqueueCommercePaymentWebhook, recordCommerceIntegrationWebhook } = vi.hoisted(() => ({
-  enqueueCommercePaymentWebhook: vi.fn(),
-  recordCommerceIntegrationWebhook: vi.fn()
+const {
+  enqueueCommerceSubscriptionWebhook,
+  recordCommerceIntegrationWebhook,
+  recordCommerceSubscriptionProviderLifecycleEvent
+} = vi.hoisted(() => ({
+  enqueueCommerceSubscriptionWebhook: vi.fn(),
+  recordCommerceIntegrationWebhook: vi.fn(),
+  recordCommerceSubscriptionProviderLifecycleEvent: vi.fn()
 }));
 
 vi.mock('@/lib/payments/service', () => ({
-  enqueueCommercePaymentWebhook,
-  enqueueCommerceSubscriptionWebhook: enqueueCommercePaymentWebhook,
+  enqueueCommerceSubscriptionWebhook,
+  enqueueCommerceSubscriptionWebhook: enqueueCommerceSubscriptionWebhook,
   recordCommerceIntegrationWebhook
 }));
 
@@ -33,10 +38,13 @@ describe('POST /api/webhooks/flutterwave', () => {
     process.env.FLUTTERWAVE_WEBHOOK_SECRET_HASH = webhookSecret;
     process.env.COMMERCE_PAYMENT_ENVIRONMENT = 'sandbox';
     delete process.env.FLUTTERWAVE_SANDBOX_WEBHOOK_SECRET_HASH;
+    process.env.COMMERCE_PAYMENT_ENVIRONMENT = 'sandbox';
+    enqueueCommerceSubscriptionWebhook.mockResolvedValue({ queued: true, duplicate: false, event_id: 'event-id' });
+    recordCommerceSubscriptionProviderLifecycleEvent.mockResolvedValue(true);
   });
 
   it('verifies the configured webhook hash and durably enqueues a successful payment', async () => {
-    enqueueCommercePaymentWebhook.mockResolvedValue(undefined);
+    enqueueCommerceSubscriptionWebhook.mockResolvedValue(undefined);
     const body = JSON.stringify({
       id: 'event-123',
       event: 'charge.completed',
@@ -52,7 +60,7 @@ describe('POST /api/webhooks/flutterwave', () => {
       reference: 'commerce-flw-ref-1',
       transactionId: '8123'
     });
-    expect(enqueueCommercePaymentWebhook).toHaveBeenCalledWith(expect.objectContaining({
+    expect(enqueueCommerceSubscriptionWebhook).toHaveBeenCalledWith(expect.objectContaining({
       provider: 'flutterwave',
       eventId: 'event-123',
       transactionId: '8123',
@@ -71,7 +79,7 @@ describe('POST /api/webhooks/flutterwave', () => {
     ));
 
     expect(response.status).toBe(401);
-    expect(enqueueCommercePaymentWebhook).not.toHaveBeenCalled();
+    expect(enqueueCommerceSubscriptionWebhook).not.toHaveBeenCalled();
     expect(recordCommerceIntegrationWebhook).not.toHaveBeenCalled();
   });
 
@@ -79,7 +87,7 @@ describe('POST /api/webhooks/flutterwave', () => {
     const response = await POST(signedRequest('{not-json'));
 
     expect(response.status).toBe(400);
-    expect(enqueueCommercePaymentWebhook).not.toHaveBeenCalled();
+    expect(enqueueCommerceSubscriptionWebhook).not.toHaveBeenCalled();
   });
 
   it('acknowledges unsupported payment statuses without queueing them', async () => {
@@ -90,7 +98,7 @@ describe('POST /api/webhooks/flutterwave', () => {
 
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ received: true, ignored: true });
-    expect(enqueueCommercePaymentWebhook).not.toHaveBeenCalled();
+    expect(enqueueCommerceSubscriptionWebhook).not.toHaveBeenCalled();
   });
 
   it('rejects incomplete supported payment events', async () => {
@@ -100,11 +108,11 @@ describe('POST /api/webhooks/flutterwave', () => {
     })));
 
     expect(response.status).toBe(400);
-    expect(enqueueCommercePaymentWebhook).not.toHaveBeenCalled();
+    expect(enqueueCommerceSubscriptionWebhook).not.toHaveBeenCalled();
   });
 
   it('returns 503 when durable enqueue fails so Flutterwave can retry', async () => {
-    enqueueCommercePaymentWebhook.mockRejectedValue(new Error('queue unavailable'));
+    enqueueCommerceSubscriptionWebhook.mockRejectedValue(new Error('queue unavailable'));
     const body = JSON.stringify({
       event: 'charge.completed',
       data: { id: 8127, tx_ref: 'commerce-flw-ref-4', status: 'successful' }
@@ -113,6 +121,6 @@ describe('POST /api/webhooks/flutterwave', () => {
     const response = await POST(signedRequest(body));
 
     expect(response.status).toBe(503);
-    expect(enqueueCommercePaymentWebhook).toHaveBeenCalledOnce();
+    expect(enqueueCommerceSubscriptionWebhook).toHaveBeenCalledOnce();
   });
 });
