@@ -399,7 +399,7 @@ begin
     period_start,period_end,status,created_by
   ) values(
     v_workspace,v_subscription,'starter','monthly','NGN',750000,0,750000,
-    current_date,current_date+interval '1 month'-1,'open',
+    current_date,(current_date+interval '1 month')::date-1,'open',
     'c1100000-0000-4000-8000-000000000001'
   ) returning id into v_invoice;
 
