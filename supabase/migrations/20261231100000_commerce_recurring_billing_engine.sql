@@ -55,6 +55,10 @@ create unique index if not exists commerce_subscription_payment_provider_transac
   on public.commerce_subscription_payment_attempts(provider,provider_transaction_id)
   where provider_transaction_id is not null;
 
+create unique index if not exists commerce_subscription_one_live_provider_contract_idx
+  on public.commerce_subscription_provider_contracts(workspace_id)
+  where status in ('pending','active','past_due','cancel_at_period_end');
+
 create index if not exists commerce_subscription_provider_contracts_due_idx
   on public.commerce_subscription_provider_contracts(status,next_payment_at)
   where status in ('active','past_due');
@@ -793,7 +797,9 @@ $function$;
 revoke all on function public.cancel_commerce_subscription_renewal(uuid) from public,anon;
 grant execute on function public.cancel_commerce_subscription_renewal(uuid) to authenticated;
 
-create or replace function public.reactivate_commerce_subscription_renewal(p_workspace_id uuid)
+create or replace function public.reactivate_commerce_subscription_renewal(
+  p_workspace_id uuid,p_next_payment_at timestamptz default null
+)
 returns boolean language plpgsql security definer set search_path=''
 as $function$
 declare v_actor uuid:=auth.uid(); v_subscription public.commerce_subscriptions%rowtype;
@@ -812,7 +818,9 @@ begin
   update public.commerce_subscriptions set cancel_at_period_end=false,updated_at=now()
   where id=v_subscription.id;
   update public.commerce_subscription_provider_contracts set
-    status=case when v_subscription.status='past_due' then 'past_due' else 'active' end,updated_at=now()
+    status=case when v_subscription.status='past_due' then 'past_due' else 'active' end,
+    next_payment_at=p_next_payment_at,
+    updated_at=now()
   where subscription_id=v_subscription.id and status in ('cancel_at_period_end','cancelled');
   insert into public.commerce_financial_audit_events(workspace_id,actor_user_id,action,entity_type,entity_id,metadata)
   values(p_workspace_id,v_actor,'subscription.renewal_reactivated','subscription',v_subscription.id,
@@ -820,5 +828,5 @@ begin
   return true;
 end;
 $function$;
-revoke all on function public.reactivate_commerce_subscription_renewal(uuid) from public,anon;
-grant execute on function public.reactivate_commerce_subscription_renewal(uuid) to authenticated;
+revoke all on function public.reactivate_commerce_subscription_renewal(uuid,timestamptz) from public,anon;
+grant execute on function public.reactivate_commerce_subscription_renewal(uuid,timestamptz) to authenticated;
