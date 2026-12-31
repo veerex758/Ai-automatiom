@@ -815,7 +815,9 @@ begin
 
   select * into v_contract from public.commerce_subscription_provider_contracts
   where workspace_id=p_workspace_id
-  order by updated_at desc limit 1;
+  order by case when status in ('pending','active','past_due','cancel_at_period_end') then 0 else 1 end,
+    updated_at desc
+  limit 1;
   if not found then return null; end if;
 
   v_can_reactivate:=v_subscription.current_period_end is not null
