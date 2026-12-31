@@ -103,7 +103,7 @@ export async function POST(request: Request) {
         providerEnvironment: environment,
         eventId,
         eventType: 'subscription.cancelled',
-        providerSubscriptionId: subscriptionId ?? value(data.id),
+        providerSubscriptionId: subscriptionId,
         providerPlanId: planId,
         providerCustomerId: customerId,
         providerCustomerEmail: email
