@@ -86,17 +86,17 @@ verification material exist. Never configure sandbox values for Production.
 
 ## Supabase Vault entries used by the worker
 
-Create the following secrets in the dedicated Commerce database's Vault. Use the
-actual sandbox credentials; placeholders below are instructions, not literal values.
+The first three baseline entries below are already installed and verified. Do not
+recreate them. Add only the three missing provider sandbox secrets.
 
 | Vault name | Secret value |
 | --- | --- |
 | `commerce_project_url` | `https://jrfypotibqlloknhycsi.supabase.co` |
 | `commerce_worker_api_key` | Commerce project's publishable API key (only for the PostgREST/functions `apikey` header) |
-| `commerce_worker_header_secret` | A newly generated, high-entropy random value |
+| `commerce_worker_header_secret` | Already installed high-entropy value; keep private and rotate only with a coordinated update |
 | `commerce_paystack_preview_secret` | Paystack test secret key (**not yet installed**; required before activation) |
 | `commerce_flutterwave_preview_secret` | Flutterwave test secret key (**not yet installed**; required before activation) |
-| `commerce_shipbubble_api_key` | Shipbubble sandbox API key |
+| `commerce_shipbubble_api_key` | Shipbubble sandbox API key (**not yet installed**) |
 
 For an explicitly approved live-payment release, add separate
 `commerce_paystack_production_secret` and
@@ -133,16 +133,24 @@ pg_net and Vault are installed. Replace each placeholder with the exact value
 stored in the secure credential manager. Do not commit populated SQL.
 
 ```sql
-select vault.create_secret('https://jrfypotibqlloknhycsi.supabase.co', 'commerce_project_url');
-select vault.create_secret('<COMMERCE_PUBLISHABLE_API_KEY>', 'commerce_worker_api_key');
-select vault.create_secret('<HIGH_ENTROPY_WORKER_HEADER_SECRET>', 'commerce_worker_header_secret');
-select vault.create_secret('<PAYSTACK_TEST_SECRET_KEY>', 'commerce_paystack_preview_secret');
-select vault.create_secret('<FLUTTERWAVE_TEST_SECRET_KEY>', 'commerce_flutterwave_preview_secret');
-select vault.create_secret('<SHIPBUBBLE_SANDBOX_API_KEY>', 'commerce_shipbubble_api_key');
+-- Read-only check: this must return 'preview'; stop on any other result.
+select name,
+  case when decrypted_secret = 'https://jrfypotibqlloknhycsi.supabase.co'
+       then 'preview' else 'STOP: target mismatch' end as destination
+from vault.decrypted_secrets
+where name = 'commerce_project_url';
 
--- The rehearsal currently has this job configured as active=false.
--- After credentials and acceptance pass, activate the existing job rather than
--- creating a second schedule:
+-- These baseline entries already exist. Do not recreate or rotate them:
+--   commerce_project_url
+--   commerce_worker_api_key
+--   commerce_worker_header_secret
+-- Add only the missing provider secrets through the Preview project's Vault UI:
+--   commerce_paystack_preview_secret
+--   commerce_flutterwave_preview_secret
+--   commerce_shipbubble_api_key
+-- Never put populated provider credentials in SQL history.
+
+-- After credentials and sandbox acceptance pass, activate the existing job:
 select cron.alter_job(
   (select jobid from cron.job where jobname='commerce-payment-webhook-worker'),
   active := true
