@@ -165,7 +165,7 @@ begin
 
   v_processed:=public.process_commerce_recurring_subscription_charge_v1(
     'paystack','sandbox','recurring-ci-charge-success-001',repeat('a',64),
-    'PLN_CI_RECURRING_01','CUS_CI_RECURRING_01',
+    'PLN_CI_RECURRING_01','SUB_CI_RECURRING_01','CUS_CI_RECURRING_01',
     'recurring-billing-ci@example.invalid',
     'commerce_recurring_ci_reference_001','TRX_CI_RECURRING_001',
     750000,'NGN',now(),(current_date+interval '1 month')::timestamptz
