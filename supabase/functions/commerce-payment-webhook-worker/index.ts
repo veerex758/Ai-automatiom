@@ -269,6 +269,7 @@ async function findFlutterwaveRecurringContract(event: WebhookEvent): Promise<Re
   const query = new URLSearchParams({
     provider: "eq.flutterwave",
     provider_environment: "eq." + environment,
+    provider_plan_id: "eq." + subscription.planId,
     provider_customer_email: "eq." + subscription.email,
     status: "in.(pending,active,past_due,cancel_at_period_end)",
     select: "id,workspace_id,subscription_id,provider,provider_environment,provider_plan_id,provider_subscription_id,provider_customer_id,provider_customer_email,amount_minor,currency,status",
