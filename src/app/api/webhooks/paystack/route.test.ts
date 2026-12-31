@@ -1,14 +1,19 @@
 import { createHmac } from 'node:crypto';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { enqueueCommercePaymentWebhook, recordCommerceIntegrationWebhook } = vi.hoisted(() => ({
-  enqueueCommercePaymentWebhook: vi.fn(),
-  recordCommerceIntegrationWebhook: vi.fn()
+const {
+  enqueueCommerceSubscriptionWebhook,
+  recordCommerceIntegrationWebhook,
+  recordCommerceSubscriptionProviderLifecycleEvent
+} = vi.hoisted(() => ({
+  enqueueCommerceSubscriptionWebhook: vi.fn(),
+  recordCommerceIntegrationWebhook: vi.fn(),
+  recordCommerceSubscriptionProviderLifecycleEvent: vi.fn()
 }));
 
 vi.mock('@/lib/payments/service', () => ({
-  enqueueCommercePaymentWebhook,
-  enqueueCommerceSubscriptionWebhook: enqueueCommercePaymentWebhook,
+  enqueueCommerceSubscriptionWebhook,
+  enqueueCommerceSubscriptionWebhook: enqueueCommerceSubscriptionWebhook,
   recordCommerceIntegrationWebhook
 }));
 
@@ -40,6 +45,9 @@ describe('POST /api/webhooks/paystack', () => {
     process.env.PAYSTACK_SECRET_KEY = apiSecret;
     process.env.PAYSTACK_WEBHOOK_SECRETS = signingSecret;
     process.env.COMMERCE_PAYMENT_ENVIRONMENT = 'sandbox';
+    enqueueCommerceSubscriptionWebhook.mockResolvedValue({ queued: true, duplicate: false, event_id: 'event-id' });
+    recordCommerceSubscriptionProviderLifecycleEvent.mockResolvedValue(true);
+    process.env.COMMERCE_PAYMENT_ENVIRONMENT = 'sandbox';
   });
 
   it('verifies the raw request body and durably enqueues a valid payment event', async () => {
@@ -47,14 +55,14 @@ describe('POST /api/webhooks/paystack', () => {
       event: 'charge.success',
       data: { id: 8123, reference: 'commerce-ref-1' }
     });
-    enqueueCommercePaymentWebhook.mockResolvedValue(undefined);
+    enqueueCommerceSubscriptionWebhook.mockResolvedValue(undefined);
 
     const response = await POST(signedRequest(body));
 
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ received: true, queued: true });
     expect(recordCommerceIntegrationWebhook).toHaveBeenCalledWith({ provider: 'paystack', reference: 'commerce-ref-1', transactionId: '8123' });
-    expect(enqueueCommercePaymentWebhook).toHaveBeenCalledWith(expect.objectContaining({
+    expect(enqueueCommerceSubscriptionWebhook).toHaveBeenCalledWith(expect.objectContaining({
       provider: 'paystack',
       eventId: 'charge.success:8123',
       transactionId: '8123',
@@ -73,14 +81,14 @@ describe('POST /api/webhooks/paystack', () => {
     ));
 
     expect(response.status).toBe(401);
-    expect(enqueueCommercePaymentWebhook).not.toHaveBeenCalled();
+    expect(enqueueCommerceSubscriptionWebhook).not.toHaveBeenCalled();
   });
 
   it('rejects malformed JSON even when the raw bytes are correctly signed', async () => {
     const response = await POST(signedRequest('{not-json'));
 
     expect(response.status).toBe(400);
-    expect(enqueueCommercePaymentWebhook).not.toHaveBeenCalled();
+    expect(enqueueCommerceSubscriptionWebhook).not.toHaveBeenCalled();
   });
 
   it('acknowledges unsupported event types without queueing them', async () => {
@@ -88,11 +96,11 @@ describe('POST /api/webhooks/paystack', () => {
 
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ received: true, ignored: true });
-    expect(enqueueCommercePaymentWebhook).not.toHaveBeenCalled();
+    expect(enqueueCommerceSubscriptionWebhook).not.toHaveBeenCalled();
   });
 
   it('returns 503 when durable enqueue fails so Paystack can retry', async () => {
-    enqueueCommercePaymentWebhook.mockRejectedValue(new Error('queue unavailable'));
+    enqueueCommerceSubscriptionWebhook.mockRejectedValue(new Error('queue unavailable'));
     const body = JSON.stringify({
       event: 'charge.success',
       data: { id: 8124, reference: 'commerce-ref-2' }
@@ -101,7 +109,7 @@ describe('POST /api/webhooks/paystack', () => {
     const response = await POST(signedRequest(body));
 
     expect(response.status).toBe(503);
-    expect(enqueueCommercePaymentWebhook).toHaveBeenCalledOnce();
+    expect(enqueueCommerceSubscriptionWebhook).toHaveBeenCalledOnce();
   });
 
   it('rejects incomplete supported payment events', async () => {
@@ -111,6 +119,6 @@ describe('POST /api/webhooks/paystack', () => {
     })));
 
     expect(response.status).toBe(400);
-    expect(enqueueCommercePaymentWebhook).not.toHaveBeenCalled();
+    expect(enqueueCommerceSubscriptionWebhook).not.toHaveBeenCalled();
   });
 });
