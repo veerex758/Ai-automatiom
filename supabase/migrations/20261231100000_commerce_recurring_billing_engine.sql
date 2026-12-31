@@ -798,7 +798,8 @@ begin
       and v_subscription.cancelled_at is not null)
     or
     (v_subscription.status='past_due' and v_subscription.current_period_end is not null
-      and v_subscription.current_period_end<current_date and v_contract.status='cancelled');
+      and v_subscription.current_period_end<current_date
+      and v_contract.status in ('cancelled','cancel_at_period_end'));
 
   return jsonb_build_object(
     'provider',v_contract.provider,
