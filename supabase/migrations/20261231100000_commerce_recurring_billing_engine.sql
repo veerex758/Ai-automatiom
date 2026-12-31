@@ -439,7 +439,13 @@ begin
   set status='active',
       provider_customer_id=coalesce(nullif(p_provider_customer_id,''),provider_customer_id),
       provider_subscription_id=coalesce(nullif(p_provider_subscription_id,''),provider_subscription_id),
-      next_payment_at=coalesce(p_next_payment_at,next_payment_at),
+      next_payment_at=coalesce(
+        p_next_payment_at,
+        next_payment_at,
+        (select (s.current_period_end+1)::timestamptz
+          from public.commerce_subscriptions s
+          where s.id=v_attempt.subscription_id and s.workspace_id=v_attempt.workspace_id)
+      ),
       last_payment_at=now(),last_error_code=null,updated_at=now()
   where workspace_id=v_attempt.workspace_id and subscription_id=v_attempt.subscription_id
     and provider=v_attempt.provider and provider_environment=v_attempt.provider_environment
