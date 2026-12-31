@@ -168,6 +168,7 @@ type RecurringContract = {
   provider_subscription_id: string | null;
   provider_customer_id: string | null;
   provider_customer_email: string;
+  next_payment_at: string | null;
   amount_minor: number | string;
   currency: string;
   status: string;
@@ -190,7 +191,7 @@ async function findPaystackRecurringContract(event: WebhookEvent): Promise<Recur
     provider: "eq.paystack",
     provider_environment: "eq." + environment,
     status: "in.(pending,active,past_due,cancel_at_period_end)",
-    select: "id,workspace_id,subscription_id,provider,provider_environment,provider_plan_id,provider_subscription_id,provider_customer_id,provider_customer_email,amount_minor,currency,status",
+    select: "id,workspace_id,subscription_id,provider,provider_environment,provider_plan_id,provider_subscription_id,provider_customer_id,provider_customer_email,next_payment_at,amount_minor,currency,status",
     limit: "2"
   });
   if (subscriptionId) query.set("provider_subscription_id", "eq." + subscriptionId);
@@ -278,7 +279,7 @@ async function findFlutterwaveRecurringContract(event: WebhookEvent): Promise<Re
   const contract = rows[0];
   if (contract.provider_plan_id !== subscription.planId
     || Number(contract.amount_minor) !== subscription.amountMinor) return null;
-  return contract;
+  return { ...contract, next_payment_at: subscription.nextPaymentAt };
 }
 
 async function activateInitialRecurringContract(
@@ -562,6 +563,7 @@ async function processMessage(message: QueueMessage) {
         p_currency: verifiedRenewal.currency,
         p_paid_at: paidAt,
         p_next_payment_at: metadataString(event, "next_payment_at")
+          ?? (recurringContract.provider === "flutterwave" ? recurringContract.next_payment_at : null)
       });
       if (!result?.processed) throw new Error("Recurring subscription charge did not reach a committed state.");
       await archive(message.message_id);
