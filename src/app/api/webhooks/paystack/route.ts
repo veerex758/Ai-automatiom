@@ -149,7 +149,7 @@ export async function POST(request: Request) {
   if (!paymentStatus) return NextResponse.json({ received: true, ignored: true });
 
   const transactionId = nonEmpty(data.id) ?? nonEmpty(data.invoice_code) ?? subscriptionId ?? eventId;
-  const reference = nonEmpty(data.reference) ?? nonEmpty(data.invoice_code) ?? subscriptionId ?? eventId;
+  const reference = nonEmpty(data.reference) ?? nonEmpty(data.invoice_code) ?? subscriptionId;
   if (!transactionId || !reference) return NextResponse.json({ error: 'Payment event was incomplete.' }, { status: 400 });
 
   try {
