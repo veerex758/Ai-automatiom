@@ -12,8 +12,8 @@ const {
 
 vi.mock('@/lib/payments/service', () => ({
   enqueueCommerceSubscriptionWebhook,
-  enqueueCommerceSubscriptionWebhook: enqueueCommerceSubscriptionWebhook,
-  recordCommerceIntegrationWebhook
+  recordCommerceIntegrationWebhook,
+  recordCommerceSubscriptionProviderLifecycleEvent
 }));
 
 import { POST } from './route';
@@ -38,7 +38,6 @@ describe('POST /api/webhooks/flutterwave', () => {
     process.env.FLUTTERWAVE_WEBHOOK_SECRET_HASH = webhookSecret;
     process.env.COMMERCE_PAYMENT_ENVIRONMENT = 'sandbox';
     delete process.env.FLUTTERWAVE_SANDBOX_WEBHOOK_SECRET_HASH;
-    process.env.COMMERCE_PAYMENT_ENVIRONMENT = 'sandbox';
     enqueueCommerceSubscriptionWebhook.mockResolvedValue({ queued: true, duplicate: false, event_id: 'event-id' });
     recordCommerceSubscriptionProviderLifecycleEvent.mockResolvedValue(true);
   });
