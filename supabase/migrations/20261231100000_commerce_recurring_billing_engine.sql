@@ -375,16 +375,47 @@ begin
     return found;
   end if;
 
-  select * into v_contract from public.commerce_subscription_provider_contracts
-  where provider=p_provider and provider_environment=p_provider_environment
+  -- Prefer an exact provider subscription ID. If Flutterwave omits it, use the
+  -- signed payload's plan + billing email, but reject ambiguous multi-plan matches.
+  select count(*) into v_match_count
+  from public.commerce_subscription_provider_contracts c
+  where c.provider=p_provider and c.provider_environment=p_provider_environment
     and (
-      (p_provider_subscription_id is not null and provider_subscription_id=p_provider_subscription_id)
-      or (p_provider='flutterwave' and p_provider_customer_email is not null
-        and lower(provider_customer_email)=lower(p_provider_customer_email))
-    )
-  order by updated_at desc limit 1 for update;
+      (p_provider_subscription_id is not null and c.provider_subscription_id=p_provider_subscription_id)
+      or (
+        p_provider_subscription_id is null and p_provider_plan_id is not null
+        and c.provider_plan_id=p_provider_plan_id
+        and (
+          (p_provider='flutterwave' and p_provider_customer_email is not null
+            and lower(c.provider_customer_email)=lower(p_provider_customer_email))
+          or (p_provider='paystack' and p_provider_customer_id is not null
+            and c.provider_customer_id=p_provider_customer_id)
+        )
+      )
+    );
+  if v_match_count=0 then return false; end if;
+  if v_match_count<>1 then
+    raise exception 'Provider lifecycle event maps to multiple Commerce subscription contracts' using errcode='23514';
+  end if;
 
-  if not found then return false; end if;
+  select * into v_contract
+  from public.commerce_subscription_provider_contracts c
+  where c.provider=p_provider and c.provider_environment=p_provider_environment
+    and (
+      (p_provider_subscription_id is not null and c.provider_subscription_id=p_provider_subscription_id)
+      or (
+        p_provider_subscription_id is null and p_provider_plan_id is not null
+        and c.provider_plan_id=p_provider_plan_id
+        and (
+          (p_provider='flutterwave' and p_provider_customer_email is not null
+            and lower(c.provider_customer_email)=lower(p_provider_customer_email))
+          or (p_provider='paystack' and p_provider_customer_id is not null
+            and c.provider_customer_id=p_provider_customer_id)
+        )
+      )
+    )
+  for update;
+
   v_status:=case
     when p_event_type='subscription.not_renew' then 'cancel_at_period_end'
     when p_event_type in ('subscription.disable','subscription.cancelled','subscription.cancel') then 'cancelled'
