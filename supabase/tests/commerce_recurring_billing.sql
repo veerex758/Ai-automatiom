@@ -1,0 +1,268 @@
+-- Recurring subscription regression: provider webhooks are only processed after
+-- signed ingestion and provider transaction verification by the application worker.
+-- This SQL suite verifies the trusted database hand-off, accounting and idempotency.
+begin;
+
+insert into auth.users(
+  id,aud,role,email,encrypted_password,email_confirmed_at,
+  raw_app_meta_data,raw_user_meta_data,created_at,updated_at
+) values (
+  'c1100000-0000-4000-8000-000000000001','authenticated','authenticated',
+  'recurring-billing-ci@example.invalid','',now(),
+  '{"provider":"email","providers":["email"]}','{}',now(),now()
+) on conflict(id) do nothing;
+
+insert into public.commerce_workspaces(id,name,slug,created_by,default_currency)
+values (
+  'c1100000-0000-4000-8000-000000000101',
+  'Recurring Billing CI','recurring-billing-ci',
+  'c1100000-0000-4000-8000-000000000001','NGN'
+) on conflict(id) do nothing;
+
+insert into public.commerce_workspace_members(workspace_id,user_id,role)
+values (
+  'c1100000-0000-4000-8000-000000000101',
+  'c1100000-0000-4000-8000-000000000001','owner'
+) on conflict(workspace_id,user_id) do nothing;
+
+insert into public.commerce_subscriptions(
+  workspace_id,plan_code,status,billing_interval,currency,
+  current_period_start,current_period_end,cancel_at_period_end
+) values (
+  'c1100000-0000-4000-8000-000000000101',
+  'starter','active','monthly','NGN',current_date-interval '1 month',
+  current_date-1,false
+)
+on conflict(workspace_id) do update set
+  plan_code=excluded.plan_code,status=excluded.status,
+  billing_interval=excluded.billing_interval,currency=excluded.currency,
+  current_period_start=excluded.current_period_start,
+  current_period_end=excluded.current_period_end,
+  cancel_at_period_end=false;
+
+set local role service_role;
+
+do $test$
+declare
+  v_workspace uuid:='c1100000-0000-4000-8000-000000000101';
+  v_subscription uuid;
+  v_plan uuid;
+  v_contract uuid;
+  v_event jsonb;
+  v_duplicate jsonb;
+  v_processed jsonb;
+  v_failed jsonb;
+  v_invoice uuid;
+  v_attempt uuid;
+  v_invoice_count integer;
+  v_attempt_count integer;
+  v_schedule_count integer;
+  v_journal_count integer;
+  v_debits bigint;
+  v_credits bigint;
+  v_state text;
+  v_grace_end timestamptz;
+  v_event_count integer;
+begin
+  select id into v_subscription from public.commerce_subscriptions where workspace_id=v_workspace;
+  if v_subscription is null then raise exception 'Recurring billing fixture subscription was not created'; end if;
+
+  insert into public.commerce_subscription_provider_plans(
+    workspace_id,provider,provider_environment,plan_code,billing_interval,
+    currency,amount_minor,provider_plan_id,status
+  ) values (
+    v_workspace,'paystack','sandbox','starter','monthly','NGN',750000,
+    'PLN_CI_RECURRING_01','ready'
+  ) returning id into v_plan;
+
+  insert into public.commerce_subscription_provider_contracts(
+    workspace_id,subscription_id,provider,provider_environment,
+    provider_plan_id,provider_subscription_id,provider_customer_id,
+    provider_customer_email,amount_minor,currency,status,next_payment_at
+  ) values (
+    v_workspace,v_subscription,'paystack','sandbox','PLN_CI_RECURRING_01',
+    'SUB_CI_RECURRING_01','CUS_CI_RECURRING_01',
+    'recurring-billing-ci@example.invalid',750000,'NGN','active',
+    (current_date+interval '1 month')::timestamptz
+  ) returning id into v_contract;
+
+  v_event:=public.enqueue_commerce_subscription_webhook(
+    'paystack',
+    'recurring-ci-charge-success-001',
+    'TRX_CI_RECURRING_001',
+    'charge.success',
+    'commerce_recurring_ci_reference_001',
+    'succeeded',
+    repeat('a',64),
+    jsonb_build_object(
+      'provider_environment','sandbox',
+      'provider_plan_id','PLN_CI_RECURRING_01',
+      'provider_subscription_id','SUB_CI_RECURRING_01',
+      'provider_customer_id','CUS_CI_RECURRING_01',
+      'provider_customer_email','recurring-billing-ci@example.invalid'
+    )
+  );
+  if coalesce((v_event->>'queued')::boolean,false) is not true then
+    raise exception 'Recurring success webhook was not durably queued';
+  end if;
+
+  v_processed:=public.process_commerce_recurring_subscription_charge_v1(
+    'paystack','sandbox','recurring-ci-charge-success-001',repeat('a',64),
+    'PLN_CI_RECURRING_01','CUS_CI_RECURRING_01',
+    'recurring-billing-ci@example.invalid',
+    'commerce_recurring_ci_reference_001','TRX_CI_RECURRING_001',
+    750000,'NGN',now(),(current_date+interval '1 month')::timestamptz
+  );
+  if coalesce((v_processed->>'processed')::boolean,false) is not true
+    or coalesce((v_processed->>'duplicate')::boolean,true) is true then
+    raise exception 'Verified recurring success did not process exactly once';
+  end if;
+
+  v_invoice:=(v_processed->>'invoice_id')::uuid;
+  v_attempt:=(v_processed->>'payment_attempt_id')::uuid;
+  if v_invoice is null or v_attempt is null then
+    raise exception 'Recurring renewal did not create an invoice and payment attempt';
+  end if;
+
+  select status into v_state from public.commerce_billing_invoices where id=v_invoice;
+  if v_state<>'paid' then raise exception 'Recurring invoice was not marked paid'; end if;
+  select count(*) into v_invoice_count from public.commerce_billing_invoices
+  where subscription_id=v_subscription and period_start=current_date;
+  if v_invoice_count<>1 then raise exception 'Recurring period created more than one invoice'; end if;
+
+  select count(*) into v_attempt_count from public.commerce_subscription_payment_attempts
+  where id=v_attempt and status='succeeded' and reconciliation_status='resolved'
+    and provider_transaction_id='TRX_CI_RECURRING_001';
+  if v_attempt_count<>1 then raise exception 'Verified recurring payment attempt was not persisted'; end if;
+
+  select count(*) into v_schedule_count from public.commerce_platform_revenue_schedules
+  where invoice_id=v_invoice and workspace_id=v_workspace;
+  if v_schedule_count<>1 then raise exception 'Recurring invoice did not create exactly one deferred-revenue schedule'; end if;
+
+  select count(*) into v_journal_count
+  from public.commerce_platform_journal_entries
+  where source_type='subscription_payment' and source_id=v_attempt;
+  if v_journal_count<>1 then raise exception 'Recurring renewal did not create exactly one accounting journal'; end if;
+
+  select coalesce(sum(l.debit_minor),0)::bigint,coalesce(sum(l.credit_minor),0)::bigint
+  into v_debits,v_credits
+  from public.commerce_platform_journal_lines l
+  join public.commerce_platform_journal_entries e on e.id=l.journal_entry_id
+  where e.source_type='subscription_payment' and e.source_id=v_attempt;
+  if v_debits<>750000 or v_credits<>750000 then
+    raise exception 'Recurring renewal journal is not balanced: debit %, credit %',v_debits,v_credits;
+  end if;
+
+  select status,grace_ends_at into v_state,v_grace_end
+  from public.commerce_subscriptions where id=v_subscription;
+  if v_state<>'active' or v_grace_end is not null then
+    raise exception 'Successful renewal did not restore active status or incorrectly applied an unapproved grace period';
+  end if;
+
+  v_duplicate:=public.enqueue_commerce_subscription_webhook(
+    'paystack',
+    'recurring-ci-charge-success-001',
+    'TRX_CI_RECURRING_001',
+    'charge.success',
+    'commerce_recurring_ci_reference_001',
+    'succeeded',
+    repeat('a',64),
+    jsonb_build_object(
+      'provider_environment','sandbox',
+      'provider_plan_id','PLN_CI_RECURRING_01',
+      'provider_subscription_id','SUB_CI_RECURRING_01',
+      'provider_customer_id','CUS_CI_RECURRING_01',
+      'provider_customer_email','recurring-billing-ci@example.invalid'
+    )
+  );
+  if coalesce((v_duplicate->>'duplicate')::boolean,false) is not true then
+    raise exception 'Duplicate recurring webhook was not recognized';
+  end if;
+
+  v_processed:=public.process_commerce_recurring_subscription_charge_v1(
+    'paystack','sandbox','recurring-ci-charge-success-001',repeat('a',64),
+    'PLN_CI_RECURRING_01','CUS_CI_RECURRING_01',
+    'recurring-billing-ci@example.invalid',
+    'commerce_recurring_ci_reference_001','TRX_CI_RECURRING_001',
+    750000,'NGN',now(),(current_date+interval '1 month')::timestamptz
+  );
+  if coalesce((v_processed->>'duplicate')::boolean,false) is not true then
+    raise exception 'Recurring success replay was not idempotent';
+  end if;
+
+  select count(*) into v_invoice_count from public.commerce_billing_invoices
+  where subscription_id=v_subscription and period_start=current_date;
+  select count(*) into v_attempt_count from public.commerce_subscription_payment_attempts
+  where subscription_id=v_subscription and provider_transaction_id='TRX_CI_RECURRING_001';
+  select count(*) into v_journal_count from public.commerce_platform_journal_entries
+  where source_type='subscription_payment' and source_id=v_attempt;
+  if v_invoice_count<>1 or v_attempt_count<>1 or v_journal_count<>1 then
+    raise exception 'Recurring webhook replay duplicated invoice, payment attempt or journal';
+  end if;
+
+  perform public.enqueue_commerce_subscription_webhook(
+    'paystack',
+    'recurring-ci-charge-failed-001',
+    'TRX_CI_RECURRING_002',
+    'invoice.payment_failed',
+    'commerce_recurring_ci_failure_001',
+    'failed',
+    repeat('b',64),
+    jsonb_build_object(
+      'provider_environment','sandbox',
+      'provider_plan_id','PLN_CI_RECURRING_01',
+      'provider_subscription_id','SUB_CI_RECURRING_01',
+      'provider_customer_id','CUS_CI_RECURRING_01',
+      'provider_customer_email','recurring-billing-ci@example.invalid'
+    )
+  );
+
+  v_failed:=public.process_commerce_recurring_subscription_failure_v1(
+    'paystack','sandbox','recurring-ci-charge-failed-001',repeat('b',64),
+    'PLN_CI_RECURRING_01','SUB_CI_RECURRING_01',
+    'CUS_CI_RECURRING_01','recurring-billing-ci@example.invalid',
+    'provider_invoice_payment_failed'
+  );
+  if coalesce((v_failed->>'processed')::boolean,false) is not true
+    or coalesce((v_failed->>'duplicate')::boolean,true) is true then
+    raise exception 'Recurring payment failure was not processed exactly once';
+  end if;
+
+  select status,grace_ends_at into v_state,v_grace_end
+  from public.commerce_subscriptions where id=v_subscription;
+  if v_state<>'past_due' or v_grace_end is not null then
+    raise exception 'Failed recurring charge did not set past_due without unapproved grace';
+  end if;
+
+  select count(*) into v_event_count
+  from public.commerce_billing_notifications
+  where workspace_id=v_workspace and notification_key='recurring-failed:recurring-ci-charge-failed-001';
+  if v_event_count<>1 then raise exception 'Recurring payment failure notification was not stored'; end if;
+
+  if not exists(
+    select 1 from pg_class c join pg_namespace n on n.oid=c.relnamespace
+    where n.nspname='public' and c.relname='commerce_subscription_provider_contracts' and c.relrowsecurity
+  ) or has_table_privilege('anon','public.commerce_subscription_provider_contracts','SELECT')
+    or has_table_privilege('authenticated','public.commerce_subscription_provider_contracts','SELECT') then
+    raise exception 'Provider contract table is not protected by RLS and service-only grants';
+  end if;
+  if has_function_privilege('anon',
+    'public.process_commerce_recurring_subscription_charge_v1(text,text,text,text,text,text,text,text,text,bigint,text,timestamptz,timestamptz)',
+    'EXECUTE')
+    or not has_function_privilege('service_role',
+    'public.process_commerce_recurring_subscription_charge_v1(text,text,text,text,text,text,text,text,text,bigint,text,timestamptz,timestamptz)',
+    'EXECUTE') then
+    raise exception 'Recurring charge processor grants are unsafe';
+  end if;
+  if exists(
+    select 1 from information_schema.columns
+    where table_schema='public' and table_name='commerce_subscription_provider_contracts'
+      and column_name ~* '(card_number|cvv|cvc|authorization_code|email_token)'
+  ) then
+    raise exception 'Commerce provider contract table must not store reusable payment credentials';
+  end if;
+end;
+$test$;
+
+reset role;
+rollback;
