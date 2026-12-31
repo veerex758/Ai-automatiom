@@ -371,6 +371,7 @@ export async function cancelSubscriptionRenewalAction() {
   const secret = getConfiguredPaymentProviderSecret(provider);
   if (!secret) redirect('/billing?error=provider_unconfigured');
 
+  let cancellationConfirmed = false;
   try {
     if (provider === 'paystack') {
       const lookup = await fetch(`https://api.paystack.co/subscription/${encodeURIComponent(contract.provider_subscription_id)}`, {
@@ -380,7 +381,7 @@ export async function cancelSubscriptionRenewalAction() {
       const lookupResult: unknown = await lookup.json();
       const lookupData = isRecord(lookupResult) && isRecord(lookupResult.data) ? lookupResult.data : {};
       const emailToken = typeof lookupData.email_token === 'string' ? lookupData.email_token : '';
-      if (!lookup.ok || !emailToken) redirect('/billing?error=provider_cancellation_failed');
+      if (!lookup.ok || !emailToken) throw new Error('Paystack subscription could not be verified for cancellation.');
       const disabled = await fetch('https://api.paystack.co/subscription/disable', {
         method: 'POST',
         headers: { Authorization: 'Bearer ' + secret, 'Content-Type': 'application/json' },
@@ -388,25 +389,22 @@ export async function cancelSubscriptionRenewalAction() {
         cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(12000)
       });
       const disabledResult: unknown = await disabled.json();
-      if (!disabled.ok || !isRecord(disabledResult) || disabledResult.status !== true) {
-        redirect('/billing?error=provider_cancellation_failed');
-      }
+      cancellationConfirmed = disabled.ok && isRecord(disabledResult) && disabledResult.status === true;
     } else {
       const subscriptionId = contract.provider_subscription_id;
-      if (!/^\d+$/.test(subscriptionId)) redirect('/billing?error=provider_cancellation_failed');
+      if (!/^\\d+$/.test(subscriptionId)) throw new Error('Invalid Flutterwave subscription identifier.');
       const disabled = await fetch(`https://api.flutterwave.com/v3/subscriptions/${subscriptionId}/cancel`, {
         method: 'PUT',
         headers: { Authorization: 'Bearer ' + secret }, cache: 'no-store', redirect: 'error',
         signal: AbortSignal.timeout(12000)
       });
       const disabledResult: unknown = await disabled.json();
-      if (!disabled.ok || !isRecord(disabledResult) || disabledResult.status !== 'success') {
-        redirect('/billing?error=provider_cancellation_failed');
-      }
+      cancellationConfirmed = disabled.ok && isRecord(disabledResult) && disabledResult.status === 'success';
     }
   } catch {
-    redirect('/billing?error=provider_cancellation_failed');
+    cancellationConfirmed = false;
   }
+  if (!cancellationConfirmed) redirect('/billing?error=provider_cancellation_failed');
 
   const { error } = await supabase.rpc('cancel_commerce_subscription_renewal', { p_workspace_id: workspace.id });
   if (error) redirect('/billing?error=cancellation_sync');
@@ -433,6 +431,7 @@ export async function manageSubscriptionPaymentMethodAction() {
   const secret = getConfiguredPaymentProviderSecret('paystack');
   if (!secret) redirect('/billing?error=provider_unconfigured');
 
+  let manageUrl: string | null = null;
   try {
     const response = await fetch(
       `https://api.paystack.co/subscription/${encodeURIComponent(contract.provider_subscription_id)}/manage/link`,
@@ -441,13 +440,12 @@ export async function manageSubscriptionPaymentMethodAction() {
     const result: unknown = await response.json();
     const data = isRecord(result) && isRecord(result.data) ? result.data : {};
     const url = safeProviderCheckoutUrl('paystack', data.link);
-    if (!response.ok || !isRecord(result) || result.status !== true || !url) {
-      redirect('/billing?error=payment_method_management_unavailable');
-    }
-    redirect(url);
+    if (response.ok && isRecord(result) && result.status === true && url) manageUrl = url;
   } catch {
-    redirect('/billing?error=payment_method_management_unavailable');
+    manageUrl = null;
   }
+  if (!manageUrl) redirect('/billing?error=payment_method_management_unavailable');
+  redirect(manageUrl);
 }
 
 export async function acknowledgeSubscriptionPaymentReturnAction(formData: FormData) {
