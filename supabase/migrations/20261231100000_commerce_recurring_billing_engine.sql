@@ -47,8 +47,6 @@ create table if not exists public.commerce_subscription_provider_contracts (
   last_error_code text,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
-  foreign key (workspace_id,subscription_id)
-    references public.commerce_subscriptions(workspace_id,id) on delete cascade,
   unique (provider,provider_environment,subscription_id,provider_plan_id),
   unique (provider,provider_environment,provider_subscription_id)
 );
@@ -705,8 +703,7 @@ begin
     'provider_subscription_id',v_contract.provider_subscription_id,
     'provider_plan_id',v_contract.provider_plan_id,
     'status',v_contract.status,
-    'next_payment_at',v_contract.next_payment_at,
-    'customer_email',v_contract.provider_customer_email
+    'next_payment_at',v_contract.next_payment_at
   );
 end;
 $function$;
