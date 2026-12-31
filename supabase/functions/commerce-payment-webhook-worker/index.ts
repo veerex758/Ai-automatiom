@@ -612,6 +612,7 @@ async function processMessage(message: QueueMessage) {
         p_event_id: event.event_id,
         p_payload_sha256: event.payload_sha256,
         p_provider_plan_id: metadataString(event, "provider_plan_id") ?? recurringContract.provider_plan_id,
+        p_provider_subscription_id: metadataString(event, "provider_subscription_id") ?? recurringContract.provider_subscription_id,
         p_provider_customer_id: metadataString(event, "provider_customer_id") ?? recurringContract.provider_customer_id,
         p_provider_customer_email: recurringContract.provider_customer_email,
         p_reference: event.reference,
