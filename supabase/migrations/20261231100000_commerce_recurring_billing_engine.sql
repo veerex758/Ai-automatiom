@@ -736,7 +736,11 @@ create or replace function public.get_commerce_subscription_provider_contract(p_
 returns jsonb
 language plpgsql stable security definer set search_path=''
 as $function$
-declare v_contract public.commerce_subscription_provider_contracts%rowtype;
+declare
+  v_contract public.commerce_subscription_provider_contracts%rowtype;
+  v_subscription public.commerce_subscriptions%rowtype;
+  v_can_reactivate boolean:=false;
+  v_can_start_new boolean:=false;
 begin
   if auth.uid() is null or not exists(
     select 1 from public.commerce_workspace_members wm
@@ -744,23 +748,40 @@ begin
   ) then
     raise exception 'Only workspace owners and admins may manage subscription payment methods' using errcode='42501';
   end if;
-  select c.* into v_contract
-  from public.commerce_subscription_provider_contracts c
-  join public.commerce_subscriptions s on s.id=c.subscription_id and s.workspace_id=c.workspace_id
-  where c.workspace_id=p_workspace_id
-    and (
-      c.status in ('active','past_due','cancel_at_period_end')
-      or (c.status='cancelled' and s.cancel_at_period_end=true and s.current_period_end>=current_date)
-    )
-  order by c.updated_at desc limit 1;
+
+  select * into v_subscription from public.commerce_subscriptions
+  where workspace_id=p_workspace_id;
   if not found then return null; end if;
+
+  select * into v_contract from public.commerce_subscription_provider_contracts
+  where workspace_id=p_workspace_id
+  order by updated_at desc limit 1;
+  if not found then return null; end if;
+
+  v_can_reactivate:=v_subscription.current_period_end is not null
+    and v_subscription.current_period_end>=current_date
+    and v_subscription.status in ('active','past_due')
+    and (
+      v_contract.status in ('cancel_at_period_end','cancelled')
+      or (v_contract.status='past_due' and v_contract.provider='paystack')
+    );
+
+  v_can_start_new:=
+    (v_subscription.status='free' and v_subscription.current_period_end is null
+      and v_subscription.cancelled_at is not null)
+    or
+    (v_subscription.status='past_due' and v_subscription.current_period_end is not null
+      and v_subscription.current_period_end<current_date and v_contract.status='cancelled');
+
   return jsonb_build_object(
     'provider',v_contract.provider,
     'provider_environment',v_contract.provider_environment,
     'provider_subscription_id',v_contract.provider_subscription_id,
     'provider_plan_id',v_contract.provider_plan_id,
     'status',v_contract.status,
-    'next_payment_at',v_contract.next_payment_at
+    'next_payment_at',v_contract.next_payment_at,
+    'can_reactivate',v_can_reactivate,
+    'can_start_new_subscription',v_can_start_new
   );
 end;
 $function$;
