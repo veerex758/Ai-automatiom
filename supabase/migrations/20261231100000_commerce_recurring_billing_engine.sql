@@ -51,6 +51,10 @@ create table if not exists public.commerce_subscription_provider_contracts (
   unique (provider,provider_environment,provider_subscription_id)
 );
 
+create unique index if not exists commerce_subscription_payment_provider_transaction_key
+  on public.commerce_subscription_payment_attempts(provider,provider_transaction_id)
+  where provider_transaction_id is not null;
+
 create index if not exists commerce_subscription_provider_contracts_due_idx
   on public.commerce_subscription_provider_contracts(status,next_payment_at)
   where status in ('active','past_due');
@@ -526,7 +530,7 @@ begin
     );
   else
     update public.commerce_billing_invoices
-    set status='paid',paid_at=v_paid_at,updated_at=now()
+    set status='paid',paid_at=v_paid_at
     where id=v_invoice.id returning * into v_invoice;
   end if;
 
