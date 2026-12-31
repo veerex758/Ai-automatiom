@@ -460,9 +460,9 @@ grant execute on function public.activate_commerce_subscription_provider_contrac
 
 create or replace function public.process_commerce_recurring_subscription_charge_v1(
   p_provider text,p_provider_environment text,p_event_id text,p_payload_sha256 text,
-  p_provider_plan_id text,p_provider_customer_id text,p_provider_customer_email text,
-  p_reference text,p_transaction_id text,p_amount_minor bigint,p_currency text,p_paid_at timestamptz,
-  p_next_payment_at timestamptz default null
+  p_provider_plan_id text,p_provider_subscription_id text,p_provider_customer_id text,
+  p_provider_customer_email text,p_reference text,p_transaction_id text,p_amount_minor bigint,
+  p_currency text,p_paid_at timestamptz,p_next_payment_at timestamptz default null
 )
 returns jsonb
 language plpgsql security definer set search_path=''
@@ -526,9 +526,14 @@ begin
   where c.provider=p_provider and c.provider_environment=p_provider_environment
     and c.status in ('pending','active','past_due','cancel_at_period_end')
     and (
-      (p_provider='paystack' and c.provider_plan_id=p_provider_plan_id
-        and (p_provider_customer_id is null or c.provider_customer_id is null or c.provider_customer_id=p_provider_customer_id))
-      or (p_provider='flutterwave' and lower(c.provider_customer_email)=lower(p_provider_customer_email))
+      (p_provider='paystack' and (
+        (p_provider_subscription_id is not null and c.provider_subscription_id=p_provider_subscription_id)
+        or (p_provider_subscription_id is null and p_provider_plan_id is not null
+          and c.provider_plan_id=p_provider_plan_id
+          and (p_provider_customer_id is null or c.provider_customer_id is null or c.provider_customer_id=p_provider_customer_id))
+      ))
+      or (p_provider='flutterwave' and p_provider_customer_email is not null
+        and lower(c.provider_customer_email)=lower(p_provider_customer_email))
     )
   for update;
   select * into v_subscription from public.commerce_subscriptions
@@ -645,9 +650,9 @@ begin
   return jsonb_build_object('processed',true,'duplicate',false,'payment_attempt_id',v_attempt.id,'invoice_id',v_invoice.id);
 end;
 $function$;
-revoke all on function public.process_commerce_recurring_subscription_charge_v1(text,text,text,text,text,text,text,text,text,bigint,text,timestamptz,timestamptz)
+revoke all on function public.process_commerce_recurring_subscription_charge_v1(text,text,text,text,text,text,text,text,text,text,bigint,text,timestamptz,timestamptz)
   from public,anon,authenticated;
-grant execute on function public.process_commerce_recurring_subscription_charge_v1(text,text,text,text,text,text,text,text,text,bigint,text,timestamptz,timestamptz)
+grant execute on function public.process_commerce_recurring_subscription_charge_v1(text,text,text,text,text,text,text,text,text,text,bigint,text,timestamptz,timestamptz)
   to service_role;
 
 create or replace function public.process_commerce_recurring_subscription_failure_v1(
