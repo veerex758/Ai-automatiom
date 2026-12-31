@@ -40,6 +40,7 @@ export async function enqueueCommerceSubscriptionWebhook(input: {
     provider_subscription_id?: string;
     provider_customer_id?: string;
     provider_customer_email_sha256?: string;
+    provider_customer_email?: string;
     paid_at?: string;
   };
 }) {
