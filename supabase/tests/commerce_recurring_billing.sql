@@ -56,7 +56,6 @@ declare
   v_attempt uuid;
   v_invoice_count integer;
   v_attempt_count integer;
-  v_schedule_count integer;
   v_journal_count integer;
   v_debits bigint;
   v_credits bigint;
@@ -134,10 +133,6 @@ begin
   where id=v_attempt and status='succeeded' and reconciliation_status='resolved'
     and provider_transaction_id='TRX_CI_RECURRING_001';
   if v_attempt_count<>1 then raise exception 'Verified recurring payment attempt was not persisted'; end if;
-
-  select count(*) into v_schedule_count from public.commerce_platform_revenue_schedules
-  where invoice_id=v_invoice and workspace_id=v_workspace;
-  if v_schedule_count<>1 then raise exception 'Recurring invoice did not create exactly one deferred-revenue schedule'; end if;
 
   select count(*) into v_journal_count
   from public.commerce_platform_journal_entries
@@ -265,6 +260,28 @@ end;
 $test$;
 
 reset role;
+
+-- Inspect the service-only deferred-revenue schedule as the migration owner,
+-- not as service_role. The production table remains service-only; the test does
+-- not widen application grants merely to observe an internal accounting row.
+do $revenue_schedule_assertion$
+declare
+  v_schedule_count integer;
+begin
+  select count(*) into v_schedule_count
+  from public.commerce_platform_revenue_schedules rs
+  join public.commerce_billing_invoices i on i.id=rs.invoice_id
+  where rs.workspace_id='c1100000-0000-4000-8000-000000000101'
+    and i.subscription_id=(
+      select id from public.commerce_subscriptions
+      where workspace_id='c1100000-0000-4000-8000-000000000101'
+    )
+    and i.period_start=current_date and i.status='paid';
+  if v_schedule_count<>1 then
+    raise exception 'Recurring invoice did not create exactly one deferred-revenue schedule';
+  end if;
+end;
+$revenue_schedule_assertion$;
 
 update public.commerce_subscriptions
 set current_period_start=current_date-interval '1 month',
