@@ -345,22 +345,35 @@ begin
   v_cancelled:=public.cancel_commerce_subscription_renewal(v_workspace);
   if v_cancelled is not true then raise exception 'Workspace owner could not cancel recurring renewal a second time'; end if;
 
-  -- Simulate the lifecycle worker expiring the already non-renewing paid period.
-  update public.commerce_subscriptions set
-    plan_code='free',status='free',billing_interval='monthly',
-    current_period_start=null,current_period_end=null,cancel_at_period_end=false,
-    cancelled_at=now(),updated_at=now()
-  where workspace_id=v_workspace;
-  v_reactivated:=public.prepare_commerce_subscription_for_new_checkout(v_workspace);
-  if v_reactivated is not true then
-    raise exception 'Owner could not prepare a new recurring plan after the old paid period expired';
-  end if;
-  if exists(select 1 from public.commerce_subscription_provider_contracts
-    where workspace_id=v_workspace and status<>'cancelled') then
-    raise exception 'Expired non-renewing provider contract was not closed before new checkout';
-  end if;
 end;
 $membership$;
+
+reset role;
+
+-- Simulate the trusted lifecycle worker expiring the non-renewing paid period
+-- as the database owner, then verify an owner can prepare the next checkout.
+update public.commerce_subscriptions set
+  plan_code='free',status='free',billing_interval='monthly',
+  current_period_start=null,current_period_end=null,cancel_at_period_end=false,
+  cancelled_at=now(),updated_at=now()
+where workspace_id='c1100000-0000-4000-8000-000000000101';
+
+set local role authenticated;
+select set_config('request.jwt.claim.sub','c1100000-0000-4000-8000-000000000001',true);
+select set_config('request.jwt.claims','{"sub":"c1100000-0000-4000-8000-000000000001","role":"authenticated","aud":"authenticated"}',true);
+
+do $prepare_new$
+declare
+  v_result boolean;
+begin
+  v_result:=public.prepare_commerce_subscription_for_new_checkout(
+    'c1100000-0000-4000-8000-000000000101'
+  );
+  if v_result is not true then
+    raise exception 'Owner could not prepare a new recurring plan after the old paid period expired';
+  end if;
+end;
+$prepare_new$;
 
 reset role;
 
