@@ -740,9 +740,15 @@ begin
   ) then
     raise exception 'Only workspace owners and admins may manage subscription payment methods' using errcode='42501';
   end if;
-  select * into v_contract from public.commerce_subscription_provider_contracts
-  where workspace_id=p_workspace_id and status in ('active','past_due','cancel_at_period_end')
-  order by updated_at desc limit 1;
+  select c.* into v_contract
+  from public.commerce_subscription_provider_contracts c
+  join public.commerce_subscriptions s on s.id=c.subscription_id and s.workspace_id=c.workspace_id
+  where c.workspace_id=p_workspace_id
+    and (
+      c.status in ('active','past_due','cancel_at_period_end')
+      or (c.status='cancelled' and s.cancel_at_period_end=true and s.current_period_end>=current_date)
+    )
+  order by c.updated_at desc limit 1;
   if not found then return null; end if;
   return jsonb_build_object(
     'provider',v_contract.provider,
@@ -807,7 +813,7 @@ begin
   where id=v_subscription.id;
   update public.commerce_subscription_provider_contracts set
     status=case when v_subscription.status='past_due' then 'past_due' else 'active' end,updated_at=now()
-  where subscription_id=v_subscription.id and status='cancel_at_period_end';
+  where subscription_id=v_subscription.id and status in ('cancel_at_period_end','cancelled');
   insert into public.commerce_financial_audit_events(workspace_id,actor_user_id,action,entity_type,entity_id,metadata)
   values(p_workspace_id,v_actor,'subscription.renewal_reactivated','subscription',v_subscription.id,
     jsonb_build_object('period_end',v_subscription.current_period_end));
