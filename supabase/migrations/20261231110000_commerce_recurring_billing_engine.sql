@@ -637,7 +637,7 @@ begin
     next_reconciliation_at,last_reconciled_at
   ) values(
     v_contract.workspace_id,v_subscription.id,v_invoice.id,p_provider,p_reference,p_transaction_id,
-    p_provider_environment,p_amount_minor,upper(btrim(p_currency)),'succeeded',now(),'resolved',null,now()
+    p_provider_environment,p_amount_minor,upper(btrim(p_currency)),'succeeded',now(),'resolved',now(),now()
   ) returning * into v_attempt;
 
   perform commerce_private.post_platform_journal_entry_internal(
