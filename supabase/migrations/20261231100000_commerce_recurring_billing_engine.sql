@@ -808,7 +808,10 @@ grant execute on function public.get_commerce_subscription_provider_contract(uui
 create or replace function public.cancel_commerce_subscription_renewal(p_workspace_id uuid)
 returns boolean language plpgsql security definer set search_path=''
 as $function$
-declare v_actor uuid:=auth.uid(); v_subscription public.commerce_subscriptions%rowtype;
+declare
+  v_actor uuid:=auth.uid();
+  v_contract public.commerce_subscription_provider_contracts%rowtype;
+  v_subscription public.commerce_subscriptions%rowtype;
 begin
   if v_actor is null or not exists(
     select 1 from public.commerce_workspace_members wm
@@ -816,19 +819,27 @@ begin
   ) then
     raise exception 'Only workspace owners and admins can change subscription renewal' using errcode='42501';
   end if;
+
+  select * into v_contract from public.commerce_subscription_provider_contracts
+  where workspace_id=p_workspace_id and status in ('active','past_due','cancel_at_period_end','cancelled')
+  order by updated_at desc limit 1 for update;
+  if not found then raise exception 'There is no provider subscription to cancel' using errcode='23514'; end if;
+
   select * into v_subscription from public.commerce_subscriptions
-  where workspace_id=p_workspace_id and status in ('active','past_due') and current_period_end is not null
+  where id=v_contract.subscription_id and workspace_id=p_workspace_id
+    and status in ('active','past_due') and current_period_end is not null
   for update;
-  if not found then raise exception 'There is no active paid subscription renewal to cancel' using errcode='23514'; end if;
+  if not found then raise exception 'There is no active paid subscription period to cancel' using errcode='23514'; end if;
 
   update public.commerce_subscriptions set cancel_at_period_end=true,updated_at=now()
   where id=v_subscription.id;
   update public.commerce_subscription_provider_contracts set
-    status='cancel_at_period_end',next_payment_at=null,updated_at=now()
-  where subscription_id=v_subscription.id and status in ('active','past_due');
+    status=case when status in ('active','past_due') then 'cancel_at_period_end' else status end,
+    next_payment_at=null,updated_at=now()
+  where id=v_contract.id;
   insert into public.commerce_financial_audit_events(workspace_id,actor_user_id,action,entity_type,entity_id,metadata)
   values(p_workspace_id,v_actor,'subscription.renewal_cancelled','subscription',v_subscription.id,
-    jsonb_build_object('period_end',v_subscription.current_period_end));
+    jsonb_build_object('period_end',v_subscription.current_period_end,'provider',v_contract.provider));
   return true;
 end;
 $function$;
@@ -840,7 +851,10 @@ create or replace function public.reactivate_commerce_subscription_renewal(
 )
 returns boolean language plpgsql security definer set search_path=''
 as $function$
-declare v_actor uuid:=auth.uid(); v_subscription public.commerce_subscriptions%rowtype;
+declare
+  v_actor uuid:=auth.uid();
+  v_contract public.commerce_subscription_provider_contracts%rowtype;
+  v_subscription public.commerce_subscriptions%rowtype;
 begin
   if v_actor is null or not exists(
     select 1 from public.commerce_workspace_members wm
@@ -848,22 +862,30 @@ begin
   ) then
     raise exception 'Only workspace owners and admins can reactivate subscription renewal' using errcode='42501';
   end if;
+
+  select * into v_contract from public.commerce_subscription_provider_contracts
+  where workspace_id=p_workspace_id and status in ('cancel_at_period_end','cancelled','past_due')
+  order by updated_at desc limit 1 for update;
+  if not found then raise exception 'There is no provider subscription to reactivate' using errcode='23514'; end if;
+
   select * into v_subscription from public.commerce_subscriptions
-  where workspace_id=p_workspace_id and status in ('active','past_due')
-    and current_period_end>=current_date
-    and (cancel_at_period_end=true or status='past_due')
+  where id=v_contract.subscription_id and workspace_id=p_workspace_id
+    and status in ('active','past_due')
+    and current_period_end>=current_date and cancel_at_period_end=true
   for update;
-  if not found then raise exception 'There is no cancellable active subscription' using errcode='23514'; end if;
+  if not found then raise exception 'The paid subscription period has ended or is not eligible for reactivation' using errcode='23514'; end if;
+
   update public.commerce_subscriptions set cancel_at_period_end=false,updated_at=now()
   where id=v_subscription.id;
   update public.commerce_subscription_provider_contracts set
     status=case when v_subscription.status='past_due' then 'past_due' else 'active' end,
-    next_payment_at=p_next_payment_at,
+    next_payment_at=coalesce(p_next_payment_at,next_payment_at),
     updated_at=now()
-  where subscription_id=v_subscription.id and status in ('cancel_at_period_end','cancelled','past_due');
+  where id=v_contract.id;
   insert into public.commerce_financial_audit_events(workspace_id,actor_user_id,action,entity_type,entity_id,metadata)
   values(p_workspace_id,v_actor,'subscription.renewal_reactivated','subscription',v_subscription.id,
-    jsonb_build_object('period_end',v_subscription.current_period_end));
+    jsonb_build_object('period_end',v_subscription.current_period_end,
+      'provider',v_contract.provider,'next_payment_at',p_next_payment_at));
   return true;
 end;
 $function$;
@@ -888,6 +910,10 @@ begin
   ) then
     raise exception 'Only workspace owners and admins may start a new subscription' using errcode='42501';
   end if;
+
+  -- Match the payment worker's lock order: provider contract rows first, subscription second.
+  perform c.id from public.commerce_subscription_provider_contracts c
+  where c.workspace_id=p_workspace_id order by c.id for update;
 
   select * into v_subscription from public.commerce_subscriptions
   where workspace_id=p_workspace_id for update;
