@@ -533,13 +533,16 @@ async function processMessage(message: QueueMessage) {
       }
 
       if (event.payment_status === "succeeded") {
-        const environment = metadataString(event, "provider_environment");
-        if (metadataString(event, "provider_plan_id")) {
-          if (environment !== "sandbox" && environment !== "production") {
-            throw new Error("Initial recurring payment has no valid provider environment.");
-          }
-          await activateInitialRecurringContract(event, subscriptionExpected.id, environment);
+        const environment = metadataString(event, "provider_environment")
+          ?? (subscriptionExpected.provider_environment === "sandbox" || subscriptionExpected.provider_environment === "production"
+            ? subscriptionExpected.provider_environment : null);
+        if (environment !== "sandbox" && environment !== "production") {
+          throw new Error("Initial recurring payment has no valid provider environment.");
         }
+        // The provider may omit its plan ID or subscription code on the first
+        // charge event. Resolve the attached Commerce contract by the verified
+        // payment attempt, then look up the provider subscription where needed.
+        await activateInitialRecurringContract(event, subscriptionExpected.id, environment);
       }
       await archive(message.message_id);
       return "subscription_processed";
