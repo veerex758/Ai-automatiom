@@ -143,7 +143,7 @@ export default async function BillingPage({ searchParams }: { searchParams: Sear
           <p><strong>Provider status:</strong> {(providerContract.status ?? 'unknown').replaceAll('_',' ')}</p>
           {providerContract.next_payment_at ? <p><strong>Next provider charge:</strong> {providerContract.next_payment_at}</p> : null}
         </div> : null}
-        {providerContract?.status === 'active' && canManage ? <form action={cancelSubscriptionRenewalAction} className="stack-form">
+        {['active','past_due'].includes(providerContract?.status ?? '') && canManage ? <form action={cancelSubscriptionRenewalAction} className="stack-form">
           <p className="fine-print">Cancel future renewals with the provider. Your paid access remains until the current service period ends.</p>
           <button className="secondary-button" type="submit">Cancel recurring renewal</button>
         </form> : null}
