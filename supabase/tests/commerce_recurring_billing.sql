@@ -517,8 +517,14 @@ begin
   select reconciliation_status,next_reconciliation_at
   into v_reconciliation_status,v_next
   from public.commerce_subscription_payment_attempts where id=v_attempt;
-  if v_reconciliation_status<>'manual_review' or v_next is not null then
-    raise exception 'Exhausted subscription retries did not move to manual review';
+  if v_reconciliation_status<>'manual_review' or v_next is null then
+    raise exception 'Exhausted subscription retries did not move to manual review with a valid audit timestamp';
+  end if;
+
+  select count(*) into v_claim_count
+  from public.claim_commerce_subscription_reconciliation_jobs(5);
+  if v_claim_count<>0 then
+    raise exception 'Manual-review subscription attempt was claimed again';
   end if;
 
   insert into public.commerce_subscription_trials(
