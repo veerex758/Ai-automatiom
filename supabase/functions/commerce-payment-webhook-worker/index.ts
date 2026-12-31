@@ -7,6 +7,7 @@ type WebhookEvent = {
   reference: string;
   payment_status: "succeeded" | "failed";
   payload_sha256: string;
+  provider_metadata: Record<string, unknown> | null;
   processed_at: string | null;
 };
 
@@ -69,7 +70,7 @@ async function rpc<T = unknown>(name: string, args: Record<string, unknown>): Pr
 async function getEvent(id: string): Promise<WebhookEvent | null> {
   const query = new URLSearchParams({
     id: `eq.${id}`,
-    select: "id,provider,event_id,transaction_id,event_type,reference,payment_status,payload_sha256,processed_at",
+    select: "id,provider,event_id,transaction_id,event_type,reference,payment_status,payload_sha256,provider_metadata,processed_at",
     limit: "1"
   });
   const rows = await api(`commerce_payment_webhook_events?${query.toString()}`) as WebhookEvent[];
@@ -154,6 +155,154 @@ async function verifyTransaction(event: WebhookEvent, expected: ExpectedPayment)
     && amountMinor === amountExpected
     && String(data.currency ?? "").toUpperCase() === currencyExpected
     && normalizedStatus === event.payment_status;
+}
+
+
+type RecurringContract = {
+  id: string;
+  workspace_id: string;
+  subscription_id: string;
+  provider: "paystack" | "flutterwave";
+  provider_environment: "sandbox" | "production";
+  provider_plan_id: string;
+  provider_subscription_id: string | null;
+  provider_customer_id: string | null;
+  provider_customer_email: string;
+  amount_minor: number | string;
+  currency: string;
+  status: string;
+};
+
+function metadataString(event: WebhookEvent, key: string): string | null {
+  const value = event.provider_metadata?.[key];
+  if (typeof value !== "string" && typeof value !== "number") return null;
+  const normalized = String(value).trim();
+  return normalized.length > 0 && normalized.length <= 180 ? normalized : null;
+}
+
+async function findPaystackRecurringContract(event: WebhookEvent): Promise<RecurringContract | null> {
+  const planId = metadataString(event, "provider_plan_id");
+  const environment = metadataString(event, "provider_environment");
+  if (!planId || (environment !== "sandbox" && environment !== "production")) return null;
+
+  const query = new URLSearchParams({
+    provider: "eq.paystack",
+    provider_environment: "eq." + environment,
+    provider_plan_id: "eq." + planId,
+    status: "in.(pending,active,past_due,cancel_at_period_end)",
+    select: "id,workspace_id,subscription_id,provider,provider_environment,provider_plan_id,provider_subscription_id,provider_customer_id,provider_customer_email,amount_minor,currency,status",
+    limit: "2"
+  });
+  const customerId = metadataString(event, "provider_customer_id");
+  if (customerId) query.set("provider_customer_id", "eq." + customerId);
+  const rows = await api("commerce_subscription_provider_contracts?" + query.toString()) as RecurringContract[];
+  if (rows.length !== 1) return null;
+  return rows[0];
+}
+
+async function findFlutterwaveSubscriptionByTransaction(input: {
+  transactionId: string;
+  email?: string | null;
+  planId?: string | null;
+  secret: string;
+}): Promise<{ id: string; email: string; planId: string; amountMinor: number } | null> {
+  const url = new URL("https://api.flutterwave.com/v3/subscriptions");
+  url.searchParams.set("transaction_id", input.transactionId);
+  const response = await fetch(url, {
+    headers: { Authorization: "Bearer " + input.secret },
+    cache: "no-store",
+    redirect: "error",
+    signal: AbortSignal.timeout(12000)
+  });
+  if (!response.ok) throw new Error("Flutterwave subscription lookup returned HTTP " + response.status + ".");
+  const result = await response.json() as {
+    status?: string;
+    data?: Array<{
+      id?: unknown;
+      amount?: unknown;
+      plan?: unknown;
+      customer?: { customer_email?: unknown };
+    }>;
+  };
+  if (result.status !== "success" || !Array.isArray(result.data)) {
+    throw new Error("Flutterwave subscription lookup response was incomplete.");
+  }
+  const matches = result.data.filter((row) => {
+    const email = String(row.customer?.customer_email ?? "").toLowerCase();
+    const planId = String(row.plan ?? "");
+    return (!input.email || email === input.email.toLowerCase())
+      && (!input.planId || planId === input.planId);
+  });
+  if (matches.length !== 1) return null;
+  const row = matches[0];
+  const id = String(row.id ?? "");
+  const email = String(row.customer?.customer_email ?? "").toLowerCase();
+  const planId = String(row.plan ?? "");
+  const amountMinor = amountToMinor(row.amount);
+  if (!id || !email || !planId || amountMinor === null) return null;
+  return { id, email, planId, amountMinor };
+}
+
+async function findFlutterwaveRecurringContract(event: WebhookEvent): Promise<RecurringContract | null> {
+  const environment = metadataString(event, "provider_environment");
+  const email = metadataString(event, "provider_customer_email");
+  if ((environment !== "sandbox" && environment !== "production") || !email) return null;
+  const secret = await getVaultSecret(paymentSecretName("flutterwave", environment));
+  if (!secret) throw new Error("Flutterwave recurring billing verification secret is unavailable.");
+  const subscription = await findFlutterwaveSubscriptionByTransaction({
+    transactionId: event.transaction_id,
+    email: email,
+    planId: metadataString(event, "provider_plan_id"),
+    secret: secret
+  });
+  if (!subscription) return null;
+
+  const query = new URLSearchParams({
+    provider: "eq.flutterwave",
+    provider_environment: "eq." + environment,
+    provider_customer_email: "eq." + subscription.email,
+    status: "in.(pending,active,past_due,cancel_at_period_end)",
+    select: "id,workspace_id,subscription_id,provider,provider_environment,provider_plan_id,provider_subscription_id,provider_customer_id,provider_customer_email,amount_minor,currency,status",
+    limit: "2"
+  });
+  const rows = await api("commerce_subscription_provider_contracts?" + query.toString()) as RecurringContract[];
+  if (rows.length !== 1) return null;
+  const contract = rows[0];
+  if (contract.provider_plan_id !== subscription.planId
+    || Number(contract.amount_minor) !== subscription.amountMinor) return null;
+  return contract;
+}
+
+async function activateInitialRecurringContract(
+  event: WebhookEvent,
+  paymentAttemptId: string,
+  environment: "sandbox" | "production"
+) {
+  const planId = metadataString(event, "provider_plan_id");
+  if (!planId) return;
+  let providerSubscriptionId = metadataString(event, "provider_subscription_id");
+  const customerId = metadataString(event, "provider_customer_id");
+  const email = metadataString(event, "provider_customer_email");
+
+  if (event.provider === "flutterwave" && !providerSubscriptionId) {
+    const secret = await getVaultSecret(paymentSecretName("flutterwave", environment));
+    if (!secret || !email) throw new Error("Flutterwave subscription could not be resolved after the initial payment.");
+    const resolved = await findFlutterwaveSubscriptionByTransaction({
+      transactionId: event.transaction_id,
+      email: email,
+      planId: planId,
+      secret: secret
+    });
+    if (!resolved) throw new Error("Flutterwave did not return exactly one subscription for the initial charge.");
+    providerSubscriptionId = resolved.id;
+  }
+
+  await rpc("activate_commerce_subscription_provider_contract", {
+    p_payment_attempt_id: paymentAttemptId,
+    p_provider_customer_id: customerId,
+    p_provider_subscription_id: providerSubscriptionId,
+    p_next_payment_at: metadataString(event, "paid_at")
+  });
 }
 
 async function archive(messageId: number) {
