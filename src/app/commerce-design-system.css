@@ -1265,3 +1265,42 @@ td strong {
 @media(max-width:1100px){.dashboard-primary-grid{grid-template-columns:minmax(0,1fr)}.dashboard-secondary-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:760px){.dashboard-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.dashboard-secondary-grid{grid-template-columns:minmax(0,1fr)}.dashboard-heading-actions{justify-content:flex-start}}
 @media(max-width:480px){.dashboard-sales-summary{grid-template-columns:1fr;gap:9px}.dashboard-order-row{grid-template-columns:30px minmax(0,1fr) auto;gap:8px}.dashboard-order-total{grid-column:2/-1;justify-self:start}.dashboard-order-icon,.dashboard-store-icon{width:29px;height:29px;flex-basis:29px}.dashboard-store-row{grid-template-columns:29px minmax(0,1fr) auto;gap:7px}.dashboard-top-product{grid-template-columns:24px minmax(0,1fr)}.dashboard-product-revenue{grid-column:2}}
+
+
+/* Subscription plans: keep each card and its checkout controls within the
+   available merchant content width. Two columns suit desktop/tablet; phones
+   and narrow split-screen widths use one full-width card per row. */
+.app-shell .billing-plan-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: stretch;
+  gap: 14px;
+  min-width: 0;
+}
+.app-shell .billing-plan-grid > article {
+  min-width: 0;
+  width: 100%;
+}
+.app-shell .billing-plan-grid > article > strong,
+.app-shell .billing-plan-grid > article > p,
+.app-shell .billing-plan-grid label {
+  overflow-wrap: anywhere;
+}
+.app-shell .billing-plan-grid form,
+.app-shell .billing-plan-grid .stack-form,
+.app-shell .billing-plan-grid select,
+.app-shell .billing-plan-grid button {
+  min-width: 0;
+  max-width: 100%;
+}
+.app-shell .billing-plan-grid button {
+  white-space: normal;
+}
+@media (max-width: 700px) {
+  .app-shell .billing-plan-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .app-shell .billing-plan-grid > article {
+    padding: 16px;
+  }
+}
