@@ -281,11 +281,36 @@ async function activateInitialRecurringContract(
   paymentAttemptId: string,
   environment: "sandbox" | "production"
 ) {
-  const planId = metadataString(event, "provider_plan_id");
-  if (!planId) return;
+  const attemptQuery = new URLSearchParams({
+    id: "eq." + paymentAttemptId,
+    select: "workspace_id,subscription_id",
+    limit: "1"
+  });
+  const attempts = await api("commerce_subscription_payment_attempts?" + attemptQuery.toString()) as Array<{
+    workspace_id: string; subscription_id: string;
+  }>;
+  const attempt = attempts[0];
+  if (!attempt) throw new Error("Initial recurring subscription payment attempt could not be resolved.");
+
+  const contractQuery = new URLSearchParams({
+    workspace_id: "eq." + attempt.workspace_id,
+    subscription_id: "eq." + attempt.subscription_id,
+    provider: "eq." + event.provider,
+    provider_environment: "eq." + environment,
+    status: "in.(pending,active,past_due)",
+    select: "provider_plan_id,provider_customer_email",
+    limit: "2"
+  });
+  const contracts = await api("commerce_subscription_provider_contracts?" + contractQuery.toString()) as Array<{
+    provider_plan_id: string; provider_customer_email: string;
+  }>;
+  if (!contracts.length) return; // legacy one-time checkout; no recurring contract was attached
+  if (contracts.length !== 1) throw new Error("Initial payment maps to more than one recurring contract.");
+
+  const planId = metadataString(event, "provider_plan_id") ?? contracts[0].provider_plan_id;
   let providerSubscriptionId = metadataString(event, "provider_subscription_id");
   const customerId = metadataString(event, "provider_customer_id");
-  const email = metadataString(event, "provider_customer_email");
+  const email = metadataString(event, "provider_customer_email") ?? contracts[0].provider_customer_email;
 
   if (event.provider === "flutterwave" && !providerSubscriptionId) {
     const secret = await getVaultSecret(paymentSecretName("flutterwave", environment));
@@ -458,7 +483,8 @@ async function processMessage(message: QueueMessage) {
         p_transaction_id: event.transaction_id,
         p_amount_minor: verifiedRenewal.amountMinor,
         p_currency: verifiedRenewal.currency,
-        p_paid_at: paidAt
+        p_paid_at: paidAt,
+        p_next_payment_at: metadataString(event, "next_payment_at")
       });
       if (!result?.processed) throw new Error("Recurring subscription charge did not reach a committed state.");
       await archive(message.message_id);
