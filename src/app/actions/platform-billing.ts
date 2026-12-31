@@ -8,6 +8,9 @@ import { createCommerceAdminClient } from '@/lib/supabase/admin';
 import { getConfiguredPaymentProviderSecret, isCommercePaymentWorkerEnabled } from '@/lib/payments/config';
 import { getCommerceSiteUrl } from '@/lib/site-url';
 
+type Provider = 'paystack' | 'flutterwave';
+type Environment = 'sandbox' | 'production';
+
 function value(formData: FormData, key: string) {
   return String(formData.get(key) ?? '').trim();
 }
@@ -32,6 +35,126 @@ function safeProviderCheckoutUrl(provider: string, input: unknown): string | nul
   } catch {
     return null;
   }
+}
+
+async function createProviderRecurringPlan(input: {
+  admin: ReturnType<typeof createCommerceAdminClient>;
+  workspaceId: string;
+  planCode: string;
+  interval: 'monthly' | 'annual';
+  provider: Provider;
+  environment: Environment;
+  amountMinor: number;
+  currency: string;
+  secret: string;
+}) {
+  const { admin, workspaceId, planCode, interval, provider, environment, amountMinor, currency, secret } = input;
+  const { data: reservation, error: reserveError } = await admin.rpc('reserve_commerce_subscription_provider_plan', {
+    p_workspace_id: workspaceId,
+    p_plan_code: planCode,
+    p_billing_interval: interval,
+    p_provider: provider,
+    p_provider_environment: environment,
+    p_amount_minor: amountMinor,
+    p_currency: currency
+  });
+  if (reserveError || !isRecord(reservation)) return { error: 'plan_setup' } as const;
+
+  const status = String(reservation.status ?? '');
+  if (status === 'ready' && typeof reservation.provider_plan_id === 'string') {
+    return { providerPlanId: reservation.provider_plan_id } as const;
+  }
+  if (status === 'in_progress') return { error: 'plan_setup_pending' } as const;
+  if (status === 'needs_review') return { error: 'plan_setup_review' } as const;
+  if (status !== 'provision' || typeof reservation.row_id !== 'string' || typeof reservation.reservation_token !== 'string') {
+    return { error: 'plan_setup' } as const;
+  }
+
+  const planName = `Commerce ${workspaceId.slice(0, 8)} ${planCode} ${interval}`;
+  try {
+    const response = await fetch(
+      provider === 'paystack' ? 'https://api.paystack.co/plan' : 'https://api.flutterwave.com/v3/payment-plans',
+      {
+        method: 'POST',
+        headers: { Authorization: 'Bearer ' + secret, 'Content-Type': 'application/json' },
+        body: JSON.stringify(provider === 'paystack'
+          ? {
+              name: planName,
+              interval: interval === 'annual' ? 'annually' : 'monthly',
+              amount: amountMinor,
+              currency,
+              invoice_limit: 0
+            }
+          : {
+              name: planName,
+              interval: interval === 'annual' ? 'yearly' : 'monthly',
+              amount: amountMinor / 100,
+              currency
+            }),
+        cache: 'no-store',
+        redirect: 'error',
+        signal: AbortSignal.timeout(15000)
+      }
+    );
+    const envelope: unknown = await response.json();
+    const payload = isRecord(envelope) && isRecord(envelope.data) ? envelope.data : {};
+    const accepted = response.ok && (provider === 'paystack'
+      ? isRecord(envelope) && envelope.status === true
+      : isRecord(envelope) && envelope.status === 'success');
+    const providerPlanId = provider === 'paystack'
+      ? String(payload.plan_code ?? '')
+      : String(payload.id ?? '');
+    const amountMatches = provider === 'paystack'
+      ? Number(payload.amount) === amountMinor
+      : Math.round(Number(payload.amount) * 100) === amountMinor;
+    const currencyMatches = String(payload.currency ?? currency).toUpperCase() === currency;
+    if (!accepted || !providerPlanId || providerPlanId.length > 180 || !amountMatches || !currencyMatches) {
+      await admin.rpc('fail_commerce_subscription_provider_plan', {
+        p_row_id: reservation.row_id,
+        p_reservation_token: reservation.reservation_token,
+        p_error_code: 'provider_plan_create_rejected'
+      });
+      return { error: 'plan_setup' } as const;
+    }
+
+    const { data: completed, error: completeError } = await admin.rpc('complete_commerce_subscription_provider_plan', {
+      p_row_id: reservation.row_id,
+      p_reservation_token: reservation.reservation_token,
+      p_provider_plan_id: providerPlanId
+    });
+    if (completeError || completed !== true) return { error: 'plan_setup_review' } as const;
+    return { providerPlanId } as const;
+  } catch {
+    // A timeout is ambiguous: the provider may have created the plan. The
+    // reservation is deliberately not reset, so a retry cannot create a duplicate.
+    await admin.rpc('fail_commerce_subscription_provider_plan', {
+      p_row_id: reservation.row_id,
+      p_reservation_token: reservation.reservation_token,
+      p_error_code: 'provider_plan_create_outcome_ambiguous'
+    });
+    return { error: 'plan_setup_review' } as const;
+  }
+}
+
+async function providerContractForWorkspace(workspaceId: string) {
+  const admin = createCommerceAdminClient();
+  const { data, error } = await admin.from('commerce_subscription_provider_contracts')
+    .select('id,provider,provider_environment,provider_plan_id,provider_subscription_id,status,amount_minor,currency')
+    .eq('workspace_id', workspaceId)
+    .in('status', ['pending', 'active', 'past_due', 'cancel_at_period_end'])
+    .order('updated_at', { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  if (error) throw new Error('Subscription provider contract could not be read.');
+  return data;
+}
+
+async function getProviderContractForAction(supabase: Awaited<ReturnType<typeof getMerchantContext>>['supabase'], workspaceId: string) {
+  const { data, error } = await supabase.rpc('get_commerce_subscription_provider_contract', {
+    p_workspace_id: workspaceId
+  });
+  if (error) throw new Error('Subscription provider details are not available.');
+  return isRecord(data) ? data : null;
 }
 
 export async function startSubscriptionTrialAction(formData: FormData) {
@@ -67,7 +190,7 @@ export async function startSubscriptionCheckoutAction(formData: FormData) {
 
   const plan = value(formData, 'plan_code');
   const interval = value(formData, 'billing_interval');
-  const provider = value(formData, 'provider');
+  const provider = value(formData, 'provider') as Provider;
   const environment = process.env.COMMERCE_PAYMENT_ENVIRONMENT;
   if (!['starter', 'growth', 'pro'].includes(plan)
     || !['monthly', 'annual'].includes(interval)
@@ -77,9 +200,58 @@ export async function startSubscriptionCheckoutAction(formData: FormData) {
   if (!isCommercePaymentWorkerEnabled() || (environment !== 'sandbox' && environment !== 'production')) {
     redirect('/billing?error=payments_unavailable');
   }
-  const secret = getConfiguredPaymentProviderSecret(provider as 'paystack' | 'flutterwave');
+  const secret = getConfiguredPaymentProviderSecret(provider);
   if (!secret) redirect('/billing?error=provider_unconfigured');
   if (!user.email) redirect('/billing?error=email_required');
+
+  const admin = createCommerceAdminClient();
+  let existingContract: Awaited<ReturnType<typeof providerContractForWorkspace>>;
+  try {
+    existingContract = await providerContractForWorkspace(workspace.id);
+  } catch {
+    redirect('/billing?error=subscription_status_unavailable');
+  }
+
+  let recurringPlanId: string | null = null;
+  if (existingContract && ['active', 'past_due', 'pending'].includes(String(existingContract.status))) {
+    if (existingContract.provider !== provider) redirect('/billing?error=provider_change_requires_cancellation');
+    const { data: currentSubscription } = await supabase.from('commerce_subscriptions')
+      .select('plan_code,billing_interval')
+      .eq('workspace_id', workspace.id)
+      .maybeSingle();
+    if (!currentSubscription
+      || currentSubscription.plan_code !== plan
+      || currentSubscription.billing_interval !== interval) {
+      redirect('/billing?error=plan_change_requires_cancellation');
+    }
+    // Recover a missed payment against the existing provider contract with a
+    // one-time charge. Never attach a second recurring plan to the same workspace.
+  } else {
+    const { data: planRow, error: planError } = await supabase.from('commerce_subscription_plans')
+      .select('currency,monthly_price_minor,annual_price_minor')
+      .eq('plan_code', plan)
+      .eq('is_active', true)
+      .single();
+    if (planError || !planRow) redirect('/billing?error=price_unavailable');
+    const amountMinor = Number(interval === 'annual' ? planRow.annual_price_minor : planRow.monthly_price_minor);
+    const currency = String(planRow.currency ?? '').toUpperCase();
+    if (!Number.isSafeInteger(amountMinor) || amountMinor <= 0 || !/^[A-Z]{3}$/.test(currency)) {
+      redirect('/billing?error=price_unavailable');
+    }
+    const provisioned = await createProviderRecurringPlan({
+      admin,
+      workspaceId: workspace.id,
+      planCode: plan,
+      interval: interval as 'monthly' | 'annual',
+      provider,
+      environment,
+      amountMinor,
+      currency,
+      secret
+    });
+    if (!('providerPlanId' in provisioned)) redirect('/billing?error=' + provisioned.error);
+    recurringPlanId = provisioned.providerPlanId;
+  }
 
   const reference = 'commerce_sub_' + randomUUID().replaceAll('-', '');
   const { data, error } = await supabase.rpc('create_commerce_subscription_checkout', {
@@ -100,6 +272,21 @@ export async function startSubscriptionCheckoutAction(formData: FormData) {
     redirect('/billing?error=checkout_create');
   }
 
+  if (recurringPlanId) {
+    const { error: attachError } = await admin.rpc('attach_commerce_subscription_provider_plan_to_attempt', {
+      p_payment_attempt_id: attemptId,
+      p_provider_plan_id: recurringPlanId,
+      p_billing_email: user.email.toLowerCase()
+    });
+    if (attachError) {
+      await admin.rpc('fail_commerce_subscription_payment_initialization', {
+        p_payment_attempt_id: attemptId,
+        p_error_code: 'provider_contract_attach_failed'
+      });
+      redirect('/billing?error=subscription_setup');
+    }
+  }
+
   const callback = new URL('/billing/return', getCommerceSiteUrl());
   callback.searchParams.set('reference', reference);
   let response: Response;
@@ -111,8 +298,24 @@ export async function startSubscriptionCheckoutAction(formData: FormData) {
         method: 'POST',
         headers: { Authorization: 'Bearer ' + secret, 'Content-Type': 'application/json' },
         body: JSON.stringify(provider === 'paystack'
-          ? { email: user.email, amount, currency, reference, callback_url: callback.toString(), metadata: { commerce_subscription_attempt_id: attemptId, workspace_id: workspace.id } }
-          : { tx_ref: reference, amount: (amount / 100).toFixed(2), currency, redirect_url: callback.toString(), customer: { email: user.email }, meta: { commerce_subscription_attempt_id: attemptId, workspace_id: workspace.id } }),
+          ? {
+              email: user.email,
+              amount,
+              currency,
+              reference,
+              callback_url: callback.toString(),
+              ...(recurringPlanId ? { plan: recurringPlanId } : {}),
+              metadata: { commerce_subscription_attempt_id: attemptId, workspace_id: workspace.id }
+            }
+          : {
+              tx_ref: reference,
+              amount: (amount / 100).toFixed(2),
+              currency,
+              redirect_url: callback.toString(),
+              customer: { email: user.email },
+              ...(recurringPlanId ? { payment_plan: Number(recurringPlanId) } : {}),
+              meta: { commerce_subscription_attempt_id: attemptId, workspace_id: workspace.id }
+            }),
         cache: 'no-store',
         redirect: 'error',
         signal: AbortSignal.timeout(15000)
@@ -120,8 +323,8 @@ export async function startSubscriptionCheckoutAction(formData: FormData) {
     );
     result = await response.json();
   } catch {
-    // A timeout or unreadable response is ambiguous. Leave the attempt pending
-    // so the worker can reconcile it by its immutable provider reference.
+    // A timeout is ambiguous. Keep the pending attempt for signed-webhook and
+    // provider-API reconciliation; never issue a second checkout reference.
     redirect('/billing?pending=1');
   }
 
@@ -133,23 +336,118 @@ export async function startSubscriptionCheckoutAction(formData: FormData) {
 
   if (!providerAccepted) {
     try {
-      const admin = createCommerceAdminClient();
       await admin.rpc('fail_commerce_subscription_payment_initialization', {
         p_payment_attempt_id: attemptId,
         p_error_code: 'provider_initialization_rejected'
       });
     } catch {
-      // Do not claim the failed attempt was persisted; keep it visible for review.
+      // The pending payment remains visible for review if the failure cannot be persisted.
     }
     redirect('/billing?error=provider_rejected');
   }
-  if (returnedReference !== reference || !checkoutUrl) {
-    // Provider may have created a transaction but returned unexpected data.
-    // Do not fail or replace the pending attempt; provider reconciliation is safer.
-    redirect('/billing?pending=1');
+  if (returnedReference !== reference || !checkoutUrl) redirect('/billing?pending=1');
+  redirect(checkoutUrl);
+}
+
+export async function cancelSubscriptionRenewalAction() {
+  const { supabase, workspace, role } = await getMerchantContext();
+  if (!ownerOrAdmin(role)) redirect('/billing?error=permission');
+  let contract: Record<string, unknown> | null;
+  try {
+    contract = await getProviderContractForAction(supabase, workspace.id);
+  } catch {
+    redirect('/billing?error=subscription_status_unavailable');
+  }
+  if (!contract || typeof contract.provider !== 'string'
+    || typeof contract.provider_environment !== 'string'
+    || typeof contract.provider_subscription_id !== 'string'
+    || !contract.provider_subscription_id) {
+    redirect('/billing?error=subscription_management_unavailable');
+  }
+  if (contract.provider_environment !== process.env.COMMERCE_PAYMENT_ENVIRONMENT) {
+    redirect('/billing?error=provider_environment_mismatch');
+  }
+  const provider = contract.provider as Provider;
+  const secret = getConfiguredPaymentProviderSecret(provider);
+  if (!secret) redirect('/billing?error=provider_unconfigured');
+
+  try {
+    if (provider === 'paystack') {
+      const lookup = await fetch(`https://api.paystack.co/subscription/${encodeURIComponent(contract.provider_subscription_id)}`, {
+        headers: { Authorization: 'Bearer ' + secret }, cache: 'no-store', redirect: 'error',
+        signal: AbortSignal.timeout(12000)
+      });
+      const lookupResult: unknown = await lookup.json();
+      const lookupData = isRecord(lookupResult) && isRecord(lookupResult.data) ? lookupResult.data : {};
+      const emailToken = typeof lookupData.email_token === 'string' ? lookupData.email_token : '';
+      if (!lookup.ok || !emailToken) redirect('/billing?error=provider_cancellation_failed');
+      const disabled = await fetch('https://api.paystack.co/subscription/disable', {
+        method: 'POST',
+        headers: { Authorization: 'Bearer ' + secret, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ code: contract.provider_subscription_id, token: emailToken }),
+        cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(12000)
+      });
+      const disabledResult: unknown = await disabled.json();
+      if (!disabled.ok || !isRecord(disabledResult) || disabledResult.status !== true) {
+        redirect('/billing?error=provider_cancellation_failed');
+      }
+    } else {
+      const subscriptionId = contract.provider_subscription_id;
+      if (!/^\d+$/.test(subscriptionId)) redirect('/billing?error=provider_cancellation_failed');
+      const disabled = await fetch(`https://api.flutterwave.com/v3/subscriptions/${subscriptionId}/cancel`, {
+        method: 'PUT',
+        headers: { Authorization: 'Bearer ' + secret }, cache: 'no-store', redirect: 'error',
+        signal: AbortSignal.timeout(12000)
+      });
+      const disabledResult: unknown = await disabled.json();
+      if (!disabled.ok || !isRecord(disabledResult) || disabledResult.status !== 'success') {
+        redirect('/billing?error=provider_cancellation_failed');
+      }
+    }
+  } catch {
+    redirect('/billing?error=provider_cancellation_failed');
   }
 
-  redirect(checkoutUrl);
+  const { error } = await supabase.rpc('cancel_commerce_subscription_renewal', { p_workspace_id: workspace.id });
+  if (error) redirect('/billing?error=cancellation_sync');
+  revalidatePath('/billing');
+  revalidatePath('/dashboard');
+  redirect('/billing?renewal_cancelled=1');
+}
+
+export async function manageSubscriptionPaymentMethodAction() {
+  const { supabase, workspace, role } = await getMerchantContext();
+  if (!ownerOrAdmin(role)) redirect('/billing?error=permission');
+  let contract: Record<string, unknown> | null;
+  try {
+    contract = await getProviderContractForAction(supabase, workspace.id);
+  } catch {
+    redirect('/billing?error=subscription_status_unavailable');
+  }
+  if (!contract || contract.provider !== 'paystack' || typeof contract.provider_subscription_id !== 'string') {
+    redirect('/billing?error=payment_method_management_unavailable');
+  }
+  if (contract.provider_environment !== process.env.COMMERCE_PAYMENT_ENVIRONMENT) {
+    redirect('/billing?error=provider_environment_mismatch');
+  }
+  const secret = getConfiguredPaymentProviderSecret('paystack');
+  if (!secret) redirect('/billing?error=provider_unconfigured');
+
+  try {
+    const response = await fetch(
+      `https://api.paystack.co/subscription/${encodeURIComponent(contract.provider_subscription_id)}/manage/link`,
+      { headers: { Authorization: 'Bearer ' + secret }, cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(12000) }
+    );
+    const result: unknown = await response.json();
+    const data = isRecord(result) && isRecord(result.data) ? result.data : {};
+    const url = safeProviderCheckoutUrl('paystack', data.link);
+    if (!response.ok || !isRecord(result) || result.status !== true || !url) {
+      redirect('/billing?error=payment_method_management_unavailable');
+    }
+    redirect(url);
+  } catch {
+    redirect('/billing?error=payment_method_management_unavailable');
+  }
 }
 
 export async function acknowledgeSubscriptionPaymentReturnAction(formData: FormData) {
