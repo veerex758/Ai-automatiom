@@ -219,5 +219,50 @@ begin
     or not has_function_privilege('authenticated',v_function,'EXECUTE') then
     raise exception 'Security gate: token-scoped guest order status lookup must remain available';
   end if;
+
+  -- Private SECURITY DEFINER implementation functions must never inherit
+  -- EXECUTE from PUBLIC. The exact role grants required by invoker wrappers,
+  -- RLS policies and trusted workers are asserted below.
+  if exists (
+    select 1
+    from pg_proc p
+    join pg_namespace n on n.oid=p.pronamespace
+    cross join lateral aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a
+    where n.nspname='commerce_private'
+      and p.prosecdef
+      and a.grantee=0
+      and a.privilege_type='EXECUTE'
+  ) then
+    raise exception 'Security gate: Commerce private SECURITY DEFINER functions retain PUBLIC EXECUTE';
+  end if;
+
+  if has_function_privilege('anon','commerce_private.has_workspace_role(uuid,text[])','EXECUTE')
+    or not has_function_privilege('authenticated','commerce_private.has_workspace_role(uuid,text[])','EXECUTE')
+    or has_function_privilege('anon','commerce_private.is_workspace_member(uuid)','EXECUTE')
+    or not has_function_privilege('authenticated','commerce_private.is_workspace_member(uuid)','EXECUTE') then
+    raise exception 'Security gate: RLS helpers must remain authenticated-only';
+  end if;
+
+  if has_function_privilege('anon','commerce_private.enqueue_commerce_payment_webhook_internal(text,text,text,text,text,text,text)','EXECUTE')
+    or has_function_privilege('authenticated','commerce_private.enqueue_commerce_payment_webhook_internal(text,text,text,text,text,text,text)','EXECUTE')
+    or not has_function_privilege('service_role','commerce_private.enqueue_commerce_payment_webhook_internal(text,text,text,text,text,text,text)','EXECUTE')
+    or has_function_privilege('anon','public.enqueue_commerce_payment_webhook(text,text,text,text,text,text,text)','EXECUTE')
+    or has_function_privilege('authenticated','public.enqueue_commerce_payment_webhook(text,text,text,text,text,text,text)','EXECUTE')
+    or not has_function_privilege('service_role','public.enqueue_commerce_payment_webhook(text,text,text,text,text,text,text)','EXECUTE') then
+    raise exception 'Security gate: payment webhook enqueue must remain service-role only';
+  end if;
+
+  v_function := to_regprocedure('public.get_commerce_inventory_replenishment(uuid)');
+  if v_function is null
+    or has_function_privilege('anon',v_function,'EXECUTE')
+    or not has_function_privilege('authenticated',v_function,'EXECUTE')
+    or not has_function_privilege('service_role',v_function,'EXECUTE') then
+    raise exception 'Security gate: inventory replenishment must require authenticated callers or trusted service workers';
+  end if;
+
+  v_function := to_regprocedure('public.get_commerce_discovery_category_tree(integer)');
+  if v_function is null or not has_function_privilege('anon',v_function,'EXECUTE') then
+    raise exception 'Security gate: public catalogue discovery endpoint must remain available';
+  end if;
 end;
 $security_posture$;
