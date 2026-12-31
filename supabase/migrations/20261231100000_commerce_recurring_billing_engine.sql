@@ -831,3 +831,56 @@ end;
 $function$;
 revoke all on function public.reactivate_commerce_subscription_renewal(uuid,timestamptz) from public,anon;
 grant execute on function public.reactivate_commerce_subscription_renewal(uuid,timestamptz) to authenticated;
+
+
+-- Permit a fresh plan only after the old provider contract is confirmed non-renewing
+-- and the local lifecycle worker has moved the expired paid period to Free.
+create or replace function public.prepare_commerce_subscription_for_new_checkout(p_workspace_id uuid)
+returns boolean
+language plpgsql security definer set search_path=''
+as $function$
+declare
+  v_actor uuid:=auth.uid();
+  v_subscription public.commerce_subscriptions%rowtype;
+  v_live_contracts integer;
+begin
+  if v_actor is null or not exists(
+    select 1 from public.commerce_workspace_members wm
+    where wm.workspace_id=p_workspace_id and wm.user_id=v_actor and wm.role in ('owner','admin')
+  ) then
+    raise exception 'Only workspace owners and admins may start a new subscription' using errcode='42501';
+  end if;
+
+  select * into v_subscription from public.commerce_subscriptions
+  where workspace_id=p_workspace_id for update;
+  if not found then raise exception 'Workspace subscription record was not found' using errcode='P0002'; end if;
+
+  if v_subscription.status<>'free' or v_subscription.current_period_end is not null
+    or v_subscription.cancel_at_period_end
+    or v_subscription.cancelled_at is null then
+    raise exception 'The previous paid subscription period has not completed' using errcode='23514';
+  end if;
+
+  select count(*) into v_live_contracts
+  from public.commerce_subscription_provider_contracts c
+  where c.workspace_id=p_workspace_id
+    and c.status in ('pending','active','past_due');
+  if v_live_contracts<>0 then
+    raise exception 'A provider subscription is still active or unresolved; reconcile it before starting another plan' using errcode='23514';
+  end if;
+
+  update public.commerce_subscription_provider_contracts
+  set status='cancelled',next_payment_at=null,updated_at=now()
+  where workspace_id=p_workspace_id and status='cancel_at_period_end';
+
+  insert into public.commerce_financial_audit_events(
+    workspace_id,actor_user_id,action,entity_type,entity_id,metadata
+  ) values(
+    p_workspace_id,v_actor,'subscription.new_checkout_prepared','subscription',v_subscription.id,
+    jsonb_build_object('previous_paid_period_end',v_subscription.cancelled_at)
+  );
+  return true;
+end;
+$function$;
+revoke all on function public.prepare_commerce_subscription_for_new_checkout(uuid) from public,anon;
+grant execute on function public.prepare_commerce_subscription_for_new_checkout(uuid) to authenticated;
