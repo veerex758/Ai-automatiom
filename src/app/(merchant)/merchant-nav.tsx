@@ -109,6 +109,7 @@ export default function MerchantNav({ role, showOperations = false }: Props) {
       items: [
         ...(canManageOrders(role) ? [{ href: '/ai-operations', label: 'AI operations', icon: '✧' }] : []),
         ...(showAutomation ? [{ href: '/automation', label: 'Automation', icon: '◷' }] : []),
+        ...(showReports || showStoreBuilder ? [{ href: '/marketing', label: 'Marketing & growth', icon: '↗' }] : []),
         ...(showTeam ? [{ href: '/team', label: 'Team & permissions', icon: '♧' }] : []),
         ...(role === 'owner' || role === 'admin' ? [{ href: '/billing', label: 'Billing & subscription', icon: '₦' }] : []),
         ...(showIntegrations ? [{ href: '/integrations', label: 'Integrations', icon: '⌘' }] : []),

@@ -6,6 +6,7 @@ export type StorefrontProductGridVariant = {
   price: string;
   optionValues?: Record<string, string>;
   inStock?: boolean;
+  availableQuantity?: number;
 };
 
 export type StorefrontProductGridItem = {
@@ -52,6 +53,11 @@ export default function StorefrontProductGrid({
               {product.variants.map((variant) => (
                 <div className="storefront-variant" key={variant.id}>
                   <div><strong>{variant.title}</strong><b>{variant.price}</b></div>
+                  {!previewOnly ? <p className="storefront-variant-availability">
+                    {variant.inStock
+                      ? `In stock · ${Number.isSafeInteger(variant.availableQuantity) ? variant.availableQuantity : 'Available'}`
+                      : 'Currently unavailable'}
+                  </p> : null}
                   {Object.entries(variant.optionValues ?? {}).length
                     ? <div className="storefront-variant-options">{Object.entries(variant.optionValues ?? {}).map(([name, value]) => <span key={name}>{name}: {value}</span>)}</div>
                     : null}

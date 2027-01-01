@@ -1,11 +1,12 @@
 import 'server-only';
+import { getCommerceSupabaseAdminSecret } from '@/lib/supabase/admin-config';
 
 import { createClient } from '@supabase/supabase-js';
 import { getCommerceSupabasePublicConfig } from '@/lib/supabase/config';
 
 export function createCommercePaymentService() {
   const config = getCommerceSupabasePublicConfig();
-  const secret = process.env.COMMERCE_SUPABASE_SECRET_KEY;
+  const secret = getCommerceSupabaseAdminSecret();
   if (!config || !secret) throw new Error('Commerce payment service credentials are not configured.');
 
   return createClient(config.url, secret, {

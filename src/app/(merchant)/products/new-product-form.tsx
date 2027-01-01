@@ -1,5 +1,6 @@
 'use client';
 
+import Image from 'next/image';
 import { useState } from 'react';
 import { createProductAction } from '@/app/actions/merchant';
 
@@ -9,6 +10,18 @@ type Props = {
   currency: string;
   locations: LocationOption[];
   categories?: CategoryOption[];
+  initialValues?: {
+    title?: string;
+    description?: string;
+    category?: string;
+    categoryId?: string;
+    tags?: string;
+    sourceTextEvidence?: string;
+    merchantChecks?: string[];
+    aiProductDraft?: boolean;
+    aiImageAssetId?: string;
+    aiStoreId?: string;
+  };
 };
 
 type CatalogueDraft = {
@@ -18,17 +31,17 @@ type CatalogueDraft = {
   tags: string[];
 };
 
-export default function NewProductForm({ currency, locations, categories = [] }: Props) {
-  const [title, setTitle] = useState('');
-  const [description, setDescription] = useState('');
-  const [category, setCategory] = useState('');
-  const [tags, setTags] = useState('');
+export default function NewProductForm({ currency, locations, categories = [], initialValues = {} }: Props) {
+  const [title, setTitle] = useState(initialValues.title ?? '');
+  const [description, setDescription] = useState(initialValues.description ?? '');
+  const [category, setCategory] = useState(initialValues.category ?? '');
+  const [tags, setTags] = useState(initialValues.tags ?? '');
   const [sku, setSku] = useState('');
   const [price, setPrice] = useState('');
   const [cost, setCost] = useState('');
-  const [initialStock, setInitialStock] = useState('0');
+  const [initialStock, setInitialStock] = useState(initialValues.aiProductDraft ? '' : '0');
   const [shippingWeight, setShippingWeight] = useState('');
-  const [locationId, setLocationId] = useState(locations[0]?.id ?? '');
+  const [locationId, setLocationId] = useState(initialValues.aiProductDraft ? '' : locations[0]?.id ?? '');
   const [notes, setNotes] = useState('');
   const [draft, setDraft] = useState<CatalogueDraft | null>(null);
   const [busy, setBusy] = useState(false);
@@ -76,8 +89,31 @@ export default function NewProductForm({ currency, locations, categories = [] }:
     setNotice('AI suggestions added to the editable product fields. Review them before saving.');
   }
 
+  const aiImagePreviewUrl = initialValues.aiImageAssetId && initialValues.aiStoreId
+    ? '/api/merchant/store-builder/assistant/images/' + encodeURIComponent(initialValues.aiImageAssetId)
+      + '?store_id=' + encodeURIComponent(initialValues.aiStoreId)
+    : null;
+
   return (
     <form action={createProductAction} className="stack-form product-create-form">
+      {initialValues.aiProductDraft ? <input type="hidden" name="ai_product_draft" value="true" /> : null}
+      {initialValues.aiImageAssetId && initialValues.aiStoreId ? <>
+        <input type="hidden" name="ai_image_asset_id" value={initialValues.aiImageAssetId} />
+        <input type="hidden" name="ai_store_id" value={initialValues.aiStoreId} />
+      </> : null}
+      {initialValues.aiProductDraft ? (
+        <section className="notice-info" aria-label="AI product draft review">
+          <strong>AI proposal — merchant review required</strong>
+          <p>Check the photo and product description. Confirm materials, sizes, options and every commercial detail yourself. This product will be saved as a draft and will not appear in the live storefront until you activate it separately.</p>
+          {aiImagePreviewUrl ? <Image src={aiImagePreviewUrl} alt="Private source photo for the AI product draft" width={220} height={180} unoptimized /> : null}
+          {!aiImagePreviewUrl ? <p className="fine-print">No source photo is attached to this product draft. You can upload one after saving.</p> : null}
+          {initialValues.sourceTextEvidence ? <p><strong>Prompt evidence:</strong> “{initialValues.sourceTextEvidence}”</p> : null}
+          {initialValues.merchantChecks?.length ? <>
+            <strong>Facts to verify before activation</strong>
+            <ul>{initialValues.merchantChecks.map((check, index) => <li key={index}>{check}</li>)}</ul>
+          </> : null}
+        </section>
+      ) : null}
       <section className="product-form-section" aria-labelledby="product-details-heading">
         <div className="product-form-section-heading">
           <strong id="product-details-heading">Product details</strong>
@@ -111,6 +147,7 @@ export default function NewProductForm({ currency, locations, categories = [] }:
           </label>
           <label>Stock location
             <select name="location_id" value={locationId} onChange={(event) => setLocationId(event.target.value)} required>
+              {initialValues.aiProductDraft ? <option value="">Choose stock location</option> : null}
               {locations.map((location) => <option key={location.id} value={location.id}>{location.name}</option>)}
             </select>
           </label>
@@ -124,11 +161,14 @@ export default function NewProductForm({ currency, locations, categories = [] }:
         </div>
         {categories.length ? (
           <label>Category
-            <select name="category_id" defaultValue="">
+            <select name="category_id" defaultValue={initialValues.categoryId ?? ''}>
               <option value="">No structured category</option>
               {categories.filter((item) => item.is_active).map((item) => <option key={item.id} value={item.id}>{'— '.repeat(item.depth)}{item.name}</option>)}
             </select>
             <small>Manage category levels from Categories & collections.</small>
+            {initialValues.category && !initialValues.categoryId
+              ? <small>AI suggested category: {initialValues.category}. Create it in Categories & collections if it does not exist yet.</small>
+              : null}
           </label>
         ) : (
           <label>Category
@@ -137,7 +177,7 @@ export default function NewProductForm({ currency, locations, categories = [] }:
         )}
         <div className="form-row product-discovery-grid">
           <label>SKU
-            <input name="sku" value={sku} onChange={(event) => setSku(event.target.value)} maxLength={80} placeholder="Optional stock code" />
+            <input name="sku" value={sku} onChange={(event) => setSku(event.target.value)} maxLength={80} required={Boolean(initialValues.aiProductDraft)} placeholder={initialValues.aiProductDraft ? 'Enter a verified unique SKU or listing reference' : 'Optional stock code'} />
           </label>
           <label>Tags
             <input name="tags" value={tags} onChange={(event) => setTags(event.target.value)} maxLength={1000} placeholder="e.g. new arrival, sale" />
@@ -175,7 +215,9 @@ export default function NewProductForm({ currency, locations, categories = [] }:
       </details>
 
       <div className="product-create-actions">
-        <p className="fine-print">You can add images, sizes and colour variants after the product is created.</p>
+        <p className="fine-print">{initialValues.aiProductDraft
+          ? 'This saves a draft catalogue record with the values you confirm. Activate it separately only after checking its details.'
+          : 'You can add images, sizes and colour variants after the product is created.'}</p>
         <button className="primary-button" type="submit">Save product</button>
       </div>
     </form>

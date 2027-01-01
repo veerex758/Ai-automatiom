@@ -1,3 +1,4 @@
+import { getCommerceSupabaseAdminSecret } from '@/lib/supabase/admin-config';
 import { NextResponse } from 'next/server';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
 import { createCommerceAdminClient } from '@/lib/supabase/admin';
@@ -43,7 +44,7 @@ export async function GET(request: Request, context: { params: Promise<RoutePara
       return new NextResponse(null, { status: 404 });
     }
 
-    if (!process.env.COMMERCE_SUPABASE_SECRET_KEY) {
+    if (!getCommerceSupabaseAdminSecret()) {
       return new NextResponse(null, { status: 404 });
     }
 

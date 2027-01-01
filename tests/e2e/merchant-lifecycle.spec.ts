@@ -51,7 +51,7 @@ type TestDatabase = {
       commerce_inventory_levels: TestTable<{ workspace_id: string; variant_id: string; location_id: string; quantity_on_hand: number; quantity_reserved: number }>;
       commerce_orders: TestTable<{ id: string; workspace_id: string; order_number: string; payment_status: string; total_minor: number; currency: string; status: string; created_at: string }>;
       commerce_payment_attempts: TestTable<{ id: string; workspace_id: string; order_id: string; provider: string; amount_minor: number; currency: string; status: string; verified_at: string | null; cash_tendered_minor: number | null; cash_change_minor: number | null }>;
-      commerce_stores: TestTable<{ id: string; workspace_id: string; slug: string }>;
+      commerce_stores: TestTable<{ id: string; workspace_id: string; name: string; slug: string; status: string }>;
       commerce_sales_channels: TestTable<{ id: string; workspace_id: string; kind: string; settings: Record<string, unknown> }>;
       commerce_ai_conversations: TestTable<{ id: string; workspace_id: string; user_id: string; assistant_type: 'operations' | 'store_builder'; store_id: string | null; title: string; last_message_at: string; created_at: string; updated_at: string }>;
     };
@@ -705,7 +705,7 @@ if (route === '/dashboard') {
     await page.getByLabel('What should I build or change?').fill(
       'Build a modern retail storefront and prepare the homepage and standard information pages.'
     );
-    await page.getByRole('button', { name: 'Send instruction' }).click();
+    await page.getByRole('button', { name: 'Build my store' }).click();
     await expect(page.getByText('I prepared a private storefront proposal for your review.')).toBeVisible();
     await expect(page.getByRole('heading', { name: 'A thoughtful collection for everyday life' })).toBeVisible();
     await page.getByRole('button', { name: 'Apply design to editor' }).click();
@@ -1122,6 +1122,14 @@ if (route === '/dashboard') {
     await expect(page).toHaveURL(/\/store-builder\?store=.*&created=1$/, { timeout: 15_000 });
     await expect(page.getByRole('heading', { name: 'Store Builder', exact: true })).toBeVisible();
     await expect(page.getByText('Store created. Your Store Builder is ready: customise the design and save it as a private draft.')).toBeVisible();
+    const { data: persistedStore, error: persistedStoreError } = await admin!
+      .from('commerce_stores')
+      .select('id,name,slug,status')
+      .eq('workspace_id', workspaceId)
+      .eq('slug', storeSlug)
+      .single();
+    expect(persistedStoreError, 'Create Store must persist the selected workspace, name, slug and draft status').toBeNull();
+    expect(persistedStore).toMatchObject({ name: storeName, slug: storeSlug, status: 'draft' });
     await page.getByRole('button', { name: /Choose a starter template/ }).click();
     await expect(page.getByRole('heading', { name: 'Choose a storefront designed for your business' })).toBeVisible();
     const templateCards = page.locator('article.store-starter-template');
@@ -1155,6 +1163,20 @@ if (route === '/dashboard') {
     await expect(page.getByRole('status').filter({ hasText: 'All changes saved privately' })).toBeVisible();
 
     await page.goto('/stores');
+    const duplicateForm = page.locator('section.surface-card.form-card').filter({ hasText: 'Create a store' }).locator('form');
+    await duplicateForm.getByLabel('Store name').fill(storeName + ' Duplicate');
+    await duplicateForm.getByLabel('Store URL slug').fill(storeSlug);
+    await duplicateForm.getByRole('button', { name: 'Create store' }).click();
+    await expect(page).toHaveURL(/\/stores\?error=duplicate$/, { timeout: 15_000 });
+    await expect(page.getByText('That store URL is already in use in this workspace. Choose another slug.')).toBeVisible();
+    const { data: duplicateRows, error: duplicateRowsError } = await admin!
+      .from('commerce_stores')
+      .select('id')
+      .eq('workspace_id', workspaceId)
+      .eq('slug', storeSlug);
+    expect(duplicateRowsError).toBeNull();
+    expect(duplicateRows).toHaveLength(1);
+
     const storeRow = page.locator('.store-row').filter({ hasText: storeName });
     await expect(storeRow.getByRole('link', { name: 'Customise store' })).toBeVisible();
     await storeRow.locator('details.store-row-edit summary').click();
@@ -1273,6 +1295,14 @@ if (route === '/dashboard') {
     } finally {
       await anonymousContext.close();
     }
+
+    await goToStoreBuilderStep(page, 'Review & publish');
+    await expect(page.locator('.store-builder-save-status'))
+      .toContainText('All changes saved privately', { timeout: 20_000 });
+    await page.getByLabel('Publication name').fill('Image-less release must be blocked');
+    await page.getByRole('button', { name: 'Publish design' }).click();
+    await expect(page).toHaveURL(/\/store-builder\?.*error=hero_image_required/);
+    await expect(page.getByText(/Upload your own hero image in Homepage settings before publishing/)).toBeVisible();
 
     await goToStoreBuilderStep(page, 'Homepage');
     const heroSection = page.locator('.store-builder-section').first();
@@ -1630,6 +1660,51 @@ if (route === '/dashboard') {
     } else {
       await expect(mainStoreRow.getByRole('button', { name: 'Pause storefront', exact: true })).toBeVisible();
     }
+
+    // Exercise the public customer path with the real persisted merchant fixture.
+    // Discovery visibility is opt-in and is enabled through the owner-authorised RPC.
+    const { data: publicStore, error: publicStoreError } = await admin!
+      .from('commerce_stores')
+      .select('id')
+      .eq('workspace_id', workspaceId)
+      .eq('slug', 'main')
+      .single();
+    expect(publicStoreError).toBeNull();
+    expect(publicStore).toBeTruthy();
+
+    const publishableKey = process.env.NEXT_PUBLIC_COMMERCE_SUPABASE_PUBLISHABLE_KEY;
+    expect(publishableKey).toBeTruthy();
+    const ownerClient = createClient(supabaseUrl, publishableKey!, {
+      auth: { autoRefreshToken: false, persistSession: false }
+    });
+    const { error: ownerSignInError } = await ownerClient.auth.signInWithPassword({
+      email: ownerEmail,
+      password
+    });
+    expect(ownerSignInError).toBeNull();
+    const { error: discoveryOptInError } = await (ownerClient as unknown as SupabaseClient).rpc(
+      'set_commerce_store_discovery_opt_in',
+      { p_workspace_id: workspaceId, p_store_id: publicStore!.id, p_enabled: true }
+    );
+    expect(discoveryOptInError).toBeNull();
+
+    await page.goto('/discover');
+    await expect(page.getByRole('heading', { name: 'Find something worth buying.', exact: true })).toBeVisible();
+    await page.getByRole('link', { name: productTitle, exact: true }).click();
+    await expect(page).toHaveURL(new RegExp('/p/' + workspaceSlug + '/main/'));
+    await expect(page.getByRole('heading', { name: productTitle, exact: true })).toBeVisible();
+    await page.getByRole('button', { name: 'Add to cart', exact: true }).click();
+    await expect(page).toHaveURL('/s/' + workspaceSlug + '/main#checkout');
+    await expect(page.getByText('Your cart · 1')).toBeVisible({ timeout: 15_000 });
+    const cartKey = 'commerce-cart:' + workspaceSlug + ':main';
+    const publicJourneyCart = await page.evaluate((key) => window.localStorage.getItem(key), cartKey);
+    expect(publicJourneyCart).toBeTruthy();
+    expect(Object.values(JSON.parse(publicJourneyCart!))).toContain(1);
+
+    // Isolate the existing storefront-search and multi-add assertions below.
+    await page.evaluate((key) => window.localStorage.removeItem(key), cartKey);
+    await page.reload();
+    await expect(page.getByText('Your cart · 1')).toHaveCount(0);
 
     await page.goto('/s/' + workspaceSlug + '/main');
     await expect(page.getByRole('heading', { name: 'Available products', exact: true })).toBeVisible();

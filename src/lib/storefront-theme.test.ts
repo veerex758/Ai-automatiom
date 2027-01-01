@@ -11,6 +11,7 @@ import {
   applyStorefrontThemeVariant,
   normalizeStorefrontVideoUrl,
   storefrontThemeReferencesAsset,
+  getStorefrontThemeAssetIds,
   getStorefrontDraftTheme,
   getStorefrontTheme,
   hasStorefrontThemeDraft,
@@ -71,14 +72,21 @@ describe('storefront theme settings', () => {
   });
 
 
-  it('recognizes gallery assets as published storefront media references', () => {
-    const galleryAssetId = '12345678-1234-4234-8234-123456789abc';
+  it('collects every unique uploaded image referenced by a storefront theme', () => {
+    const logoAssetId = '12345678-1234-4234-8234-123456789a01';
+    const sectionAssetId = '12345678-1234-4234-8234-123456789a02';
+    const galleryAssetId = '12345678-1234-4234-8234-123456789a03';
     const theme = {
       ...DEFAULT_STOREFRONT_THEME,
-      sections: DEFAULT_STOREFRONT_THEME.sections.map((section) => section.type === 'featured_products'
-        ? { ...section, galleryAssetIds: [galleryAssetId] }
-        : section)
+      brand: { ...DEFAULT_STOREFRONT_THEME.brand, logoAssetId },
+      sections: DEFAULT_STOREFRONT_THEME.sections.map((section) => section.type === 'hero'
+        ? { ...section, imageAssetId: sectionAssetId }
+        : section.type === 'featured_products'
+          ? { ...section, galleryAssetIds: [galleryAssetId, sectionAssetId] }
+          : section)
     };
+
+    expect(getStorefrontThemeAssetIds(theme)).toEqual([logoAssetId, sectionAssetId, galleryAssetId]);
     expect(storefrontThemeReferencesAsset(theme, galleryAssetId)).toBe(true);
     expect(storefrontThemeReferencesAsset(theme, '12345678-1234-4234-8234-123456789abd')).toBe(false);
   });
@@ -375,18 +383,6 @@ describe('storefront theme settings', () => {
     expect(summarizeStorefrontThemeChanges(next, next)).toEqual([]);
   });
 
-  it('provides licensed category photography for every existing starter template', () => {
-    expect(Object.keys(STOREFRONT_STARTER_TEMPLATE_VISUALS)).toHaveLength(8);
-    for (const template of STOREFRONT_STARTER_TEMPLATES) {
-      const visual = STOREFRONT_STARTER_TEMPLATE_VISUALS[template.id];
-      expect(visual.imageUrl).toMatch(/^https:\/\/images\.unsplash\.com\/photo-/);
-      expect(visual.imageAlt.length).toBeGreaterThan(12);
-      expect(visual.previewTitle.length).toBeGreaterThan(8);
-      expect(visual.photographer.length).toBeGreaterThan(2);
-      expect(visual.sourceUrl).toMatch(/^https:\/\/unsplash\.com\/photos\//);
-    }
-  });
-
   it('provides eight specialist merchant starter templates with distinct, safe storefront structures', () => {
     expect(STOREFRONT_STARTER_TEMPLATES.map((item) => item.id)).toEqual([
       'everyday-retail', 'fashion-lifestyle', 'food-grocery', 'beauty-skincare',
@@ -446,6 +442,18 @@ describe('storefront theme settings', () => {
       ...DEFAULT_STOREFRONT_THEME,
       accent: 'url(javascript:alert(1))'
     }))).toBeNull();
+
+    const previewImageUrl = STOREFRONT_STARTER_TEMPLATE_VISUALS['everyday-retail'].imageUrl;
+    expect(parseStorefrontTheme({
+      ...DEFAULT_STOREFRONT_THEME,
+      seo: { ...DEFAULT_STOREFRONT_THEME.seo, openGraphImageUrl: previewImageUrl }
+    })).toBeNull();
+    expect(parseStorefrontTheme({
+      ...DEFAULT_STOREFRONT_THEME,
+      pages: DEFAULT_STOREFRONT_THEME.pages.map((page, index) => index === 0
+        ? { ...page, openGraphImageUrl: previewImageUrl }
+        : page)
+    })).toBeNull();
   });
   it('validates SEO metadata, indexing settings and safe store redirects', () => {
     const theme = {

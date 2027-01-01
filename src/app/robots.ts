@@ -10,8 +10,8 @@ export default function robots(): MetadataRoute.Robots {
   return {
     rules: {
       userAgent: '*',
-      allow: ['/','/s/'],
-      disallow: ['/api/','/auth/']
+      allow: ['/','/s/','/discover','/p/'],
+      disallow: ['/api/','/auth/','/go/']
     },
     sitemap: getCommerceSiteUrl() + '/sitemap.xml'
   };

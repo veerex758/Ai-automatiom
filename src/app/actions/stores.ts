@@ -24,6 +24,22 @@ export async function createStoreAction(formData: FormData) {
     redirect('/stores?error=invalid');
   }
 
+  // Give the merchant an immediate, specific duplicate-slug response. The
+  // unique database constraint below remains authoritative for concurrent submits.
+  const { data: matchingStore, error: slugLookupError } = await supabase
+    .from('commerce_stores')
+    .select('id')
+    .eq('workspace_id', workspace.id)
+    .eq('slug', slug)
+    .maybeSingle();
+  if (slugLookupError) {
+    console.error('[commerce:create-store] slug preflight failed', {
+      code: slugLookupError.code ?? 'unknown'
+    });
+    redirect('/stores?error=save');
+  }
+  if (matchingStore) redirect('/stores?error=duplicate');
+
   const { error } = await supabase.from('commerce_stores').insert({
     workspace_id: workspace.id,
     name,
@@ -31,7 +47,28 @@ export async function createStoreAction(formData: FormData) {
     status: 'draft'
   });
 
-  if (error) redirect('/stores?error=save');
+  if (error) {
+    // Record only the SQLSTATE and constraint identifier. Never log store names,
+    // slugs, user data or raw database details.
+    const constraint = error.message.match(/constraint "([^"]+)"/i)?.[1] ?? null;
+    console.error('[commerce:create-store] database insert rejected', {
+      code: error.code ?? 'unknown',
+      constraint
+    });
+    // Database constraints remain authoritative. Translate known failures into
+    // actionable merchant messages without exposing raw Postgres details.
+    if (error.code === '23505') redirect('/stores?error=duplicate');
+    if (error.code === '23514' && /store.{0,40}(limit|allowance|entitlement)|(?:limit|allowance|entitlement).{0,40}store/i.test(error.message)) {
+      redirect('/stores?error=store_limit');
+    }
+    if (error.code === '42501') {
+      if (/subscription.{0,40}(restricted|reactivate)|reactivate billing/i.test(error.message)) {
+        redirect('/stores?error=subscription_restricted');
+      }
+      redirect('/stores?error=permission');
+    }
+    redirect('/stores?error=save');
+  }
   revalidatePath('/stores');
   redirect('/store-builder?store=' + encodeURIComponent(slug) + '&created=1');
 }

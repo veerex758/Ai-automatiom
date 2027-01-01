@@ -606,7 +606,6 @@ export default function StoreBuilderEditor({
       key={section.id}
       section={section}
       imageUrlForAsset={storefrontAssetUrl}
-      starterTemplateId={theme.starterTemplateId}
       featuredContent={previewFeaturedContent}
       featuredCountLabel={`${products.length} preview products`}
       categories={previewCategories}
@@ -721,14 +720,22 @@ export default function StoreBuilderEditor({
                   </div>
                   <div
                     className="starter-storefront-preview-hero"
-                    style={{
-                      backgroundImage: `linear-gradient(90deg, rgba(12, 18, 14, .68), rgba(12, 18, 14, .16)), url("${STOREFRONT_STARTER_TEMPLATE_VISUALS[template.id].imageUrl}")`
-                    }}
+                    role="img"
+                    aria-label={STOREFRONT_STARTER_TEMPLATE_VISUALS[template.id].imageAlt}
                   >
+                    <Image
+                      className="starter-storefront-preview-image"
+                      src={STOREFRONT_STARTER_TEMPLATE_VISUALS[template.id].imageUrl}
+                      alt=""
+                      width={720}
+                      height={420}
+                      sizes="(max-width: 560px) 100vw, 360px"
+                      unoptimized
+                    />
                     <div className="starter-storefront-preview-copy">
-                      <small>THE COLLECTION</small>
+                      <small>DESIGN PREVIEW · DEMONSTRATION IMAGE</small>
                       <strong>{STOREFRONT_STARTER_TEMPLATE_VISUALS[template.id].previewTitle}</strong>
-                      <span>Shop now ↗</span>
+                      <span>Preview only · upload your own image to publish</span>
                     </div>
                   </div>
                   <div className="starter-storefront-preview-lower">
@@ -757,7 +764,7 @@ export default function StoreBuilderEditor({
         </div>
         <p className="store-builder-help"><strong>How to choose:</strong> Everyday Retail is the flexible starting point for multi-category shops. Specialist templates are tailored for fashion, food, beauty, electronics, home goods, jewellery and books.</p>
         <p className="store-builder-help">Applying a template replaces the current private draft&apos;s page and section layout. It never creates products, invents prices or reviews, changes inventory, or publishes the design. Delivery and returns pages stay disabled until you review their wording.</p>
-        <p className="store-builder-help">Template photography is illustrative. Replace the sample hero image with your own brand photography before publishing.</p>
+        <p className="store-builder-help">Templates provide layout and styling only. Commerce does not supply reusable template photography. Upload an image you own or are licensed to use before publishing.</p>
         {starterTemplateNotice ? <p className="notice-success" role="status">{starterTemplateNotice}</p> : null}
       </section>
                 </>

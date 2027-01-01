@@ -1,3 +1,4 @@
+import { getCommerceSupabaseAdminSecret } from '@/lib/supabase/admin-config';
 import { createHmac } from 'node:crypto';
 import { NextResponse } from 'next/server';
 import { createCommercePaymentService } from '@/lib/payments/service';
@@ -6,6 +7,7 @@ import { isCommercePaymentWorkerEnabled } from '@/lib/payments/config';
 import { createCommerceProviderReference } from '@/lib/payments/references';
 import { createCartFingerprint, createDeliveryDestinationFingerprint } from '@/lib/logistics/fingerprints';
 import { normalizeDeliveryLocation } from '@/lib/logistics/location';
+import { isNigerianStateCode, isSafeAddressText, isValidNigerianPhone, isValidNigerianPostalCode, normalizeNigerianState } from '@/lib/logistics/address-validation';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -48,7 +50,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: 'Online payments are not enabled until the payment worker is verified.' }, { status: 503 });
   }
 
-  const serviceSecret = process.env.COMMERCE_SUPABASE_SECRET_KEY;
+  const serviceSecret = getCommerceSupabaseAdminSecret();
   const publicUrl = process.env.NEXT_PUBLIC_COMMERCE_SUPABASE_URL;
   const publishableKey = process.env.NEXT_PUBLIC_COMMERCE_SUPABASE_PUBLISHABLE_KEY;
 
@@ -103,6 +105,17 @@ export async function POST(request: Request) {
   const customerPhone = typeof body.customer.phone === 'string' ? body.customer.phone.trim() : '';
   const items = body.items;
   const idempotencyKey = body.idempotency_key;
+  const couponCode = typeof body.coupon_code === 'string' && body.coupon_code.trim()
+    ? body.coupon_code.trim().toUpperCase() : null;
+  const attributionToken = typeof body.attribution_token === 'string'
+    && /^[a-f0-9]{48}$/.test(body.attribution_token) ? body.attribution_token : null;
+  const growthVisitorId = typeof body.growth_visitor_id === 'string' && validUuid(body.growth_visitor_id)
+    ? body.growth_visitor_id : null;
+  const transactionalSmsOptIn = body.transactional_sms_opt_in === true;
+  const referralCode = typeof body.referral_code === 'string' && body.referral_code.trim()
+    ? body.referral_code.trim().toUpperCase() : null;
+  const growthCartSessionId = typeof body.growth_cart_session_id === 'string' && validUuid(body.growth_cart_session_id)
+    ? body.growth_cart_session_id : null;
   const shippingQuoteId = body.shipping_quote_id;
   const selectedCourierId = body.selected_courier_id;
   const selectedServiceCode = body.selected_service_code;
@@ -115,7 +128,7 @@ export async function POST(request: Request) {
     address_line1: typeof rawAddress.address_line1 === 'string' ? rawAddress.address_line1.trim() : '',
     address_line2: typeof rawAddress.address_line2 === 'string' ? rawAddress.address_line2.trim() : null,
     city: typeof rawAddress.city === 'string' ? rawAddress.city.trim() : '',
-    region: typeof rawAddress.region === 'string' ? rawAddress.region.trim() : '',
+    region: normalizeNigerianState(rawAddress.region),
     postal_code: typeof rawAddress.postal_code === 'string' ? rawAddress.postal_code.trim() : null,
     // The raw field is validated below; the fingerprint helper accepts NG only.
     country_code: 'NG' as const
@@ -125,28 +138,36 @@ export async function POST(request: Request) {
     || customerName.length < 2 || customerName.length > 120
     || customerEmail.length < 5 || customerEmail.length > 254
     || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(customerEmail)
-    || customerPhone.length < 7 || customerPhone.length > 40
+    || !isValidNigerianPhone(customerPhone)
     || typeof idempotencyKey !== 'string' || !/^[a-zA-Z0-9_-]{8,128}$/.test(idempotencyKey)
     || !validUuid(shippingQuoteId)
     || typeof selectedCourierId !== 'string' || selectedCourierId.length < 1 || selectedCourierId.length > 100
     || typeof selectedServiceCode !== 'string' || selectedServiceCode.length < 1 || selectedServiceCode.length > 100
-    || deliveryAddress.address_line1.length < 5 || deliveryAddress.address_line1.length > 180
-    || (deliveryAddress.address_line2 !== null && deliveryAddress.address_line2.length > 120)
-    || deliveryAddress.city.length < 2 || deliveryAddress.city.length > 80
-    || deliveryAddress.region.length < 2 || deliveryAddress.region.length > 80
-    || (deliveryAddress.postal_code !== null && deliveryAddress.postal_code.length > 16)
+    || !isSafeAddressText(deliveryAddress.address_line1, 5, 180)
+    || (deliveryAddress.address_line2 !== null && !isSafeAddressText(deliveryAddress.address_line2, 0, 120))
+    || !isSafeAddressText(deliveryAddress.city, 2, 80)
+    || !isNigerianStateCode(deliveryAddress.region)
+    || !isValidNigerianPostalCode(deliveryAddress.postal_code)
     || !countryIsNigeria
+    || (couponCode !== null && !/^[A-Z0-9_-]{3,32}$/.test(couponCode))
+    || (body.coupon_code !== undefined && body.coupon_code !== null && body.coupon_code !== '' && couponCode === null)
+    || (body.transactional_sms_opt_in !== undefined && typeof body.transactional_sms_opt_in !== 'boolean')
+    || (referralCode !== null && !/^[A-Z0-9]{6,16}$/.test(referralCode))
+    || (body.referral_code !== undefined && body.referral_code !== null && body.referral_code !== '' && referralCode === null)
+    || (body.growth_cart_session_id !== undefined && body.growth_cart_session_id !== null && !validUuid(body.growth_cart_session_id))
+    || (body.growth_visitor_id !== undefined && body.growth_visitor_id !== null && !validUuid(body.growth_visitor_id))
     || !Array.isArray(items) || items.length < 1 || items.length > 20) {
     return NextResponse.json({ error: 'Check your contact details, delivery address and cart items.' }, { status: 400 });
   }
 
-  const validatedItems: Array<{ variant_id: string; quantity: number }> = [];
+  const validatedItems: Array<{ variant_id: string; quantity: number; expected_price_minor: number }> = [];
   for (const item of items) {
     if (!isRecord(item) || !validUuid(item.variant_id)
-      || !Number.isInteger(item.quantity) || Number(item.quantity) < 1 || Number(item.quantity) > 100) {
+      || !Number.isInteger(item.quantity) || Number(item.quantity) < 1 || Number(item.quantity) > 100
+      || !Number.isSafeInteger(item.expected_price_minor) || Number(item.expected_price_minor) < 0) {
       return NextResponse.json({ error: 'One or more cart items are invalid.' }, { status: 400 });
     }
-    validatedItems.push({ variant_id: item.variant_id, quantity: Number(item.quantity) });
+    validatedItems.push({ variant_id: item.variant_id, quantity: Number(item.quantity), expected_price_minor: Number(item.expected_price_minor) });
   }
 
   const forwardedIp = request.headers.get('x-real-ip')
@@ -160,6 +181,29 @@ export async function POST(request: Request) {
     const supabase = createCommercePaymentService();
     const cartFingerprint = createCartFingerprint(validatedItems);
     const destinationFingerprint = createDeliveryDestinationFingerprint(deliveryAddress, deliveryLocation);
+    let couponReserved = false;
+    const releaseCouponReservation = async () => {
+      if (!couponCode || !couponReserved) return;
+      await supabase.rpc('release_commerce_coupon_reservation', { p_idempotency_key: idempotencyKey });
+    };
+
+    if (couponCode) {
+      const { data: reservation, error: reservationError } = await supabase.rpc('reserve_commerce_coupon', {
+        p_workspace_slug: workspaceSlug,
+        p_store_slug: storeSlug,
+        p_code: couponCode,
+        p_items: validatedItems,
+        p_idempotency_key: idempotencyKey
+      });
+      if (reservationError || !reservation || reservation.valid !== true) {
+        return NextResponse.json(
+          { error: 'This coupon is invalid, expired, fully used or not eligible for this cart.' },
+          { status: 422 }
+        );
+      }
+      couponReserved = true;
+    }
+
     const { data, error } = await supabase.rpc('create_guest_commerce_order_with_shipping_quote_v2', {
       p_workspace_slug: workspaceSlug,
       p_store_slug: storeSlug,
@@ -180,8 +224,12 @@ export async function POST(request: Request) {
     });
 
     if (error) {
+      await releaseCouponReservation();
       if (error.code === '23514') {
         return NextResponse.json({ error: 'Some items are no longer available. Update your cart and try again.' }, { status: 409 });
+      }
+      if (error.code === 'P0001' && (error.message ?? '').includes('price_changed')) {
+        return NextResponse.json({ error: 'A product price changed. Review your cart and request a fresh delivery quote.' }, { status: 409 });
       }
       if (error.code === 'P0002') {
         return NextResponse.json({ error: 'This storefront is not accepting orders right now.' }, { status: 404 });
@@ -194,26 +242,38 @@ export async function POST(request: Request) {
 
     const order = data as GuestOrderResult | null;
     if (!order) {
+      await releaseCouponReservation();
       return NextResponse.json({ error: 'We could not confirm the order.' }, { status: 503 });
     }
     if (order.error === 'rate_limited') {
+      await releaseCouponReservation();
       return NextResponse.json({ error: 'Too many checkout attempts. Try again in a few minutes.' }, { status: 429 });
     }
     if (order.error === 'payment_environment_mismatch') {
+      await releaseCouponReservation();
       return NextResponse.json(
         { error: 'This order was started in another payment environment. Continue from its original checkout link or contact the seller.' },
+        { status: 409 }
+      );
+    }
+    if (order.error === 'price_changed') {
+      await releaseCouponReservation();
+      return NextResponse.json(
+        { error: 'A product price or availability changed. Refresh the catalogue and review your cart before continuing.' },
         { status: 409 }
       );
     }
     if (order.error === 'shipping_quote_unavailable' || order.error === 'shipping_quote_already_used'
       || order.error === 'shipping_quote_expired_or_changed' || order.error === 'shipping_courier_invalid'
       || order.error === 'shipping_quote_mismatch') {
+      await releaseCouponReservation();
       return NextResponse.json(
         { error: 'Your delivery quote expired or changed. Request fresh courier rates and try again.' },
         { status: 409 }
       );
     }
     if (!order.order_id || !order.public_token || !order.payment_attempt_id) {
+      await releaseCouponReservation();
       return NextResponse.json({ error: 'We could not confirm the order.' }, { status: 503 });
     }
 
@@ -234,6 +294,69 @@ export async function POST(request: Request) {
       );
     }
 
+    // SMS is optional and separate from marketing. The database default is false;
+    // persist a positive consent only when the customer explicitly selected it.
+    if (!order.existing && transactionalSmsOptIn) {
+      await supabase.from('commerce_order_addresses')
+        .update({ transactional_sms_opt_in: true })
+        .eq('order_id', order.order_id);
+    }
+
+    // Attach a previously saved cart to this exact customer/store order. The RPC
+    // verifies workspace, store, customer and public order token before linking.
+    if (growthCartSessionId) {
+      await supabase.rpc('attach_commerce_growth_cart_to_order_by_id', {
+        p_cart_session_id: growthCartSessionId,
+        p_order_id: order.order_id,
+        p_public_token: order.public_token
+      });
+    }
+
+    let paymentAmountMinor = Number(order.amount_minor);
+    if (couponCode) {
+      const { data: couponAttachment, error: couponAttachmentError } = await supabase.rpc('attach_commerce_coupon_to_guest_order', {
+        p_public_token: order.public_token,
+        p_idempotency_key: idempotencyKey,
+        p_order_id: order.order_id
+      });
+      if (couponAttachmentError || !couponAttachment || couponAttachment.ok !== true
+        || !Number.isSafeInteger(Number(couponAttachment.amount_minor))) {
+        await releaseCouponReservation();
+        return NextResponse.json(
+          { error: 'The coupon reservation expired or could not be attached. Refresh your cart and try again.', status_url: orderStatusUrl },
+          { status: 409 }
+        );
+      }
+      paymentAmountMinor = Number(couponAttachment.amount_minor);
+    }
+
+    // Attribution is informational. Failure to record it must not block a valid purchase.
+    const analyticsSecret = process.env.COMMERCE_ANALYTICS_HMAC_SECRET || serviceSecret;
+    const visitorHash = growthVisitorId && analyticsSecret
+      ? createHmac('sha256', analyticsSecret).update(growthVisitorId.toLowerCase()).digest('hex')
+      : null;
+    await supabase.rpc('attach_commerce_order_attribution', {
+      p_public_token: order.public_token,
+      p_share_token: attributionToken,
+      p_order_id: order.order_id,
+      p_visitor_hash: visitorHash
+    });
+
+    if (referralCode) {
+      const referralSecret = process.env.COMMERCE_GROWTH_IDENTITY_HMAC_SECRET
+        || serviceSecret;
+      const referredEmailHash = createHmac('sha256', referralSecret)
+        .update('commerce-growth-email:' + customerEmail).digest('hex');
+      const referredPhoneHash = createHmac('sha256', referralSecret)
+        .update('commerce-growth-phone:' + customerPhone.replace(/[^\d+]/g, '')).digest('hex');
+      await supabase.rpc('attach_commerce_referral_attribution', {
+        p_public_token: order.public_token,
+        p_code: referralCode,
+        p_referred_email_hash: referredEmailHash,
+        p_referred_phone_hash: referredPhoneHash
+      });
+    }
+
     // Replays return the existing capability URL, never initialize another charge.
     if (order.existing) {
       return NextResponse.json(
@@ -242,7 +365,7 @@ export async function POST(request: Request) {
       );
     }
 
-    if (!order.provider_reference || !Number.isSafeInteger(Number(order.amount_minor)) || !order.currency) {
+    if (!order.provider_reference || !Number.isSafeInteger(paymentAmountMinor) || paymentAmountMinor < 0 || !order.currency) {
       return NextResponse.json({ error: 'The payment details could not be prepared.' }, { status: 503 });
     }
 
@@ -263,7 +386,7 @@ export async function POST(request: Request) {
           signal: AbortSignal.timeout(15000),
           body: JSON.stringify({
             email: customerEmail,
-            amount: Number(order.amount_minor),
+            amount: paymentAmountMinor,
             currency: order.currency,
             reference: order.provider_reference,
             callback_url: callback.toString(),
@@ -303,7 +426,7 @@ export async function POST(request: Request) {
           signal: AbortSignal.timeout(15000),
           body: JSON.stringify({
             tx_ref: order.provider_reference,
-            amount: Number(order.amount_minor) / 100,
+            amount: paymentAmountMinor / 100,
             currency: order.currency,
             redirect_url: callback.toString(),
             customer: { email: customerEmail, name: customerName, phonenumber: customerPhone },

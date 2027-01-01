@@ -211,3 +211,108 @@ test('public marketing, sign-in and sign-up surfaces meet the Commerce visual st
     contentType: 'application/json'
   });
 });
+
+
+test('Commerce Discover is public and renders eligible products or an honest empty state', async ({ page }) => {
+  await page.goto('/discover');
+  await expect(page.getByRole('heading', { name: /find something worth buying/i })).toBeVisible();
+
+  // Test data may contain eligible merchant products. Assert their real public
+  // product links when present; never require a populated catalogue in a clean DB.
+  const products = page.locator('.discover-product-card');
+  if (await products.count()) {
+    await expect(products.first()).toBeVisible();
+    await expect(products.first().getByRole('heading')).toBeVisible();
+    await expect(products.first().getByRole('link').first()).toHaveAttribute('href', /\/p\//);
+  } else {
+    await expect(page.getByRole('heading', { name: /no matching products yet/i })).toBeVisible();
+  }
+
+  // Also exercise the deterministic zero-result path regardless of seeded data.
+  await page.goto('/discover?q=qzxvpt-kp91mz-no-catalogue-item');
+  await expect(page.getByRole('heading', { name: /no matching products yet/i })).toBeVisible();
+});
+
+test('new public growth endpoints reject malformed input without creating records', async ({ request }) => {
+  const share = await request.get('/go/not-a-valid-share-token');
+  expect(share.status()).toBe(404);
+
+  const coupon = await request.post('/api/storefront/coupons/preview', {
+    data: { workspace_slug: 'bad', store_slug: 'bad', code: '!', items: [] }
+  });
+  expect(coupon.status()).toBe(400);
+
+  const event = await request.post('/api/growth/events', {
+    data: { workspace_slug: 'bad', store_slug: 'bad', event_type: 'paid_order', visitor_id: 'not-a-uuid' }
+  });
+  expect(event.status()).toBe(400);
+
+  const review = await request.post('/api/storefront/reviews', {
+    data: { public_token: 'invalid', order_item_id: 'invalid', rating: 10, body: 'not a verified purchase' }
+  });
+  expect(review.status()).toBe(400);
+});
+
+
+test('campaign assistant rejects invalid input before any provider call', async ({ request }) => {
+  const response = await request.post('/api/growth/campaign-assist', {
+    data: { store_id: 'not-a-uuid', channel: 'whatsapp', goal: 'Write a message' }
+  });
+  expect(response.status()).toBe(400);
+});
+
+
+test('Phase 3 recovery and referral endpoints reject malformed capability tokens', async ({ request }) => {
+  const recovery = await request.get('/recover/not-a-recovery-token');
+  expect(recovery.status()).toBe(404);
+
+  const restore = await request.get('/api/growth/cart-sessions/restore?token=bad');
+  expect(restore.status()).toBe(400);
+
+  const unsubscribe = await request.post('/api/growth/cart-sessions/preferences', {
+    data: { token: 'bad', channel: 'email' }
+  });
+  expect(unsubscribe.status()).toBe(400);
+
+  const referral = await request.post('/api/growth/referral-codes', {
+    data: { public_token: 'bad' }
+  });
+  expect(referral.status()).toBe(400);
+
+  const referralRedirect = await request.get('/r/not-a-referral-code');
+  expect(referralRedirect.status()).toBe(404);
+});
+
+test('saved-cart reminder requires explicit channel consent', async ({ request }) => {
+  const response = await request.post('/api/growth/cart-sessions', {
+    data: {
+      workspace_slug: 'phase3-test',
+      store_slug: 'main',
+      session_id: 'fa270000-0000-4000-8000-000000000601',
+      customer: { name: 'Test Customer', email: 'test@example.invalid', phone: '+2348000000000' },
+      email_opt_in: false,
+      sms_opt_in: false,
+      items: [{ variant_id: 'fa270000-0000-4000-8000-000000000602', quantity: 1 }]
+    }
+  });
+  expect(response.status()).toBe(400);
+});
+
+test('Phase 4 public feed validates its store path and does not expose private API routes', async ({ request }) => {
+  const feed = await request.get('/feeds/google-merchant/bad%2Fslug/main');
+  expect([400, 404]).toContain(feed.status());
+
+  const adminFeedApi = await request.get('/api/growth/campaign-assist');
+  expect([405, 404]).toContain(adminFeedApi.status());
+});
+
+
+test('Commerce Discover location filters use explicit merchant dispatch and delivery settings', async ({ page }) => {
+  await page.goto('/discover?city=Kano&region=KANO');
+  await expect(page.getByLabel('Merchant dispatch city')).toHaveValue('Kano');
+  await expect(page.getByLabel('Delivery state')).toHaveValue('KANO');
+
+  await page.getByRole('button', { name: 'Search', exact: true }).click();
+  await expect(page).toHaveURL(/city=Kano/);
+  await expect(page).toHaveURL(/region=KANO/);
+});
