@@ -1,0 +1,111 @@
+name: Verify actual Commerce archive
+
+on:
+  workflow_dispatch:
+    inputs:
+      archive_object_key:
+        description: Object key of the encrypted archive under commerce-backups/manual-archives/
+        type: string
+        required: true
+      expected_sha256:
+        description: SHA-256 of the encrypted .tar.gz.age object
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: commerce-actual-archive-restore
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    name: Restore actual archive in disposable local Supabase
+    runs-on: ubuntu-24.04
+    environment: commerce-backup
+    timeout-minutes: 60
+    env:
+      BACKUP_S3_ENDPOINT: ${{ vars.COMMERCE_BACKUP_S3_ENDPOINT }}
+      BACKUP_S3_REGION: ${{ vars.COMMERCE_BACKUP_S3_REGION }}
+      BACKUP_S3_BUCKET: ${{ vars.COMMERCE_BACKUP_S3_BUCKET }}
+      BACKUP_S3_ACCESS_KEY_ID: ${{ secrets.COMMERCE_BACKUP_S3_ACCESS_KEY_ID }}
+      BACKUP_S3_SECRET_ACCESS_KEY: ${{ secrets.COMMERCE_BACKUP_S3_SECRET_ACCESS_KEY }}
+      AGE_IDENTITY: ${{ secrets.COMMERCE_BACKUP_AGE_IDENTITY }}
+      ARCHIVE_OBJECT_KEY: ${{ inputs.archive_object_key }}
+      EXPECTED_SHA256: ${{ inputs.expected_sha256 }}
+      AWS_DEFAULT_REGION: ${{ vars.COMMERCE_BACKUP_S3_REGION }}
+
+    steps:
+      - name: Check out verification script
+        uses: actions/checkout@v7
+
+      - name: Validate inputs and install archive tools
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ -n "$BACKUP_S3_ENDPOINT" && -n "$BACKUP_S3_REGION" && -n "$BACKUP_S3_BUCKET" ]] || {
+            echo "Configure the Commerce backup S3 endpoint, region and bucket in the commerce-backup environment."
+            exit 1
+          }
+          [[ -n "$BACKUP_S3_ACCESS_KEY_ID" && -n "$BACKUP_S3_SECRET_ACCESS_KEY" && -n "$AGE_IDENTITY" ]] || {
+            echo "Configure read access to the encrypted archive and the age decryption identity."
+            exit 1
+          }
+          [[ "$ARCHIVE_OBJECT_KEY" == commerce-backups/manual-archives/* ]] || {
+            echo "Archive object must be under commerce-backups/manual-archives/."
+            exit 1
+          }
+          case "/$ARCHIVE_OBJECT_KEY/" in
+            *"/../"*|*"/./"*|*//*|*\\*) echo "Archive object key contains an unsafe path segment."; exit 1 ;;
+          esac
+          [[ "$ARCHIVE_OBJECT_KEY" == *.tar.gz.age ]] || { echo "Expected an encrypted .tar.gz.age archive."; exit 1; }
+          [[ "$EXPECTED_SHA256" =~ ^[a-fA-F0-9]{64}$ ]] || { echo "Expected SHA-256 must contain exactly 64 hexadecimal characters."; exit 1; }
+          EXPECTED_SHA256="${EXPECTED_SHA256,,}"
+          echo "EXPECTED_SHA256=$EXPECTED_SHA256" >> "$GITHUB_ENV"
+          sudo apt-get update
+          sudo apt-get install -y age awscli
+
+      - name: Download and authenticate the exact encrypted archive
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/commerce-archive"
+          aws s3 cp "s3://$BACKUP_S3_BUCKET/$ARCHIVE_OBJECT_KEY" \
+            "$RUNNER_TEMP/commerce-archive/commerce.tar.gz.age" \
+            --endpoint-url "$BACKUP_S3_ENDPOINT" --region "$BACKUP_S3_REGION" --only-show-errors
+          actual="$(sha256sum "$RUNNER_TEMP/commerce-archive/commerce.tar.gz.age" | cut -d ' ' -f1)"
+          [[ "$actual" == "$EXPECTED_SHA256" ]] || { echo "Encrypted archive SHA-256 mismatch."; exit 1; }
+          printf '%s\n' "$AGE_IDENTITY" > "$RUNNER_TEMP/commerce-archive/age-identity.txt"
+          chmod 600 "$RUNNER_TEMP/commerce-archive/age-identity.txt"
+          age --decrypt --identity "$RUNNER_TEMP/commerce-archive/age-identity.txt" \
+            --output "$RUNNER_TEMP/commerce-archive/commerce.tar.gz" \
+            "$RUNNER_TEMP/commerce-archive/commerce.tar.gz.age"
+          mkdir -p "$RUNNER_TEMP/commerce-archive/unpacked"
+          tar -xzf "$RUNNER_TEMP/commerce-archive/commerce.tar.gz" \
+            --no-same-owner --no-same-permissions \
+            -C "$RUNNER_TEMP/commerce-archive/unpacked"
+          test -s "$RUNNER_TEMP/commerce-archive/unpacked/payload/commerce.dump"
+          test -f "$RUNNER_TEMP/commerce-archive/unpacked/payload/storage.manifest"
+          echo "ARCHIVE_PAYLOAD=$RUNNER_TEMP/commerce-archive/unpacked/payload" >> "$GITHUB_ENV"
+
+      - name: Install Supabase CLI
+        uses: supabase/setup-cli@v3
+        with:
+          version: ^2
+
+      - name: Start a fresh disposable local Supabase stack
+        run: supabase start
+
+      - name: Restore and verify actual database and media archive
+        shell: bash
+        run: |
+          set -euo pipefail
+          DB_CONTAINER="$(docker ps --format '{{.Names}}' | grep -E '^supabase_db_' | head -n 1 || true)"
+          [[ -n "$DB_CONTAINER" ]] || { echo "Disposable local Supabase Postgres container not found."; docker ps --format '{{.Names}}'; exit 1; }
+          DB_CONTAINER="$DB_CONTAINER" ARCHIVE_PAYLOAD="$ARCHIVE_PAYLOAD" \
+            bash supabase/tests/verify_commerce_archive_restore.sh
+
+      - name: Stop disposable local Supabase
+        if: always()
+        run: supabase stop --no-backup
