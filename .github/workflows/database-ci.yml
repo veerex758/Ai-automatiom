@@ -21,6 +21,9 @@ jobs:
         with:
           fetch-depth: 0
 
+      - name: Validate manual encrypted archive restore script syntax
+        run: bash -n supabase/tests/verify_commerce_archive_restore.sh
+
       - name: Install Supabase CLI
         uses: supabase/setup-cli@v3
         with:
