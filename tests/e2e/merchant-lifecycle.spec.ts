@@ -332,7 +332,7 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
         const planGrid = page.locator('#merchant-main .billing-plan-grid');
         await expect(planGrid).toBeVisible();
         const columns = await planGrid.evaluate((element) =>
-          getComputedStyle(element).gridTemplateColumns.trim().split(/\\s+/).length
+          getComputedStyle(element).gridTemplateColumns.trim().split(/\s+/).length
         );
         const viewportWidth = page.viewportSize()?.width ?? 0;
         expect(columns, 'billing-plan-grid must stack on narrow viewports and stay two-column on tablet/desktop')
