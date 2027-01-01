@@ -788,7 +788,8 @@ if (route === '/dashboard') {
             description: 'A product draft prepared for review. Confirm the product details and commercial values before saving.',
             category: 'Accessories',
             tags: ['e2e', 'private draft'],
-            imageIndex: 0
+            imageIndex: 0,
+            merchantChecks: ['Confirm the product identity and every visible attribute with your supplier before listing.']
           }],
           setupChecklist: ['Verify prices, stock, payment settings and delivery before launch.'],
           actionsExecuted: 0,
@@ -840,6 +841,9 @@ if (route === '/dashboard') {
     await page.getByLabel('Opening stock', { exact: true }).fill('7');
     await page.getByLabel('SKU (optional)').fill(draftSku);
     await page.getByLabel('Opening stock location').selectOption(locationId);
+    await page.getByRole('checkbox', {
+      name: 'Confirm the product identity and every visible attribute with your supplier before listing.'
+    }).check();
     await page.getByRole('button', { name: 'Confirm and save private draft' }).click();
 
     await expect(page.getByText('Product draft saved')).toBeVisible();
