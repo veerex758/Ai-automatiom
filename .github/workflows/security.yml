@@ -28,6 +28,7 @@ jobs:
         env:
           GITLEAKS_BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
           GITLEAKS_HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          GITLEAKS_SCAN_ALL_HISTORY: "true"
         run: bash scripts/security/scan-git-secrets.sh
 
   dependency-audit:
