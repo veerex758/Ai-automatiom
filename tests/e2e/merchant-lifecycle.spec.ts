@@ -338,7 +338,7 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
         expect(columns, 'billing-plan-grid must stack on narrow viewports and stay two-column on tablet/desktop')
           .toBe(viewportWidth <= 700 ? 1 : 2);
         const planCards = planGrid.locator(':scope > article');
-        await expect(planCards).toHaveCount(4);
+        await expect(planCards).toHaveCount(5);
         for (const card of await planCards.all()) {
           const geometry = await card.evaluate((element) => {
             const rect = element.getBoundingClientRect();
