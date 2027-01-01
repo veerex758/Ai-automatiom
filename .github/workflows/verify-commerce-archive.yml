@@ -61,7 +61,7 @@ jobs:
           esac
           [[ "$ARCHIVE_OBJECT_KEY" == *.tar.gz.age ]] || { echo "Expected an encrypted .tar.gz.age archive."; exit 1; }
           [[ "$EXPECTED_SHA256" =~ ^[a-fA-F0-9]{64}$ ]] || { echo "Expected SHA-256 must contain exactly 64 hexadecimal characters."; exit 1; }
-          EXPECTED_SHA256="${EXPECTED_SHA256,,}"
+          EXPECTED_SHA256="$(printf '%s' "$EXPECTED_SHA256" | tr '[:upper:]' '[:lower:]')"
           echo "EXPECTED_SHA256=$EXPECTED_SHA256" >> "$GITHUB_ENV"
           sudo apt-get update
           sudo apt-get install -y age awscli
