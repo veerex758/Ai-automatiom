@@ -257,11 +257,32 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
     expect(membership?.role).toBe('owner');
   });
 
+    
+  test('merchant can start and cancel a 14-day paid-plan trial without a charge', async ({ page }) => {
+    expect(workspaceId).toBeTruthy();
+    await page.goto('/billing');
+    await expect(page.getByRole('heading', { name: 'Subscription', exact: true })).toBeVisible();
+    await expect(page.getByText(/7,500/).first()).toBeVisible();
+
+    await page.getByRole('button', { name: 'Start 14-day trial' }).first().click();
+    await expect(page).toHaveURL(/\/billing\?trial_started=1$/);
+    await expect(page.getByText('Your 14-day trial has started. No payment will be taken when the trial ends.')).toBeVisible();
+    await expect(page.getByText('trialing', { exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Cancel trial' })).toBeVisible();
+
+    await page.getByRole('button', { name: 'Cancel trial' }).click();
+    await expect(page).toHaveURL(/\/billing\?trial_cancelled=1$/);
+    await expect(page.getByText('Your trial was cancelled. Your workspace is now on the Free plan.')).toBeVisible();
+    const currentSubscription = page.locator('.surface-card').filter({ has: page.getByRole('heading', { name: 'Current subscription', exact: true }) });
+    await expect(currentSubscription.locator('.metric-grid').getByText('FREE', { exact: true })).toBeVisible();
+  });
+
 
   test('merchant workspace visual polish audit covers every core module on desktop and mobile', async ({ page, isMobile }, testInfo) => {
     test.setTimeout(180_000);
     const routes = [
       '/dashboard',
+      '/billing',
       '/stores',
       '/store-builder',
       '/products',
@@ -289,7 +310,7 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
       '/ai-operations'
     ];
     const screenshotRoutes = new Set([
-      '/dashboard', '/store-builder', '/products', '/inventory',
+      '/dashboard', '/billing', '/store-builder', '/products', '/inventory',
       '/orders', '/payments/recovery', '/pos', '/social', '/shipping'
     ]);
     const auditResults: Array<Record<string, unknown>> = [];
@@ -306,6 +327,34 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
       await expect(page.locator('#merchant-main')).toBeVisible();
       await expect(page.locator('#merchant-main .page-heading h1, #merchant-main .page-header h1')).toHaveCount(1);
       await expect(page.locator('#merchant-main .page-heading h1, #merchant-main .page-header h1')).toBeVisible();
+
+      if (route === '/billing') {
+        const planGrid = page.locator('#merchant-main .billing-plan-grid');
+        await expect(planGrid).toBeVisible();
+        const columns = await planGrid.evaluate((element) =>
+          getComputedStyle(element).gridTemplateColumns.trim().split(/\\s+/).length
+        );
+        const viewportWidth = page.viewportSize()?.width ?? 0;
+        expect(columns, 'billing-plan-grid must stack on narrow viewports and stay two-column on tablet/desktop')
+          .toBe(viewportWidth <= 700 ? 1 : 2);
+        const planCards = planGrid.locator(':scope > article');
+        await expect(planCards).toHaveCount(5);
+        for (const card of await planCards.all()) {
+          const geometry = await card.evaluate((element) => {
+            const rect = element.getBoundingClientRect();
+            const viewport = document.documentElement.clientWidth;
+            const controls = Array.from(element.querySelectorAll('button, select')).filter((control) => {
+              const controlRect = control.getBoundingClientRect();
+              return controlRect.left < rect.left - 1 || controlRect.right > rect.right + 1;
+            });
+            return { left: rect.left, right: rect.right, viewport, controlsOutsideCard: controls.length };
+          });
+          expect(geometry.left, 'billing plan card must remain inside viewport').toBeGreaterThanOrEqual(0);
+          expect(geometry.right, 'billing plan card must not overflow viewport').toBeLessThanOrEqual(geometry.viewport + 1);
+          expect(geometry.controlsOutsideCard, 'billing checkout controls must remain inside their plan card').toBe(0);
+        }
+      }
+
 
 if (route === '/dashboard') {
         await expect(page.getByRole('heading', { name: 'Sales overview' })).toBeVisible();

@@ -2952,3 +2952,20 @@ td strong { color: #263b2d; }
   .starter-storefront-preview-copy { max-width: 88%; }
   .store-starter-template-art .starter-storefront-preview-copy strong { font-size: 15px; }
 }
+
+
+/* Billing plan cards remain two-up on tablet and desktop; stack only on phones. */
+#merchant-main .billing-plan-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: stretch;
+  gap: 16px;
+}
+#merchant-main .billing-plan-grid > article {
+  min-width: 0;
+}
+@media (max-width: 700px) {
+  #merchant-main .billing-plan-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
