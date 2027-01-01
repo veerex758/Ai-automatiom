@@ -39,6 +39,7 @@ function validResponse() {
       description: string;
       category: string | null;
       tags: string[];
+      imageIndex?: number;
       sourceImageAssetIds: string[];
       sourceTextEvidence: string | null;
       merchantChecks: string[];
@@ -216,4 +217,38 @@ describe('AI Store Builder plan validation', () => {
     const issues = getStoreBuilderAssistantValidationIssues(response);
     expect(issues.some(issue => issue.includes('design.sections') && issue.includes('verified customer review records'))).toBe(true);
   });
+
+  it('accepts direct photo references only when their imageIndex belongs to this request', () => {
+    const response = productDraftResponse();
+    response.catalogueSuggestions[0].sourceImageAssetIds = [];
+    response.catalogueSuggestions[0].sourceTextEvidence = null;
+    response.catalogueSuggestions[0].imageIndex = 0;
+    expect(getStoreBuilderAssistantValidationIssues(response, [], '', 1)).toEqual([]);
+    const plan = buildStoreBuilderAssistantPlan(DEFAULT_STOREFRONT_THEME, response, () => 'direct-photo-draft', [], '', 1);
+    expect(plan?.catalogueSuggestions[0].imageIndex).toBe(0);
+
+    response.catalogueSuggestions[0].imageIndex = 1;
+    expect(getStoreBuilderAssistantValidationIssues(response, [], '', 1).some(issue => issue.includes('catalogueSuggestions[0]'))).toBe(true);
+    expect(buildStoreBuilderAssistantPlan(DEFAULT_STOREFRONT_THEME, response, undefined, [], '', 1)).toBeNull();
+  });
+
+  it('rejects using one directly uploaded photo for multiple unrelated product drafts', () => {
+    const response = productDraftResponse();
+    response.catalogueSuggestions[0].sourceImageAssetIds = [];
+    response.catalogueSuggestions[0].sourceTextEvidence = null;
+    response.catalogueSuggestions[0].imageIndex = 0;
+    response.catalogueSuggestions.push({
+      title: 'Unrelated accessory',
+      description: 'An unrelated accessory guessed from the same uploaded image.',
+      category: 'Accessories',
+      tags: ['Accessory'],
+      imageIndex: 0,
+      sourceImageAssetIds: [],
+      sourceTextEvidence: null,
+      merchantChecks: ['Confirm the product identity and all commercial details.']
+    });
+    const issues = getStoreBuilderAssistantValidationIssues(response, [], '', 1);
+    expect(issues.some(issue => issue.includes('a directly uploaded photo may support only one product draft'))).toBe(true);
+  });
+
 });

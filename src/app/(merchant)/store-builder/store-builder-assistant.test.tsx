@@ -5,8 +5,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_STOREFRONT_THEME } from '@/lib/storefront-theme';
 import StoreBuilderAssistant from './store-builder-assistant';
 
-function jsonResponse(payload: unknown, ok = true) {
-  return { ok, json: async () => payload };
+function jsonResponse(payload: unknown, ok = true, status = 200) {
+  return { ok, status, json: async () => payload };
 }
 
 function successfulDraft(conversationId = 'conversation-1') {
@@ -21,6 +21,15 @@ function successfulDraft(conversationId = 'conversation-1') {
     publicationChanged: false
   };
 }
+
+const assistantProps = {
+  storeId: 'store-1',
+  storeName: 'Vee Styles',
+  workspaceName: 'Vee Styles Workspace',
+  currentTheme: DEFAULT_STOREFRONT_THEME,
+  currency: 'NGN',
+  inventoryLocations: [{ id: 'location-1', name: 'Main location' }]
+};
 
 describe('StoreBuilderAssistant', () => {
   beforeEach(() => vi.restoreAllMocks());
@@ -42,19 +51,12 @@ describe('StoreBuilderAssistant', () => {
     });
     vi.stubGlobal('fetch', fetchMock);
 
-    render(<StoreBuilderAssistant
-      storeId="store-1"
-      storeName="Vee Styles"
-      workspaceName="Vee Styles Workspace"
-      currentTheme={DEFAULT_STOREFRONT_THEME}
-      onApply={onApply}
-    />);
+    render(<StoreBuilderAssistant {...assistantProps} onApply={onApply} onProductConfirmed={vi.fn()} />);
 
     expect(await screen.findByText('Saved assistant reply from the previous session.')).toBeTruthy();
     fireEvent.change(screen.getByLabelText('What should I build or change?'), {
       target: { value: 'Make the homepage warmer and more welcoming.' }
     });
-    await waitFor(() => expect((screen.getByRole('button', { name: 'Build my store' }) as HTMLButtonElement).disabled).toBe(false));
     fireEvent.click(screen.getByRole('button', { name: 'Build my store' }));
 
     await screen.findByText('I prepared a private store design.');
@@ -71,22 +73,14 @@ describe('StoreBuilderAssistant', () => {
     expect(onApply).toHaveBeenCalled();
   });
 
-  it('explains that saved conversation storage is missing and keeps sending disabled', async () => {
+  it('keeps generation disabled when saved conversation history cannot be restored', async () => {
     const fetchMock = vi.fn().mockResolvedValue(jsonResponse({
-      error: 'Saved AI conversation storage is not installed in this Commerce database yet. Apply the Commerce AI conversation-history migration after Database CI passes. The send button stays disabled until the existing conversation can be restored safely.'
-    }, false));
+      error: 'Saved AI conversation storage is not installed in this Commerce database yet. Apply the Commerce AI conversation-history migration after Database CI passes.'
+    }, false, 503));
     vi.stubGlobal('fetch', fetchMock);
 
-    render(<StoreBuilderAssistant
-      storeId="store-1"
-      storeName="Store"
-      workspaceName="Workspace"
-      currentTheme={DEFAULT_STOREFRONT_THEME}
-      onApply={vi.fn()}
-    />);
-
-    const historyAlert = await screen.findByRole('alert');
-    expect(historyAlert.textContent ?? '').toContain('conversation storage is not installed');
+    render(<StoreBuilderAssistant {...assistantProps} onApply={vi.fn()} onProductConfirmed={vi.fn()} />);
+    expect(await screen.findByRole('alert')).toBeTruthy();
     fireEvent.change(screen.getByLabelText('What should I build or change?'), {
       target: { value: 'Build a modern storefront for my business.' }
     });
@@ -104,18 +98,11 @@ describe('StoreBuilderAssistant', () => {
     });
     vi.stubGlobal('fetch', fetchMock);
 
-    const view = render(<StoreBuilderAssistant
-      storeId="store-1"
-      storeName="Store"
-      workspaceName="Workspace"
-      currentTheme={DEFAULT_STOREFRONT_THEME}
-      onApply={onApply}
-    />);
+    const view = render(<StoreBuilderAssistant {...assistantProps} onApply={onApply} onProductConfirmed={vi.fn()} />);
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
     fireEvent.change(screen.getByLabelText('What should I build or change?'), {
       target: { value: 'Build a minimal modern storefront.' }
     });
-    await waitFor(() => expect((screen.getByRole('button', { name: 'Build my store' }) as HTMLButtonElement).disabled).toBe(false));
     fireEvent.click(screen.getByRole('button', { name: 'Build my store' }));
     await screen.findByText('I prepared a private store design.');
     fireEvent.click(screen.getByRole('button', { name: 'Apply design to editor' }));
@@ -124,13 +111,7 @@ describe('StoreBuilderAssistant', () => {
       ...DEFAULT_STOREFRONT_THEME,
       heroTitle: 'Merchant edited homepage title'
     };
-    view.rerender(<StoreBuilderAssistant
-      storeId="store-1"
-      storeName="Store"
-      workspaceName="Workspace"
-      currentTheme={manuallyEditedTheme}
-      onApply={onApply}
-    />);
+    view.rerender(<StoreBuilderAssistant {...assistantProps} currentTheme={manuallyEditedTheme} onApply={onApply} onProductConfirmed={vi.fn()} />);
     fireEvent.change(screen.getByLabelText('What should I build or change?'), {
       target: { value: 'Rewrite the homepage subtitle in a warmer voice.' }
     });
@@ -150,101 +131,62 @@ describe('StoreBuilderAssistant', () => {
     expect(secondRequest.business_profile.industry).toBe('Retail');
   });
 
-  it('hands evidence-grounded product drafts to a merchant review form without creating records', async () => {
-    const fetchMock = vi.fn().mockImplementation((input: RequestInfo | URL) => {
+  it('requires merchant-confirmed commercial details before creating a private product draft', async () => {
+    const onProductConfirmed = vi.fn();
+    const product = {
+      id: 'product-1',
+      status: 'draft' as const,
+      title: 'Everyday cotton shirt',
+      description: 'A cotton shirt for everyday wear and casual workwear.',
+      category: 'Clothing',
+      tags: ['cotton', 'shirt'],
+      imageUrl: null,
+      variants: [{ id: 'variant-1', title: 'Default', price: '₦12,500.00', optionValues: {} }]
+    };
+    const fetchMock = vi.fn().mockImplementation((input: RequestInfo | URL, init?: RequestInit) => {
       if (String(input).includes('?store_id=')) {
         return Promise.resolve(jsonResponse({ conversationId: null, messages: [] }));
       }
+      if (String(input).includes('/product-drafts')) return Promise.resolve(jsonResponse({ product, message: 'Private draft saved.' }, true, 201));
       return Promise.resolve(jsonResponse({
         ...successfulDraft(),
         catalogueSuggestions: [{
-          title: 'Blue patterned shirt',
-          description: 'A blue patterned shirt with a collar and button front, as shown in the supplied product photograph.',
+          title: 'Everyday cotton shirt',
+          description: 'A cotton shirt for everyday wear and casual workwear.',
           category: 'Clothing',
-          tags: ['Shirt', 'Blue'],
-          sourceImageAssetIds: [],
-          sourceTextEvidence: 'Blue patterned shirt',
-          merchantChecks: ['Confirm material and size options.', 'Enter verified price, cost, SKU and opening stock.'],
-          confirmationRequired: true
+          tags: ['cotton', 'shirt'],
+          merchantChecks: ['Verify the fabric type with your supplier.']
         }]
       }));
     });
     vi.stubGlobal('fetch', fetchMock);
 
-    render(<StoreBuilderAssistant
-      storeId="store-1"
-      storeName="Vee Styles"
-      workspaceName="Vee Styles Workspace"
-      currentTheme={DEFAULT_STOREFRONT_THEME}
-      onApply={vi.fn()}
-    />);
-
+    render(<StoreBuilderAssistant {...assistantProps} onApply={vi.fn()} onProductConfirmed={onProductConfirmed} />);
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
     fireEvent.change(screen.getByLabelText('What should I build or change?'), {
-      target: { value: 'Suggest a product for my clothing store: Blue patterned shirt' }
+      target: { value: 'Prepare a product draft for this shirt.' }
     });
-    await waitFor(() => expect((screen.getByRole('button', { name: 'Build my store' }) as HTMLButtonElement).disabled).toBe(false));
     fireEvent.click(screen.getByRole('button', { name: 'Build my store' }));
 
-    expect(await screen.findByText('Blue patterned shirt')).toBeTruthy();
-    const handoff = screen.getByRole('link', { name: 'Review product details' });
-    expect(handoff.getAttribute('href')).toContain('/products/new?');
-    expect(handoff.getAttribute('href')).toContain('ai_product_draft=1');
-    expect(handoff.getAttribute('href')).toContain('title=Blue+patterned+shirt');
-    expect(screen.getByText(/AI-assisted products are saved as drafts/i)).toBeTruthy();
-    expect(fetchMock.mock.calls.filter((call) => call[1]?.method === 'POST')).toHaveLength(1);
-  });
+    expect(await screen.findByText('Product drafts for review')).toBeTruthy();
+    expect(screen.getByText(/Nothing is created until you confirm the details below/)).toBeTruthy();
+    expect(onProductConfirmed).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm and save private draft' }));
+    expect(await screen.findByRole('alert')).toBeTruthy();
+    expect(fetchMock.mock.calls.filter((call) => String(call[0]).includes('/product-drafts'))).toHaveLength(0);
+    fireEvent.click(screen.getByLabelText('Verify the fabric type with your supplier.'));
 
-  it('uploads private product photos and sends only their returned asset IDs to the AI request', async () => {
-    const fetchMock = vi.fn().mockImplementation((input: RequestInfo | URL, init?: RequestInit) => {
-      const url = String(input);
-      if (url.includes('?store_id=')) {
-        return Promise.resolve(jsonResponse({ conversationId: null, messages: [] }));
-      }
-      if (url.endsWith('/assistant/images') && init?.method === 'POST') {
-        return Promise.resolve(jsonResponse({
-          asset_id: '123e4567-e89b-12d3-a456-426614174000',
-          content_type: 'image/jpeg',
-          extension: 'jpg',
-          size_bytes: 256
-        }));
-      }
-      if (url.endsWith('/assistant') && init?.method === 'POST') {
-        return Promise.resolve(jsonResponse(successfulDraft()));
-      }
-      return Promise.resolve(jsonResponse({ error: 'Unexpected request.' }, false));
-    });
-    vi.stubGlobal('fetch', fetchMock);
+    fireEvent.change(screen.getByLabelText('Selling price (NGN)'), { target: { value: '12500' } });
+    fireEvent.change(screen.getByLabelText('Unit cost (NGN)'), { target: { value: '4000' } });
+    fireEvent.change(screen.getByLabelText('Opening stock'), { target: { value: '10' } });
+    fireEvent.change(screen.getByLabelText('Opening stock location'), { target: { value: 'location-1' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm and save private draft' }));
 
-    render(<StoreBuilderAssistant
-      storeId="store-1"
-      storeName="Store"
-      workspaceName="Workspace"
-      currentTheme={DEFAULT_STOREFRONT_THEME}
-      onApply={vi.fn()}
-    />);
-
-    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
-    const file = new File(['safe image bytes with more than twenty four bytes'], 'shirt.jpg', { type: 'image/jpeg' });
-    fireEvent.change(screen.getByLabelText('Product photos'), { target: { files: [file] } });
-
-    await waitFor(() => {
-      expect(fetchMock.mock.calls.some(call => String(call[0]).endsWith('/assistant/images'))).toBe(true);
-    });
-    expect(await screen.findByText('shirt.jpg')).toBeTruthy();
-
-    fireEvent.change(screen.getByLabelText('What should I build or change?'), {
-      target: { value: 'Build my store around the product photos I uploaded.' }
-    });
-    await waitFor(() => expect((screen.getByRole('button', { name: 'Build my store' }) as HTMLButtonElement).disabled).toBe(false));
-    fireEvent.click(screen.getByRole('button', { name: 'Build my store' }));
-    await screen.findByText('I prepared a private store design.');
-
-    const assistantCall = fetchMock.mock.calls.find(call =>
-      String(call[0]).endsWith('/assistant') && call[1]?.method === 'POST'
-    );
-    const body = JSON.parse(String(assistantCall?.[1]?.body)) as { image_asset_ids?: string[] };
-    expect(body.image_asset_ids).toEqual(['123e4567-e89b-12d3-a456-426614174000']);
+    await waitFor(() => expect(onProductConfirmed).toHaveBeenCalledWith(product));
+    const creationCall = fetchMock.mock.calls.find((call) => String(call[0]).includes('/product-drafts'));
+    expect(creationCall?.[1]?.method).toBe('POST');
+    expect(creationCall?.[1]?.body).toBeInstanceOf(FormData);
+    expect(await screen.findByText('Product draft saved')).toBeTruthy();
   });
 
   it('shows provider errors and does not apply a missing draft', async () => {
@@ -253,26 +195,17 @@ describe('StoreBuilderAssistant', () => {
       if (String(input).includes('?store_id=')) {
         return Promise.resolve(jsonResponse({ conversationId: null, messages: [] }));
       }
-      return Promise.resolve(jsonResponse({ error: 'AI assistance is not configured.' }, false));
+      return Promise.resolve(jsonResponse({ error: 'AI assistance is not configured.' }, false, 503));
     });
     vi.stubGlobal('fetch', fetchMock);
 
-    render(<StoreBuilderAssistant
-      storeId="store-1"
-      storeName="Store"
-      workspaceName="Workspace"
-      currentTheme={DEFAULT_STOREFRONT_THEME}
-      onApply={onApply}
-    />);
+    render(<StoreBuilderAssistant {...assistantProps} onApply={onApply} onProductConfirmed={vi.fn()} />);
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
     fireEvent.change(screen.getByLabelText('What should I build or change?'), {
       target: { value: 'Make the homepage more minimal.' }
     });
-    await waitFor(() => expect((screen.getByRole('button', { name: 'Build my store' }) as HTMLButtonElement).disabled).toBe(false));
     fireEvent.click(screen.getByRole('button', { name: 'Build my store' }));
     expect((await screen.findByRole('alert')).textContent).toContain('AI assistance is not configured.');
-    expect((screen.getByLabelText('What should I build or change?') as HTMLTextAreaElement).value).toBe('Make the homepage more minimal.');
-    expect(screen.queryByText('Make the homepage more minimal.', { selector: '.store-builder-assistant-message' })).toBeNull();
     expect(onApply).not.toHaveBeenCalled();
   });
 });

@@ -87,7 +87,8 @@ function normalizedCatalogueText(value: string): string {
 export function getStoreBuilderAssistantValidationIssues(
   value: unknown,
   uploadedImageIds: readonly string[] = [],
-  merchantMessage = ''
+  merchantMessage = '',
+  imageCount = uploadedImageIds.length
 ): string[] {
   const issues: string[] = [];
   const add = (path: string, reason: string) => {
@@ -213,30 +214,42 @@ export function getStoreBuilderAssistantValidationIssues(
     const seenTitles = new Set<string>();
     const usedImageIds = new Set<string>();
     const usedTextEvidence = new Set<string>();
+    const usedDirectImageIndexes = new Set<number>();
     const allowedImageIds = new Set(uploadedImageIds.map(id => id.toLowerCase()));
     const merchantEvidence = normalizedCatalogueText(merchantMessage);
     for (let index = 0; index < value.catalogueSuggestions.length; index++) {
       const item = value.catalogueSuggestions[index];
       const path = 'catalogueSuggestions[' + index + ']';
       if (!isRecord(item)) { add(path, 'must be an object'); continue; }
-      const parsed = validateCatalogueAiDraft(item);
+      const parsed = validateCatalogueAiDraft(item, imageCount);
       if (!parsed) { add(path, 'must have a valid title, 20–2,000 character description, supported category and safe tags'); continue; }
       const key = normalizedCatalogueText(parsed.title);
       if (seenTitles.has(key)) add(path + '.title', 'duplicate product drafts are not allowed');
       seenTitles.add(key);
 
       const imageIds = item.sourceImageAssetIds;
-      const validImageIds = Array.isArray(imageIds) && imageIds.length <= 3
-        && imageIds.every(id => typeof id === 'string' && allowedImageIds.has(id.toLowerCase()))
-        && new Set(imageIds.map(id => String(id).toLowerCase())).size === imageIds.length;
+      const validImageIds = imageIds === undefined
+        ? uploadedImageIds.length === 0
+        : Array.isArray(imageIds) && imageIds.length <= 3
+          && imageIds.every(id => typeof id === 'string' && allowedImageIds.has(id.toLowerCase()))
+          && new Set(imageIds.map(id => String(id).toLowerCase())).size === imageIds.length;
+      const hasDirectImageEvidence = typeof item.imageIndex === 'number'
+        && Number.isInteger(item.imageIndex) && item.imageIndex >= 0 && item.imageIndex < imageCount;
       if (!validImageIds) {
         add(path + '.sourceImageAssetIds', 'must contain only unique image IDs uploaded for this store in the current request');
       }
-      const normalizedImageIds = validImageIds ? imageIds.map(id => (id as string).toLowerCase()) : [];
+      const normalizedImageIds = validImageIds && Array.isArray(imageIds)
+        ? imageIds.map(id => (id as string).toLowerCase()) : [];
       if (normalizedImageIds.some(id => usedImageIds.has(id))) {
         add(path + '.sourceImageAssetIds', 'an uploaded photo may support only one product draft; combine multiple angles for the same product in that one suggestion');
       }
       normalizedImageIds.forEach(id => usedImageIds.add(id));
+      if (hasDirectImageEvidence) {
+        if (usedDirectImageIndexes.has(item.imageIndex as number)) {
+          add(path + '.imageIndex', 'a directly uploaded photo may support only one product draft');
+        }
+        usedDirectImageIndexes.add(item.imageIndex as number);
+      }
 
       const sourceTextEvidence = item.sourceTextEvidence;
       const normalizedTextEvidence = typeof sourceTextEvidence === 'string'
@@ -277,7 +290,7 @@ export function getStoreBuilderAssistantValidationIssues(
       }
       if (hasTextEvidence) usedTextEvidence.add(normalizedTextEvidence);
 
-      const hasImageEvidence = normalizedImageIds.length > 0;
+      const hasImageEvidence = normalizedImageIds.length > 0 || hasDirectImageEvidence;
       if (!hasImageEvidence && !hasTextEvidence) {
         add(path + '.sourceImageAssetIds', 'every new product draft must be grounded in an uploaded product image or an exact quote from the latest merchant prompt');
       }
@@ -309,9 +322,10 @@ export function buildStoreBuilderAssistantPlan(
   value: unknown,
   createId: () => string = () => 'ai-' + crypto.randomUUID(),
   uploadedImageIds: readonly string[] = [],
-  merchantMessage = ''
+  merchantMessage = '',
+  imageCount = uploadedImageIds.length
 ): StoreBuilderAssistantPlan | null {
-  if (getStoreBuilderAssistantValidationIssues(value, uploadedImageIds, merchantMessage).length > 0) return null;
+  if (getStoreBuilderAssistantValidationIssues(value, uploadedImageIds, merchantMessage, imageCount).length > 0) return null;
   if (!isRecord(value) || !isRecord(value.businessProfile) || !isRecord(value.design)) return null;
 
   const message = cleanString(value.message, 1, 1200);
@@ -452,12 +466,12 @@ export function buildStoreBuilderAssistantPlan(
   if (!Array.isArray(value.catalogueSuggestions) || value.catalogueSuggestions.length > 8) return null;
   const catalogueSuggestions: StoreBuilderCatalogueSuggestion[] = [];
   for (const item of value.catalogueSuggestions) {
-    if (!isRecord(item) || !Array.isArray(item.sourceImageAssetIds) || !Array.isArray(item.merchantChecks)) return null;
-    const suggestion = validateCatalogueAiDraft(item);
+    if (!isRecord(item) || (item.sourceImageAssetIds !== undefined && !Array.isArray(item.sourceImageAssetIds)) || !Array.isArray(item.merchantChecks)) return null;
+    const suggestion = validateCatalogueAiDraft(item, imageCount);
     if (!suggestion) return null;
     catalogueSuggestions.push({
       ...suggestion,
-      sourceImageAssetIds: item.sourceImageAssetIds as string[],
+      sourceImageAssetIds: Array.isArray(item.sourceImageAssetIds) ? item.sourceImageAssetIds as string[] : [],
       sourceTextEvidence: typeof item.sourceTextEvidence === 'string' ? item.sourceTextEvidence : null,
       merchantChecks: item.merchantChecks as string[],
       confirmationRequired: true

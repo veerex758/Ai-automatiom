@@ -15,6 +15,7 @@ export type StorefrontProductGridItem = {
   description: string | null;
   category: string | null;
   tags: string[];
+  status?: 'active' | 'draft';
   imageUrl?: string | null;
   variants: StorefrontProductGridVariant[];
 };
@@ -43,6 +44,7 @@ export default function StorefrontProductGrid({
             ? <div className="storefront-product-art"><Image src={product.imageUrl} alt={product.title + ' product image'} width={640} height={360} sizes="(max-width: 600px) calc(100vw - 56px), (max-width: 900px) 50vw, 33vw" quality={75} loading="lazy" unoptimized={previewOnly} className="storefront-product-image" /></div>
             : <div className="storefront-product-art"><span>{product.title.slice(0, 1).toUpperCase()}</span></div>}
           <div className="storefront-product-copy">
+            {previewOnly && product.status === 'draft' ? <span className="storefront-product-state">Private draft · not live</span> : null}
             <h3>{product.title}</h3>
             <p>{product.description || 'Quality selected by the store.'}</p>
             {(product.category || product.tags.length) ? <div className="storefront-taxonomy">

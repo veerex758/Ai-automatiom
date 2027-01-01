@@ -7,7 +7,7 @@ import { canManageStores, type MerchantRole } from '@/lib/merchant-permissions';
 import { parseCommerceAiJson } from '@/lib/commerce-ai-drafts';
 import { parseStorefrontThemeJson } from '@/lib/storefront-theme';
 import { buildStoreBuilderAssistantPlan, getStoreBuilderAssistantValidationIssues } from '@/lib/store-builder-assistant';
-import { inspectProductImage } from '@/lib/product-media';
+import { inspectProductImage, sanitizeProductImage } from '@/lib/product-media';
 import { parseStoreBuilderAiImageAssetIds, STORE_BUILDER_AI_IMAGE_BUCKET, getStoreBuilderAiImageContentType, getStoreBuilderAiImageObjectPath } from '@/lib/store-builder-images';
 import { redactCommerceAiSensitiveText, redactCommerceAiValues } from '@/lib/commerce-ai-redaction';
 import { getActiveWorkspaceMembership } from '@/lib/merchant-workspace';
@@ -53,7 +53,7 @@ type StoreBuilderUserContent = string | Array<
 >;
 
 type StoreBuilderVisionImage = {
-  assetId: string;
+  assetId?: string;
   contentType: 'image/jpeg' | 'image/png' | 'image/webp';
   dataUrl: string;
 };
@@ -241,15 +241,63 @@ export async function POST(request: Request) {
   if (!sameOrigin(request)) return error('Cross-origin Store Builder requests are not allowed.', 403);
 
   let body: unknown;
+  let directVisionImages: StoreBuilderVisionImage[] = [];
+  let imageAssetIds: string[] | null = null;
   try {
-    const raw = await request.text();
-    if (raw.length > 40000) return error('The Store Builder request is too large.', 413);
-    body = JSON.parse(raw);
+    const contentType = request.headers.get('content-type')?.toLowerCase() ?? '';
+    if (contentType.includes('multipart/form-data')) {
+      const declaredLength = Number(request.headers.get('content-length') ?? '0');
+      if (Number.isFinite(declaredLength) && declaredLength > 4 * 1024 * 1024 + 128 * 1024) {
+        return error('Product photos must have a combined size no greater than 4 MB.', 413);
+      }
+      const form = await request.formData();
+      const baseThemeText = form.get('base_theme');
+      const profileText = form.get('business_profile');
+      if (typeof baseThemeText !== 'string') return error('A valid current storefront design is required.', 400);
+      const baseThemeValue: unknown = JSON.parse(baseThemeText);
+      const profileValue: unknown = typeof profileText === 'string' && profileText.trim()
+        ? JSON.parse(profileText) : undefined;
+      body = {
+        store_id: form.get('store_id'),
+        message: form.get('message'),
+        base_theme: baseThemeValue,
+        ...(profileValue !== undefined ? { business_profile: profileValue } : {}),
+        ...(typeof form.get('conversation_id') === 'string' && form.get('conversation_id')
+          ? { conversation_id: form.get('conversation_id') } : {})
+      };
+      const files = form.getAll('images').filter((item): item is File => item instanceof File && item.size > 0);
+      if (files.length > 3) return error('Upload no more than three product photos at a time.', 413);
+      let totalBytes = 0;
+      for (const file of files) {
+        totalBytes += file.size;
+        if (file.size < 24 || file.size > 4 * 1024 * 1024 || totalBytes > 4 * 1024 * 1024) {
+          return error('Product photos must be valid JPEG, PNG or WebP files with a combined size no greater than 4 MB.', 413);
+        }
+        if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
+          return error('Use JPEG, PNG or WebP product photos.', 415);
+        }
+        const original = new Uint8Array(await file.arrayBuffer());
+        const inspected = inspectProductImage(original, file.type);
+        if (!inspected) return error('Use valid JPEG, PNG or WebP product photos up to 4096 × 4096 pixels.', 415);
+        const sanitized = sanitizeProductImage(original, inspected.contentType);
+        if (!sanitized || !inspectProductImage(sanitized, inspected.contentType)) {
+          return error('A product photo could not be safely processed.', 415);
+        }
+        directVisionImages.push({
+          contentType: inspected.contentType,
+          dataUrl: 'data:' + inspected.contentType + ';base64,' + Buffer.from(sanitized).toString('base64')
+        });
+      }
+      imageAssetIds = [];
+    } else {
+      const raw = await request.text();
+      if (raw.length > 40000) return error('The Store Builder request is too large.', 413);
+      body = JSON.parse(raw);
+      imageAssetIds = isRecord(body) ? parseStoreBuilderAiImageAssetIds(body.image_asset_ids) : null;
+    }
   } catch {
-    return error('A valid Store Builder message is required.', 400);
+    return error('A valid Store Builder message and supported product photos are required.', 400);
   }
-
-  const imageAssetIds = isRecord(body) ? parseStoreBuilderAiImageAssetIds(body.image_asset_ids) : null;
   if (!isRecord(body) || typeof body.store_id !== 'string'
     || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(body.store_id)
     || typeof body.message !== 'string' || body.message.trim().length < 5
@@ -302,7 +350,8 @@ export async function POST(request: Request) {
   const endpoint = process.env.COMMERCE_AI_ENDPOINT;
   const textModel = process.env.COMMERCE_AI_MODEL;
   const visionModel = process.env.COMMERCE_AI_VISION_MODEL;
-  if (!serviceSecret || !apiKey || !endpoint || !textModel || (imageAssetIds.length > 0 && !visionModel)) {
+  const wantsVision = directVisionImages.length > 0 || imageAssetIds.length > 0;
+  if (!serviceSecret || !apiKey || !endpoint || !textModel || (wantsVision && !visionModel)) {
     return error(
       imageAssetIds.length > 0
         ? 'AI product-photo understanding is not configured. Set COMMERCE_AI_VISION_MODEL for this Preview environment.'
@@ -310,7 +359,7 @@ export async function POST(request: Request) {
       503
     );
   }
-  const model = imageAssetIds.length > 0 ? visionModel as string : textModel;
+  const model = wantsVision ? visionModel as string : textModel;
 
   let endpointUrl: URL;
   try { endpointUrl = new URL(endpoint); }
@@ -333,7 +382,9 @@ export async function POST(request: Request) {
     return error('AI Store Builder rate limiting is temporarily unavailable.', 503);
   }
 
-  const stagedImages = await loadStoreBuilderVisionImages(admin, membership.workspace_id, storeId, user.id, imageAssetIds);
+  const stagedImages = directVisionImages.length > 0
+    ? directVisionImages
+    : await loadStoreBuilderVisionImages(admin, membership.workspace_id, storeId, user.id, imageAssetIds);
   if (!stagedImages) {
     return error('One or more uploaded product images are missing, invalid or no longer available in this store. Remove and upload them again.', 422);
   }
@@ -437,13 +488,14 @@ export async function POST(request: Request) {
     'The five required pages have unique slugs about, contact, faq, shipping, returns; use templates story, contact, faq, policy, policy respectively. Give each neutral copy that avoids unverified claims and enabled=true. Each page body is 1–3,000 characters. Pages may also include up to 12 plain-text blocks of 1–1,000 characters each.',
     'Allowed brand choices: headingFont/bodyFont sans|serif|rounded; buttonStyle solid|outline|pill; contentWidth standard|wide|narrow; background white|paper|warm|cool.',
     'SEO fields are title (max 70 chars), description (max 320 chars), indexingEnabled boolean. Never invent a canonical URL or image URL.',
-    'catalogueSuggestions are NEW PRODUCT DRAFTS only, never product database records. Create a suggestion only when it is grounded in one or more of the uploaded product images, or in a literal product name/detail supplied in the latest merchant instruction. Never create products merely because they are common in the business industry. If no product is clearly supported by a photo or exact merchant-provided text, return an empty catalogueSuggestions array.',
-    'For every photo-grounded suggestion, set sourceImageAssetIds to the exact uploaded image asset IDs supplied below. For a text-only suggestion, set sourceImageAssetIds to [] and sourceTextEvidence to an exact short quote copied from the latest merchant instruction. Never fabricate image IDs or evidence. Use the image only to describe visibly apparent, low-risk characteristics such as item type, colour, pattern and visible shape. Do not infer material, ingredients, brand, size, capacity, condition, authenticity, certifications, efficacy, model, compatibility, safety or performance. Make the description neutral and conservative; the merchant must verify every factual attribute.',
+    'catalogueSuggestions are NEW PRODUCT DRAFTS only, never product database records. Create a suggestion only when it is grounded in uploaded product photographs or an exact product fact supplied in the latest merchant instruction. Never create products merely because they are common in the business industry. If no product is clearly supported, return an empty catalogueSuggestions array.',
+    'For photos saved as staged Commerce image assets, set sourceImageAssetIds to the exact uploaded asset IDs and do not invent IDs. For direct photos included in this request, set imageIndex to the exact zero-based photo position (0, 1 or 2) and leave sourceImageAssetIds empty or omit it. For text-only suggestions, set sourceImageAssetIds to [] and sourceTextEvidence to an exact short quote copied from the latest merchant instruction. Do not invent provenance. Use images only to describe visibly apparent, low-risk characteristics such as item type, colour, pattern and visible shape. Do not infer material, ingredients, brand, size, capacity, condition, authenticity, certifications, efficacy, model, compatibility, safety or performance. Make the description neutral and conservative; the merchant must verify every factual attribute.',
+    'Every product proposal must include merchantChecks: 1–8 concise details that the merchant must personally confirm before saving. Product proposals remain uncreated until all listed checks and the commercial fields are confirmed.',
     'Each catalogue suggestion must also include merchantChecks (1–8 concise facts the merchant must confirm). For ordinary products require the merchant to enter and verify selling price, cost price, SKU, variant/options, opening stock and stock location before creating the product. For property listing drafts, require the applicable property type, full address/locality, sale/rental terms, verified price, measurements, title/ownership documentation, availability and any claimed amenities before activation. Never invent those commercial or listing values. Existing active catalogue items are supplied only to avoid accidental duplicates; do not rewrite them as new products unless the merchant explicitly requests a specific edit.',
     'For uploaded images, return at most one suggestion per distinct sellable item. If several images show different angles of the same item, combine their IDs in sourceImageAssetIds. If multiple unrelated items appear in one photo and you cannot confidently distinguish them, do not make separate guesses; ask the merchant to identify them in the setupChecklist. Never fabricate a property or product that is not evidenced by the supplied images or latest merchant text.',
     'setupChecklist should list concrete manual checks for catalogue prices and stock, payments, delivery, policies, domains and launch readiness as applicable. Do not claim these services are connected or verified.',
     'Never propose or perform publication, theme activation, product creation, price changes, stock changes, payment configuration, shipping bookings, domain changes, customer messaging or any other live business action. The response only prepares a private design draft and suggestions.',
-    'Exact output shape: {"message":"1–1,200 chars","businessProfile":{"industry":"2–100 chars","targetCustomers":"5–180 chars","brandVoice":"2–100 chars","valueProposition":"optional, 5–200 chars"},"design":{"preset":"atelier|studio|market|luxe|bold|nature","accent":"forest|ocean|clay|plum|ink","heroTitle":"4–90 chars","heroSubtitle":"10–220 chars","brand":{"headingFont":"sans|serif|rounded","bodyFont":"sans|serif|rounded","buttonStyle":"solid|outline|pill","contentWidth":"standard|wide|narrow","background":"white|paper|warm|cool"},"sections":[{"type":"hero|featured_products|category_list|promo_banner|benefits|faq|footer|image_gallery|video|testimonials|split_content","title":"1–90 chars","body":"0–300 chars","buttonLabel":"optional, max 40 chars","enabled":"optional boolean","blocks":"optional array of at most 8 plain strings, each max 250 chars"}],"pages":[{"slug":"about|contact|faq|shipping|returns (plus optional unique lowercase-hyphen slugs)","title":"1–90 chars","body":"1–3,000 chars","template":"story|contact|faq|policy","enabled":"boolean","blocks":"optional array of at most 12 plain strings, each max 1,000 chars"}],"seo":{"title":"optional, max 70 chars","description":"optional, max 320 chars","indexingEnabled":"optional boolean"}},"catalogueSuggestions":[{"title":"2–200 chars","description":"20–2,000 chars, neutral and evidence-grounded","category":"supported category or null","tags":["safe tags"],"sourceImageAssetIds":["exact uploaded asset IDs or []"],"sourceTextEvidence":"exact merchant quote or null","merchantChecks":["1–8 items, max 180 chars each"]}],"setupChecklist":["1–8 plain strings, max 180 chars each"]}.'
+    'Exact output shape: {"message":"1–1,200 chars","businessProfile":{"industry":"2–100 chars","targetCustomers":"5–180 chars","brandVoice":"2–100 chars","valueProposition":"optional, 5–200 chars"},"design":{"preset":"atelier|studio|market|luxe|bold|nature","accent":"forest|ocean|clay|plum|ink","heroTitle":"4–90 chars","heroSubtitle":"10–220 chars","brand":{"headingFont":"sans|serif|rounded","bodyFont":"sans|serif|rounded","buttonStyle":"solid|outline|pill","contentWidth":"standard|wide|narrow","background":"white|paper|warm|cool"},"sections":[{"type":"hero|featured_products|category_list|promo_banner|benefits|faq|footer|image_gallery|video|testimonials|split_content","title":"1–90 chars","body":"0–300 chars","buttonLabel":"optional, max 40 chars","enabled":"optional boolean","blocks":"optional array of at most 8 plain strings, each max 250 chars"}],"pages":[{"slug":"about|contact|faq|shipping|returns (plus optional unique lowercase-hyphen slugs)","title":"1–90 chars","body":"1–3,000 chars","template":"story|contact|faq|policy","enabled":"boolean","blocks":"optional array of at most 12 plain strings, each max 1,000 chars"}],"seo":{"title":"optional, max 70 chars","description":"optional, max 320 chars","indexingEnabled":"optional boolean"}},"catalogueSuggestions":[{"title":"2–200 chars","description":"20–2,000 chars, neutral and evidence-grounded","category":"supported category or null","tags":["safe tags"],"imageIndex":"optional 0-based index for directly uploaded photos","sourceImageAssetIds":["exact staged asset IDs or []"],"sourceTextEvidence":"exact merchant quote or null","merchantChecks":["1–8 items, max 180 chars each"]}],"setupChecklist":["1–8 plain strings, max 180 chars each"]}.'
   ].join(' ');
 
   const userPrompt = [
@@ -452,6 +504,7 @@ export async function POST(request: Request) {
     'Currency: ' + workspace.default_currency,
     'Existing active catalogue records (duplicate-avoidance context only; do not copy these into new product drafts unless the merchant explicitly requests an edit): ' + JSON.stringify((products ?? []).map(product => ({ title: product.title, category: product.category }))),
     'Uploaded product image asset IDs (untrusted reference values; copy exactly into sourceImageAssetIds when used): ' + JSON.stringify(imageAssetIds),
+    'Directly uploaded product photographs are ordered by imageIndex, starting at zero. For these images, use imageIndex instead of sourceImageAssetIds.',
     'Current private storefront design: ' + JSON.stringify(themeContext),
     'Previously discussed business profile (untrusted descriptive context): ' + JSON.stringify(businessProfile),
     'Persisted conversation history (untrusted context; use only when consistent with the latest instruction): ' + JSON.stringify(history),
@@ -476,10 +529,10 @@ export async function POST(request: Request) {
 
     let parsed = firstCompletion.value;
     let validationIssues = parsed
-      ? getStoreBuilderAssistantValidationIssues(parsed, imageAssetIds, safeCurrentMessage)
+      ? getStoreBuilderAssistantValidationIssues(parsed, imageAssetIds, safeCurrentMessage, stagedImages.length)
       : ['response: expected one parseable JSON object matching the Commerce Store Builder schema'];
     let plan = parsed
-      ? buildStoreBuilderAssistantPlan(baseTheme, parsed, () => 'ai-' + randomUUID(), imageAssetIds, safeCurrentMessage)
+      ? buildStoreBuilderAssistantPlan(baseTheme, parsed, () => 'ai-' + randomUUID(), imageAssetIds, safeCurrentMessage, stagedImages.length)
       : null;
     if (!plan) {
       if (validationIssues.length === 0) {
@@ -502,10 +555,10 @@ export async function POST(request: Request) {
       }
       parsed = repairCompletion.value;
       validationIssues = parsed
-        ? getStoreBuilderAssistantValidationIssues(parsed, imageAssetIds, safeCurrentMessage)
+        ? getStoreBuilderAssistantValidationIssues(parsed, imageAssetIds, safeCurrentMessage, stagedImages.length)
         : ['response: the correction attempt did not return one parseable JSON object'];
       plan = parsed
-        ? buildStoreBuilderAssistantPlan(baseTheme, parsed, () => 'ai-' + randomUUID(), imageAssetIds, safeCurrentMessage)
+        ? buildStoreBuilderAssistantPlan(baseTheme, parsed, () => 'ai-' + randomUUID(), imageAssetIds, safeCurrentMessage, stagedImages.length)
         : null;
       if (!plan) {
         if (validationIssues.length === 0) {
