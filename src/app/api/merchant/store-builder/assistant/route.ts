@@ -241,7 +241,7 @@ export async function POST(request: Request) {
   if (!sameOrigin(request)) return error('Cross-origin Store Builder requests are not allowed.', 403);
 
   let body: unknown;
-  let directVisionImages: StoreBuilderVisionImage[] = [];
+  const directVisionImages: StoreBuilderVisionImage[] = [];
   let imageAssetIds: string[] | null = null;
   try {
     const contentType = request.headers.get('content-type')?.toLowerCase() ?? '';
