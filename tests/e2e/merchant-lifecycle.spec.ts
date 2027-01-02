@@ -826,7 +826,7 @@ if (route === '/dashboard') {
     await page.locator('#store-builder-product-photos').setInputFiles({
       name: 'e2e-skincare-product.png',
       mimeType: 'image/png',
-      buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADUlEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC', 'base64')
+      buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAEElEQVR4nGN4vW8VEDFAKABCJglNj9R6VwAAAABJRU5ErkJggg==', 'base64')
     });
     await expect(page.getByText('Photo 1', { exact: true })).toBeVisible();
     await page.getByLabel('What should I build or change?').fill('Prepare product drafts from my product photo and build the complete store.');
