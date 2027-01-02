@@ -61,8 +61,8 @@ begin
   end if;
 
   if p_media_object_path is not null and p_media_object_path !~ (
-    '^' || p_workspace_id::text || '/' || p_product_id::text || '/' || '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}' 
-    || '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}' || '\.(jpg|png|webp)$'
+    '^' || p_workspace_id::text || '/' || p_product_id::text || '/'
+    || '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\\.(jpg|png|webp)$'
   ) then
     raise exception 'Invalid private product media path'
       using errcode = '22023';
