@@ -833,7 +833,7 @@ if (route === '/dashboard') {
     await page.getByRole('button', { name: 'Build my store' }).click();
     await expect(page.getByText('Product drafts for review')).toBeVisible();
     expect(assistantPostHadPhoto).toBe(true);
-    await expect(page.getByText(draftTitle)).toBeVisible();
+    await expect(page.getByLabel('Product name')).toHaveValue(draftTitle);
 
     await page.getByLabel('Primary variant name').fill('Standard pack');
     await page.getByLabel('Selling price (NGN)').fill('12500');
