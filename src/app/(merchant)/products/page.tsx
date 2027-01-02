@@ -53,8 +53,15 @@ export default async function ProductsPage({ searchParams }: Props) {
     while (parent && !seen.has(parent.id)) { seen.add(parent.id); depth += 1; parent = parent.parent_id ? categoryById.get(parent.parent_id) : undefined; }
     return { id: item.id, name: item.name, depth: Math.min(depth, 5), is_active: item.is_active };
   });
-  const totalCount = products.count ?? 0;
-  const totalPages = Math.max(1, Math.ceil(totalCount / pageSize));
+  const catalogueLoadError = products.error;
+  if (catalogueLoadError) {
+    console.error('Merchant catalogue query failed', {
+      workspaceId: workspace.id,
+      code: catalogueLoadError.code ?? 'unknown'
+    });
+  }
+  const totalCount = catalogueLoadError ? null : products.count ?? 0;
+  const totalPages = Math.max(1, Math.ceil((totalCount ?? 0) / pageSize));
   const currentPage = Math.min(requestedPage, totalPages);
   const pageParams = new URLSearchParams();
   if (searchTerm) pageParams.set('query', searchTerm);
@@ -67,7 +74,7 @@ export default async function ProductsPage({ searchParams }: Props) {
     return '/products?' + next.toString();
   };
 
-  const productRows = await Promise.all((products.data ?? []).map(async (product: ProductRow) => {
+  const productRows = catalogueLoadError ? [] : await Promise.all((products.data ?? []).map(async (product: ProductRow) => {
     if (!product.media_object_path) return { ...product, media_url: null };
     const { data } = await supabase.storage.from(PRODUCT_MEDIA_BUCKET)
       .createSignedUrl(product.media_object_path, 300);
@@ -77,6 +84,9 @@ export default async function ProductsPage({ searchParams }: Props) {
   return (
     <>
       <div className="page-heading"><div><p className="eyebrow">CATALOGUE</p><h1>Products</h1><p className="muted">Manage what you sell, how much it costs and how it is stocked.</p></div>{canEditCatalogue ? <Link className="secondary-button" href="/products/new">＋ Add product</Link> : null}</div>
+      {catalogueLoadError ? <p className="notice-error" role="alert">The catalogue could not be loaded, so Commerce is not showing a false zero count. Your saved products have not been deleted. Refresh the page and retry. Reference code: {catalogueLoadError.code || 'unknown'}.</p> : null}
+      {locations.error ? <p className="notice-error" role="alert">Stock locations could not be loaded. Product and variant stock cannot be safely assigned. Reference code: {locations.error.code || 'unknown'}.</p> : null}
+      {categoriesResult.error ? <p className="notice-error" role="alert">Product categories could not be loaded. Reference code: {categoriesResult.error.code || 'unknown'}.</p> : null}
       {params.created ? <p className="notice-success">{params.status === 'draft'
         ? 'AI-assisted product draft saved. It is not active and will not appear in your storefront until you review and activate it.'
         : 'Product added successfully.'}</p> : null}
@@ -90,7 +100,7 @@ export default async function ProductsPage({ searchParams }: Props) {
       {params.error === 'media_invalid' ? <p className="notice-error">Choose a PNG, JPEG or WebP image up to 4 MB, with dimensions no larger than 4096 × 4096.</p> : params.error === 'media_upload' ? <p className="notice-error">The image could not be uploaded. Check the private media storage configuration.</p> : params.error === 'media_save' ? <p className="notice-error">The image uploaded but could not be attached to the product.</p> : params.error === 'variant_invalid' ? <p className="notice-error">Enter a valid variant name, price, opening stock and stock location.</p> : params.error === 'variant' ? <p className="notice-error">The variant could not be saved. Check SKU uniqueness, product and stock-location access.</p> : params.error === 'shipping_weight' ? <p className="notice-error">The product was saved, but its shipping weight could not be saved. Reopen the variant and try again.</p> : params.error === 'permission' ? <p className="notice-error">Your role does not permit catalogue changes.</p> : params.error ? <p className="notice-error">We could not save that product. Check the details and SKU uniqueness.</p> : null}
       <div className="content-columns content-columns-single">
         <section className="surface-card">
-          <div className="section-heading"><div><h2>Your catalogue</h2><p className="muted">{totalCount} products · Page {currentPage} of {totalPages}</p></div></div>
+          <div className="section-heading"><div><h2>Your catalogue</h2><p className="muted">{catalogueLoadError ? 'Catalogue unavailable' : `${totalCount ?? 0} products`} · Page {currentPage} of {totalPages}</p></div></div>
           <form method="get" action="/products" className="catalogue-filter-form">
             <label>Search products<input type="search" name="query" defaultValue={searchTerm} maxLength={80} placeholder="Search by product name" /></label>
             <label>Category<input type="search" name="category" maxLength={80} defaultValue={categoryFilter} placeholder="Exact category" /></label>
@@ -101,7 +111,7 @@ export default async function ProductsPage({ searchParams }: Props) {
             <button className="secondary-button" type="submit">Apply filters</button>
             {searchTerm || statusFilter !== 'all' || categoryFilter || tagFilter ? <a className="table-action" href="/products">Clear</a> : null}
           </form>
-          {productRows.length ? <div className="product-list">{productRows.map((product: ProductRow) => {
+          {catalogueLoadError ? null : productRows.length ? <div className="product-list">{productRows.map((product: ProductRow) => {
             const variant = product.commerce_product_variants?.[0];
             return <article className="product-row product-management-row" key={product.id}>
               {product.media_url ? <Image src={product.media_url} alt={product.title + " product image"} width={56} height={56} unoptimized className="product-media-thumbnail" /> : <div className="product-placeholder">◇</div>}
