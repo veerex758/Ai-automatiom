@@ -846,7 +846,7 @@ if (route === '/dashboard') {
     }).check();
     await page.getByRole('button', { name: 'Confirm and save private draft' }).click();
 
-    await expect(page.getByText('Product draft saved')).toBeVisible();
+    await expect(page.getByRole('status').filter({ hasText: 'Product draft saved privately' })).toBeVisible();
     await page.getByRole('button', { name: 'Apply design to editor' }).click();
     const applyNotice = page.getByRole('status').filter({ hasText: 'AI storefront design applied' });
     await expect(applyNotice).toContainText('Brand step');
