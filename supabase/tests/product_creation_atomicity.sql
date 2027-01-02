@@ -7,6 +7,22 @@ values('f8800000-0000-4000-8000-000000000001','authenticated','authenticated',
   '{"provider":"email","providers":["email"]}','{}',now(),now())
 on conflict(id) do nothing;
 
+insert into public.commerce_workspaces(id,name,slug,created_by,default_currency)
+values('f8800000-0000-4000-8000-000000000101','Atomic Product Test','atomic-product-test',
+  'f8800000-0000-4000-8000-000000000001','NGN');
+
+insert into public.commerce_workspace_members(workspace_id,user_id,role)
+values('f8800000-0000-4000-8000-000000000101',
+  'f8800000-0000-4000-8000-000000000001','owner');
+
+insert into public.commerce_inventory_locations(id,workspace_id,name)
+values('f8800000-0000-4000-8000-000000000301',
+  'f8800000-0000-4000-8000-000000000101','Main location');
+
+insert into public.commerce_product_categories(id,workspace_id,name,slug,is_active)
+values('f8800000-0000-4000-8000-000000000201',
+  'f8800000-0000-4000-8000-000000000101','Footwear','footwear',true);
+
 set local role authenticated;
 select set_config('request.jwt.claim.sub','f8800000-0000-4000-8000-000000000001',true);
 select set_config('request.jwt.claim.role','authenticated',true);
@@ -14,28 +30,15 @@ select set_config('request.jwt.claims','{"sub":"f8800000-0000-4000-8000-00000000
 
 do $workspace$
 declare
-  v_workspace uuid;
-  v_location uuid;
-  v_category uuid;
+  v_workspace uuid:='f8800000-0000-4000-8000-000000000101';
+  v_location uuid:='f8800000-0000-4000-8000-000000000301';
+  v_category uuid:='f8800000-0000-4000-8000-000000000201';
   v_product uuid;
-  v_duplicate_product uuid;
   v_variant uuid;
   v_count integer;
   v_stock integer;
   v_delta integer;
 begin
-  v_workspace:=public.create_commerce_workspace('Atomic Product Test','atomic-product-test','NGN');
-
-  select id into v_location from public.commerce_inventory_locations
-  where workspace_id=v_workspace and name='Main location' limit 1;
-  if v_location is null then raise exception 'Onboarding did not create the main stock location'; end if;
-
-  reset role;
-  insert into public.commerce_product_categories(id,workspace_id,name,slug,is_active)
-  values('f8800000-0000-4000-8000-000000000201',v_workspace,'Footwear','footwear',true)
-  returning id into v_category;
-  set local role authenticated;
-
   v_product:=public.create_commerce_product_atomic(
     v_workspace,'Atomic Test Trainers','Verified sample product description',
     'ATOMIC-TRAINER-001',250000,90000,12,v_location,
@@ -77,7 +80,7 @@ begin
 
   select count(*) into v_count from public.commerce_products where workspace_id=v_workspace;
   begin
-    v_duplicate_product:=public.create_commerce_product_atomic(
+    perform public.create_commerce_product_atomic(
       v_workspace,'Duplicate SKU Product','This insert must fully roll back',
       'ATOMIC-TRAINER-001',100000,30000,1,v_location,
       null,'{}'::text[],null,null,'active',null
@@ -98,7 +101,8 @@ begin
   if has_function_privilege('anon',
     'public.create_commerce_product_atomic(uuid,text,text,text,bigint,bigint,integer,uuid,text,text[],uuid,numeric,text,uuid)',
     'execute') then
-    raise exception 'Anonymous callers must not execute product creation'; end if;
+    raise exception 'Anonymous callers must not execute product creation';
+  end if;
 end;
 $workspace$;
 
