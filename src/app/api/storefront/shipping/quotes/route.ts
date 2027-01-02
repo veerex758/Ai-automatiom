@@ -1,9 +1,11 @@
+import { getCommerceSupabaseAdminSecret } from '@/lib/supabase/admin-config';
 import { createHmac } from 'node:crypto';
 import { NextResponse } from 'next/server';
 import { createCommercePaymentService } from '@/lib/payments/service';
 import { createShipbubbleClient, mapShipbubbleRateAmounts } from '@/lib/logistics/shipbubble';
 import { createCartFingerprint, createDeliveryDestinationFingerprint } from '@/lib/logistics/fingerprints';
 import { normalizeDeliveryLocation } from '@/lib/logistics/location';
+import { isNigerianStateCode, isSafeAddressText, isValidNigerianPhone, isValidNigerianPostalCode, normalizeNigerianState } from '@/lib/logistics/address-validation';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -24,7 +26,7 @@ type QuoteRequest = {
   items?: unknown;
 };
 
-type CartLine = { variant_id: string; quantity: number };
+type CartLine = { variant_id: string; quantity: number; expected_price_minor: number };
 type Address = {
   recipient_name: string;
   phone: string;
@@ -92,7 +94,7 @@ function originAddressText(origin: {
 }
 
 export async function POST(request: Request) {
-  const serviceSecret = process.env.COMMERCE_SUPABASE_SECRET_KEY;
+  const serviceSecret = getCommerceSupabaseAdminSecret();
   if (!serviceSecret) {
     return NextResponse.json({ error: 'Shipping quotes are temporarily unavailable.' }, { status: 503 });
   }
@@ -114,26 +116,28 @@ export async function POST(request: Request) {
   const email = typeof body.customer.email === 'string' ? body.customer.email.trim().toLowerCase() : '';
   const phone = typeof body.customer.phone === 'string' ? body.customer.phone.trim() : '';
   const raw = body.delivery_address;
+  const countryCode = typeof raw.country_code === 'string' ? raw.country_code.trim().toUpperCase() : '';
   const address: Address = {
     recipient_name: name,
     phone,
     address_line1: typeof raw.address_line1 === 'string' ? raw.address_line1.trim() : '',
     address_line2: typeof raw.address_line2 === 'string' ? raw.address_line2.trim() : null,
     city: typeof raw.city === 'string' ? raw.city.trim() : '',
-    region: typeof raw.region === 'string' ? raw.region.trim().toUpperCase() : '',
+    region: normalizeNigerianState(raw.region),
     postal_code: typeof raw.postal_code === 'string' ? raw.postal_code.trim() : null,
-    country_code: raw.country_code === 'NG' ? 'NG' : 'NG'
+    country_code: 'NG'
   };
 
-  if (name.length < 2 || name.length > 120 || email.length < 5 || email.length > 254
+  if (countryCode !== 'NG'
+    || name.length < 2 || name.length > 120 || email.length < 5 || email.length > 254
     || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)
-    || phone.length < 7 || phone.length > 40
-    || address.address_line1.length < 5 || address.address_line1.length > 180
-    || (address.address_line2 !== null && address.address_line2.length > 120)
-    || address.city.length < 2 || address.city.length > 80
-    || address.region.length < 2 || address.region.length > 80
-    || (address.postal_code !== null && address.postal_code.length > 16)) {
-    return NextResponse.json({ error: 'Check the delivery contact and Nigerian address.' }, { status: 400 });
+    || !isValidNigerianPhone(phone)
+    || !isSafeAddressText(address.address_line1, 5, 180)
+    || (address.address_line2 !== null && !isSafeAddressText(address.address_line2, 0, 120))
+    || !isSafeAddressText(address.city, 2, 80)
+    || !isNigerianStateCode(address.region)
+    || !isValidNigerianPostalCode(address.postal_code)) {
+    return NextResponse.json({ error: 'Enter a valid Nigerian delivery address, including a recognised state or FCT.' }, { status: 400 });
   }
 
   let deliveryLocation: ReturnType<typeof normalizeDeliveryLocation> = null;
@@ -148,11 +152,12 @@ export async function POST(request: Request) {
   for (const value of body.items) {
     if (!isRecord(value) || !isUuid(value.variant_id)
       || !Number.isInteger(value.quantity) || Number(value.quantity) < 1 || Number(value.quantity) > 100
+      || !Number.isSafeInteger(value.expected_price_minor) || Number(value.expected_price_minor) < 0
       || seen.has(value.variant_id.toLowerCase())) {
       return NextResponse.json({ error: 'One or more cart items are invalid.' }, { status: 400 });
     }
     seen.add(value.variant_id.toLowerCase());
-    items.push({ variant_id: value.variant_id.toLowerCase(), quantity: Number(value.quantity) });
+    items.push({ variant_id: value.variant_id.toLowerCase(), quantity: Number(value.quantity), expected_price_minor: Number(value.expected_price_minor) });
   }
 
   try {
@@ -200,6 +205,10 @@ export async function POST(request: Request) {
     }
     if (resellerVariants.some((variant) => variant.currency !== 'NGN')) {
       return NextResponse.json({ error: 'Live courier checkout currently supports NGN products only.' }, { status: 422 });
+    }
+    const resellerVariantById = new Map(resellerVariants.map((variant) => [variant.id, variant]));
+    if (items.some((item) => Number(resellerVariantById.get(item.variant_id)?.price_minor) !== item.expected_price_minor)) {
+      return NextResponse.json({ error: 'A product price changed. Review the current cart prices and request a fresh delivery quote.' }, { status: 409 });
     }
 
     const { data: imports, error: importError } = await supabase

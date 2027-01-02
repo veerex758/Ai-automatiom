@@ -13,9 +13,9 @@ const unsplashPhoto = (photoId: string) =>
   `https://images.unsplash.com/${photoId}?auto=format&fit=crop&w=1800&q=82`;
 
 /**
- * Photography is illustrative starter-theme atmosphere, not merchant product
- * media. The merchant's own uploaded hero image always takes precedence.
- * The source pages are published under the Unsplash License.
+ * Licensed demonstration photography is rendered only in the template picker.
+ * These URLs are never copied into a merchant theme, uploaded to store media,
+ * or passed to the public storefront renderer.
  */
 export const STOREFRONT_STARTER_TEMPLATE_VISUALS: Record<StorefrontStarterTemplateId, StorefrontStarterTemplateVisual> = {
   'everyday-retail': {
@@ -75,6 +75,7 @@ export const STOREFRONT_STARTER_TEMPLATE_VISUALS: Record<StorefrontStarterTempla
     sourceUrl: 'https://unsplash.com/photos/flat-lay-photography-of-textbook-and-eyeglasses-6GPBVYLapYQ'
   }
 };
+
 
 export const STOREFRONT_ACCENTS = {
   forest: '#1d6548',
@@ -228,6 +229,10 @@ export const DEFAULT_STOREFRONT_THEME: StorefrontTheme = {
   seo: { title: '', description: '', canonicalUrl: '', openGraphImageUrl: '', indexingEnabled: true },
   redirects: []
 };
+
+const STOREFRONT_TEMPLATE_PREVIEW_IMAGE_PATHS = new Set(
+  Object.values(STOREFRONT_STARTER_TEMPLATE_VISUALS).map((visual) => new URL(visual.imageUrl).pathname)
+);
 
 export type StorefrontStarterTemplate = {
   id: StorefrontStarterTemplateId;
@@ -625,7 +630,9 @@ function safeSeoUrl(value: unknown): value is string {
   if (!value) return true;
   try {
     const url = new URL(value);
-    return url.protocol === 'https:' && !url.username && !url.password;
+    const isTemplatePreviewPhoto = url.hostname === 'images.unsplash.com'
+      && STOREFRONT_TEMPLATE_PREVIEW_IMAGE_PATHS.has(url.pathname);
+    return url.protocol === 'https:' && !url.username && !url.password && !isTemplatePreviewPhoto;
   } catch {
     return false;
   }
@@ -842,9 +849,18 @@ export function parseStorefrontSections(value: unknown): StorefrontSection[] | n
   return parsed;
 }
 
+export function getStorefrontThemeAssetIds(theme: StorefrontTheme): string[] {
+  const assetIds = new Set<string>();
+  if (theme.brand.logoAssetId) assetIds.add(theme.brand.logoAssetId);
+  for (const section of theme.sections) {
+    if (section.imageAssetId) assetIds.add(section.imageAssetId);
+    for (const assetId of section.galleryAssetIds ?? []) assetIds.add(assetId);
+  }
+  return [...assetIds];
+}
+
 export function storefrontThemeReferencesAsset(theme: StorefrontTheme, assetId: string): boolean {
-  return theme.brand.logoAssetId === assetId
-    || theme.sections.some((section) => section.imageAssetId === assetId || (section.galleryAssetIds ?? []).includes(assetId));
+  return getStorefrontThemeAssetIds(theme).includes(assetId);
 }
 
 export function normalizeStorefrontVideoUrl(value: string): string | null {

@@ -1,0 +1,38 @@
+name: Commerce Transactional Notifications
+
+on:
+  schedule:
+    - cron: '*/5 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: commerce-transactional-notifications
+  cancel-in-progress: false
+
+jobs:
+  dispatch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Invoke the durable Commerce notification worker
+        env:
+          COMMERCE_OPERATIONS_CRON_URL: ${{ vars.COMMERCE_OPERATIONS_CRON_URL }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          set -euo pipefail
+          source_url="${COMMERCE_OPERATIONS_CRON_URL:-}"
+          cron_secret="${CRON_SECRET:-}"
+          if [ -z "$source_url" ] || [ -z "$cron_secret" ]; then
+            echo "Missing COMMERCE_OPERATIONS_CRON_URL and/or CRON_SECRET repository settings."
+            exit 1
+          fi
+          base_url="${source_url%/api/cron/commerce-operations}"
+          base_url="${base_url%/}"
+          target_url="${base_url}/api/cron/commerce-notifications"
+          curl --fail --silent --show-error --max-time 55 \
+            --retry 1 --retry-delay 2 \
+            -H "Authorization: Bearer $cron_secret" \
+            "$target_url"

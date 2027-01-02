@@ -13,7 +13,7 @@ export default function HomePage() {
       <header className="marketing-nav">
         <Link className="brand marketing-brand" href="/"><span className="brandMark">C</span><span>Commerce<span className="brandDot">.</span></span></Link>
         <nav aria-label="Main navigation" className="marketing-links"><a href="#platform">Platform</a><a href="#channels">Channels</a><a href="#security">Security</a></nav>
-        <div className="nav-actions"><Link className="text-link" href="/login">Sign in</Link><Link className="primary-button nav-cta" href="/signup">Create your account <span>↗</span></Link></div>
+        <div className="nav-actions"><Link className="text-link" href="/discover">Shop products</Link><Link className="text-link" href="/login">Sign in</Link><Link className="primary-button nav-cta" href="/signup">Create your account <span>↗</span></Link></div>
       </header>
 
       <section className="hero-section">
@@ -55,7 +55,7 @@ export default function HomePage() {
 
       <section className="security-section" id="security"><div><p className="eyebrow">BUILT WITH TENANT SEPARATION</p><h2>Your business stays<br />your business.</h2><p className="muted">Workspace-level access controls and database policies are designed to keep each merchant’s information separate.</p></div><div className="security-points"><p><span>✓</span> Workspace-scoped data access</p><p><span>✓</span> Secure server-side authentication</p><p><span>✓</span> Payment state verified server-to-server</p></div></section>
 
-      <footer className="marketing-footer"><Link className="brand marketing-brand" href="/"><span className="brandMark">C</span><span>Commerce<span className="brandDot">.</span></span></Link><span>Built for ambitious businesses.</span><div><Link href="/login">Sign in</Link><Link href="/signup">Get started</Link></div></footer>
+      <footer className="marketing-footer"><Link className="brand marketing-brand" href="/"><span className="brandMark">C</span><span>Commerce<span className="brandDot">.</span></span></Link><span>Built for ambitious businesses.</span><div><Link href="/discover">Shop products</Link><Link href="/privacy">Privacy</Link><Link href="/login">Sign in</Link><Link href="/signup">Get started</Link></div></footer>
     </main>
   );
 }

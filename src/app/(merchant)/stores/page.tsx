@@ -96,7 +96,7 @@ export default async function StoresPage({ searchParams }: Props) {
 
   return (
     <>
-      <div className="page-heading"><div><p className="eyebrow">SELLING CHANNELS</p><h1>Stores & channels</h1><p className="muted">Organise online storefronts, social orders, WhatsApp and in-person sales.</p></div></div>
+      <div className="page-heading"><div><p className="eyebrow">SELLING CHANNELS</p><h1>Stores & channels</h1><p className="muted">Organise online storefronts, social orders, WhatsApp and in-person sales.</p></div><Link className="secondary-button" href="/marketing">Marketing & customer growth</Link></div>
       {params.created ? <p className="notice-success">Store created. Choose <strong>Customise store</strong> on its row to continue setup.</p> : null}
       {params.updated === '1' ? <p className="notice-success">Store details updated. Your catalogue and saved designs are unchanged.</p> : null}
       {params.error === 'identity_invalid' ? <p className="notice-error">Enter a valid store name and URL slug. Use letters, numbers and hyphens.</p> : null}
@@ -105,6 +105,9 @@ export default async function StoresPage({ searchParams }: Props) {
       {params.error === 'publish' ? <p className="notice-error">Add an active product with available stock before publishing.</p> : null}
       {params.error === 'unpublish' ? <p className="notice-error">The store could not be unpublished. Please retry.</p> : null}
       {params.error === 'permission' ? <p className="notice-error">Only owners and admins can create stores or change publication status.</p> : null}
+      {params.error === 'store_limit' ? <p className="notice-error">Your current Commerce plan has reached its store allowance. Change your plan before creating another store.</p> : null}
+      {params.error === 'subscription_restricted' ? <p className="notice-error">This workspace subscription is restricted. Reactivate billing before adding stores.</p> : null}
+      {params.error === 'duplicate' ? <p className="notice-error">That store URL is already in use in this workspace. Choose another slug.</p> : null}
       {params.error === 'save' || params.error === 'invalid' ? <p className="notice-error">That store name or address could not be saved.</p> : null}
       {params.published === '1' ? <p className="notice-success">Your storefront is live.</p> : null}
       {params.published === '0' ? <p className="notice-success">Your storefront is unpublished.</p> : null}

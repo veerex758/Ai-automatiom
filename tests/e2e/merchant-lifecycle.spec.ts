@@ -43,15 +43,16 @@ type TestDatabase = {
       commerce_workspaces: TestTable<{ id: string; name: string; slug: string; default_currency: string; created_by: string }>;
       commerce_workspace_members: TestTable<{ workspace_id: string; user_id: string; role: string }>;
       commerce_customers: TestTable<{ id: string; workspace_id: string; full_name: string | null; email: string | null; phone: string | null }>;
-      commerce_products: TestTable<{ id: string; workspace_id: string; title: string; description: string | null; status: string }>;
+      commerce_products: TestTable<{ id: string; workspace_id: string; title: string; description: string | null; status: string; store_builder_store_id: string | null; media_object_path: string | null }>;
       commerce_order_items: TestTable<{ id: string; workspace_id: string; order_id: string; variant_id: string; location_id: string; title_snapshot: string; sku_snapshot: string | null; quantity: number; unit_price_minor: number }>;
       commerce_workspace_invitations: TestTable<{ id: string; workspace_id: string; email: string; role: string; token_hash: string; status: string; expires_at: string; accepted_at: string | null; accepted_by: string | null }>;
       commerce_inventory_locations: TestTable<{ id: string; workspace_id: string; name: string }>;
-      commerce_product_variants: TestTable<{ id: string; workspace_id: string; sku: string | null; price_minor: number; cost_minor: number; currency: string; option_values: Record<string, string> }>;
+      commerce_product_variants: TestTable<{ id: string; workspace_id: string; product_id: string; sku: string | null; title: string; price_minor: number; cost_minor: number; currency: string; option_values: Record<string, string> }>;
       commerce_inventory_levels: TestTable<{ workspace_id: string; variant_id: string; location_id: string; quantity_on_hand: number; quantity_reserved: number }>;
       commerce_orders: TestTable<{ id: string; workspace_id: string; order_number: string; payment_status: string; total_minor: number; currency: string; status: string; created_at: string }>;
       commerce_payment_attempts: TestTable<{ id: string; workspace_id: string; order_id: string; provider: string; amount_minor: number; currency: string; status: string; verified_at: string | null; cash_tendered_minor: number | null; cash_change_minor: number | null }>;
-      commerce_stores: TestTable<{ id: string; workspace_id: string; slug: string }>;
+      commerce_stores: TestTable<{ id: string; workspace_id: string; name: string; slug: string; status: string }>;
+      commerce_storefront_publications: TestTable<{ id: string; workspace_id: string; store_id: string; revision_id: string; publication_status: string; environment: string }>;
       commerce_sales_channels: TestTable<{ id: string; workspace_id: string; kind: string; settings: Record<string, unknown> }>;
       commerce_ai_conversations: TestTable<{ id: string; workspace_id: string; user_id: string; assistant_type: 'operations' | 'store_builder'; store_id: string | null; title: string; last_message_at: string; created_at: string; updated_at: string }>;
     };
@@ -257,11 +258,32 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
     expect(membership?.role).toBe('owner');
   });
 
+    
+  test('merchant can start and cancel a 14-day paid-plan trial without a charge', async ({ page }) => {
+    expect(workspaceId).toBeTruthy();
+    await page.goto('/billing');
+    await expect(page.getByRole('heading', { name: 'Subscription', exact: true })).toBeVisible();
+    await expect(page.getByText(/7,500/).first()).toBeVisible();
+
+    await page.getByRole('button', { name: 'Start 14-day trial' }).first().click();
+    await expect(page).toHaveURL(/\/billing\?trial_started=1$/);
+    await expect(page.getByText('Your 14-day trial has started. No payment will be taken when the trial ends.')).toBeVisible();
+    await expect(page.getByText('trialing', { exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Cancel trial' })).toBeVisible();
+
+    await page.getByRole('button', { name: 'Cancel trial' }).click();
+    await expect(page).toHaveURL(/\/billing\?trial_cancelled=1$/);
+    await expect(page.getByText('Your trial was cancelled. Your workspace is now on the Free plan.')).toBeVisible();
+    const currentSubscription = page.locator('.surface-card').filter({ has: page.getByRole('heading', { name: 'Current subscription', exact: true }) });
+    await expect(currentSubscription.locator('.metric-grid').getByText('FREE', { exact: true })).toBeVisible();
+  });
+
 
   test('merchant workspace visual polish audit covers every core module on desktop and mobile', async ({ page, isMobile }, testInfo) => {
     test.setTimeout(180_000);
     const routes = [
       '/dashboard',
+      '/billing',
       '/stores',
       '/store-builder',
       '/products',
@@ -289,7 +311,7 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
       '/ai-operations'
     ];
     const screenshotRoutes = new Set([
-      '/dashboard', '/store-builder', '/products', '/inventory',
+      '/dashboard', '/billing', '/store-builder', '/products', '/inventory',
       '/orders', '/payments/recovery', '/pos', '/social', '/shipping'
     ]);
     const auditResults: Array<Record<string, unknown>> = [];
@@ -306,6 +328,34 @@ test.describe.serial('Commerce end-to-end merchant and customer acceptance', () 
       await expect(page.locator('#merchant-main')).toBeVisible();
       await expect(page.locator('#merchant-main .page-heading h1, #merchant-main .page-header h1')).toHaveCount(1);
       await expect(page.locator('#merchant-main .page-heading h1, #merchant-main .page-header h1')).toBeVisible();
+
+      if (route === '/billing') {
+        const planGrid = page.locator('#merchant-main .billing-plan-grid');
+        await expect(planGrid).toBeVisible();
+        const columns = await planGrid.evaluate((element) =>
+          getComputedStyle(element).gridTemplateColumns.trim().split(/\s+/).length
+        );
+        const viewportWidth = page.viewportSize()?.width ?? 0;
+        expect(columns, 'billing-plan-grid must stack on narrow viewports and stay two-column on tablet/desktop')
+          .toBe(viewportWidth <= 700 ? 1 : 2);
+        const planCards = planGrid.locator(':scope > article');
+        await expect(planCards).toHaveCount(5);
+        for (const card of await planCards.all()) {
+          const geometry = await card.evaluate((element) => {
+            const rect = element.getBoundingClientRect();
+            const viewport = document.documentElement.clientWidth;
+            const controls = Array.from(element.querySelectorAll('button, select')).filter((control) => {
+              const controlRect = control.getBoundingClientRect();
+              return controlRect.left < rect.left - 1 || controlRect.right > rect.right + 1;
+            });
+            return { left: rect.left, right: rect.right, viewport, controlsOutsideCard: controls.length };
+          });
+          expect(geometry.left, 'billing plan card must remain inside viewport').toBeGreaterThanOrEqual(0);
+          expect(geometry.right, 'billing plan card must not overflow viewport').toBeLessThanOrEqual(geometry.viewport + 1);
+          expect(geometry.controlsOutsideCard, 'billing checkout controls must remain inside their plan card').toBe(0);
+        }
+      }
+
 
 if (route === '/dashboard') {
         await expect(page.getByRole('heading', { name: 'Sales overview' })).toBeVisible();
@@ -630,6 +680,7 @@ if (route === '/dashboard') {
       heroSubtitle: 'Discover useful products from a local independent business.'
     };
     await page.route('**/api/merchant/store-builder/assistant', async (route) => {
+      if (route.request().method() !== 'POST') return route.continue();
       await route.fulfill({
         status: 200,
         contentType: 'application/json',
@@ -656,7 +707,7 @@ if (route === '/dashboard') {
     await page.getByLabel('What should I build or change?').fill(
       'Build a modern retail storefront and prepare the homepage and standard information pages.'
     );
-    await page.getByRole('button', { name: 'Send instruction' }).click();
+    await page.getByRole('button', { name: 'Build my store' }).click();
     await expect(page.getByText('I prepared a private storefront proposal for your review.')).toBeVisible();
     await expect(page.getByRole('heading', { name: 'A thoughtful collection for everyday life' })).toBeVisible();
     await page.getByRole('button', { name: 'Apply design to editor' }).click();
@@ -672,6 +723,226 @@ if (route === '/dashboard') {
       .eq('workspace_id', workspaceId);
     expect(afterError).toBeNull();
     expect(afterPublications).toBe(beforePublications);
+  });
+
+  test('AI product confirmation creates a store-scoped private draft and previews it without publishing', async ({ page }, testInfo) => {
+    expect(workspaceId).toBeTruthy();
+    const testAdmin = admin as unknown as SupabaseClient;
+    const { data: builderStore, error: builderStoreError } = await testAdmin
+      .from('commerce_stores')
+      .select('id')
+      .eq('workspace_id', workspaceId)
+      .eq('slug', 'main')
+      .single();
+    expect(builderStoreError).toBeNull();
+    expect(builderStore).toBeTruthy();
+    const builderStoreId = builderStore!.id;
+    let assistantPostHadPhoto = false;
+
+    const draftTitle = 'AI Draft Product ' + randomUUID().slice(0, 8);
+    const draftSku = 'AIDRAFT-' + randomUUID().slice(0, 8).toUpperCase();
+    const proposedTheme = {
+      ...DEFAULT_STOREFRONT_THEME,
+      preset: 'luxe' as const,
+      heroTitle: 'A considered collection for everyday life',
+      heroSubtitle: 'Explore products prepared for your independent business.',
+      pages: [
+        { ...DEFAULT_STOREFRONT_THEME.pages.find((item) => item.slug === 'about')!, title: 'About our store', body: 'We are an independent Nigerian business preparing a thoughtful collection for customers who value clear information and carefully selected products. This draft explains our store and should be reviewed against the real business story before publication.', enabled: true },
+        { ...DEFAULT_STOREFRONT_THEME.pages.find((item) => item.slug === 'contact')!, title: 'Contact our team', body: 'For questions about products or an order, use the verified contact details that the store owner adds here. Confirm the business email address, phone number and customer support hours before publishing this page.', enabled: true },
+        { ...DEFAULT_STOREFRONT_THEME.pages.find((item) => item.slug === 'shipping')!, title: 'Shipping information', body: 'The store owner must confirm the delivery areas, dispatch timelines, shipping rates and tracking arrangements before publishing. Customers should review the final delivery terms at checkout and contact the store if a detail is unclear.', enabled: true },
+        { ...DEFAULT_STOREFRONT_THEME.pages.find((item) => item.slug === 'returns')!, title: 'Returns and refunds', body: 'This policy draft requires the store owner to confirm return eligibility, time limits, item conditions, refund methods and any applicable costs. Review the final terms and applicable consumer obligations before making this policy available to customers.', enabled: true },
+        { ...DEFAULT_STOREFRONT_THEME.pages.find((item) => item.slug === 'faq')!, title: 'Frequently asked questions', body: 'Answers to common questions about shopping with this store. Confirm each answer against the final catalogue and business policies before publication.', enabled: true, blocks: [
+          { id: 'e2e-faq-1', type: 'text' as const, content: 'How do I place an order? Browse available products, review the product details and complete checkout using the payment methods displayed by the store.' },
+          { id: 'e2e-faq-2', type: 'text' as const, content: 'How do I contact the store? Use the verified email address or phone number that the store owner publishes on the Contact page.' },
+          { id: 'e2e-faq-3', type: 'text' as const, content: 'Where can I find delivery and return terms? Read the Shipping and Returns pages and check the final terms shown during checkout.' }
+        ] }
+      ]
+    };
+    const { count: publicationsBefore } = await testAdmin
+      .from('commerce_storefront_publications')
+      .select('id', { count: 'exact', head: true })
+      .eq('workspace_id', workspaceId);
+    const { data: productsBefore } = await testAdmin
+      .from('commerce_products')
+      .select('id')
+      .eq('workspace_id', workspaceId);
+    const { data: inventoryBefore } = await testAdmin
+      .from('commerce_inventory_levels')
+      .select('variant_id,location_id,quantity_on_hand,quantity_reserved')
+      .eq('workspace_id', workspaceId)
+      .order('variant_id');
+
+    await page.route('**/api/merchant/store-builder/assistant', async (route) => {
+      if (route.request().method() !== 'POST') return route.continue();
+      assistantPostHadPhoto = route.request().headers()['content-type']?.includes('multipart/form-data') ?? false;
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          conversationId: 'e2e-private-product-draft',
+          message: 'I prepared a product proposal from the uploaded product photo.',
+          businessProfile: { industry: 'Retail', targetCustomers: 'Local shoppers', brandVoice: 'Clear and helpful' },
+          draftTheme: proposedTheme,
+          catalogueSuggestions: [{
+            title: draftTitle,
+            description: 'A product draft prepared for review. Confirm the product details and commercial values before saving.',
+            category: 'Accessories',
+            tags: ['e2e', 'private draft'],
+            imageIndex: 0,
+            merchantChecks: ['Confirm the product identity and every visible attribute with your supplier before listing.']
+          }],
+          setupChecklist: ['Verify prices, stock, payment settings and delivery before launch.'],
+          actionsExecuted: 0,
+          publicationChanged: false
+        })
+      });
+    });
+
+    await page.goto('/store-builder');
+    await page.getByRole('button', { name: /Build with Commerce AI/ }).click();
+    await expect(page.getByRole('heading', { name: 'Build your store with AI' })).toBeVisible();
+
+    const accessibilityIssues = await page.locator('.store-builder-ai').evaluate((root) => {
+      const issues: string[] = [];
+      for (const control of Array.from(root.querySelectorAll('input, textarea, select'))) {
+        const input = control as HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement;
+        const hasAccessibleName = Boolean(
+          input.labels?.length || input.getAttribute('aria-label') || input.getAttribute('aria-labelledby')
+        );
+        if (!hasAccessibleName) issues.push('Unlabelled form control: ' + input.tagName);
+      }
+      for (const button of Array.from(root.querySelectorAll('button'))) {
+        if (!(button.textContent ?? '').trim() && !button.getAttribute('aria-label') && !button.getAttribute('aria-labelledby')) {
+          issues.push('Button has no accessible name');
+        }
+      }
+      for (const image of Array.from(root.querySelectorAll('img'))) {
+        if (!image.hasAttribute('alt')) issues.push('Image is missing alternative text');
+      }
+      return issues;
+    });
+    expect(accessibilityIssues).toEqual([]);
+
+    await page.locator('#store-builder-product-photos').setInputFiles({
+      name: 'e2e-skincare-product.png',
+      mimeType: 'image/png',
+      buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAEElEQVR4nGN4vW8VEDFAKABCJglNj9R6VwAAAABJRU5ErkJggg==', 'base64')
+    });
+    await expect(page.getByText('Photo 1', { exact: true })).toBeVisible();
+    await page.getByLabel('What should I build or change?').fill('Prepare product drafts from my product photo and build the complete store.');
+    await page.getByRole('button', { name: 'Build my store' }).click();
+    await expect(page.getByText('Product drafts for review')).toBeVisible();
+    expect(assistantPostHadPhoto).toBe(true);
+    await expect(page.getByLabel('Product name')).toHaveValue(draftTitle);
+
+    await page.getByLabel('Primary variant name').fill('Standard pack');
+    await page.getByLabel('Selling price (NGN)').fill('12500');
+    await page.getByLabel('Unit cost (NGN)').fill('4500');
+    await page.getByLabel('Opening stock', { exact: true }).fill('7');
+    await page.getByLabel('SKU (optional)').fill(draftSku);
+    await page.getByLabel('Opening stock location').selectOption(locationId);
+    await page.getByRole('checkbox', {
+      name: 'Confirm the product identity and every visible attribute with your supplier before listing.'
+    }).check();
+    await page.getByRole('button', { name: 'Confirm and save private draft' }).click();
+
+    await expect(page.getByRole('status').filter({ hasText: 'Product draft saved privately' })).toBeVisible();
+    await page.getByRole('button', { name: 'Apply design to editor' }).click();
+    const applyNotice = page.getByRole('status').filter({ hasText: 'AI storefront design applied' });
+    await expect(applyNotice).toContainText('Brand step');
+    await expect(applyNotice).toContainText('The live storefront remains unchanged until you publish it separately.');
+
+    const pageSelector = page.getByLabel('Preview page');
+    for (const pageCase of [
+      { slug: 'about', title: 'About our store' },
+      { slug: 'contact', title: 'Contact our team' },
+      { slug: 'shipping', title: 'Shipping information' },
+      { slug: 'returns', title: 'Returns and refunds' },
+      { slug: 'faq', title: 'Frequently asked questions' }
+    ]) {
+      await pageSelector.selectOption(pageCase.slug);
+      const contentPage = page.locator('.store-builder-preview-frame .storefront-content-article');
+      await expect(contentPage.getByRole('heading', { name: pageCase.title })).toBeVisible();
+      for (const viewport of ['Desktop', 'Tablet', 'Mobile']) {
+        await page.getByRole('button', { name: viewport, exact: true }).click();
+        await expect(contentPage).toBeVisible();
+        const overflow = await page.locator('.store-builder-preview-frame').evaluate((frame) =>
+          frame.scrollWidth > frame.clientWidth + 1
+        );
+        expect(overflow, pageCase.slug + ' should not overflow in ' + viewport + ' preview').toBe(false);
+        const pageScreenshot = await contentPage.screenshot({ animations: 'disabled' });
+        await testInfo.attach('store-builder-' + pageCase.slug + '-' + viewport.toLowerCase(), {
+          body: pageScreenshot,
+          contentType: 'image/png'
+        });
+      }
+    }
+    await page.getByLabel('Preview page').selectOption('home');
+    await page.getByRole('button', { name: 'Desktop', exact: true }).click();
+    await expect(page.locator('.storefront-product-grid').getByRole('heading', { name: draftTitle })).toBeVisible();
+    await expect(page.locator('.storefront-product-grid img[alt="' + draftTitle + ' product image"]')).toBeVisible();
+
+    const { data: createdProduct, error: createdProductError } = await testAdmin
+      .from('commerce_products')
+      .select('id,status,store_builder_store_id,media_object_path')
+      .eq('workspace_id', workspaceId)
+      .eq('title', draftTitle)
+      .single();
+    expect(createdProductError).toBeNull();
+    expect(createdProduct?.status).toBe('draft');
+    expect(createdProduct?.store_builder_store_id).toBe(builderStoreId);
+    expect(createdProduct?.media_object_path).toContain(workspaceId + '/' + createdProduct?.id + '/');
+    const { data: privatePhotoObjects, error: privatePhotoError } = await testAdmin.storage
+      .from('commerce-product-media')
+      .list(workspaceId + '/' + createdProduct!.id);
+    expect(privatePhotoError).toBeNull();
+    expect(privatePhotoObjects?.length).toBe(1);
+
+    const { data: variant, error: variantError } = await testAdmin
+      .from('commerce_product_variants')
+      .select('id,title,sku,price_minor,cost_minor')
+      .eq('workspace_id', workspaceId)
+      .eq('product_id', createdProduct!.id)
+      .single();
+    expect(variantError).toBeNull();
+    expect(variant?.title).toBe('Standard pack');
+    expect(variant?.sku).toBe(draftSku);
+    expect(variant?.price_minor).toBe(1_250_000);
+    expect(variant?.cost_minor).toBe(450_000);
+
+    const { data: inventoryAfter } = await testAdmin
+      .from('commerce_inventory_levels')
+      .select('variant_id,location_id,quantity_on_hand,quantity_reserved')
+      .eq('workspace_id', workspaceId)
+      .eq('variant_id', variant!.id)
+      .single();
+    expect(inventoryAfter).toMatchObject({
+      location_id: locationId,
+      quantity_on_hand: 7,
+      quantity_reserved: 0
+    });
+
+    const { data: productsAfter } = await testAdmin
+      .from('commerce_products')
+      .select('id')
+      .eq('workspace_id', workspaceId);
+    const { data: inventorySnapshotAfter } = await testAdmin
+      .from('commerce_inventory_levels')
+      .select('variant_id,location_id,quantity_on_hand,quantity_reserved')
+      .eq('workspace_id', workspaceId)
+      .order('variant_id');
+    const { count: publicationsAfter } = await testAdmin
+      .from('commerce_storefront_publications')
+      .select('id', { count: 'exact', head: true })
+      .eq('workspace_id', workspaceId);
+
+    expect(productsAfter).toHaveLength((productsBefore ?? []).length + 1);
+    expect(inventorySnapshotAfter?.filter((row) => row.variant_id !== variant!.id)).toEqual(inventoryBefore);
+    expect(publicationsAfter).toBe(publicationsBefore);
+
+    await page.reload();
+    await expect(page.locator('.storefront-product-grid').getByRole('heading', { name: draftTitle })).toBeVisible();
+    await expect(page.locator('.storefront-product-state').filter({ hasText: 'Private draft · not live' })).toBeVisible();
   });
 
   test('signed WhatsApp webhooks synchronize a deduplicated Social inbox conversation', async ({ page, request }) => {
@@ -1073,6 +1344,14 @@ if (route === '/dashboard') {
     await expect(page).toHaveURL(/\/store-builder\?store=.*&created=1$/, { timeout: 15_000 });
     await expect(page.getByRole('heading', { name: 'Store Builder', exact: true })).toBeVisible();
     await expect(page.getByText('Store created. Your Store Builder is ready: customise the design and save it as a private draft.')).toBeVisible();
+    const { data: persistedStore, error: persistedStoreError } = await admin!
+      .from('commerce_stores')
+      .select('id,name,slug,status')
+      .eq('workspace_id', workspaceId)
+      .eq('slug', storeSlug)
+      .single();
+    expect(persistedStoreError, 'Create Store must persist the selected workspace, name, slug and draft status').toBeNull();
+    expect(persistedStore).toMatchObject({ name: storeName, slug: storeSlug, status: 'draft' });
     await page.getByRole('button', { name: /Choose a starter template/ }).click();
     await expect(page.getByRole('heading', { name: 'Choose a storefront designed for your business' })).toBeVisible();
     const templateCards = page.locator('article.store-starter-template');
@@ -1106,6 +1385,20 @@ if (route === '/dashboard') {
     await expect(page.getByRole('status').filter({ hasText: 'All changes saved privately' })).toBeVisible();
 
     await page.goto('/stores');
+    const duplicateForm = page.locator('section.surface-card.form-card').filter({ hasText: 'Create a store' }).locator('form');
+    await duplicateForm.getByLabel('Store name').fill(storeName + ' Duplicate');
+    await duplicateForm.getByLabel('Store URL slug').fill(storeSlug);
+    await duplicateForm.getByRole('button', { name: 'Create store' }).click();
+    await expect(page).toHaveURL(/\/stores\?error=duplicate$/, { timeout: 15_000 });
+    await expect(page.getByText('That store URL is already in use in this workspace. Choose another slug.')).toBeVisible();
+    const { data: duplicateRows, error: duplicateRowsError } = await admin!
+      .from('commerce_stores')
+      .select('id')
+      .eq('workspace_id', workspaceId)
+      .eq('slug', storeSlug);
+    expect(duplicateRowsError).toBeNull();
+    expect(duplicateRows).toHaveLength(1);
+
     const storeRow = page.locator('.store-row').filter({ hasText: storeName });
     await expect(storeRow.getByRole('link', { name: 'Customise store' })).toBeVisible();
     await storeRow.locator('details.store-row-edit summary').click();
@@ -1224,6 +1517,14 @@ if (route === '/dashboard') {
     } finally {
       await anonymousContext.close();
     }
+
+    await goToStoreBuilderStep(page, 'Review & publish');
+    await expect(page.locator('.store-builder-save-status'))
+      .toContainText('All changes saved privately', { timeout: 20_000 });
+    await page.getByLabel('Publication name').fill('Image-less release must be blocked');
+    await page.getByRole('button', { name: 'Publish design' }).click();
+    await expect(page).toHaveURL(/\/store-builder\?.*error=hero_image_required/);
+    await expect(page.getByText(/Upload your own hero image in Homepage settings before publishing/)).toBeVisible();
 
     await goToStoreBuilderStep(page, 'Homepage');
     const heroSection = page.locator('.store-builder-section').first();
@@ -1581,6 +1882,51 @@ if (route === '/dashboard') {
     } else {
       await expect(mainStoreRow.getByRole('button', { name: 'Pause storefront', exact: true })).toBeVisible();
     }
+
+    // Exercise the public customer path with the real persisted merchant fixture.
+    // Discovery visibility is opt-in and is enabled through the owner-authorised RPC.
+    const { data: publicStore, error: publicStoreError } = await admin!
+      .from('commerce_stores')
+      .select('id')
+      .eq('workspace_id', workspaceId)
+      .eq('slug', 'main')
+      .single();
+    expect(publicStoreError).toBeNull();
+    expect(publicStore).toBeTruthy();
+
+    const publishableKey = process.env.NEXT_PUBLIC_COMMERCE_SUPABASE_PUBLISHABLE_KEY;
+    expect(publishableKey).toBeTruthy();
+    const ownerClient = createClient(supabaseUrl, publishableKey!, {
+      auth: { autoRefreshToken: false, persistSession: false }
+    });
+    const { error: ownerSignInError } = await ownerClient.auth.signInWithPassword({
+      email: ownerEmail,
+      password
+    });
+    expect(ownerSignInError).toBeNull();
+    const { error: discoveryOptInError } = await (ownerClient as unknown as SupabaseClient).rpc(
+      'set_commerce_store_discovery_opt_in',
+      { p_workspace_id: workspaceId, p_store_id: publicStore!.id, p_enabled: true }
+    );
+    expect(discoveryOptInError).toBeNull();
+
+    await page.goto('/discover');
+    await expect(page.getByRole('heading', { name: 'Find something worth buying.', exact: true })).toBeVisible();
+    await page.getByRole('link', { name: productTitle, exact: true }).click();
+    await expect(page).toHaveURL(new RegExp('/p/' + workspaceSlug + '/main/'));
+    await expect(page.getByRole('heading', { name: productTitle, exact: true })).toBeVisible();
+    await page.getByRole('button', { name: 'Add to cart', exact: true }).click();
+    await expect(page).toHaveURL('/s/' + workspaceSlug + '/main#checkout');
+    await expect(page.getByText('Your cart · 1')).toBeVisible({ timeout: 15_000 });
+    const cartKey = 'commerce-cart:' + workspaceSlug + ':main';
+    const publicJourneyCart = await page.evaluate((key) => window.localStorage.getItem(key), cartKey);
+    expect(publicJourneyCart).toBeTruthy();
+    expect(Object.values(JSON.parse(publicJourneyCart!))).toContain(1);
+
+    // Isolate the existing storefront-search and multi-add assertions below.
+    await page.evaluate((key) => window.localStorage.removeItem(key), cartKey);
+    await page.reload();
+    await expect(page.getByText('Your cart · 1')).toHaveCount(0);
 
     await page.goto('/s/' + workspaceSlug + '/main');
     await expect(page.getByRole('heading', { name: 'Available products', exact: true })).toBeVisible();

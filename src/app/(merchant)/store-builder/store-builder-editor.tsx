@@ -6,7 +6,7 @@ import Image from 'next/image';
 import StorefrontSectionRenderer from '@/components/storefront/section-renderer';
 import StorefrontRenderer from '@/components/storefront/storefront-renderer';
 import StorefrontProductGrid from '@/components/storefront/product-grid';
-import StoreBuilderAssistant from './store-builder-assistant';
+import StoreBuilderAssistant, { type StoreBuilderPreviewProduct } from './store-builder-assistant';
 import {
   autosaveStorefrontThemeDraftAction,
   publishStorefrontThemeAction,
@@ -43,7 +43,7 @@ import {
   normalizeStorefrontRedirectPath
 } from '@/lib/storefront-theme';
 
-type ProductPreview = { title: string; price?: string; description?: string | null; category?: string | null; tags?: string[]; variants?: Array<{ title: string; price: string; optionValues?: Record<string, string> }>; imageUrl?: string | null };
+type ProductPreview = { id?: string; status?: 'active' | 'draft'; title: string; price?: string; description?: string | null; category?: string | null; tags?: string[]; variants?: Array<{ id?: string; title: string; price: string; optionValues?: Record<string, string> }>; imageUrl?: string | null };
 type StorefrontPublicationEvent = {
   id: string;
   revisionId: string;
@@ -69,6 +69,8 @@ type Props = {
   initialTheme: StorefrontTheme;
   initialStorefrontState: StorefrontThemeConcurrencyState;
   products: ProductPreview[];
+  inventoryLocations?: Array<{ id: string; name: string }>;
+  currency?: string;
   saved?: boolean;
   published?: boolean;
   hasDraft?: boolean;
@@ -215,6 +217,8 @@ export default function StoreBuilderEditor({
   initialTheme,
   initialStorefrontState,
   products,
+  inventoryLocations = [],
+  currency = 'NGN',
   saved = false,
   published = false,
   hasDraft = false,
@@ -223,6 +227,8 @@ export default function StoreBuilderEditor({
 }: Props) {
   const router = useRouter();
   const [theme, setTheme] = useState<StorefrontTheme>(initialTheme);
+  const [previewProducts, setPreviewProducts] = useState<ProductPreview[]>(products);
+  useEffect(() => setPreviewProducts(products), [products]);
   const [savedThemeJson, setSavedThemeJson] = useState(() => JSON.stringify(initialTheme));
   const [storefrontState, setStorefrontState] = useState<StorefrontThemeConcurrencyState>(initialStorefrontState);
   const expectedStateRef = useRef<StorefrontThemeConcurrencyState>(initialStorefrontState);
@@ -582,18 +588,19 @@ export default function StoreBuilderEditor({
     setDraggedIndex(null);
   }
 
-  const previewCategories = [...new Set(products.map((product) => product.category).filter((category): category is string => Boolean(category)))].sort();
-  const previewFeaturedContent = products.length ? <StorefrontProductGrid
+  const previewCategories = [...new Set(previewProducts.map((product) => product.category).filter((category): category is string => Boolean(category)))].sort();
+  const previewFeaturedContent = previewProducts.length ? <StorefrontProductGrid
     previewOnly
-    products={products.map((product, index) => ({
-      id: 'preview-product-' + index,
+    products={previewProducts.map((product, index) => ({
+      id: product.id ?? 'preview-product-' + index,
+      status: product.status,
       title: product.title,
       description: product.description ?? null,
       category: product.category ?? null,
       tags: product.tags ?? [],
       imageUrl: product.imageUrl ?? null,
       variants: (product.variants?.length ? product.variants : [{ title: 'Default', price: product.price ?? 'Price not set' }]).map((variant, variantIndex) => ({
-        id: 'preview-variant-' + index + '-' + variantIndex,
+        id: variant.id ?? 'preview-variant-' + index + '-' + variantIndex,
         title: variant.title,
         price: variant.price,
         optionValues: variant.optionValues ?? {}
@@ -606,9 +613,8 @@ export default function StoreBuilderEditor({
       key={section.id}
       section={section}
       imageUrlForAsset={storefrontAssetUrl}
-      starterTemplateId={theme.starterTemplateId}
       featuredContent={previewFeaturedContent}
-      featuredCountLabel={`${products.length} preview products`}
+      featuredCountLabel={`${previewProducts.length} preview products`}
       categories={previewCategories}
       showCategories={theme.showCategories}
       categoryControlsDisabled
@@ -692,11 +698,16 @@ export default function StoreBuilderEditor({
         storeName={storeName}
         workspaceName={workspaceName}
         currentTheme={theme}
+        currency={currency}
+        inventoryLocations={inventoryLocations}
         onApply={(nextTheme) => {
           commitTheme(() => nextTheme);
           setAssistantApplyNotice('AI storefront design applied. You are now reviewing it in the Brand step. Review the editor save status to confirm the private draft autosaved. The live storefront remains unchanged until you publish it separately.');
           setActiveStep('brand');
         }}
+        onProductConfirmed={(product: StoreBuilderPreviewProduct) =>
+          setPreviewProducts((current) => [product, ...current.filter((item) => item.id !== product.id)].slice(0, 6))
+        }
       />
                 </>
               ) : (
@@ -721,14 +732,22 @@ export default function StoreBuilderEditor({
                   </div>
                   <div
                     className="starter-storefront-preview-hero"
-                    style={{
-                      backgroundImage: `linear-gradient(90deg, rgba(12, 18, 14, .68), rgba(12, 18, 14, .16)), url("${STOREFRONT_STARTER_TEMPLATE_VISUALS[template.id].imageUrl}")`
-                    }}
+                    role="img"
+                    aria-label={STOREFRONT_STARTER_TEMPLATE_VISUALS[template.id].imageAlt}
                   >
+                    <Image
+                      className="starter-storefront-preview-image"
+                      src={STOREFRONT_STARTER_TEMPLATE_VISUALS[template.id].imageUrl}
+                      alt=""
+                      width={720}
+                      height={420}
+                      sizes="(max-width: 560px) 100vw, 360px"
+                      unoptimized
+                    />
                     <div className="starter-storefront-preview-copy">
-                      <small>THE COLLECTION</small>
+                      <small>DESIGN PREVIEW · DEMONSTRATION IMAGE</small>
                       <strong>{STOREFRONT_STARTER_TEMPLATE_VISUALS[template.id].previewTitle}</strong>
-                      <span>Shop now ↗</span>
+                      <span>Preview only · upload your own image to publish</span>
                     </div>
                   </div>
                   <div className="starter-storefront-preview-lower">
@@ -757,7 +776,7 @@ export default function StoreBuilderEditor({
         </div>
         <p className="store-builder-help"><strong>How to choose:</strong> Everyday Retail is the flexible starting point for multi-category shops. Specialist templates are tailored for fashion, food, beauty, electronics, home goods, jewellery and books.</p>
         <p className="store-builder-help">Applying a template replaces the current private draft&apos;s page and section layout. It never creates products, invents prices or reviews, changes inventory, or publishes the design. Delivery and returns pages stay disabled until you review their wording.</p>
-        <p className="store-builder-help">Template photography is illustrative. Replace the sample hero image with your own brand photography before publishing.</p>
+        <p className="store-builder-help">Templates provide layout and styling only. Commerce does not supply reusable template photography. Upload an image you own or are licensed to use before publishing.</p>
         {starterTemplateNotice ? <p className="notice-success" role="status">{starterTemplateNotice}</p> : null}
       </section>
                 </>

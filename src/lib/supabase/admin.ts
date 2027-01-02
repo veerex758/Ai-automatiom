@@ -1,11 +1,12 @@
 import 'server-only';
+import { getCommerceSupabaseAdminSecret } from './admin-config';
 
 import { createClient } from '@supabase/supabase-js';
 import { getCommerceSupabasePublicConfig } from './config';
 
 export function createCommerceAdminClient() {
   const config = getCommerceSupabasePublicConfig();
-  const secret = process.env.COMMERCE_SUPABASE_SECRET_KEY;
+  const secret = getCommerceSupabaseAdminSecret();
 
   if (!config || !secret) {
     throw new Error('Commerce Supabase server credentials are not configured.');
