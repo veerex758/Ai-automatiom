@@ -33,7 +33,7 @@ function sameOrigin(request: Request) {
 
 function parseMinorAmount(value: string): number | null {
   const normalized = value.trim();
-  if (!/^\\d{1,12}(?:\\.\\d{1,2})?$/.test(normalized)) return null;
+  if (!/^\d{1,12}(?:\.\d{1,2})?$/.test(normalized)) return null;
   const [whole, fraction = ''] = normalized.split('.');
   const minor = Number(whole) * 100 + Number(fraction.padEnd(2, '0'));
   return Number.isSafeInteger(minor) && minor >= 0 ? minor : null;
@@ -100,7 +100,7 @@ export async function POST(request: Request) {
   if (sku.length > 80) return responseError('SKU must be no longer than 80 characters.', 400);
   if (priceMinor === null) return responseError('Enter a valid selling price in the store currency.', 400);
   if (costMinor === null) return responseError('Enter a valid unit cost in the store currency.', 400);
-  if (!/^(0|[1-9]\\d*)$/.test(stockText) || !Number.isSafeInteger(initialStock) || initialStock < 0 || initialStock > 2147483647) {
+  if (!/^(0|[1-9]\d*)$/.test(stockText) || !Number.isSafeInteger(initialStock) || initialStock < 0 || initialStock > 2147483647) {
     return responseError('Enter a valid opening stock quantity (zero or greater).', 400);
   }
   if (!UUID.test(locationId)) return responseError('Choose a stock location.', 400);
